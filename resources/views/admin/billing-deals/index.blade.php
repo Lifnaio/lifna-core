@@ -1,5 +1,5 @@
 @php
-    $th = 'px-5 py-2 text-left text-xs font-semibold uppercase tracking-wider text-fg-muted';
+    $th = 'px-5 py-2 text-left text-xs text-fg-muted';
     $kindTone = fn(\App\Models\BillingDeal $deal): string => $deal->isFree() ? 'success' : 'purple';
     $targetIcon = fn(\App\Models\BillingDeal $deal): string => match ($deal->targetType()) {
         'site' => 'lucide:globe',
@@ -9,23 +9,22 @@
     $targetType = old('target_type', $prefill['target_type'] ?? 'customer');
     $kind = old('kind', 'free');
     $duration = old('duration', 'forever');
-    $field = 'block w-full rounded-lg border-line-control text-sm shadow-sm focus:border-accent focus:ring-accent';
 @endphp
 <x-app-layout title="Billing deals (Admin)">
     <x-page-header title="Billing deals"
         subtitle="Give a customer, a team or a single site a free plan or a discount on the Live plan. The most specific deal wins: a site's own deal beats its team's, which beats its owner's." />
     @include('admin.partials.tabs', ['group' => 'billing'])
 
-    <div class="grid gap-5 xl:grid-cols-[minmax(0,24rem)_minmax(0,1fr)]">
+    <div class="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,24rem)_minmax(0,1fr)]">
         <x-card title="Give a deal" subtitle="Replaces any deal the same customer, team or site already has.">
             <form method="POST" action="{{ route('admin.billing-deals.store') }}" class="space-y-4" data-deal-form>
                 @csrf
-                <fieldset>
+                <fieldset class="min-w-0">
                     <legend class="text-sm font-medium text-fg-muted">Who gets it</legend>
                     <div class="mt-2 grid grid-cols-3 gap-2">
                         @foreach (['customer' => ['lucide:user', 'Customer'], 'team' => ['lucide:users', 'Team'], 'site' => ['lucide:globe', 'Site']] as $value => [$icon, $label])
                             <label
-                                class="flex cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-line px-3 py-2 text-sm font-medium text-fg-muted hover:border-line-control has-[:checked]:border-accent has-[:checked]:bg-accent-soft has-[:checked]:text-accent-fg">
+                                class="flex cursor-pointer items-center justify-center gap-1.5 rounded-control border border-line px-3 py-2 text-sm font-medium text-fg-muted hover:border-line-control has-[:checked]:border-accent has-[:checked]:bg-accent-soft has-[:checked]:text-accent-fg">
                                 <input type="radio" name="target_type" value="{{ $value }}" @checked($targetType === $value) data-deal-type
                                     class="sr-only">
                                 <iconify-icon icon="{{ $icon }}"></iconify-icon> {{ $label }}
@@ -59,12 +58,12 @@
                     </datalist>
                 </div>
 
-                <fieldset>
+                <fieldset class="min-w-0">
                     <legend class="text-sm font-medium text-fg-muted">Deal</legend>
                     <div class="mt-2 grid grid-cols-3 gap-2">
                         @foreach (['free' => 'Free plan', 'percent' => '% off', 'fixed' => '£ off'] as $value => $label)
                             <label
-                                class="flex cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-line px-3 py-2 text-sm font-medium text-fg-muted hover:border-line-control has-[:checked]:border-accent has-[:checked]:bg-accent-soft has-[:checked]:text-accent-fg">
+                                class="flex cursor-pointer items-center justify-center gap-1.5 rounded-control border border-line px-3 py-2 text-sm font-medium text-fg-muted hover:border-line-control has-[:checked]:border-accent has-[:checked]:bg-accent-soft has-[:checked]:text-accent-fg">
                                 <input type="radio" name="kind" value="{{ $value }}" @checked($kind === $value) data-deal-kind class="sr-only">
                                 {{ $label }}
                             </label>
@@ -95,11 +94,11 @@
 
                 <div>
                     <x-label for="deal-duration">How long</x-label>
-                    <select id="deal-duration" name="duration" data-deal-duration class="{{ $field }}">
+                    <x-lifna::select id="deal-duration" name="duration" data-deal-duration>
                         <option value="forever" @selected($duration === 'forever')>No end date</option>
                         <option value="months" @selected($duration === 'months')>For a number of months</option>
                         <option value="until" @selected($duration === 'until')>Until a date</option>
-                    </select>
+                    </x-lifna::select>
                     <div class="mt-2" data-deal-field="months">
                         <x-input name="months" type="number" min="1" max="60" placeholder="Months" :value="old('months')" aria-label="Months"
                             :invalid="$errors->has('months')" />
@@ -113,8 +112,8 @@
 
                 <div>
                     <x-label for="deal-reason">Reason</x-label>
-                    <textarea id="deal-reason" name="reason" rows="2" required maxlength="500" class="{{ $field }}"
-                        placeholder="e.g. Charity, launch partner, goodwill after outage">{{ old('reason') }}</textarea>
+                    <x-lifna::textarea id="deal-reason" name="reason" rows="2" required maxlength="500"
+                        placeholder="e.g. Charity, launch partner, goodwill after outage">{{ old('reason') }}</x-lifna::textarea>
                     <p class="mt-1 text-xs text-fg-muted">Kept in the history below. Customers don't see it.</p>
                     <x-field-error :messages="$errors->get('reason')" />
                 </div>

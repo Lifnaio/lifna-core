@@ -49,12 +49,11 @@
                     @csrf
                     <div>
                         <label for="environment_id" class="mb-1 block text-sm font-medium text-fg-muted">Environment</label>
-                        <select id="environment_id" name="environment_id" required
-                            class="block w-full rounded-lg border-line-control text-sm shadow-sm focus:border-accent focus:ring-accent sm:max-w-sm">
+                        <x-lifna::select id="environment_id" name="environment_id" required class="sm:max-w-sm">
                             @foreach ($site->environments->where('status', 'active') as $env)
                                 <option value="{{ $env->id }}" @selected($selectedEnvironmentId === $env->id)>{{ $env->name }} ({{ $env->branch }})</option>
                             @endforeach
-                        </select>
+                        </x-lifna::select>
                     </div>
 
                     <fieldset>
@@ -71,8 +70,8 @@
                                     <input type="radio" name="type" value="{{ $value }}" class="peer sr-only" @checked($selectedType === $value)
                                         @disabled($disabled)>
                                     <span
-                                        class="flex h-full items-start gap-3 rounded-xl border border-line bg-surface p-4 transition-colors hover:border-accent-line peer-checked:border-accent peer-checked:bg-accent-soft/60 peer-checked:ring-1 peer-checked:ring-accent peer-focus-visible:ring-2 peer-focus-visible:ring-accent/40">
-                                        <span class="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg bg-accent-soft text-accent-fg">
+                                        class="flex h-full items-start gap-3 rounded-card border border-line bg-surface p-4 transition-colors hover:border-accent-line peer-checked:border-accent peer-checked:bg-accent-soft/60 peer-checked:ring-1 peer-checked:ring-accent peer-focus-visible:ring-2 peer-focus-visible:ring-accent/40">
+                                        <span class="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-control bg-accent-soft text-accent-fg">
                                             <iconify-icon class="text-lg" icon="{{ $type['icon'] }}"></iconify-icon>
                                         </span>
                                         <span class="min-w-0 flex-1">
@@ -141,11 +140,10 @@
                 </p>
             </x-card>
 
-            <details class="group overflow-hidden rounded-xl border border-line bg-surface shadow-sm shadow-slate-200/50" data-ddev-token
-                @if (session('local_access_token') || $errors->has('name') || $errors->has('abilities')) open @endif>
+            <details class="group overflow-hidden rounded-card border border-line bg-surface" data-ddev-token @if (session('local_access_token') || $errors->has('name') || $errors->has('abilities')) open @endif>
                 <summary class="flex cursor-pointer list-none items-center justify-between gap-3 px-5 py-4 [&::-webkit-details-marker]:hidden">
                     <div class="flex items-start gap-3">
-                        <span class="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg bg-subtle text-fg-muted">
+                        <span class="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-control bg-subtle text-fg-muted">
                             <iconify-icon class="text-lg" icon="lucide:key-round"></iconify-icon>
                         </span>
                         <div>
@@ -168,7 +166,7 @@
                                 $localAccessToken['environment_slug'] .
                                 ($isTrustedBaseUrl ? '' : ' --base-url=' . $baseUrl . ' --dev');
                         @endphp
-                        <div class="rounded-lg border border-success-line bg-success-soft p-4 text-sm text-success-fg mb-4">
+                        <div class="rounded-card border border-success-line bg-success-soft p-4 text-sm text-success-fg mb-4">
                             <p class="font-semibold">Token for
                                 {{ $localAccessToken['scope'] ?? $localAccessToken['site_slug'] . '/' . $localAccessToken['environment_slug'] }}</p>
                             <p class="mt-2 text-xs text-success-fg">Copy this token now; Lifna only shows it once. Paste it when <code>ddev lifna
@@ -185,32 +183,30 @@
                         @csrf
                         <div>
                             <label for="token_environment_id" class="block text-sm font-medium text-fg-muted mb-1">Linked Lifna environment</label>
-                            <select id="token_environment_id" name="environment_id" required
-                                class="block w-full rounded-lg border-line-control shadow-sm focus:border-accent focus:ring-accent text-sm">
+                            <x-lifna::select id="token_environment_id" name="environment_id" required>
                                 @foreach ($site->environments as $env)
                                     <option value="{{ $env->id }}" @selected($selectedEnvironmentId === $env->id)>{{ $env->name }} ({{ $env->slug }})</option>
                                 @endforeach
-                            </select>
+                            </x-lifna::select>
                         </div>
 
                         <div>
                             <label for="token_name" class="block text-sm font-medium text-fg-muted mb-1">Token name</label>
-                            <input id="token_name" name="name" type="text" value="DDEV local"
-                                class="block w-full rounded-lg border-line-control shadow-sm focus:border-accent focus:ring-accent text-sm">
+                            <x-lifna::input id="token_name" name="name" type="text" value="DDEV local" />
                         </div>
 
                         <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                            <label class="flex items-center gap-2 rounded-lg border border-line px-3 py-2 text-sm text-fg-muted">
+                            <label class="flex items-center gap-2 rounded-control border border-line px-3 py-2 text-sm text-fg-muted">
                                 <input type="checkbox" name="abilities[]" value="pull" checked
                                     class="rounded border-line-control text-accent-fg focus:ring-accent">
                                 Pull
                             </label>
-                            <label class="flex items-center gap-2 rounded-lg border border-line px-3 py-2 text-sm text-fg-muted">
+                            <label class="flex items-center gap-2 rounded-control border border-line px-3 py-2 text-sm text-fg-muted">
                                 <input type="checkbox" name="abilities[]" value="push" checked
                                     class="rounded border-line-control text-accent-fg focus:ring-accent">
                                 Push
                             </label>
-                            <label class="flex items-center gap-2 rounded-lg border border-line px-3 py-2 text-sm text-fg-muted">
+                            <label class="flex items-center gap-2 rounded-control border border-line px-3 py-2 text-sm text-fg-muted">
                                 <input type="checkbox" name="abilities[]" value="lifecycle" checked
                                     class="rounded border-line-control text-accent-fg focus:ring-accent">
                                 Spinup / pause
@@ -253,7 +249,7 @@
                                 <td class="px-5 py-3">
                                     <div class="flex items-center gap-3">
                                         <span
-                                            class="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg {{ $expired ? 'bg-subtle text-fg-subtle' : 'bg-accent-soft text-accent-fg' }}">
+                                            class="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-control {{ $expired ? 'bg-subtle text-fg-subtle' : 'bg-accent-soft text-accent-fg' }}">
                                             <iconify-icon class="text-base" icon="{{ $typeIcon }}"></iconify-icon>
                                         </span>
                                         <div class="min-w-0">
@@ -292,7 +288,7 @@
                                                 onsubmit="return confirm('Delete this export?')">
                                                 @csrf @method('DELETE')
                                                 <button type="submit" title="Delete export" aria-label="Delete export"
-                                                    class="flex h-8 w-8 items-center justify-center rounded-lg text-fg-subtle transition-colors hover:bg-danger-soft hover:text-danger-fg">
+                                                    class="flex h-8 w-8 items-center justify-center rounded-control text-fg-subtle transition-colors hover:bg-danger-soft hover:text-danger-fg">
                                                     <iconify-icon class="text-base" icon="lucide:trash-2"></iconify-icon>
                                                 </button>
                                             </form>

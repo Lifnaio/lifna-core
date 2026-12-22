@@ -72,7 +72,7 @@
                 </div>
                 <pre id="client-task-result" class="max-h-96 overflow-auto whitespace-pre-wrap px-4 py-3 text-sm leading-6 text-fg-muted"></pre>
             </div>
-            <div id="client-task-error" class="hidden rounded-lg border border-danger-line bg-danger-soft px-4 py-3 text-sm text-danger-fg"></div>
+            <div id="client-task-error" class="hidden rounded-card border border-danger-line bg-danger-soft px-4 py-3 text-sm text-danger-fg"></div>
         </div>
     </x-card>
 

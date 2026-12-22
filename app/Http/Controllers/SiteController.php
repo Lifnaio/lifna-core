@@ -1157,7 +1157,7 @@ class SiteController extends Controller
 
         $values = $site->getEnvVarsDecrypted();
 
-        return response()->json(['text' => $parser->serialize($values), 'values' => (object) $values]);
+        return $this->secretResponse(['text' => $parser->serialize($values), 'values' => (object) $values]);
     }
 
     public function previewBulkEnvVars(Request $request, string $slug, EnvVariableBulkEditor $editor): JsonResponse
@@ -1221,7 +1221,7 @@ class SiteController extends Controller
             abort(404);
         }
 
-        return response()->json(['key' => $key, 'value' => $vars[$key]]);
+        return $this->secretResponse(['key' => $key, 'value' => $vars[$key]]);
     }
 
     public function deleteEnvVar(string $slug, string $key)

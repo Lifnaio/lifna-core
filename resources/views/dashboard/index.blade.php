@@ -64,13 +64,13 @@
         @foreach ($statCards as $stat)
             @php
                 $cardCls =
-                    'block bg-surface rounded-xl border border-line hover:border-line-control shadow-sm shadow-slate-200/50 p-4 transition-colors focus:outline-none focus:ring-2 focus:ring-accent/30';
+                    'block bg-surface rounded-card border border-line hover:border-line-control p-4 transition-colors focus:outline-none focus:ring-2 focus:ring-accent/30';
                 $body = view()
                     ->make('partials.stat-card-body', ['stat' => $stat, 'toneRing' => $toneRing])
                     ->render();
             @endphp
             @if (!empty($stat['href']))
-                <a href="{{ $stat['href'] }}" class="{{ $cardCls }} hover:shadow">{!! $body !!}</a>
+                <a href="{{ $stat['href'] }}" class="{{ $cardCls }} ">{!! $body !!}</a>
             @else
                 <div class="{{ $cardCls }}">{!! $body !!}</div>
             @endif

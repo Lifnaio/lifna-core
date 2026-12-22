@@ -90,7 +90,7 @@
                     <iconify-icon icon="lucide:chevron-right" class="text-xs transition-transform group-open:rotate-90"></iconify-icon>
                     Show all {{ $runCount }} runs
                 </summary>
-                <ul class="mt-2 divide-y divide-line rounded-lg border border-line bg-subtle text-xs">
+                <ul class="mt-2 divide-y divide-line rounded-card border border-line bg-subtle text-xs">
                     @foreach ($runs as $run)
                         <li class="flex items-center justify-between gap-3 px-3 py-1.5">
                             <span class="text-fg-muted" title="{{ $run->created_at->toDayDateTimeString() }}">

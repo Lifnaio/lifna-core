@@ -28,7 +28,7 @@
         @if ($orders->isNotEmpty())
             <x-card tone="accent" padding="p-0">
                 <div class="flex items-center gap-3 border-b border-line px-5 py-4">
-                    <span class="flex h-9 w-9 items-center justify-center rounded-lg bg-accent-soft text-accent-fg"><iconify-icon class="text-lg"
+                    <span class="flex h-9 w-9 items-center justify-center rounded-control bg-accent-soft text-accent-fg"><iconify-icon class="text-lg"
                             icon="lucide:shopping-bag"></iconify-icon></span>
                     <div>
                         <h2 class="text-sm font-semibold text-fg">Dedicated server orders</h2>
@@ -54,7 +54,7 @@
                             @endif
                             <div class="flex items-center gap-2">
                                 <button type="button" onclick="openConfirmModal('decline-order-{{ $server->id }}')"
-                                    class="rounded-lg px-3 py-1.5 text-xs font-medium text-fg-muted hover:bg-subtle hover:text-fg">Decline</button>
+                                    class="rounded-control px-3 py-1.5 text-xs font-medium text-fg-muted hover:bg-subtle hover:text-fg">Decline</button>
                                 <form method="POST" action="{{ route('admin.servers.approve', $server) }}">
                                     @csrf
                                     <x-button size="sm" icon="lucide:check">Approve and create</x-button>
@@ -276,8 +276,8 @@
         data-ssh-key>
         <ul class="-mx-6 divide-y divide-line border-y border-line">
             <li class="flex flex-col gap-3 px-6 py-3 sm:flex-row sm:items-center">
-                <span class="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg bg-accent-soft text-accent-fg"><iconify-icon class="text-lg"
-                        icon="lucide:key-round"></iconify-icon></span>
+                <span class="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-control bg-accent-soft text-accent-fg"><iconify-icon
+                        class="text-lg" icon="lucide:key-round"></iconify-icon></span>
                 <div class="min-w-0 flex-1">
                     <p class="text-sm font-semibold text-fg">lifna-cloud <span class="font-normal text-fg-muted">· made by Lifna</span></p>
                     <p class="truncate font-mono text-xs text-fg-muted">{{ $sshKey->fingerprint_sha256 }}</p>
@@ -286,7 +286,7 @@
             </li>
             @foreach ($operatorKeys as $key)
                 <li class="flex flex-col gap-3 px-6 py-3 sm:flex-row sm:items-center" data-operator-key="{{ $key->name }}">
-                    <span class="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg bg-subtle text-fg-muted"><iconify-icon class="text-lg"
+                    <span class="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-control bg-subtle text-fg-muted"><iconify-icon class="text-lg"
                             icon="lucide:user-round"></iconify-icon></span>
                     <div class="min-w-0 flex-1">
                         <p class="text-sm font-semibold text-fg">{{ $key->name }} <span class="font-normal text-fg-muted">· added by
@@ -313,8 +313,8 @@
             </div>
             <div>
                 <x-label for="public_key">Your public key</x-label>
-                <textarea id="public_key" name="public_key" rows="2" required placeholder="ssh-ed25519 AAAA… you@laptop"
-                    class="w-full rounded-lg border-line font-mono text-xs">{{ old('public_key') }}</textarea>
+                <x-lifna::textarea id="public_key" name="public_key" rows="2" required placeholder="ssh-ed25519 AAAA… you@laptop"
+                    class="font-mono">{{ old('public_key') }}</x-lifna::textarea>
                 <p class="mt-1 text-xs text-fg-muted">On a Mac: <span class="font-mono">cat ~/.ssh/id_ed25519.pub</span>. Applies to servers created from now
                     on.</p>
                 @error('public_key')

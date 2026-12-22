@@ -30,7 +30,7 @@
         @elseif (empty($groups))
             <x-lifna::log-viewer :log="$result['output']" source="drupal-logs-{{ $env->slug }}.txt" maxHeight="max-h-[60vh]" highlight="first-error" />
         @else
-            <div class="overflow-hidden rounded-xl border border-line bg-surface">
+            <div class="overflow-hidden rounded-card border border-line bg-surface">
                 <div class="overflow-x-auto">
                     <table class="w-full table-fixed divide-y divide-line text-left text-sm">
                         <colgroup>
@@ -87,7 +87,7 @@
                 </div>
             </div>
 
-            <details class="rounded-xl border border-line bg-subtle">
+            <details class="rounded-card border border-line bg-subtle">
                 <summary class="cursor-pointer px-4 py-3 text-sm font-semibold text-fg-muted">Raw Drush output</summary>
                 <div class="border-t border-line bg-surface p-3">
                     <x-lifna::log-viewer :log="$result['output']" source="drupal-logs-{{ $env->slug }}.txt" maxHeight="max-h-72" highlight="first-error" />
@@ -95,7 +95,7 @@
             </details>
         @endif
     @else
-        <div class="bg-danger-soft border border-danger-line rounded-xl p-4 text-sm text-danger-fg">
+        <div class="bg-danger-soft border border-danger-line rounded-card p-4 text-sm text-danger-fg">
             <p class="font-medium mb-2 flex items-center gap-1.5">
                 <iconify-icon icon="lucide:alert-triangle" class="text-base"></iconify-icon>
                 Could not read logs (exit code {{ $result['exit_code'] ?? '?' }})

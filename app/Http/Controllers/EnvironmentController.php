@@ -184,7 +184,7 @@ class EnvironmentController extends Controller
             abort(404);
         }
 
-        return response()->json(['key' => $key, 'value' => $vars[$key]]);
+        return $this->secretResponse(['key' => $key, 'value' => $vars[$key]]);
     }
 
     /** Variables live in the site's Settings now, with this environment picked. */
@@ -309,7 +309,7 @@ class EnvironmentController extends Controller
 
         $values = $this->bulkBaseline($env);
 
-        return response()->json(['text' => $parser->serialize($values), 'values' => (object) $values]);
+        return $this->secretResponse(['text' => $parser->serialize($values), 'values' => (object) $values]);
     }
 
     public function previewBulkEnvVars(Request $request, string $slug, string $envSlug, EnvVariableBulkEditor $editor): JsonResponse

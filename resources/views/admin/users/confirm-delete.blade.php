@@ -10,12 +10,12 @@
             subtitle="This action deletes the account, personal account record, and any hosted sites owned by this user.">
             <dl class="grid gap-3 text-sm sm:grid-cols-2">
                 <div>
-                    <dt class="text-xs font-semibold uppercase tracking-wider text-fg-muted">User</dt>
+                    <dt class="text-xs text-fg-muted">User</dt>
                     <dd class="mt-1 font-medium text-fg">{{ $user->name }}</dd>
                     <dd class="text-fg-muted">{{ $user->email }}</dd>
                 </div>
                 <div>
-                    <dt class="text-xs font-semibold uppercase tracking-wider text-fg-muted">Account type</dt>
+                    <dt class="text-xs text-fg-muted">Account type</dt>
                     <dd class="mt-1">
                         <x-badge :tone="$user->account_type === 'admin' ? 'warning' : ($user->account_type === 'agency' ? 'purple' : 'neutral')">
                             {{ ucfirst($user->account_type) }}
@@ -25,19 +25,10 @@
             </dl>
 
             @if ($user->sites_count > 0)
-                <div class="mt-5 rounded-xl border border-danger-line bg-danger-soft p-4">
-                    <div class="flex gap-3">
-                        <iconify-icon icon="lucide:triangle-alert" class="mt-0.5 text-xl text-danger-fg"></iconify-icon>
-                        <div>
-                            <p class="text-sm font-semibold text-danger-fg">
-                                This user owns {{ $user->sites_count }} site{{ $user->sites_count === 1 ? '' : 's' }}.
-                            </p>
-                            <p class="mt-1 text-sm text-danger-fg">
-                                Confirming deletion will also delete those sites and tear down their hosted environments.
-                            </p>
-                        </div>
-                    </div>
-                </div>
+                <x-lifna::alert tone="danger" class="mt-5">
+                    <p class="font-medium">This user owns {{ $user->sites_count }} site{{ $user->sites_count === 1 ? '' : 's' }}.</p>
+                    <p>Confirming deletion will also delete those sites and tear down their hosted environments.</p>
+                </x-lifna::alert>
             @endif
 
             <form method="POST" action="{{ route('admin.users.destroy', $user) }}" class="mt-6 space-y-4">
@@ -45,29 +36,24 @@
                 @method('DELETE')
 
                 <div>
-                    <label for="reason" class="text-xs font-semibold uppercase tracking-wider text-fg-muted">Reason</label>
-                    <textarea id="reason" name="reason" rows="3"
-                        class="mt-1 block w-full rounded-lg border-line-control text-sm shadow-sm focus:border-danger focus:ring-danger">{{ old('reason') }}</textarea>
+                    <label for="reason" class="text-sm font-medium text-fg">Reason</label>
+                    <x-lifna::textarea id="reason" name="reason" rows="3" class="mt-1">{{ old('reason') }}</x-lifna::textarea>
                     @error('reason')
                         <p class="mt-1 text-sm text-danger-fg">{{ $message }}</p>
                     @enderror
                 </div>
 
                 @if ($user->sites_count > 0)
-                    <label class="flex gap-3 rounded-xl border border-danger-line bg-surface p-4 text-sm text-fg-muted">
-                        <input type="checkbox" name="delete_sites" value="1" required
-                            class="mt-1 rounded border-line-control text-danger-fg focus:ring-danger" @checked(old('delete_sites'))>
-                        <span>I understand this will delete all sites owned by this user and their hosted environments.</span>
-                    </label>
+                    <x-lifna::checkbox name="delete_sites" value="1" required :checked="(bool) old('delete_sites')"
+                        label="I understand this will delete all sites owned by this user and their hosted environments." />
                     @error('delete_sites')
                         <p class="text-sm text-danger-fg">{{ $message }}</p>
                     @enderror
                 @endif
 
                 <div>
-                    <label for="confirm" class="text-xs font-semibold uppercase tracking-wider text-fg-muted">Type DELETE USER</label>
-                    <input id="confirm" name="confirm" type="text" value="{{ old('confirm') }}" required
-                        class="mt-1 block w-full rounded-lg border-line-control text-sm shadow-sm focus:border-danger focus:ring-danger">
+                    <label for="confirm" class="text-sm font-medium text-fg">Type DELETE USER</label>
+                    <x-lifna::input id="confirm" name="confirm" type="text" value="{{ old('confirm') }}" required class="mt-1" />
                     @error('confirm')
                         <p class="mt-1 text-sm text-danger-fg">{{ $message }}</p>
                     @enderror

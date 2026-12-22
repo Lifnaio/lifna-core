@@ -27,6 +27,7 @@ test('environment shell controls render before their click handlers initialize',
 });
 
 test('environment tools call the browser terminal Console', function (): void {
+    config(['lifna.shell.token_secret' => 'token-secret', 'lifna.shell.webhook_secret' => 'webhook-secret']);
     $user = User::factory()->create(['account_type' => 'customer']);
     $site = Site::factory()->for($user)->create();
     $env = Environment::factory()->for($site)->create(['status' => 'active']);
@@ -34,7 +35,7 @@ test('environment tools call the browser terminal Console', function (): void {
     $this->actingAs($user)
         ->get(route('environments.show', [$site->slug, $env->slug]))
         ->assertOk()
-        ->assertSeeInOrder(['data-shell-open', 'Console', '</button>'], false)
+        ->assertSeeInOrder(['data-shell-open', 'Open console', 'id="shell-title"', 'Console'], false)
         ->assertDontSee('Close and reopen Shell', false);
 
     expect((new Action(['type' => 'shell']))->type_label)->toBe('Console session');
@@ -227,7 +228,7 @@ test('active deployment uses a compact chronological step timeline', function ()
         ->assertSee('Deploying to production')
         ->assertSee('data-operation-steps', false)
         ->assertSee('grid-cols-[32px_minmax(0,1fr)]', false)
-        ->assertSee('rounded-md bg-accent-soft px-3 text-accent-fg font-semibold', false)
+        ->assertSee('leading-6 text-fg font-semibold">Installing Composer dependencies', false)
         ->assertDontSee('bg-accent-soft px-3 py-2', false)
         ->assertSee('lifna:action-complete', false)
         ->assertSee('window.location.reload()', false)

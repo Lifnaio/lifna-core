@@ -9,7 +9,7 @@
         <span class="absolute left-0 top-7 h-px w-5 bg-subtle-active"></span>
     @endif
 
-    <div class="flex flex-col gap-3 rounded-xl border border-dashed border-line-control bg-surface px-4 py-4 sm:flex-row sm:items-center sm:justify-between">
+    <div class="flex flex-col gap-3 rounded-card border border-dashed border-line-control bg-surface px-4 py-4 sm:flex-row sm:items-center sm:justify-between">
         <div class="min-w-0">
             <div class="flex flex-wrap items-center gap-2">
                 <span
@@ -33,12 +33,11 @@
                     @if ($parentOptions->isNotEmpty())
                         <label class="inline-flex items-center gap-2 text-xs text-fg-muted">
                             <span>from</span>
-                            <select name="source"
-                                class="rounded-lg border-line bg-surface py-1 pl-2 pr-7 text-xs font-medium text-fg-muted shadow-sm focus:border-accent focus:ring-accent">
+                            <x-lifna::select name="source">
                                 @foreach ($parentOptions as $sourceEnv)
                                     <option value="{{ $sourceEnv->slug }}" @selected($sourceEnv->isProduction())>{{ $sourceEnv->name }}</option>
                                 @endforeach
-                            </select>
+                            </x-lifna::select>
                         </label>
                     @endif
                     <x-button variant="secondary" size="sm" icon="lucide:play">Activate</x-button>

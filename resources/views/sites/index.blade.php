@@ -106,14 +106,14 @@
                 <table class="min-w-full divide-y divide-line">
                     <thead class="bg-subtle">
                         <tr>
-                            <th class="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wider text-fg-muted">Site</th>
-                            <th class="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wider text-fg-muted">User</th>
-                            <th class="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wider text-fg-muted">Agency</th>
-                            <th class="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wider text-fg-muted">Status</th>
-                            <th class="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wider text-fg-muted">Envs</th>
-                            <th class="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wider text-fg-muted">Usage</th>
-                            <th class="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wider text-fg-muted">Updated</th>
-                            <th class="px-5 py-3 text-right text-xs font-semibold uppercase tracking-wider text-fg-muted">Actions</th>
+                            <th class="px-5 py-3 text-left text-xs text-fg-muted">Site</th>
+                            <th class="px-5 py-3 text-left text-xs text-fg-muted">User</th>
+                            <th class="px-5 py-3 text-left text-xs text-fg-muted">Agency</th>
+                            <th class="px-5 py-3 text-left text-xs text-fg-muted">Status</th>
+                            <th class="px-5 py-3 text-left text-xs text-fg-muted">Envs</th>
+                            <th class="px-5 py-3 text-left text-xs text-fg-muted">Usage</th>
+                            <th class="px-5 py-3 text-left text-xs text-fg-muted">Updated</th>
+                            <th class="px-5 py-3 text-right text-xs text-fg-muted">Actions</th>
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-line">

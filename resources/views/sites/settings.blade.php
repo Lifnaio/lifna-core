@@ -125,7 +125,7 @@
                 @endphp
                 <form id="email-settings" method="POST" action="{{ route('sites.email.save', $site->slug) }}" class="space-y-5">
                     @csrf
-                    <div data-email-status class="flex items-start gap-3 rounded-lg border px-4 py-3 text-sm {{ $emailStatus['box'] }}">
+                    <div data-email-status class="flex items-start gap-3 rounded-card border px-4 py-3 text-sm {{ $emailStatus['box'] }}">
                         <iconify-icon icon="{{ $emailStatus['icon'] }}" class="mt-0.5 text-lg"></iconify-icon>
                         <span class="min-w-0">
                             <span class="block font-medium break-words">{{ $emailStatus['title'] }}</span>
@@ -146,7 +146,7 @@
                         <legend class="mb-2 text-xs font-medium text-fg-muted">Send with</legend>
                         <div class="grid sm:grid-cols-2 gap-3">
                             <label
-                                class="flex items-start gap-3 rounded-lg border border-line px-4 py-3 cursor-pointer has-[:checked]:border-accent-line has-[:checked]:bg-accent-soft/40">
+                                class="flex items-start gap-3 rounded-card border border-line px-4 py-3 cursor-pointer has-[:checked]:border-accent-line has-[:checked]:bg-accent-soft/40">
                                 <input type="radio" name="mode" value="platform" @checked($emailMode === 'platform')
                                     class="mt-1 text-accent-fg focus:ring-accent">
                                 <span>
@@ -160,7 +160,7 @@
                                 </span>
                             </label>
                             <label
-                                class="flex items-start gap-3 rounded-lg border border-line px-4 py-3 cursor-pointer has-[:checked]:border-accent-line has-[:checked]:bg-accent-soft/40">
+                                class="flex items-start gap-3 rounded-card border border-line px-4 py-3 cursor-pointer has-[:checked]:border-accent-line has-[:checked]:bg-accent-soft/40">
                                 <input type="radio" name="mode" value="custom" @checked($emailMode === 'custom') class="mt-1 text-accent-fg focus:ring-accent">
                                 <span>
                                     <span class="block font-medium text-fg">My own SMTP server</span>
@@ -171,7 +171,7 @@
                     </fieldset>
 
                     <div data-email-platform-details class="space-y-5 {{ $emailMode === 'platform' ? '' : 'hidden' }}">
-                        <section class="rounded-lg border border-line" aria-labelledby="sending-domains-heading">
+                        <section class="rounded-card border border-line" aria-labelledby="sending-domains-heading">
                             <div class="flex flex-col gap-1 border-b border-line px-4 py-3">
                                 <h3 id="sending-domains-heading" class="text-sm font-semibold text-fg">Sending domain <span
                                         class="font-normal text-fg-muted">(optional)</span></h3>
@@ -224,7 +224,7 @@
 
                                     @if ($sendingDomain->registeredElsewhere())
                                         <div data-sending-domain-in-use
-                                            class="flex flex-col gap-3 rounded-lg border border-line bg-subtle px-3 py-3 text-xs text-fg sm:flex-row sm:items-center sm:justify-between">
+                                            class="flex flex-col gap-3 rounded-card border border-line bg-subtle px-3 py-3 text-xs text-fg sm:flex-row sm:items-center sm:justify-between">
                                             <span>{{ $sendingDomain->domain }} is already set up to send email from another account, often an older
                                                 hosting platform.
                                                 @if ($alternative)
@@ -240,12 +240,12 @@
                                         </div>
                                     @elseif ($sendingDomain->check_error)
                                         <p
-                                            class="flex items-start gap-1.5 rounded-lg border border-danger-line bg-danger-soft px-3 py-2 text-xs text-danger-fg">
+                                            class="flex items-start gap-1.5 rounded-card border border-danger-line bg-danger-soft px-3 py-2 text-xs text-danger-fg">
                                             <iconify-icon icon="lucide:x-circle" class="mt-0.5"></iconify-icon><span>{{ $sendingDomain->check_error }}</span>
                                         </p>
                                     @elseif ($sendingDomain->hasFailed() && $failing !== [])
                                         <p
-                                            class="flex items-start gap-1.5 rounded-lg border border-danger-line bg-danger-soft px-3 py-2 text-xs text-danger-fg">
+                                            class="flex items-start gap-1.5 rounded-card border border-danger-line bg-danger-soft px-3 py-2 text-xs text-danger-fg">
                                             <iconify-icon icon="lucide:x-circle"
                                                 class="mt-0.5"></iconify-icon><span>{{ count($failing) === 1 ? '1 record' : count($failing) . ' records' }}
                                                 didn't pass. Fix
@@ -258,7 +258,7 @@
                                     @endif
 
                                     @if ($records !== [] && !$sendingDomain->registeredElsewhere())
-                                        <details class="group overflow-hidden rounded-lg border border-line"
+                                        <details class="group overflow-hidden rounded-card border border-line"
                                             @unless ($sendingDomain->isVerified()) open @endunless>
                                             <summary
                                                 class="flex cursor-pointer list-none items-center gap-2 bg-subtle px-3 py-2 text-xs font-medium text-fg-muted">
@@ -327,9 +327,9 @@
                                 <div class="grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-start {{ $sendingDomains->isEmpty() ? '' : 'mt-3' }}">
                                     <label class="block">
                                         <span class="sr-only">Domain</span>
-                                        <input type="text" name="domain" form="sending-domain-add" value="{{ old('domain') }}"
+                                        <x-lifna::input type="text" name="domain" form="sending-domain-add" value="{{ old('domain') }}"
                                             placeholder="{{ $sendingDomains->isEmpty() ? $suggestedSendingDomain : 'notifications.example.com' }}"
-                                            autocomplete="off" spellcheck="false" class="w-full rounded-lg border-line-control shadow-sm text-sm font-mono">
+                                            autocomplete="off" spellcheck="false" class="font-mono" />
                                         <x-field-error :messages="$errors->sendingDomain->get('domain')" class="text-xs" />
                                     </label>
                                     <x-button :variant="$sendingDomains->isEmpty() ? 'primary' : 'secondary'" size="sm" icon="lucide:plus" form="sending-domain-add" class="sm:mt-0.5">Add
@@ -337,40 +337,38 @@
                                 </div>
                                 <label class="mt-2 flex items-center gap-2 text-xs text-fg-muted">
                                     Sent from
-                                    <select name="region" form="sending-domain-add"
-                                        class="rounded-md border-line py-0.5 pl-2 pr-7 text-xs text-fg-muted shadow-none">
+                                    <x-lifna::select name="region" form="sending-domain-add">
                                         @foreach (\App\Models\SiteSendingDomain::REGIONS as $value => $label)
                                             <option value="{{ $value }}" @selected(old('region', config('lifna.resend.region')) === $value)>{{ $label }}</option>
                                         @endforeach
-                                    </select>
+                                    </x-lifna::select>
                                 </label>
                             </details>
                         </section>
 
-                        <section class="rounded-lg border border-line p-4 space-y-4" aria-labelledby="sender-heading">
+                        <section class="rounded-card border border-line p-4 space-y-4" aria-labelledby="sender-heading">
                             <h3 id="sender-heading" class="text-sm font-semibold text-fg">Sender</h3>
                             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                                 <label class="block min-w-0">
                                     <span class="block text-xs font-medium text-fg-muted mb-1">From address</span>
                                     @if ($selectedSendingDomain)
                                         <span
-                                            class="flex rounded-lg border border-line-control shadow-sm focus-within:border-accent focus-within:ring-1 focus-within:ring-accent">
-                                            <input type="text" name="relay_from_local" value="{{ $relayFromLocal }}" autocomplete="off"
-                                                class="min-w-0 flex-1 rounded-l-lg border-0 text-sm focus:ring-0">
+                                            class="flex rounded-control border border-line-control focus-within:border-accent focus-within:ring-2 focus-within:ring-accent/25">
+                                            <x-lifna::input type="text" name="relay_from_local" value="{{ $relayFromLocal }}" autocomplete="off"
+                                                class="min-w-0 !border-0 focus:!ring-0" />
                                             <span data-sender-suffix
                                                 class="flex min-w-0 max-w-[65%] items-center truncate rounded-r-lg border-l border-line bg-subtle px-3 text-sm text-fg-muted">{{ '@' . $selectedSendingDomain->domain }}</span>
                                         </span>
                                         <x-field-error :messages="$errors->get('relay_from_local')" class="text-xs" />
                                     @else
-                                        <input type="text" value="{{ $site->relayFromAddress() }}" disabled
-                                            class="w-full rounded-lg border-line bg-subtle text-sm text-fg-muted shadow-sm">
+                                        <x-lifna::input type="text" value="{{ $site->relayFromAddress() }}" disabled />
                                         <span class="block text-xs text-fg-muted mt-1">Add a sending domain to send as your own address.</span>
                                     @endif
                                 </label>
                                 <label class="block min-w-0">
                                     <span class="block text-xs font-medium text-fg-muted mb-1">From name</span>
-                                    <input type="text" name="relay_from_name" value="{{ old('relay_from_name', $site->relay_from_name) }}"
-                                        placeholder="{{ $site->name }}" class="w-full rounded-lg border-line-control shadow-sm text-sm">
+                                    <x-lifna::input type="text" name="relay_from_name" value="{{ old('relay_from_name', $site->relay_from_name) }}"
+                                        placeholder="{{ $site->name }}" />
                                 </label>
                             </div>
 
@@ -379,7 +377,7 @@
                                     <iconify-icon icon="lucide:chevron-right" class="transition-transform group-open:rotate-90"></iconify-icon>
                                     Technical details
                                 </summary>
-                                <dl class="mt-2 divide-y divide-line rounded-lg border border-line">
+                                <dl class="mt-2 divide-y divide-line rounded-card border border-line">
                                     <div class="flex flex-col gap-1 px-3 py-2.5 sm:flex-row sm:items-center sm:justify-between">
                                         <dt class="text-fg-muted">Sending key</dt>
                                         <dd class="text-fg-muted sm:text-right">
@@ -400,47 +398,47 @@
                             </details>
                         </section>
                     </div>
-                    <div data-email-custom-details class="rounded-lg border border-line p-4 space-y-4 {{ $emailMode === 'custom' ? '' : 'hidden' }}">
+                    <div data-email-custom-details class="rounded-card border border-line p-4 space-y-4 {{ $emailMode === 'custom' ? '' : 'hidden' }}">
                         <h3 class="text-sm font-semibold text-fg">Custom SMTP details</h3>
                         <div class="grid sm:grid-cols-2 gap-3">
                             <label class="block">
                                 <span class="block text-xs font-medium text-fg-muted mb-1">Host</span>
-                                <input type="text" name="smtp_host" value="{{ old('smtp_host', $site->smtp_host) }}" placeholder="smtp.example.com"
-                                    class="w-full rounded-lg border-line-control shadow-sm text-sm font-mono">
+                                <x-lifna::input type="text" name="smtp_host" value="{{ old('smtp_host', $site->smtp_host) }}"
+                                    placeholder="smtp.example.com" class="font-mono" />
                             </label>
                             <label class="block">
                                 <span class="block text-xs font-medium text-fg-muted mb-1">Port</span>
-                                <input type="number" name="smtp_port" value="{{ old('smtp_port', $site->smtp_port ?: 587) }}"
-                                    class="w-full rounded-lg border-line-control shadow-sm text-sm font-mono">
+                                <x-lifna::input type="number" name="smtp_port" value="{{ old('smtp_port', $site->smtp_port ?: 587) }}"
+                                    class="font-mono" />
                             </label>
                             <label class="block">
                                 <span class="block text-xs font-medium text-fg-muted mb-1">Username</span>
-                                <input type="text" name="smtp_username" value="{{ old('smtp_username', $site->smtp_username) }}" autocomplete="off"
-                                    class="w-full rounded-lg border-line-control shadow-sm text-sm font-mono">
+                                <x-lifna::input type="text" name="smtp_username" value="{{ old('smtp_username', $site->smtp_username) }}"
+                                    autocomplete="off" class="font-mono" />
                             </label>
                             <label class="block">
                                 <span class="block text-xs font-medium text-fg-muted mb-1">Password</span>
-                                <input type="password" name="smtp_password"
+                                <x-lifna::input type="password" name="smtp_password"
                                     placeholder="{{ $site->smtp_password ? 'Leave blank to keep current password' : '' }}" autocomplete="new-password"
-                                    class="w-full rounded-lg border-line-control shadow-sm text-sm font-mono">
+                                    class="font-mono" />
                             </label>
                             <label class="block">
                                 <span class="block text-xs font-medium text-fg-muted mb-1">Encryption</span>
-                                <select name="smtp_encryption" class="w-full rounded-lg border-line-control shadow-sm text-sm">
+                                <x-lifna::select name="smtp_encryption">
                                     @foreach (['tls' => 'TLS (STARTTLS)', 'ssl' => 'SSL/TLS', 'none' => 'None'] as $value => $label)
                                         <option value="{{ $value }}" @selected(old('smtp_encryption', $site->smtp_encryption ?: 'tls') === $value)>{{ $label }}</option>
                                     @endforeach
-                                </select>
+                                </x-lifna::select>
                             </label>
                             <label class="block">
                                 <span class="block text-xs font-medium text-fg-muted mb-1">From address</span>
-                                <input type="email" name="smtp_from_address" value="{{ old('smtp_from_address', $site->smtp_from_address) }}"
-                                    placeholder="noreply@example.com" class="w-full rounded-lg border-line-control shadow-sm text-sm">
+                                <x-lifna::input type="email" name="smtp_from_address" value="{{ old('smtp_from_address', $site->smtp_from_address) }}"
+                                    placeholder="noreply@example.com" />
                             </label>
                             <label class="block sm:col-span-2">
                                 <span class="block text-xs font-medium text-fg-muted mb-1">From name</span>
-                                <input type="text" name="smtp_from_name" value="{{ old('smtp_from_name', $site->smtp_from_name) }}"
-                                    placeholder="{{ $site->name }}" class="w-full rounded-lg border-line-control shadow-sm text-sm">
+                                <x-lifna::input type="text" name="smtp_from_name" value="{{ old('smtp_from_name', $site->smtp_from_name) }}"
+                                    placeholder="{{ $site->name }}" />
                             </label>
                         </div>
                     </div>
@@ -512,7 +510,7 @@
                 <form method="POST" action="{{ route('security-updates.settings', $site->slug) }}" class="space-y-4">
                     @csrf
                     <input type="hidden" name="pilot_security_updates_enabled" value="0">
-                    <label class="flex items-start gap-3 cursor-pointer rounded-xl border border-line bg-subtle px-4 py-3 text-sm">
+                    <label class="flex items-start gap-3 cursor-pointer rounded-card border border-line bg-subtle px-4 py-3 text-sm">
                         <input type="checkbox" name="pilot_security_updates_enabled" value="1" @checked(old('pilot_security_updates_enabled', $site->pilot_security_updates_enabled))
                             class="mt-0.5 rounded border-line-control text-accent-fg focus:ring-accent">
                         <span>
@@ -533,7 +531,7 @@
                 <form method="POST" action="{{ route('sites.access.save', $site->slug) }}" class="space-y-4">
                     @csrf
                     <input type="hidden" name="hide_from_search_engines" value="0">
-                    <label class="flex items-start gap-3 text-sm cursor-pointer rounded-xl border border-line bg-subtle px-4 py-3">
+                    <label class="flex items-start gap-3 text-sm cursor-pointer rounded-card border border-line bg-subtle px-4 py-3">
                         <input type="checkbox" name="hide_from_search_engines" value="1" @checked(old('hide_from_search_engines', $site->hide_from_search_engines))
                             class="mt-0.5 rounded border-line-control text-accent-fg focus:ring-accent">
                         <span>
@@ -547,8 +545,7 @@
                         <span class="block text-xs text-fg-muted mt-0.5 mb-2">
                             {{ $accessRestricted ? 'Only these addresses can view the site.' : 'Anyone can view the site. Add addresses to restrict access.' }}
                         </span>
-                        <textarea name="access_allowed_ips" rows="4"
-                            class="w-full rounded-lg border-line-control shadow-sm focus:border-accent focus:ring-accent text-sm font-mono">{{ $accessAllowedIpsText }}</textarea>
+                        <x-lifna::textarea name="access_allowed_ips" rows="4" class="font-mono">{{ $accessAllowedIpsText }}</x-lifna::textarea>
                         <span class="block text-xs text-fg-muted mt-1">One per line. Supports IPv4, IPv6, and CIDR ranges, for example
                             <code class="font-mono">203.0.113.10</code> or <code class="font-mono">198.51.100.0/24</code>.</span>
                         @error('access_allowed_ips')
@@ -574,8 +571,7 @@
                     @method('PATCH')
                     <label class="block flex-1">
                         <span class="block text-xs font-medium text-fg-muted mb-1">Site name</span>
-                        <input type="text" name="site_name" value="{{ old('site_name', $site->name) }}" required maxlength="80"
-                            class="block w-full rounded-lg border-line-control shadow-sm focus:border-accent focus:ring-accent text-sm">
+                        <x-lifna::input type="text" name="site_name" value="{{ old('site_name', $site->name) }}" required maxlength="80" />
                         @error('site_name')
                             <span class="mt-1 block text-xs text-danger-fg">{{ $message }}</span>
                         @enderror
@@ -596,7 +592,7 @@
                         @method('PATCH')
                         <label class="block flex-1">
                             <span class="block text-xs font-medium text-fg-muted mb-1">Owned by</span>
-                            <select name="team_id" class="block w-full rounded-lg border-line-control shadow-sm focus:border-accent focus:ring-accent text-sm">
+                            <x-lifna::select name="team_id">
                                 <option value="" @selected(!$site->team_id)>{{ $site->user?->name ?? 'Creator' }} (personal)</option>
                                 @foreach ($teamChoices as $choice)
                                     <option value="{{ $choice->id }}" @selected($site->team_id === $choice->id)>{{ $choice->name }}</option>
@@ -604,7 +600,7 @@
                                 @if ($site->team && !$teamChoices->contains('id', $site->team_id))
                                     <option value="{{ $site->team_id }}" selected>{{ $site->team->name }}</option>
                                 @endif
-                            </select>
+                            </x-lifna::select>
                         </label>
                         <x-button variant="primary" size="sm" icon="lucide:arrow-right-left" class="sm:mb-0.5">Move site</x-button>
                     </form>

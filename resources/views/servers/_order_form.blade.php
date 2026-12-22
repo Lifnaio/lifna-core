@@ -221,20 +221,20 @@
                 @if ($forAdmin)
                     <div>
                         <x-label for="pool">Role</x-label>
-                        <select id="pool" name="pool" class="w-full rounded-control border-line-control bg-surface text-sm">
+                        <x-lifna::select id="pool" name="pool">
                             @foreach (\App\Models\Server::ROLES as $value => $label)
                                 <option value="{{ $value }}" @selected(old('pool', 'shared') === $value)>{{ $label }}</option>
                             @endforeach
-                        </select>
+                        </x-lifna::select>
                         <p class="mt-1 text-xs text-fg-muted">New sites go to the shared pool. A role keeps a Pod to production or to previews.</p>
                     </div>
                 @elseif (!empty($agency) && $allowConnect)
                     <div data-provider-fields="manual">
                         <x-label for="owner">Belongs to</x-label>
-                        <select id="owner" name="owner" class="w-full rounded-control border-line-control bg-surface text-sm">
+                        <x-lifna::select id="owner" name="owner">
                             <option value="me" @selected(old('owner') === 'me')>Me</option>
                             <option value="agency" @selected(old('owner', 'agency') === 'agency')>{{ $agency->name }} (all agency sites)</option>
-                        </select>
+                        </x-lifna::select>
                     </div>
                 @endif
             </div>

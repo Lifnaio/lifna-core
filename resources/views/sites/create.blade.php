@@ -37,7 +37,6 @@
     $recommendedServer = $pooledOffered ? ($readyServers->count() === 1 ? $readyServers->first() : null) : $readyServers->sortBy('environments_count')->first();
     $selectedServer = (int) old('server_id', $requestedServer?->id ?? ($recommendedServer?->id ?? 0));
     $sharedPrice = '£' . number_format(config('lifna.base_price_pence') / 100, 0);
-    $inputClass = 'block w-full rounded-control border-line-control bg-surface text-sm shadow-surface focus:border-accent focus:ring-accent';
     $sharedHostingText = 'Shared hosting. Free while you build, ' . $sharedPrice . ' a month once you add a custom domain and go live.';
     $openDefaults =
         ($pooledOffered && ($selectedHosting === 'dedicated' || $sharedRefusal)) ||
@@ -100,9 +99,9 @@
                             <div class="relative">
                                 <iconify-icon class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-fg-subtle" icon="lucide:search"
                                     aria-hidden="true"></iconify-icon>
-                                <input type="text" id="github_repository_search" role="combobox" aria-expanded="false" aria-controls="github_repository_list"
-                                    aria-autocomplete="list" autocomplete="off" placeholder="Search your repositories" value="{{ $selectedGithubRepository }}"
-                                    class="{{ $inputClass }} pl-9">
+                                <x-lifna::input type="text" id="github_repository_search" role="combobox" aria-expanded="false"
+                                    aria-controls="github_repository_list" aria-autocomplete="list" autocomplete="off" placeholder="Search your repositories"
+                                    value="{{ $selectedGithubRepository }}" class="pl-9" />
                             </div>
                             <ul id="github_repository_list" role="listbox"
                                 class="mt-1 hidden max-h-72 w-full overflow-auto rounded-control border border-line bg-surface py-1 text-sm shadow-surface">

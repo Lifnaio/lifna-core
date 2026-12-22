@@ -46,7 +46,7 @@
         </div>
 
         <div id="shell-secret-pill"
-            class="hidden absolute bottom-8 left-1/2 -translate-x-1/2 bg-warning-solid text-warning-on text-xs font-medium px-3 py-1.5 rounded-full shadow-lg">
+            class="hidden absolute bottom-8 left-1/2 -translate-x-1/2 bg-warning-solid text-warning-on text-xs font-medium px-3 py-1.5 rounded-full shadow-overlay">
             Looks like a secret on this line. Ctrl+U clears it.
         </div>
     </div>

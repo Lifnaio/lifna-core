@@ -143,7 +143,8 @@
         @else
             <x-lifna::card>
                 <h2 class="text-sm font-semibold text-fg">Where these go</h2>
-                <p class="mt-1 text-xs text-fg-muted">Every environment gets site-wide variables unless it sets its own value. Environments pick up changes on
+                <p class="mt-1 text-xs text-fg-muted">Every environment gets site-wide variables unless it sets its own value, and that includes previews built
+                    from pull requests. Keep Production's own passwords and keys under Production, not here. Environments pick up changes on
                     their next
                     restart.</p>
             </x-lifna::card>

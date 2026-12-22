@@ -7,7 +7,7 @@
         <p class="text-xs text-fg-muted font-medium">{{ $stat['label'] }}</p>
         <p class="text-2xl font-bold text-fg mt-0.5 tabular-nums">{{ $stat['value'] }}</p>
     </div>
-    <div class="w-9 h-9 rounded-lg flex items-center justify-center flex-shrink-0 {{ $toneRing[$stat['tone']] ?? $toneRing['neutral'] }}" aria-hidden="true">
+    <div class="w-9 h-9 rounded-control flex items-center justify-center flex-shrink-0 {{ $toneRing[$stat['tone']] ?? $toneRing['neutral'] }}" aria-hidden="true">
         <iconify-icon icon="{{ $stat['icon'] }}" class="text-lg"></iconify-icon>
     </div>
 </div>

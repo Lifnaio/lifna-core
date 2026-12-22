@@ -82,9 +82,9 @@
                                             @foreach ([['management_fee_percent', 'Management fee %', $row['user']->management_fee_percent, $defaults->managementPercent], ['management_fee_minimum', 'Minimum fee £', $row['user']->management_fee_minimum_pence !== null ? $row['user']->management_fee_minimum_pence / 100 : null, $defaults->managementMinimumPence / 100], ['cover_margin_percent', '24/7 cover margin %', $row['user']->cover_margin_percent, $defaults->coverMarginPercent]] as [$name, $label, $value, $placeholder])
                                                 <div>
                                                     <x-label :for="$name . '-' . $row['user']->id">{{ $label }}</x-label>
-                                                    <input id="{{ $name }}-{{ $row['user']->id }}" name="{{ $name }}" type="number"
-                                                        step="0.01" min="0" value="{{ $value }}" placeholder="{{ $placeholder }} (standard)"
-                                                        class="w-full rounded-lg border-line text-sm">
+                                                    <x-lifna::input id="{{ $name }}-{{ $row['user']->id }}" name="{{ $name }}" type="number"
+                                                        step="0.01" min="0" value="{{ $value }}"
+                                                        placeholder="{{ $placeholder }} (standard)" />
                                                 </div>
                                             @endforeach
                                             <p class="text-xs text-fg-muted">Leave a box empty to use the standard rate.</p>

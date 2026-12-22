@@ -89,10 +89,6 @@
         default => 'Working',
     };
 
-    $quickButton =
-        'inline-flex items-center justify-center gap-2 rounded-lg border border-line bg-surface px-3.5 py-2 text-sm font-semibold text-fg shadow-sm transition-colors hover:border-line-control hover:bg-subtle focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-50';
-    $quickPrimary =
-        'inline-flex items-center justify-center gap-2 rounded-lg bg-accent-solid px-4 py-2 text-sm font-semibold text-accent-on shadow-sm shadow-purple-900/15 transition-colors hover:bg-accent-solid-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-50';
 @endphp
 
 <x-app-layout :title="$env->label() . ' · ' . $site->name" :currentSite="$site">

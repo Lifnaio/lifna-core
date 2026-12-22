@@ -115,25 +115,25 @@
                     </label>
                     <div>
                         <x-label for="autoscale_max_server_type">Never go above</x-label>
-                        <select id="autoscale_max_server_type" name="autoscale_max_server_type" class="w-full rounded-lg border-line text-sm">
+                        <x-lifna::select id="autoscale_max_server_type" name="autoscale_max_server_type">
                             <option value="">No limit</option>
                             @foreach ($sizes as $size)
                                 <option value="{{ $size['name'] }}" @selected(old('autoscale_max_server_type', $server->autoscale_max_server_type) === $size['name'])>
                                     {{ $size['label'] }} (£{{ number_format($size['price_pence'] / 100, 2) }} / month)</option>
                             @endforeach
-                        </select>
+                        </x-lifna::select>
                         @error('autoscale_max_server_type')
                             <p class="mt-1 text-sm text-danger-fg">{{ $message }}</p>
                         @enderror
                     </div>
                     <div>
                         <x-label for="autoscale_window_hour">Resize window (UTC)</x-label>
-                        <select id="autoscale_window_hour" name="autoscale_window_hour" class="w-full rounded-lg border-line text-sm">
+                        <x-lifna::select id="autoscale_window_hour" name="autoscale_window_hour">
                             @for ($hour = 0; $hour < 24; $hour++)
                                 <option value="{{ $hour }}" @selected((int) old('autoscale_window_hour', $server->autoscale_window_hour) === $hour)>
                                     {{ sprintf('%02d:00 to %02d:00', $hour, ($hour + 1) % 24) }}</option>
                             @endfor
-                        </select>
+                        </x-lifna::select>
                         <p class="mt-1 text-xs text-fg-muted">Sites are offline for a few minutes during a resize, so pick a quiet hour.</p>
                     </div>
                     <x-button type="submit" variant="secondary" class="w-full">Save auto resize</x-button>

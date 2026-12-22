@@ -121,7 +121,7 @@
                                     const link = document.createElement('a');
                                     link.href = data.download_url;
                                     link.className =
-                                        'inline-flex rounded-lg bg-accent-solid px-4 py-2 text-sm font-semibold text-accent-on hover:bg-accent-solid-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent';
+                                        'inline-flex rounded-control bg-accent-solid px-4 py-2 text-sm font-semibold text-accent-on hover:bg-accent-solid-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent';
                                     link.textContent = 'Download export';
                                     document.querySelector('[data-export-result]').append(link);
                                 }

@@ -10,7 +10,7 @@
         <nav class="flex flex-wrap gap-2" aria-label="Filter issues">
             @foreach (['open' => 'Open', 'resolved' => 'Resolved', 'ignored' => 'Ignored', 'all' => 'All'] as $value => $label)
                 <a href="{{ route('environments.issues', [$site->slug, $env->slug, 'status' => $value]) }}" @class([
-                    'px-3 py-1.5 rounded-lg text-sm font-medium border',
+                    'px-3 py-1.5 rounded-control text-sm font-medium border',
                     'bg-accent-solid text-accent-on border-accent' => $status === $value,
                     'bg-surface text-fg-muted border-line hover:bg-subtle' =>
                         $status !== $value,

@@ -47,12 +47,11 @@
                         confirmLabel="Move" confirmTone="warning" :action="route('admin.environments.move', $env)">
                         <x-slot:form>
                             <label for="move-env-{{ $env->id }}-server" class="sr-only">Server</label>
-                            <select id="move-env-{{ $env->id }}-server" name="server_id" required
-                                class="mr-2 rounded-lg border-line-control py-2 text-sm focus:border-accent focus:ring-accent">
+                            <x-lifna::select id="move-env-{{ $env->id }}-server" name="server_id" required class="mr-2">
                                 @foreach ($row['targets'] as $target)
                                     <option value="{{ $target->id }}">{{ $target->name }} · {{ $target->roleLabel() }}</option>
                                 @endforeach
-                            </select>
+                            </x-lifna::select>
                         </x-slot:form>
                     </x-confirm-modal>
                 @elseif ($row['refusal'])

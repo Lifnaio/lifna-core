@@ -18,8 +18,8 @@
     <form method="POST" action="{{ route('sites.integrations.update', [$site->slug, 'logzio']) }}" class="space-y-4" data-integration="logzio">
         @csrf
         @method('PUT')
-        <div class="flex items-center gap-3 rounded-xl border border-line bg-subtle px-4 py-3">
-            <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-surface ring-1 ring-line">
+        <div class="flex items-center gap-3 rounded-card border border-line bg-subtle px-4 py-3">
+            <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-control bg-surface ring-1 ring-line">
                 <x-lifna::brand-logo brand="logzio" size="lg" />
             </span>
             <span class="min-w-0 text-sm">
@@ -32,28 +32,28 @@
         <div class="grid gap-4 sm:grid-cols-2">
             <label class="block sm:col-span-2">
                 <span class="block text-xs font-medium text-fg-muted mb-1">Log shipping token</span>
-                <input type="password" name="secret" autocomplete="off" spellcheck="false"
+                <x-lifna::input type="password" name="secret" autocomplete="off" spellcheck="false"
                     placeholder="{{ $logzio ? 'Saved ' . $logzio->maskedSecret() . ' · leave blank to keep' : 'Paste the token from Logz.io' }}"
-                    class="w-full rounded-lg border-line-control shadow-sm text-sm font-mono focus:border-accent focus:ring-accent">
+                    class="font-mono" />
                 <span class="block text-xs text-fg-muted mt-1">In Logz.io, open Settings, then Manage tokens, then Data shipping tokens.
                     <a href="{{ \App\Enums\IntegrationProvider::Logzio->docsUrl() }}" target="_blank" rel="noopener"
                         class="font-medium text-accent-fg hover:text-accent-fg">Where to find it</a></span>
             </label>
             <label class="block">
                 <span class="block text-xs font-medium text-fg-muted mb-1">Account region</span>
-                <select name="region" class="w-full rounded-lg border-line-control shadow-sm text-sm focus:border-accent focus:ring-accent">
+                <x-lifna::select name="region">
                     @foreach (\App\Models\SiteIntegration::LOGZIO_REGIONS as $value => $region)
                         <option value="{{ $value }}" @selected(old('region', $logzio?->logzioRegion() ?? 'us') === $value)>{{ $region['label'] }}</option>
                     @endforeach
-                </select>
+                </x-lifna::select>
             </label>
             <label class="block">
                 <span class="block text-xs font-medium text-fg-muted mb-1">Ship logs at or above</span>
-                <select name="min_level" class="w-full rounded-lg border-line-control shadow-sm text-sm focus:border-accent focus:ring-accent">
+                <x-lifna::select name="min_level">
                     @foreach (['error' => 'Error', 'warning' => 'Warning (recommended)', 'notice' => 'Notice', 'info' => 'Info', 'debug' => 'Debug (noisy)'] as $value => $label)
                         <option value="{{ $value }}" @selected(old('min_level', $logzio?->logzioMinLevel() ?? 'warning') === $value)>{{ $label }}</option>
                     @endforeach
-                </select>
+                </x-lifna::select>
             </label>
         </div>
         @if ($errors->has('secret') && old('region'))
@@ -106,9 +106,9 @@
 
     <div class="space-y-4">
         @if (config('lifna.performance.enabled'))
-            <div class="flex flex-col gap-3 rounded-xl border border-line bg-subtle px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+            <div class="flex flex-col gap-3 rounded-card border border-line bg-subtle px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
                 <div class="flex items-center gap-3">
-                    <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-surface ring-1 ring-line">
+                    <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-control bg-surface ring-1 ring-line">
                         <iconify-icon icon="lucide:gauge" class="text-lg text-accent-fg"></iconify-icon>
                     </span>
                     <span class="min-w-0 text-sm">
@@ -125,9 +125,9 @@
 
         @if ($newRelicAvailable)
             <form method="POST" action="{{ route('sites.integrations.update', [$site->slug, 'newrelic']) }}"
-                class="space-y-4 rounded-xl border border-line px-4 py-4" data-integration="newrelic">
+                class="space-y-4 rounded-card border border-line px-4 py-4" data-integration="newrelic">
                 <div class="flex items-center gap-3">
-                    <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-surface ring-1 ring-line">
+                    <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-control bg-surface ring-1 ring-line">
                         <x-lifna::brand-logo brand="newrelic" size="lg" />
                     </span>
                     <span class="min-w-0 text-sm">
@@ -140,9 +140,9 @@
                 </div>
                 <label class="block">
                     <span class="block text-xs font-medium text-fg-muted mb-1">License key</span>
-                    <input type="password" name="secret" autocomplete="off" spellcheck="false"
+                    <x-lifna::input type="password" name="secret" autocomplete="off" spellcheck="false"
                         placeholder="{{ $newRelic ? 'Saved ' . $newRelic->maskedSecret() . ' · leave blank to keep' : 'Paste your 40-character ingest license key' }}"
-                        class="w-full rounded-lg border-line-control shadow-sm text-sm font-mono focus:border-accent focus:ring-accent">
+                        class="font-mono" />
                     <span class="block text-xs text-fg-muted mt-1">
                         <a href="{{ \App\Enums\IntegrationProvider::NewRelic->docsUrl() }}" target="_blank" rel="noopener"
                             class="inline-block py-1 font-medium text-accent-fg hover:underline">Where to find it</a></span>
