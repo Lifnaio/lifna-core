@@ -3,7 +3,7 @@
 
 <h2>Install</h2>
 <p>On macOS or Linux, with Homebrew:</p>
-<pre><code>brew install lifnaio/tap/lifna</code></pre>
+<pre tabindex="0"><code>brew install lifnaio/tap/lifna</code></pre>
 <p>For the install script and Windows downloads, see the <a href="https://github.com/Lifnaio/lifna-cli#install" target="_blank" rel="noopener">lifna-cli
         README</a>.</p>
 
@@ -18,7 +18,7 @@
 <h2>Common commands</h2>
 <p>Environments are named <code>site.environment</code>, such as <code>my-site.main</code> for production. Each environment's <strong>Connection info</strong>
     card shows the exact commands.</p>
-<pre><code>lifna sites                        # your sites and environments
+<pre tabindex="0"><code>lifna sites                        # your sites and environments
 lifna shell my-site.main           # open a shell
 lifna drush my-site.main status    # run any Drush command
 lifna db pull my-site.main         # download a database dump
