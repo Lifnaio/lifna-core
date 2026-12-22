@@ -163,7 +163,7 @@
             <div data-site-details class="space-y-6 {{ $readyForDetails ? '' : 'hidden' }}">
                 @unless ($pooledOffered)
                     <x-lifna::card title="Where it runs" :level="2" data-where-it-runs
-                        subtitle="Every site runs on a server of yours. Several sites can share one, and you pay the provider's price for it.">
+                        subtitle="Every site runs on a server of yours. Several sites can share one. Its cost is separate from your Lifna plan.">
                         <input type="radio" name="hosting" value="dedicated" checked class="sr-only" tabindex="-1" aria-hidden="true">
                         @include('sites.partials.create-server-picker')
                     </x-lifna::card>

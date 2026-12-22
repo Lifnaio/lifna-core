@@ -122,6 +122,10 @@
     <script @if (\Illuminate\Support\Facades\Vite::cspNonce()) nonce="{{ \Illuminate\Support\Facades\Vite::cspNonce() }}" @endif>
         (function() {
             const share = document.querySelector('[data-share-link]');
+            // On a phone the log is taller than its box, so open it at the line that stopped the deploy.
+            const stopped = document.querySelector('#deployment-log [data-log-first-error]');
+            const log = stopped?.closest('[data-log-body]');
+            if (log) log.scrollTop += stopped.getBoundingClientRect().bottom - log.getBoundingClientRect().bottom + 40;
             // Sharing from the device is only offered where the browser supports it.
             if (share && navigator.share) share.hidden = false;
             document.addEventListener('click', event => {
