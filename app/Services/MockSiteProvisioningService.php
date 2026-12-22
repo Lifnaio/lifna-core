@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Models\Environment;
+use App\Models\EnvironmentWorker;
 use App\Models\Site;
 use Illuminate\Support\Facades\Log;
 
@@ -214,6 +215,27 @@ class MockSiteProvisioningService extends SiteProvisioningService
     public function removeWorkers(Environment $env): array
     {
         return ['success' => true, 'output' => '[MOCK] workers removed', 'exit_code' => 0];
+    }
+
+    public function supportsWorkers(Environment $env): bool
+    {
+        return true;
+    }
+
+    public function workerLogs(Environment $env, EnvironmentWorker $worker, int $lines = 200): array
+    {
+        if (! $worker->enabled || $env->status === 'paused') {
+            return ['success' => true, 'output' => ''];
+        }
+        $start = now()->subMinutes(3);
+        $output = ['[MOCK] Simulated output.'];
+        foreach (range(0, 5) as $i) {
+            $at = $start->copy()->addSeconds($i * 30)->format('H:i:s');
+            $output[] = "{$at} > {$worker->commandLine()}";
+            $output[] = "{$at} [notice] Processed " . (($i * 7) % 5 + 1) . ' items.';
+        }
+
+        return ['success' => true, 'output' => implode("\n", array_slice($output, -$lines))];
     }
 
     public function workerStatuses(Environment $env): array

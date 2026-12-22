@@ -49,11 +49,11 @@ class CronDescription
     }
 
     /**
-     * The next few times an expression runs, for showing beside the schedule picker.
+     * The next few times an expression runs, dated only when not today, for showing beside the schedule picker.
      *
      * @return list<string>
      */
-    public static function nextRuns(string $expression, int $count = 3): array
+    public static function nextRuns(string $expression, int $count = 3, string $timezone = 'UTC'): array
     {
         if (! CronExpression::isValidExpression($expression)) {
             return [];
@@ -61,7 +61,8 @@ class CronDescription
         $runs = [];
         $cron = new CronExpression($expression);
         for ($i = 0; $i < $count; $i++) {
-            $runs[] = $cron->getNextRunDate(now(), $i)->format('j M, H:i');
+            $run = $cron->getNextRunDate(now(), $i, false, $timezone);
+            $runs[] = $run->format($run->format('Y-m-d') === now($timezone)->format('Y-m-d') ? 'H:i' : 'j M H:i');
         }
 
         return $runs;

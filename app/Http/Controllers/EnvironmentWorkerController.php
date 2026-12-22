@@ -99,6 +99,7 @@ class EnvironmentWorkerController extends Controller
                     $fail('Use a cron expression with five fields, such as */15 * * * *.');
                 }
             }],
+            'timezone' => ['nullable', 'string', 'timezone:all'],
             'time_limit' => ['nullable', 'integer', 'min:0', 'max:3600'],
             'sleep' => ['nullable', 'integer', 'min:0', 'max:3600'],
             'processes' => ['nullable', 'integer', 'min:1', 'max:' . $processRoom],
@@ -117,7 +118,7 @@ class EnvironmentWorkerController extends Controller
         if ($worker->isSchedule()) {
             $next = $worker->nextRunAt();
 
-            return "Scheduled job {$verb}." . ($worker->enabled && $next ? ' Next run ' . $next->format('j M, H:i') . ' UTC.' : '');
+            return "Scheduled job {$verb}." . ($worker->enabled && $next ? ' Next run ' . $next->format('j M, H:i') . ' ' . $worker->scheduleTimezone() . '.' : '');
         }
 
         return ucfirst($worker->typeLabel()) . " {$verb}." . ($env->status === 'active' ? ' Workers on ' . $env->name . ' are restarting with the change.' : ' It starts when ' . $env->name . ' is running.');

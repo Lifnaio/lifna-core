@@ -9,6 +9,7 @@ use App\Jobs\RunScheduledWorkerJob;
 use App\Jobs\SyncEnvironmentWorkersJob;
 use App\Models\Environment;
 use App\Models\EnvironmentWorker;
+use App\Models\EnvironmentWorkerRun;
 use App\Models\Site;
 use App\Models\User;
 use Closure;
@@ -105,6 +106,46 @@ class EnvironmentWorkerService
         }
     }
 
+    /**
+     * Where a continuous worker stands, from the states of its process containers.
+     *
+     * @param  array<int, array<int, string>>  $statuses
+     * @return array{key: string, tone: string, label: string}
+     */
+    public function workerState(EnvironmentWorker $worker, Environment $env, array $statuses): array
+    {
+        $states = collect($statuses[$worker->id] ?? []);
+        $running = $states->filter(fn (string $state): bool => $state === 'running')->count();
+        $stopped = $states->filter(fn (string $state): bool => in_array($state, ['exited', 'dead'], true))->count();
+
+        return match (true) {
+            ! $worker->enabled => ['key' => 'paused', 'tone' => 'neutral', 'label' => 'Paused'],
+            ! $this->provisioner->supportsWorkers($env) => ['key' => 'unsupported', 'tone' => 'neutral', 'label' => 'Not available on this server'],
+            $env->status !== 'active' => ['key' => 'waiting', 'tone' => 'neutral', 'label' => 'Starts with ' . $env->label()],
+            $running === $worker->processes => ['key' => 'running', 'tone' => 'success', 'label' => 'Running'],
+            $states->contains('restarting') => ['key' => 'restarting', 'tone' => 'warning', 'label' => 'Restarting'],
+            $stopped > 0 && $running === 0 => ['key' => 'failed', 'tone' => 'danger', 'label' => 'Stopped'],
+            $running > 0 => ['key' => 'partial', 'tone' => 'warning', 'label' => "{$running} of {$worker->processes} running"],
+            default => ['key' => 'starting', 'tone' => 'warning', 'label' => 'Starting'],
+        };
+    }
+
+    /**
+     * Where a scheduled job stands, from its latest run.
+     *
+     * @return array{key: string, tone: string, label: string}
+     */
+    public function jobState(EnvironmentWorker $job, ?EnvironmentWorkerRun $latest = null): array
+    {
+        return match (true) {
+            ! $job->enabled => ['key' => 'paused', 'tone' => 'neutral', 'label' => 'Paused'],
+            $latest?->status === 'running' && $latest->started_at->greaterThan(now()->subMinutes(20)) => ['key' => 'running', 'tone' => 'info', 'label' => 'Running now'],
+            $job->last_run_at === null => ['key' => 'never', 'tone' => 'neutral', 'label' => 'Not run yet'],
+            $job->last_run_ok === false => ['key' => 'failed', 'tone' => 'danger', 'label' => 'Last run failed'],
+            default => ['key' => 'succeeded', 'tone' => 'success', 'label' => 'Last run succeeded'],
+        };
+    }
+
     public function dispatchDueSchedules(?\DateTimeInterface $at = null): int
     {
         $at ??= now();
@@ -126,7 +167,7 @@ class EnvironmentWorkerService
     }
 
     /** @return array{success: bool, output: string, skipped: bool} */
-    public function runSchedule(EnvironmentWorker $worker): array
+    public function runSchedule(EnvironmentWorker $worker, string $trigger = 'schedule', ?int $userId = null): array
     {
         $env = $worker->environment;
         if (! $env instanceof Environment) {
@@ -136,8 +177,17 @@ class EnvironmentWorkerService
         // A run that outlasts its interval would otherwise start a second copy on top of itself.
         $lock = Cache::lock("environment-worker-schedule-{$worker->id}", 900);
         if (! $lock->get()) {
+            $worker->runs()->create([
+                'trigger' => $trigger, 'user_id' => $userId, 'status' => 'skipped', 'started_at' => now(), 'finished_at' => now(),
+                'duration_seconds' => 0, 'output' => 'Skipped: the previous run is still going.',
+            ]);
+
             return ['success' => true, 'output' => 'The previous run is still going.', 'skipped' => true];
         }
+
+        // Holding the lock means nothing else is running, so a run still marked as running was cut off.
+        $worker->runs()->where('status', 'running')->update(['status' => 'failed', 'finished_at' => now(), 'output' => 'This run was interrupted before it finished.']);
+        $run = $worker->runs()->create(['trigger' => $trigger, 'user_id' => $userId, 'status' => 'running', 'started_at' => now()]);
 
         try {
             try {
@@ -146,16 +196,55 @@ class EnvironmentWorkerService
                 $result = ['success' => false, 'output' => $e->getMessage()];
             }
             $output = trim(is_scalar($result['output']) ? (string) $result['output'] : '');
+            $kept = mb_substr((new LogRedactor)->redact($output), -4000);
             $worker->update([
                 'last_run_at' => now(),
                 'last_run_ok' => $result['success'],
-                'last_run_output' => mb_substr($output, -4000),
+                'last_run_output' => $kept,
             ]);
+            $run->update([
+                'status' => $result['success'] ? 'succeeded' : 'failed',
+                'finished_at' => now(),
+                'duration_seconds' => (int) $run->started_at->diffInSeconds(now(), true),
+                'output' => $kept,
+            ]);
+            $this->pruneRuns($worker);
 
             return ['success' => $result['success'], 'output' => $output, 'skipped' => false];
         } finally {
             $lock->release();
         }
+    }
+
+    private function pruneRuns(EnvironmentWorker $worker): void
+    {
+        $keep = $worker->runs()->latest('started_at')->latest('id')->limit(EnvironmentWorkerRun::KEEP_PER_WORKER)->pluck('id');
+        $worker->runs()->whereNotIn('id', $keep)->delete();
+    }
+
+    /**
+     * The last lines a continuous worker printed, redacted like every other log Lifna shows.
+     *
+     * @return array{state: string, output: string}
+     */
+    public function logs(EnvironmentWorker $worker, int $lines = 200): array
+    {
+        $env = $worker->environment;
+        if (! $env instanceof Environment) {
+            return ['state' => 'failed', 'output' => 'The environment no longer exists.'];
+        }
+        if (! $this->provisioner->supportsWorkers($env)) {
+            return ['state' => 'unavailable', 'output' => ''];
+        }
+
+        try {
+            $result = $this->provisioner->workerLogs($env, $worker, $lines);
+        } catch (ServerExecutionUnavailableException $e) {
+            return ['state' => 'failed', 'output' => $e->getMessage()];
+        }
+        $output = (new LogRedactor)->redact(trim($result['output']));
+
+        return ['state' => $result['success'] ? 'ok' : 'failed', 'output' => $output];
     }
 
     /**
@@ -178,6 +267,7 @@ class EnvironmentWorkerService
             'queues' => $queues,
             'command' => $type === 'queue' ? null : $text('command'),
             'schedule' => $type === 'schedule' ? preg_replace('/\s+/', ' ', $text('schedule')) : null,
+            'timezone' => $type === 'schedule' && $text('timezone', 'UTC') !== 'UTC' ? $text('timezone') : null,
             'time_limit' => $type === 'queue' ? $number('time_limit', 60) : 0,
             'sleep' => $type === 'schedule' ? 0 : $number('sleep', 10),
             'processes' => $type === 'schedule' ? 1 : $number('processes', 1),

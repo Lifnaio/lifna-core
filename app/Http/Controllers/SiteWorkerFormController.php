@@ -7,7 +7,11 @@ namespace App\Http\Controllers;
 use App\Models\Environment;
 use App\Models\EnvironmentWorker;
 use App\Models\Site;
+use App\Services\CronDescription;
 use App\Services\LifnaManagedCron;
+use Cron\CronExpression;
+use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
 
@@ -20,7 +24,7 @@ class SiteWorkerFormController extends Controller
     {
         [$site, $env] = $this->resolve($request, $slug);
 
-        return view('sites.worker-form', $this->workerData($site, $env, null));
+        return view('sites.worker-form', $this->workerData($site, $env, null) + ['preset' => $request->string('preset')->toString()]);
     }
 
     public function createJob(Request $request, string $slug): View
@@ -42,20 +46,38 @@ class SiteWorkerFormController extends Controller
 
         return $model->isSchedule()
             ? view('sites.job-form', $this->jobData($site, $env, $model, ''))
-            : view('sites.worker-form', $this->workerData($site, $env, $model));
+            : view('sites.worker-form', $this->workerData($site, $env, $model) + ['preset' => '']);
+    }
+
+    /** The schedule box asks this as it changes, so the next runs show before anything is saved. */
+    public function nextRuns(Request $request, string $slug): JsonResponse
+    {
+        $site = Site::where('slug', $slug)->firstOrFail();
+        $this->authorize('update', $site);
+        $expression = trim((string) preg_replace('/\s+/', ' ', $request->string('schedule')->toString()));
+        $timezone = $request->string('timezone')->toString();
+        $timezone = in_array($timezone, \DateTimeZone::listIdentifiers(), true) ? $timezone : 'UTC';
+        if (! CronExpression::isValidExpression($expression)) {
+            return response()->json(['valid' => false, 'description' => null, 'runs' => []]);
+        }
+
+        return response()->json([
+            'valid' => true,
+            'description' => CronDescription::describe($expression),
+            'runs' => CronDescription::nextRuns($expression, 3, $timezone),
+            'timezone' => $timezone,
+        ]);
     }
 
     /** @return array<string, mixed> */
     private function workerData(Site $site, Environment $env, ?EnvironmentWorker $worker): array
     {
-        $others = $env->workers()->where('enabled', true)->where('type', '!=', 'schedule')
-            ->when($worker instanceof EnvironmentWorker, fn ($query) => $query->whereKeyNot($worker?->id))->sum('processes');
-
         return [
             'site' => $site,
             'env' => $env,
             'worker' => $worker,
-            'processRoom' => max(1, EnvironmentWorker::MAX_PROCESSES_PER_ENVIRONMENT - (int) $others),
+            'processRoom' => $this->processRoom($env, $worker),
+            'choices' => $this->environmentChoices($site),
         ];
     }
 
@@ -68,7 +90,39 @@ class SiteWorkerFormController extends Controller
             'job' => $job,
             'preset' => $preset,
             'lifnaCronCovers' => $this->cron->covers($env),
+            'choices' => $this->environmentChoices($site),
         ];
+    }
+
+    private function processRoom(Environment $env, ?EnvironmentWorker $worker = null): int
+    {
+        $others = $env->workers()->where('enabled', true)->where('type', '!=', 'schedule')
+            ->when($worker instanceof EnvironmentWorker, fn ($query) => $query->whereKeyNot($worker?->id))->sum('processes');
+
+        return max(1, EnvironmentWorker::MAX_PROCESSES_PER_ENVIRONMENT - (int) $others);
+    }
+
+    /**
+     * What changes on the form when another environment is picked, so nothing already typed is lost.
+     *
+     * @return list<array{slug: string, label: string, action: string, room: int, cron: bool}>
+     */
+    private function environmentChoices(Site $site): array
+    {
+        return array_values($this->environments($site)->map(fn (Environment $env): array => [
+            'slug' => $env->slug,
+            'label' => $env->label(),
+            'action' => route('environments.workers.store', [$site->slug, $env->slug]),
+            'room' => $this->processRoom($env),
+            'cron' => $this->cron->covers($env),
+        ])->all());
+    }
+
+    /** @return Collection<int, Environment> */
+    private function environments(Site $site): Collection
+    {
+        return Environment::query()->whereBelongsTo($site)->where('type', '!=', 'update')->get()
+            ->sortBy(fn (Environment $env): array => [$env->isProduction() ? 0 : 1, $env->id])->values();
     }
 
     /** @return array{Site, Environment} */
@@ -76,9 +130,9 @@ class SiteWorkerFormController extends Controller
     {
         $site = Site::where('slug', $slug)->firstOrFail();
         $this->authorize('update', $site);
-        $environments = Environment::query()->whereBelongsTo($site)->where('type', '!=', 'update')->get()
-            ->sortBy(fn (Environment $env): array => [$env->isProduction() ? 0 : 1, $env->id]);
-        $env = $environments->firstWhere('slug', $request->string('env')->toString()) ?? $environments->first();
+        $environments = $this->environments($site);
+        $picked = $request->old('env') ?? $request->query('env');
+        $env = $environments->firstWhere('slug', is_string($picked) ? $picked : '') ?? $environments->first();
         abort_unless($env instanceof Environment, 404);
 
         return [$site, $env];

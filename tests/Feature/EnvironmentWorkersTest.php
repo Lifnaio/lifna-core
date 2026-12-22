@@ -474,7 +474,11 @@ test('a scheduled run executes in the environment container and keeps its result
 
     $this->actingAs($user)->get(route('sites.settings', [$site->slug, 'tab' => 'workers', 'env' => $env->slug]))
         ->assertSee(', failed')
-        ->assertSee('Last output')
+        ->assertSee('Drupal cron failed at')
+        ->assertSee(route('sites.workers.show', [$site->slug, $worker->id]) . '#output-h', false);
+    $this->actingAs($user)->get(route('sites.workers.show', [$site->slug, $worker->id]))->assertOk()
+        ->assertSee('The last run failed')
+        ->assertSee('data-run-output', false)
         ->assertSee('drush php:script nightly.php exploded');
 });
 
@@ -593,6 +597,23 @@ test('real worker sync removes every worker of a paused environment', function (
 
     expect($calls)->toContain(['rm', '-f', "lifna-demo-main-worker-{$worker->id}-1"])
         ->and(collect($calls)->where(0, 'run'))->toHaveCount(0);
+
+    @unlink($script);
+    @unlink($capture);
+});
+
+test('real worker logs read the last lines of only that worker\'s containers', function (): void {
+    $site = Site::factory()->create(['slug' => 'demo']);
+    $env = Environment::factory()->for($site)->create(['slug' => 'main', 'status' => 'active']);
+    $worker = EnvironmentWorker::factory()->for($env)->create(['processes' => 2]);
+    [$script, $capture] = workerFakeDocker("w-1\th\trunning\t{$worker->id}\t1\nw-2\th\trunning\t{$worker->id}\t2\nother\th\trunning\t999\t1\n");
+
+    $result = (new RealSiteProvisioningService)->workerLogs($env, $worker, 50);
+    $logs = array_values(array_filter(workerDockerCalls($capture), fn (array $call): bool => $call[0] === 'logs'));
+
+    expect($logs)->toBe([['logs', '--tail', '50', 'w-1'], ['logs', '--tail', '50', 'w-2']])
+        ->and($result['success'])->toBeTrue()
+        ->and($result['output'])->toContain('== Process 1 ==')->toContain('== Process 2 ==');
 
     @unlink($script);
     @unlink($capture);
