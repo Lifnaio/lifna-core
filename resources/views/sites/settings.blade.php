@@ -659,8 +659,8 @@
             ];
         @endphp
         <x-lifna::confirm-modal id="plan-modal-{{ $site->slug }}" title="Activate the Live plan for this site?"
-            message="This is the earlier per-site plan. Billing starts today and ends the free trial." :confirmLabel="($needsCardToActivate ? 'Add card and activate — ' : 'Activate — ') . $livePrice"
-            confirmTone="primary" cancelLabel="Maybe later" :action="route('sites.billing.activate', $site->slug)">
+            message="This is the earlier per-site plan. Billing starts today and ends the free trial." :confirmLabel="($needsCardToActivate ? 'Add card and activate — ' : 'Activate — ') . $livePrice" confirmTone="primary"
+            cancelLabel="Maybe later" :action="route('sites.billing.activate', $site->slug)">
             <x-slot:extra>
                 <ul class="list-inside list-disc space-y-1.5 text-sm text-fg-muted">
                     @foreach ($liveIncludes as $included)

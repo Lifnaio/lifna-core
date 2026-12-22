@@ -34,6 +34,9 @@ class DemoIsolation
             'lifna.pod.enabled' => true,
             'lifna.pod.auto_upgrade' => false,
             'lifna.docker.enabled' => false,
+            // Without tokens no provider can be picked, so no order can ever reach Hetzner or DigitalOcean.
+            'lifna.hetzner.api_token' => null,
+            'lifna.digitalocean.api_token' => null,
             // Errors and performance are stored in Lifna's own database, and the example data includes both, so
             // Monitoring shows populated pages. Nothing is sent anywhere.
             'lifna.error_tracking.enabled' => true,

@@ -52,10 +52,10 @@
                     <p class="font-medium text-fg">In progress</p>
                     <span class="font-mono text-xs text-fg-muted" data-action-progress-pct>{{ $action->progress }}%</span>
                 </div>
-                <div class="h-1.5 w-full overflow-hidden rounded-full bg-subtle" role="progressbar" aria-label="Progress" aria-valuemin="0"
-                    aria-valuemax="100" aria-valuenow="{{ $action->progress }}">
-                    <div class="h-full rounded-full bg-accent-solid transition-all duration-500 ease-out motion-reduce:transition-none"
-                        data-action-progress-bar style="width: {{ $action->progress }}%"></div>
+                <div class="h-1.5 w-full overflow-hidden rounded-full bg-subtle" role="progressbar" aria-label="Progress" aria-valuemin="0" aria-valuemax="100"
+                    aria-valuenow="{{ $action->progress }}">
+                    <div class="h-full rounded-full bg-accent-solid transition-all duration-500 ease-out motion-reduce:transition-none" data-action-progress-bar
+                        style="width: {{ $action->progress }}%"></div>
                 </div>
             </div>
         @endif

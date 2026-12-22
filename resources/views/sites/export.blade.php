@@ -174,9 +174,9 @@
                             <p class="mt-2 text-xs text-success-fg">Copy this token now; Lifna only shows it once. Paste it when <code>ddev lifna
                                     connect</code>
                                 prompts for <code>LIFNA_TOKEN</code>.</p>
-                            <pre class="mt-3 overflow-x-auto rounded bg-surface p-3 text-xs text-fg">{{ $localAccessToken['plain'] }}</pre>
+                            <x-lifna::log-viewer class="mt-3" :log="$localAccessToken['plain']" source="LIFNA_TOKEN" :compact="true" />
                             <p class="mt-3 text-xs text-success-fg">Then run this from your DDEV project:</p>
-                            <pre class="mt-2 overflow-x-auto rounded bg-surface p-3 text-xs text-fg">{{ $connectCommand }}</pre>
+                            <x-lifna::log-viewer class="mt-2" :log="$connectCommand" source="Your DDEV project" :compact="true" />
                             <p class="mt-2 text-xs text-success-fg">Expires {{ $localAccessToken['expires_at'] }}.</p>
                         </div>
                     @endif

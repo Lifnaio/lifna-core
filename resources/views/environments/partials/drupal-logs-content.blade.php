@@ -62,8 +62,7 @@
                                 @endphp
                                 <tr class="align-top hover:bg-subtle">
                                     <td class="px-4 py-3 align-top">
-                                        <span
-                                            class="inline-flex min-w-8 items-center justify-center rounded-full bg-slate-900 px-2 py-0.5 text-xs font-semibold text-white">{{ $group['count'] }}</span>
+                                        <x-lifna::badge>{{ $group['count'] }}</x-lifna::badge>
                                     </td>
                                     <td class="px-4 py-3 align-top text-fg-muted">
                                         <div class="font-medium text-fg">#{{ $group['latest_id'] }}</div>

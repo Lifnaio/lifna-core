@@ -11,7 +11,8 @@
 
 <h2>The earlier per-site plan</h2>
 <p>Older sites are paid for one by one: a free trial, then the Live plan for that site. They keep it and are billed as before. Lifna emails you 7 days and 1 day
-    before such a trial ends, and you can <a href="{{ route('support.create', ['type' => 'extend_free_period']) }}">ask for more time</a>. Lifna no longer sells extra visitors, bandwidth or storage. Add-ons you already have stay
+    before such a trial ends, and you can <a href="{{ route('support.create', ['type' => 'extend_free_period']) }}">ask for more time</a>. Lifna no longer sells
+    extra visitors, bandwidth or storage. Add-ons you already have stay
     on your invoice until you remove them on the site's <strong>Usage</strong> page.</p>
 <p>Open <strong>Usage</strong> in the site sidebar to see visitors, bandwidth, storage and deployments over the last 7 to 90 days, and how full the server
     is.</p>

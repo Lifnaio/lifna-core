@@ -130,8 +130,7 @@
                         </div>
                     </fieldset>
                     <div data-command-inherited="{{ $block['key'] }}" @class(['mt-4', 'hidden' => !$inheriting])>
-                        <pre class="min-h-[6rem] overflow-x-auto whitespace-pre-wrap break-words rounded-xl bg-slate-900 px-4 py-3 font-mono text-sm leading-6 text-slate-100 opacity-80"
-                            aria-label="{{ $block['fromName'] }}'s {{ Str::lower($block['title']) }}">{{ $block['fromScript'] !== '' ? $block['fromScript'] : '# Nothing extra' }}</pre>
+                        <x-lifna::log-viewer :log="$block['fromScript'] !== '' ? $block['fromScript'] : '# Nothing extra'" :source="$block['fromName'] . ' · ' . Str::lower($block['title'])" :compact="true" />
                     </div>
                 @endif
 

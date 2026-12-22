@@ -38,7 +38,13 @@
                 'label' => 'Visitors',
                 'value' => $counted ? $count($traffic['visitors']) : 'Not counted',
                 'hint' => $counted
-                    ? collect([$count($traffic['page_views']) . ' page views', $coverage ?? $rangeLabel, $traffic['month_visitors'] !== null ? $count($traffic['month_visitors']) . ' this month' : null])->filter()->implode(' · ')
+                    ? collect([
+                        $count($traffic['page_views']) . ' page views',
+                        $coverage ?? $rangeLabel,
+                        $traffic['month_visitors'] !== null ? $count($traffic['month_visitors']) . ' this month' : null,
+                    ])
+                        ->filter()
+                        ->implode(' · ')
                     : 'no traffic counted yet',
             ],
             [
@@ -105,8 +111,9 @@
                 ]),
             )"
                 description="Unique visitors each day. Someone who comes back on another day counts again. Days with no count are left empty." />
-            <x-lifna::chart type="bar" title="Bandwidth per day" :level="2" height="h-32" missing="Not measured" :axis="true" data-usage-chart="bandwidth"
-                :labels="$labels" :format="$size" :series="[['label' => 'Bandwidth', 'values' => array_column($traffic['series'], 'bandwidth_bytes'), 'tone' => 'grey']]" :stats="$bandwidthStats" description="Data sent to visitors each day." />
+            <x-lifna::chart type="bar" title="Bandwidth per day" :level="2" height="h-32" missing="Not measured" :axis="true"
+                data-usage-chart="bandwidth" :labels="$labels" :format="$size" :series="[['label' => 'Bandwidth', 'values' => array_column($traffic['series'], 'bandwidth_bytes'), 'tone' => 'grey']]" :stats="$bandwidthStats"
+                description="Data sent to visitors each day." />
         @else
             <section aria-labelledby="usage-traffic-h" class="rounded-card border border-line bg-surface p-4 lg:col-span-2" data-usage-traffic-empty>
                 <h2 id="usage-traffic-h" class="text-sm font-semibold text-fg">Traffic</h2>
@@ -117,11 +124,12 @@
         @endif
 
         @if ($storage['series'] !== [])
-            <x-lifna::chart type="bar" title="Storage" :level="2" height="h-32" :axis="true" data-usage-chart="storage" :format="$size" :totals="false"
-                :labels="array_map(fn(array $day): string => \Carbon\Carbon::parse($day['date'])->format('D j M'), $storage['series'])" :series="[
+            <x-lifna::chart type="bar" title="Storage" :level="2" height="h-32" :axis="true" data-usage-chart="storage" :format="$size"
+                :totals="false" :labels="array_map(fn(array $day): string => \Carbon\Carbon::parse($day['date'])->format('D j M'), $storage['series'])" :series="[
                     ['label' => 'Database', 'values' => array_column($storage['series'], 'db_bytes'), 'tone' => 'accent'],
                     ['label' => 'Files', 'values' => array_column($storage['series'], 'files_bytes'), 'tone' => 'faint'],
-                ]" :stats="[['label' => 'Now', 'value' => $size($storage['total_bytes'])]]" description="Database and files of every environment, measured once a day." />
+                ]" :stats="[['label' => 'Now', 'value' => $size($storage['total_bytes'])]]"
+                description="Database and files of every environment, measured once a day." />
         @else
             <section aria-labelledby="usage-storage-h" class="rounded-card border border-line bg-surface p-4" data-usage-storage-empty>
                 <h2 id="usage-storage-h" class="text-sm font-semibold text-fg">Storage</h2>
@@ -130,8 +138,8 @@
             </section>
         @endif
 
-        <x-lifna::chart type="bar" title="Deployments per day" :level="2" height="h-32" :axis="true" data-usage-chart="deployments" :totals="true"
-            :format="fn($v) => number_format((float) $v)" :labels="array_map(fn(array $day): string => \Carbon\Carbon::parse($day['date'])->format('D j M'), $deploys['series'])" :series="[
+        <x-lifna::chart type="bar" title="Deployments per day" :level="2" height="h-32" :axis="true" data-usage-chart="deployments"
+            :totals="true" :format="fn($v) => number_format((float) $v)" :labels="array_map(fn(array $day): string => \Carbon\Carbon::parse($day['date'])->format('D j M'), $deploys['series'])" :series="[
                 ['label' => 'Succeeded', 'values' => array_column($deploys['series'], 'success'), 'tone' => 'success'],
                 ['label' => 'Failed', 'values' => array_column($deploys['series'], 'failed'), 'tone' => 'danger'],
             ]" :stats="array_values(
@@ -209,7 +217,8 @@
             </section>
         @endif
 
-        <p class="text-xs text-fg-muted" data-usage-definition>{{ $traffic['source'] }} Visitors are different people each day, added up, so someone who comes back on
+        <p class="text-xs text-fg-muted" data-usage-definition>{{ $traffic['source'] }} Visitors are different people each day, added up, so someone who comes
+            back on
             another day counts again. The workspace usage page shows the same count for this month. Days are in UTC. Services such as Redis and search are in
             <x-lifna::link :href="route('sites.settings', [$site->slug, 'tab' => 'services'])">Settings</x-lifna::link>
         </p>

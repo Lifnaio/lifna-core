@@ -32,9 +32,17 @@
 
     <div class="mt-6 space-y-6">
         <x-lifna::stats data-spend-stats :items="[
-            ['label' => 'Estimated this month', 'value' => $money($summary['total_pence'] + $serverPence), 'hint' => $costParts === [] ? 'nothing billed by Lifna' : implode(' · ', $costParts)],
+            [
+                'label' => 'Estimated this month',
+                'value' => $money($summary['total_pence'] + $serverPence),
+                'hint' => $costParts === [] ? 'nothing billed by Lifna' : implode(' · ', $costParts),
+            ],
             ['label' => 'Live sites', 'value' => $goneLive . ' of ' . $siteCount, 'hint' => implode(' · ', $siteParts)],
-            ['label' => 'Visitors this month', 'value' => $summary['unique_visitors'] === null ? 'Not counted' : number_format($summary['unique_visitors']), 'hint' => $monthRange . ' · ' . $summary['counted_sites'] . ' of ' . $siteCount . ' ' . str('site')->plural($siteCount) . ' counted'],
+            [
+                'label' => 'Visitors this month',
+                'value' => $summary['unique_visitors'] === null ? 'Not counted' : number_format($summary['unique_visitors']),
+                'hint' => $monthRange . ' · ' . $summary['counted_sites'] . ' of ' . $siteCount . ' ' . str('site')->plural($siteCount) . ' counted',
+            ],
             ['label' => 'Storage now', 'value' => $storage, 'hint' => 'databases and files'],
         ]" />
 

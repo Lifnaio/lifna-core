@@ -526,5 +526,5 @@
     </script>
 
     @include('environments.partials.shell-modal')
-    @include('components.action-log-modal')
+    @include('sites.partials.auto-refresh')
 </x-app-layout>

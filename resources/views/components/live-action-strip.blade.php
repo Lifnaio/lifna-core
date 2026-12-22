@@ -19,7 +19,7 @@
             'sanitize' => 'Sanitising database',
             'provision' => 'Provisioning',
             'restart' => 'Restarting',
-            'env_var_change' => 'Applying env vars',
+            'env_var_change' => 'Applying variables',
             default => $action->operation_state,
         };
     $elapsed = $action->started_at ? abs(now()->diffInSeconds($action->started_at)) : 0;
@@ -70,16 +70,16 @@
                 });
 @endphp
 <div data-live-action data-poll-url="{{ route('actions.json', [$site->slug, $action->id]) }}" data-action-id="{{ $action->id }}"
-    class="rounded-xl border border-line bg-surface p-5 shadow-md shadow-slate-200/70 sm:p-6" role="status" aria-live="polite" tabindex="-1">
+    class="rounded-card border border-line bg-surface p-5 shadow-surface" role="status" aria-live="polite" tabindex="-1">
     <div class="flex items-start justify-between gap-4">
         <div class="min-w-0">
             <div class="flex items-center gap-3">
-                <div data-operation-icon class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full {{ $stateToneClasses }} sm:h-11 sm:w-11">
+                <div data-operation-icon class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full {{ $stateToneClasses }}">
                     <iconify-icon icon="{{ $action->status === 'success' ? 'lucide:check' : ($action->status === 'failed' ? 'lucide:x' : 'lucide:loader-2') }}"
                         class="text-xl {{ $isComplete ? '' : 'animate-spin' }}"></iconify-icon>
                 </div>
                 <div>
-                    <p data-operation-headline class="text-lg font-semibold tracking-tight text-fg">{{ $headline }}</p>
+                    <p data-operation-headline class="text-base font-semibold text-fg">{{ $headline }}</p>
                     <p class="mt-1 text-sm text-fg-muted">
                         <span class="tabular-nums">Elapsed <span data-elapsed>{{ $elapsedLabel }}</span></span>
                         @if (filled(($action->metadata ?? [])['branch'] ?? null))
@@ -109,8 +109,7 @@
             <form method="POST" action="{{ route('actions.cancel', [$site->slug, $action->id]) }}" class="shrink-0"
                 onsubmit="return confirm('Cancel this action? Running operations will be stopped.')">
                 @csrf
-                <button type="submit"
-                    class="rounded-lg border border-danger-line px-3 py-1 text-xs font-medium text-danger-fg hover:bg-danger-soft">Cancel</button>
+                <x-lifna::button type="submit" variant="secondary" size="sm">Cancel</x-lifna::button>
             </form>
         @endif
         @if ($action->status === 'success' && $action->environment?->server_path)
@@ -127,12 +126,12 @@
         <span data-progress-pct class="shrink-0 text-sm font-semibold tabular-nums text-fg-muted">{{ $progressPct }}%</span>
     </div>
     <p data-queue-note class="mt-1 text-sm text-fg-muted {{ $queueNote ? '' : 'hidden' }}">{{ $queueNote }}</p>
-    <div class="relative mt-3 h-2 overflow-hidden rounded-full bg-accent-soft" role="progressbar" aria-valuenow="{{ $progressPct }}" aria-valuemin="0"
+    <div class="relative mt-3 h-1.5 overflow-hidden rounded-full bg-subtle-active" role="progressbar" aria-valuenow="{{ $progressPct }}" aria-valuemin="0"
         aria-valuemax="100">
         <div data-progress-bar class="h-full bg-accent-solid transition-all duration-700 ease-out" style="width: {{ $progressPct }}%"></div>
         {{-- Indeterminate shimmer overlay (revealed via JS when progress hasn't advanced for >3s) --}}
         <div data-shimmer class="absolute inset-0 opacity-0 transition-opacity duration-300 pointer-events-none"
-            style="background: linear-gradient(90deg, transparent 0%, rgba(168,85,247,.6) 50%, transparent 100%); background-size: 30% 100%; background-repeat: no-repeat; animation: lifna-shimmer 1.6s linear infinite;">
+            style="background: linear-gradient(90deg, transparent 0%, rgb(255 255 255 / .45) 50%, transparent 100%); background-size: 30% 100%; background-repeat: no-repeat; animation: lifna-shimmer 1.6s linear infinite;">
         </div>
     </div>
     @if ($actionSteps)
@@ -144,7 +143,7 @@
                         'success' => 'text-fg',
                         'failed' => 'text-danger-fg',
                         'warning' => 'text-warning-fg',
-                        'running' => 'rounded-md bg-accent-soft px-3 text-accent-fg font-semibold',
+                        'running' => 'text-fg font-semibold',
                         default => 'text-fg-muted',
                     };
                     $iconTone = match ($stepStatus) {

@@ -136,7 +136,7 @@ test('the variables tab keeps the Drupal snippet beside the editor', function ()
         ->assertOk()
         ->assertSee('Using them in Drupal')
         ->assertSee('data-env-var-snippet', false)
-        ->assertSee("getenv('SHARED_KEY')", false);
+        ->assertSee("getenv('SHARED_KEY')");
 });
 
 test('a manual environment stages saves and offers apply and discard for waiting changes', function (): void {

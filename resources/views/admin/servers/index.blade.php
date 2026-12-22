@@ -20,7 +20,7 @@
 
     @if (session('install_command'))
         <x-card title="Connect your server" subtitle="Run this once as root on an Ubuntu 22.04 or 24.04 server. The token in it works once." class="mb-4">
-            <pre data-install-command class="overflow-x-auto rounded-lg bg-slate-900 p-4 text-xs text-slate-100 font-mono whitespace-pre-wrap break-all">{{ session('install_command') }}</pre>
+            <x-lifna::log-viewer data-install-command :log="session('install_command')" source="Install command" :compact="true" />
         </x-card>
     @endif
 
@@ -327,7 +327,6 @@
         </form>
     </x-card>
 
-    @include('partials.line-chart-script')
     <script>
         // Creating and joining take a few minutes; refresh while a Pod is on its way, but never
         // while a one-time install command is on screen.
@@ -372,42 +371,6 @@
             }
             window.lifnaWhenAwake(pollProgress, 5000);
 
-            function drawCharts(body) {
-                const {
-                    colours,
-                    lineChart
-                } = window.lifnaCharts;
-                const range = body.querySelector('[data-usage-range]')?.dataset.usageRange;
-                const label = (s) => new Date(s.date).toLocaleString(undefined, range === '24h' ? {
-                    hour: '2-digit',
-                    minute: '2-digit'
-                } : {
-                    day: 'numeric',
-                    month: 'short',
-                    hour: '2-digit',
-                    minute: '2-digit'
-                });
-                const percent = {
-                    max: 100,
-                    spanGaps: false,
-                    label,
-                    format: (v) => Math.round(v) + '%'
-                };
-                const charts = [
-                    ['cpu', 'CPU', colours.purple],
-                    ['memory', 'Memory', colours.blue],
-                    ['disk', 'Disk', colours.fuchsia],
-                ];
-                window.lifnaCharts.ready(() => charts.forEach(([key, name, colour]) => {
-                    const canvas = body.querySelector('canvas[id$="-' + key + '"]');
-                    if (canvas) lineChart(canvas, [{
-                        label: name,
-                        colour,
-                        value: (s) => s[key]
-                    }], percent);
-                }));
-            }
-
             async function loadUsage(button, range) {
                 const body = document.querySelector('[data-usage-row="' + button.dataset.usageToggle + '"] [data-usage-body]');
                 const url = new URL(button.dataset.usageUrl, window.location.href);
@@ -428,7 +391,6 @@
                 body.querySelectorAll('[data-usage-range-button]').forEach((rangeButton) => {
                     rangeButton.addEventListener('click', () => loadUsage(button, rangeButton.dataset.usageRangeButton));
                 });
-                drawCharts(body);
             }
 
             document.querySelectorAll('[data-usage-toggle]').forEach((button) => {

@@ -10,7 +10,10 @@
         default => 'neutral',
     };
     $planLine = $billableSites . ' × ' . $money($planPrice);
-    $planHint = 'The earlier plan, billed monthly for each Live site. Estimated ' . $money($summary['total_pence']) . ' this month. It stays as it is until you choose to change it.';
+    $planHint =
+        'The earlier plan, billed monthly for each Live site. Estimated ' .
+        $money($summary['total_pence']) .
+        ' this month. It stays as it is until you choose to change it.';
     // The per-site plan only means something to accounts that still have a site on it.
     $onPerSitePlan = $billableSites > 0 || $subscribed;
 @endphp
@@ -107,14 +110,11 @@
                         <p class="mt-1 text-sm text-fg-muted">Up to {{ $plan['production_sites'] }} production
                             {{ str('site')->plural($plan['production_sites']) }}, with test and preview environments.</p>
                         <p class="mt-3 font-mono text-sm text-fg">{{ $plan['price_label'] }}</p>
-                        <div class="mt-auto pt-4">
-                            <x-lifna::button variant="secondary" size="sm"
-                                :disabled="true">{{ $plan['purchasable'] ? 'Not open yet' : 'Price not confirmed' }}</x-lifna::button>
-                        </div>
                     </li>
                 @endforeach
             </ul>
-            <p class="mt-2 text-xs text-fg-muted">{{ $onPerSitePlan ? 'Nothing changes on your current subscription until you choose a new plan.' : 'None of these can be bought yet.' }}
+            <p class="mt-2 text-xs text-fg-muted">
+                {{ $onPerSitePlan ? 'Nothing changes on your current subscription until you choose a new plan.' : 'None of these can be bought yet.' }}
                 Visitors, bandwidth and storage are not sold as extras on these plans.</p>
         </section>
 

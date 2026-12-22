@@ -1,5 +1,6 @@
 @php
     $env = $settingsEnv;
+    $settingsSnippet = "\$settings['example'] =\n  getenv('{$variables['exampleKey']}');";
     $scopeName = $env?->label() ?? 'Site-wide';
     $staged = $env?->envVarsAreStaged() ?? false;
     $saveLabel = match (true) {
@@ -59,14 +60,14 @@
             </x-lifna::alert>
         @endif
 
-        <div class="relative overflow-hidden rounded-xl bg-slate-900 font-mono text-sm leading-6 ring-1 ring-slate-800 focus-within:ring-2 focus-within:ring-accent"
+        <div class="relative overflow-hidden rounded-card bg-terminal font-mono text-sm leading-6 ring-1 ring-terminal-line focus-within:ring-2 focus-within:ring-accent"
             data-env-editor>
-            <div class="pointer-events-none absolute inset-y-0 left-0 w-12 bg-slate-800/70" aria-hidden="true"></div>
+            <div class="pointer-events-none absolute inset-y-0 left-0 w-12 bg-terminal-header" aria-hidden="true"></div>
             <div class="relative min-h-[12rem] py-3">
-                <div data-env-rows aria-hidden="true" class="text-slate-100"></div>
+                <div data-env-rows aria-hidden="true" class="text-terminal-fg"></div>
                 <textarea id="env-vars-text" name="env_text" aria-labelledby="env-vars-label" aria-describedby="env-vars-hint" spellcheck="false" autocapitalize="off"
                     autocomplete="off" data-env-text placeholder="# Paste a .env file or type KEY=value lines"
-                    class="absolute inset-y-0 left-12 right-0 block resize-none overflow-hidden whitespace-pre-wrap break-all border-0 bg-transparent px-4 py-3 font-mono text-sm leading-6 text-transparent caret-white selection:bg-accent-solid/40 placeholder:text-slate-400 focus:outline-none focus:ring-0">{{ $variables['text'] }}</textarea>
+                    class="absolute inset-y-0 left-12 right-0 block resize-none overflow-hidden whitespace-pre-wrap break-all border-0 bg-transparent px-4 py-3 font-mono text-sm leading-6 text-transparent caret-terminal-fg selection:bg-accent-solid/40 placeholder:text-terminal-muted focus:outline-none focus:ring-0">{{ $variables['text'] }}</textarea>
             </div>
         </div>
         <div data-env-errors aria-live="polite" class="hidden rounded-lg border border-danger-line bg-danger-soft p-3 text-sm text-danger-fg"></div>
@@ -150,12 +151,11 @@
         <x-lifna::card data-env-var-snippet-card>
             <h2 class="text-sm font-semibold text-fg">Using them in Drupal</h2>
             <p class="mt-1 text-xs text-fg-muted">Read a value in web/sites/default/settings.php.</p>
-            <pre class="mt-3 overflow-x-auto rounded-lg bg-slate-950 p-3 font-mono text-xs leading-relaxed text-slate-100" data-env-var-snippet><code>$settings['example'] =
-  getenv('{{ $variables['exampleKey'] }}');</code></pre>
+            <x-lifna::log-viewer class="mt-3" :log="$settingsSnippet" source="settings.php" :compact="true" maxHeight="max-h-40" data-env-var-snippet />
         </x-lifna::card>
         <p class="text-xs text-fg-muted">Order: an environment's own value, then the one it was copied from (if shared), then site-wide. Values are stored
             encrypted.</p>
     </aside>
 </div>
 <div id="env-var-toast" role="status" aria-live="polite"
-    class="fixed bottom-6 left-1/2 z-50 hidden -translate-x-1/2 rounded-lg bg-slate-900 px-4 py-2 text-sm text-white shadow-lg"></div>
+    class="fixed bottom-6 left-1/2 z-50 hidden -translate-x-1/2 rounded-card border border-line bg-surface px-4 py-2 text-sm text-fg shadow-overlay"></div>

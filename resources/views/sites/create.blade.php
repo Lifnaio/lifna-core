@@ -38,43 +38,31 @@
     $selectedServer = (int) old('server_id', $requestedServer?->id ?? ($recommendedServer?->id ?? 0));
     $sharedPrice = '£' . number_format(config('lifna.base_price_pence') / 100, 0);
     $inputClass = 'block w-full rounded-control border-line-control bg-surface text-sm shadow-surface focus:border-accent focus:ring-accent';
-    $journeySteps = $pooledOffered ? ['Starting point', 'Create', 'Ready'] : ['What to build', 'Where it runs', 'Review and create', 'Building', 'Open'];
     $sharedHostingText = 'Shared hosting. Free while you build, ' . $sharedPrice . ' a month once you add a custom domain and go live.';
     $openDefaults =
-        ($pooledOffered && $selectedHosting === 'dedicated') ||
-        $sharedRefusal ||
+        ($pooledOffered && ($selectedHosting === 'dedicated' || $sharedRefusal)) ||
         $errors->hasAny(['hosting', 'server_id', 'php_version', 'git_default_branch', 'git_develop_branch']);
     $selectedServerName = $dedicatedServers->firstWhere('id', $selectedServer)?->name;
+    // The first part still missing something. The script below keeps it in step as the form is filled in.
+    $formStep = match (true) {
+        !$readyForDetails => 0,
+        $selectedHosting === 'dedicated' && $selectedServerName === null => 1,
+        default => 2,
+    };
 @endphp
 
 <x-app-layout title="New site">
     <x-lifna::page-header title="New site" subtitle="Pick a starting point and a name. Everything else has a sensible default you can change later."
         :breadcrumbs="[['label' => 'Sites', 'url' => route('sites.index')], ['label' => 'New site']]" />
 
-    <div class="grid gap-6 lg:grid-cols-[14rem_minmax(0,1fr)] lg:gap-10">
-        <nav aria-label="New site steps">
-            <div class="lg:hidden">
-                <x-lifna::progress :label="'Step 1 of ' . count($journeySteps) . ': ' . $journeySteps[0]" :value="1" :max="count($journeySteps)" :showValue="false" />
+    <div class="max-w-3xl">
+        @foreach ([0, 1, 2] as $step)
+            <div data-form-step="{{ $step }}" @if ($formStep !== $step) hidden @endif>
+                @include('sites.partials.new-site-steps', ['current' => $step])
             </div>
-            <ol class="hidden space-y-1 lg:block">
-                @foreach ($journeySteps as $i => $step)
-                    <li @if ($i === 0) aria-current="step" @endif @class([
-                        'flex items-center gap-3 rounded-control px-2 py-1.5',
-                        'bg-subtle font-medium text-fg' => $i === 0,
-                        'text-fg-muted' => $i > 0,
-                    ])>
-                        <span @class([
-                            'flex h-5 w-5 flex-shrink-0 items-center justify-center rounded-full text-2xs font-semibold',
-                            'bg-fg text-fg-inverse' => $i === 0,
-                            'border border-line-strong text-fg-muted' => $i > 0,
-                        ]) aria-hidden="true">{{ $i + 1 }}</span>
-                        <span>{{ $step }}<span class="sr-only">{{ $i === 0 ? ', current step' : ', not started' }}</span></span>
-                    </li>
-                @endforeach
-            </ol>
-        </nav>
+        @endforeach
 
-        <form method="POST" action="{{ route('sites.store') }}" class="min-w-0 max-w-3xl space-y-6" data-create-site-form>
+        <form method="POST" action="{{ route('sites.store') }}" class="min-w-0 space-y-6" data-create-site-form>
 
             @if ($isFirstSite)
                 <x-lifna::alert tone="info" title="Quick start picked for you">
@@ -333,6 +321,14 @@
                         'choose one above');
             }
 
+            // Which part of the form is next, so the steps above always say where you are.
+            function syncStep() {
+                const isGithub = document.querySelector('input[name="starter"]:checked')?.value === 'github';
+                const needsServer = document.querySelector('input[name="hosting"]:checked')?.value === 'dedicated';
+                const step = isGithub && !repo?.value ? 0 : (needsServer && !document.querySelector('input[name="server_id"]:checked') ? 1 : 2);
+                document.querySelectorAll('[data-form-step]').forEach(el => el.hidden = Number(el.dataset.formStep) !== step);
+            }
+
             const sharedRefusals = @json($sharedRefusals);
 
             // Shared hosting or a server may take starters but not git sites (or nothing yet), so
@@ -368,6 +364,7 @@
                 document.querySelectorAll('[data-create-ready-only]').forEach(el => toggle(el, !readyForDetails));
                 toggle(document.querySelector('[data-next-new]'), isGithub);
                 toggle(document.querySelector('[data-next-github]'), !isGithub);
+                syncStep();
             }
 
             // Ordering a server leaves this page, so keep what was typed and put it back on return.
@@ -399,7 +396,10 @@
             document.querySelectorAll('input[name="starter"]').forEach(r => r.addEventListener('change', syncStarterUI));
             [php, branch, developBranch].forEach(el => el?.addEventListener('input', syncSummary));
             php?.addEventListener('change', syncSummary);
-            document.querySelectorAll('input[name="hosting"], input[name="server_id"]').forEach(r => r.addEventListener('change', syncHosting));
+            document.querySelectorAll('input[name="hosting"], input[name="server_id"]').forEach(r => r.addEventListener('change', () => {
+                syncHosting();
+                syncStep();
+            }));
             name?.addEventListener('input', () => {
                 slug.value = slugifySiteName(name.value);
                 syncSummary();

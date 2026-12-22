@@ -260,7 +260,7 @@
                                 state === 'success' ? 'text-fg' :
                                 state === 'failed' ? 'text-danger-fg' :
                                 state === 'warning' ? 'text-warning-fg' :
-                                state === 'running' ? 'rounded-md bg-accent-soft px-3 text-accent-fg font-semibold' :
+                                state === 'running' ? 'text-fg font-semibold' :
                                 'text-fg-muted'
                             );
                         }

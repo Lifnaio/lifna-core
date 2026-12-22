@@ -6,63 +6,36 @@
      */
     $series = collect($points);
     $latest = $series->reverse()->first(fn(array $point): bool => $point['cpu'] !== null);
-    $empty =
-        $latest === null
-            ? [
-                'icon' => 'lucide:activity',
-                'title' => 'No readings in this range',
-                'description' => 'The Pod records its use every five minutes while it checks in.',
-            ]
-            : null;
     $peak = fn(string $key): string => ($series->max($key === 'disk' ? 'disk' : $key . '_max') ?? 0) . '%';
-    $now = fn(string $key): string => $latest === null ? '—' : $latest[$key] . '%';
-    $dateFormat = $range === '24h' ? 'D H:i' : 'j M';
+    $now = fn(string $key): string => $latest === null ? '–' : $latest[$key] . '%';
     $cores = $server->capacity['cpu_cores'] ?? null;
+    $labels = $series->map(fn(array $point): string => \Carbon\Carbon::parse($point['date'])->format($range === '24h' ? 'D H:i' : 'D j M'))->all();
+    $charts = [
+        ['cpu', 'CPU', 'accent', $cores ? 'Load across ' . $cores . ' cores.' : null],
+        ['memory', 'Memory', 'grey', null],
+        ['disk', 'Disk', 'ink', null],
+    ];
 @endphp
 {{-- Sticky and capped to the viewport so the panel stays in view when the table scrolls sideways on a phone. --}}
-<div class="sticky left-0 max-w-[calc(100vw-2.5rem)] overflow-hidden rounded-xl border border-line bg-surface md:max-w-none"
-    data-usage-panel-for="{{ $server->slug }}" data-usage-range="{{ $range }}">
-    <div class="flex flex-wrap items-center justify-between gap-3 border-b border-line px-5 py-3">
-        <div class="flex items-center gap-2 text-sm">
-            <iconify-icon icon="lucide:activity" class="text-fg-subtle" aria-hidden="true"></iconify-icon>
-            <h3 class="font-medium text-fg">Resources</h3>
-            <span class="text-fg-muted">last {{ \App\Services\ServerUsageService::RANGES[$range]['label'] }}</span>
-        </div>
-        <div class="inline-flex rounded-lg bg-subtle p-0.5 text-xs font-medium" role="group" aria-label="Range">
+<div class="sticky left-0 max-w-[calc(100vw-2.5rem)] md:max-w-none" data-usage-panel-for="{{ $server->slug }}" data-usage-range="{{ $range }}">
+    <div class="mb-3 flex flex-wrap items-center justify-between gap-3">
+        <h3 class="text-sm font-medium text-fg">Resources, last {{ \App\Services\ServerUsageService::RANGES[$range]['label'] }}</h3>
+        <div class="flex gap-1" role="group" aria-label="Range">
             @foreach (\App\Services\ServerUsageService::RANGES as $key => $window)
-                <button type="button" data-usage-range-button="{{ $key }}" aria-pressed="{{ $key === $range ? 'true' : 'false' }}"
-                    class="rounded-md px-2.5 py-1 {{ $key === $range ? 'bg-surface text-fg shadow-sm' : 'text-fg-muted hover:text-fg' }}">{{ $key }}</button>
+                <x-lifna::button type="button" size="sm" :variant="$key === $range ? 'secondary' : 'ghost'" data-usage-range-button="{{ $key }}"
+                    aria-pressed="{{ $key === $range ? 'true' : 'false' }}">{{ $key }}</x-lifna::button>
             @endforeach
         </div>
     </div>
-    <div class="grid divide-y divide-line md:grid-cols-3 md:divide-x md:divide-y-0">
-        @include('sites._usage_chart', [
-            'title' => 'CPU',
-            'chartId' => 'server-' . $server->id . '-cpu',
-            'series' => $series,
-            'legend' => $cores ? [['label' => 'Load across ' . $cores . ' cores', 'dot' => 'bg-accent-solid']] : [],
-            'summary' => [['label' => 'Now', 'value' => $now('cpu')], ['label' => 'Peak', 'value' => $peak('cpu')]],
-            'empty' => $empty,
-            'height' => 'h-32',
-            'dateFormat' => $dateFormat,
-        ])
-        @include('sites._usage_chart', [
-            'title' => 'Memory',
-            'chartId' => 'server-' . $server->id . '-memory',
-            'series' => $series,
-            'summary' => [['label' => 'Now', 'value' => $now('memory')], ['label' => 'Peak', 'value' => $peak('memory')]],
-            'empty' => $empty,
-            'height' => 'h-32',
-            'dateFormat' => $dateFormat,
-        ])
-        @include('sites._usage_chart', [
-            'title' => 'Disk',
-            'chartId' => 'server-' . $server->id . '-disk',
-            'series' => $series,
-            'summary' => [['label' => 'Now', 'value' => $now('disk')], ['label' => 'Peak', 'value' => $peak('disk')]],
-            'empty' => $empty,
-            'height' => 'h-32',
-            'dateFormat' => $dateFormat,
-        ])
-    </div>
+    @if ($latest === null)
+        <x-lifna::empty-state :level="4" icon="lucide:activity" title="No readings in this range"
+            description="A server records its use every five minutes while it checks in." class="rounded-card border border-line bg-surface" />
+    @else
+        <div class="grid gap-4 lg:grid-cols-3">
+            @foreach ($charts as [$key, $title, $tone, $note])
+                <x-lifna::chart :title="$title" :level="4" height="h-32" :max="100" :axis="true" missing="No reading" :labels="$labels"
+                    :format="fn($value) => round($value) . '%'" :series="[['label' => $title, 'tone' => $tone, 'values' => $series->pluck($key)->all()]]" :stats="[['label' => 'Now', 'value' => $now($key)], ['label' => 'Peak', 'value' => $peak($key)]]" :description="$note" data-usage-panel="{{ $key }}" />
+            @endforeach
+        </div>
+    @endif
 </div>

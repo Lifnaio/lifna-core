@@ -7,6 +7,7 @@ namespace App\Services;
 use App\Models\Environment;
 use App\Models\EnvironmentWorker;
 use App\Models\Site;
+use App\Services\Demo\DemoMode;
 use Illuminate\Support\Facades\Log;
 
 /**
@@ -32,6 +33,11 @@ class MockSiteProvisioningService extends SiteProvisioningService
     public function createEnvironment(Site $site, Environment $env): bool
     {
         Log::info("[MOCK] Creating environment: {$env->name} for {$site->slug}");
+
+        // A demo shows the journey a customer gets: the site lands on the server they picked, then waits for the Drupal installer.
+        if (DemoMode::enabled() && $env->server_id === null && $site->server_id !== null) {
+            $env->update(['server_id' => $site->server_id]);
+        }
 
         $path = config('lifna.sites_path') . '/' . $site->slug . '/' . $env->slug;
         @mkdir($path, 0755, true);
