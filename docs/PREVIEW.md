@@ -154,7 +154,7 @@ Do not import a production database dump into a preview.
 
 ## Deploy
 
-1. Create the environment from the pull request branch with the build and deploy commands from LARAVEL-CLOUD.md. `php artisan migrate --force` creates the schema. This pull request adds no migrations.
+1. Create the environment from the pull request branch with the build and deploy commands from LARAVEL-CLOUD.md. `php artisan migrate --force` creates the schema. This pull request adds four migrations, each with a working rollback.
 2. Attach an empty MySQL database, a cache and a private bucket.
 3. Set the variables above, then the rest from `.env.production.example`.
 4. Add the worker cluster and turn the scheduler on, as in LARAVEL-CLOUD.md. Without a worker, site creation, deploys and backups stay queued.
