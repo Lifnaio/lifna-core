@@ -1,10 +1,9 @@
 <p>These options are in the site's <strong>Settings</strong> and apply to every environment of the site.</p>
 
 <h2>PHP version</h2>
-<p>Under <strong>Services</strong>, choose <strong>Change runtime</strong> and pick a PHP version. Tick <strong>Restart every provisioned environment</strong>
-    to
-    apply it straight away, type the site's slug to confirm, and choose <strong>Save site runtime</strong>. Test the new version on a test environment first. <a
-        href="{{ route('docs.php') }}">PHP on Lifna</a> lists the supported versions.</p>
+<p>Under <strong>Services</strong>, choose <strong>Change runtime</strong> and pick a PHP version. Every environment restarts to use it, so tick
+    the box to confirm and choose <strong>Save site runtime</strong>. Test the new version on a test environment first. <a href="{{ route('docs.php') }}">PHP on
+        Lifna</a> lists the supported versions.</p>
 
 <h2>Redis, Meilisearch and RabbitMQ</h2>
 <dl>

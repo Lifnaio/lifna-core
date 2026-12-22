@@ -57,10 +57,8 @@
                             <td data-label="Latest" class="whitespace-nowrap px-4 py-3">
                                 <div>
                                     {{ $group['latest_date'] }}
-                                    <span class="block text-xs text-fg-muted">#{{ $group['latest_id'] }}@if ($group['first_id'] !== $group['latest_id'])
-                                            , first #{{ $group['first_id'] }}
-                                        @endif
-                                    </span>
+                                    <span
+                                        class="block text-xs text-fg-muted">{{ '#' . $group['latest_id'] . ($group['first_id'] !== $group['latest_id'] ? ', first #' . $group['first_id'] : '') }}</span>
                                 </div>
                             </td>
                         </tr>
