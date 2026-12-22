@@ -88,12 +88,11 @@
                                     <input type="radio" name="site_mode" value="team" @checked(old('site_mode') === 'team')
                                         class="border-line-control text-accent-fg focus:ring-accent">
                                     <span>Every site in a team:</span>
-                                    <select name="team_id" aria-label="Team" data-consent-team
-                                        class="rounded-lg border-line-control py-1 text-sm shadow-sm focus:border-accent focus:ring-accent">
+                                    <x-lifna::select name="team_id" aria-label="Team" data-consent-team>
                                         @foreach ($teams as $team)
                                             <option value="{{ $team->id }}" @selected((int) old('team_id') === $team->id)>{{ $team->name }}</option>
                                         @endforeach
-                                    </select>
+                                    </x-lifna::select>
                                 </label>
                             @endif
                         </div>

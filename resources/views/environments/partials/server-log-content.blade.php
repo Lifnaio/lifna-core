@@ -26,7 +26,7 @@
                 runner.</p>
         </x-alert>
     @elseif ($server['state'] === 'failed')
-        <div class="bg-danger-soft border border-danger-line rounded-xl p-4 text-sm text-danger-fg">
+        <div class="bg-danger-soft border border-danger-line rounded-card p-4 text-sm text-danger-fg">
             <p class="font-medium mb-2 flex items-center gap-1.5">
                 <iconify-icon icon="lucide:alert-triangle" class="text-base"></iconify-icon>
                 Could not read the {{ strtolower($meta['label']) }} log

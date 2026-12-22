@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Environment;
 use App\Models\Site;
 use App\Models\User;
+use App\Services\Demo\DemoMode;
 use App\Services\DrupalWatchdogLogParser;
 use App\Services\EnvFileParser;
 use App\Services\EnvironmentCacheService;
@@ -173,7 +174,7 @@ class EnvironmentController extends Controller
         ]);
     }
 
-    public function revealEnvVar(string $slug, string $envSlug, string $key)
+    public function revealEnvVar(string $slug, string $envSlug, string $key): JsonResponse
     {
         $site = $this->getSiteForUser($slug);
         $this->authorize('update', $site);
@@ -184,7 +185,7 @@ class EnvironmentController extends Controller
             abort(404);
         }
 
-        return response()->json(['key' => $key, 'value' => $vars[$key]]);
+        return $this->secretResponse(['key' => $key, 'value' => $vars[$key]]);
     }
 
     /** Variables live in the site's Settings now, with this environment picked. */
@@ -309,7 +310,7 @@ class EnvironmentController extends Controller
 
         $values = $this->bulkBaseline($env);
 
-        return response()->json(['text' => $parser->serialize($values), 'values' => (object) $values]);
+        return $this->secretResponse(['text' => $parser->serialize($values), 'values' => (object) $values]);
     }
 
     public function previewBulkEnvVars(Request $request, string $slug, string $envSlug, EnvVariableBulkEditor $editor): JsonResponse
@@ -563,10 +564,23 @@ class EnvironmentController extends Controller
         ]);
     }
 
-    public function open(string $slug, string $envSlug)
+    public function open(Request $request, string $slug, string $envSlug)
     {
         $site = $this->getSiteForUser($slug);
         $env = $site->environments()->where('slug', $envSlug)->firstOrFail();
+
+        if (DemoMode::enabled() && $env instanceof Environment) {
+            // Nothing runs behind the example data, so opening the installer finishes it and the journey can go on.
+            if ($this->provisioner->browserInstallPending($env) && $request->user()?->can('update', $site)) {
+                $env->update(['drupal_installed_at' => now()]);
+
+                return redirect()->route('sites.show', $site->slug)
+                    ->with('success', 'On a real site the Drupal installer opens here. This demo has finished it for you.');
+            }
+
+            return redirect()->route('environments.show', [$site->slug, $env->slug])
+                ->with('info', 'This is example data, so there is no website to visit. On a real site this opens ' . $env->label() . '.');
+        }
 
         $hasVerifiedProductionDomain = $env->isProduction()
             && ($site->custom_domain_verified || $site->domains()->where('verified', true)->exists());
@@ -847,6 +861,7 @@ class EnvironmentController extends Controller
     public function destroy(string $slug, string $envSlug)
     {
         $site = $this->getSiteForUser($slug);
+        $this->authorize('update', $site);
         $env = $site->environments()->where('slug', $envSlug)->firstOrFail();
         if (! $env instanceof Environment) {
             abort(404);

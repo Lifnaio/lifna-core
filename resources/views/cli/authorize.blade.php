@@ -57,8 +57,8 @@
                     </p>
                 @endif
                 <form method="GET" action="{{ route('cli.authorize') }}" class="flex gap-3">
-                    <input name="code" type="text" required autocomplete="off" placeholder="XXXX-XXXX" maxlength="9"
-                        class="block w-48 rounded-lg border-line-control shadow-sm focus:border-accent focus:ring-accent text-sm font-mono uppercase tracking-widest">
+                    <x-lifna::input name="code" type="text" required autocomplete="off" placeholder="XXXX-XXXX" maxlength="9"
+                        class="w-48 font-mono uppercase tracking-widest" />
                     <x-button variant="secondary" icon="lucide:arrow-right">Continue</x-button>
                 </form>
             </x-card>

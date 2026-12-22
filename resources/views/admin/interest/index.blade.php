@@ -4,9 +4,9 @@
 
     <div class="mb-4 flex items-center gap-2 text-sm">
         <a href="{{ route('admin.interest') }}"
-            class="rounded-lg px-3 py-1.5 font-semibold {{ $showSpam ? 'text-fg-muted hover:bg-subtle' : 'bg-accent-soft text-accent-fg' }}">Inbox</a>
+            class="rounded-control px-3 py-1.5 font-semibold {{ $showSpam ? 'text-fg-muted hover:bg-subtle' : 'bg-accent-soft text-accent-fg' }}">Inbox</a>
         <a href="{{ route('admin.interest', ['spam' => 1]) }}"
-            class="rounded-lg px-3 py-1.5 font-semibold {{ $showSpam ? 'bg-accent-soft text-accent-fg' : 'text-fg-muted hover:bg-subtle' }}">Spam
+            class="rounded-control px-3 py-1.5 font-semibold {{ $showSpam ? 'bg-accent-soft text-accent-fg' : 'text-fg-muted hover:bg-subtle' }}">Spam
             ({{ $spamCount }})</a>
     </div>
 
@@ -15,13 +15,13 @@
             <table class="min-w-full divide-y divide-line">
                 <thead class="bg-subtle">
                     <tr>
-                        <th class="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wider text-fg-muted">Name</th>
-                        <th class="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wider text-fg-muted">Email</th>
-                        <th class="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wider text-fg-muted">Company</th>
-                        <th class="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wider text-fg-muted">Type</th>
-                        <th class="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wider text-fg-muted">Message</th>
-                        <th class="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wider text-fg-muted">Created</th>
-                        <th class="px-5 py-3 text-right text-xs font-semibold uppercase tracking-wider text-fg-muted">Actions</th>
+                        <th class="px-5 py-3 text-left text-xs text-fg-muted">Name</th>
+                        <th class="px-5 py-3 text-left text-xs text-fg-muted">Email</th>
+                        <th class="px-5 py-3 text-left text-xs text-fg-muted">Company</th>
+                        <th class="px-5 py-3 text-left text-xs text-fg-muted">Type</th>
+                        <th class="px-5 py-3 text-left text-xs text-fg-muted">Message</th>
+                        <th class="px-5 py-3 text-left text-xs text-fg-muted">Created</th>
+                        <th class="px-5 py-3 text-right text-xs text-fg-muted">Actions</th>
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-line bg-surface">
@@ -57,8 +57,8 @@
                                             <x-button size="sm" variant="secondary" icon="lucide:shield-alert">Spam</x-button>
                                         </form>
                                     @endif
-                                    <form method="POST" action="{{ route('admin.interest.destroy', $registration) }}"
-                                        onsubmit="return confirm('Delete this request permanently? This cannot be undone.')">
+                                    <form method="POST" action="{{ route('admin.interest.destroy', $registration) }}" data-confirm="This can't be undone."
+                                        data-confirm-title="Delete this request?" data-confirm-label="Delete">
                                         @csrf
                                         @method('DELETE')
                                         <x-button size="sm" variant="ghost" icon="lucide:trash-2"

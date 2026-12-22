@@ -29,7 +29,7 @@ test('the plan lives on the settings page and the overview only says what the si
     $this->actingAs($user)
         ->get(route('sites.show', $site->slug))
         ->assertOk()
-        ->assertSee('Lifna-managed server · Trial')
+        ->assertSee('Lifna-managed server · Per-site trial')
         ->assertDontSee('data-plan-card', false)
         ->assertDontSee('Essentials')
         ->assertDontSee('Danger zone')

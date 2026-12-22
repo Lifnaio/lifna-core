@@ -11,6 +11,7 @@ use App\Models\SiteDomain;
 use App\Services\Demo\DemoMode;
 use DateTimeInterface;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Gate;
 
 /**
  * The "Site status" list on a site's overview: one line each for the site, its last production deployment,
@@ -172,12 +173,18 @@ class SiteStatusSummary
         ];
     }
 
+    /** Only people who can edit the site can open its Domains page. */
+    private function domainsUrl(Site $site): ?string
+    {
+        return Gate::allows('update', $site) ? route('sites.domains', $site->slug) : null;
+    }
+
     /** @return array<string, mixed> */
     private function domains(Site $site, bool $serving = true): array
     {
         $domains = $site->domains()->get();
         if ($domains->isEmpty()) {
-            return ['name' => 'Domains', 'icon' => 'lucide:link', 'status' => 'neutral', 'state' => 'Lifna address only', 'detail' => $site->slug . '.' . $site->siteDomain(), 'href' => route('sites.domains', $site->slug)];
+            return ['name' => 'Domains', 'icon' => 'lucide:link', 'status' => 'neutral', 'state' => 'Lifna address only', 'detail' => $site->slug . '.' . $site->siteDomain(), 'href' => $this->domainsUrl($site)];
         }
 
         $verified = $domains->where('verified', true)->count();
@@ -190,7 +197,7 @@ class SiteStatusSummary
 
         $waiting = $domains->firstWhere('verified', false);
 
-        return $item + ['status' => 'warning', 'note' => ($waiting instanceof SiteDomain ? $waiting->domain : 'A domain') . ' is waiting for its DNS record.', 'href' => route('sites.domains', $site->slug)];
+        return $item + ['status' => 'warning', 'note' => ($waiting instanceof SiteDomain ? $waiting->domain : 'A domain') . ' is waiting for its DNS record.', 'href' => $this->domainsUrl($site)];
     }
 
     /**

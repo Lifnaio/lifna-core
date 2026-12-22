@@ -89,10 +89,6 @@
         default => 'Working',
     };
 
-    $quickButton =
-        'inline-flex items-center justify-center gap-2 rounded-lg border border-line bg-surface px-3.5 py-2 text-sm font-semibold text-fg shadow-sm transition-colors hover:border-line-control hover:bg-subtle focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-50';
-    $quickPrimary =
-        'inline-flex items-center justify-center gap-2 rounded-lg bg-accent-solid px-4 py-2 text-sm font-semibold text-accent-on shadow-sm shadow-purple-900/15 transition-colors hover:bg-accent-solid-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-50';
 @endphp
 
 <x-app-layout :title="$env->label() . ' · ' . $site->name" :currentSite="$site">
@@ -102,16 +98,18 @@
         </script>
     @endif
 
-    <form id="clear-cache-{{ $env->slug }}" method="POST" action="{{ route('environments.clear-cache', [$site->slug, $env->slug]) }}" class="hidden">
-        @csrf
-    </form>
-    <form id="run-cron-{{ $env->slug }}" method="POST" action="{{ route('environments.run-cron', [$site->slug, $env->slug]) }}" class="hidden">
-        @csrf
-    </form>
-    <form id="admin-login-{{ $env->slug }}" method="POST" action="{{ route('environments.admin-login', [$site->slug, $env->slug]) }}" class="hidden"
-        data-admin-login-form>
-        @csrf
-    </form>
+    @if ($canEdit)
+        <form id="clear-cache-{{ $env->slug }}" method="POST" action="{{ route('environments.clear-cache', [$site->slug, $env->slug]) }}" class="hidden">
+            @csrf
+        </form>
+        <form id="run-cron-{{ $env->slug }}" method="POST" action="{{ route('environments.run-cron', [$site->slug, $env->slug]) }}" class="hidden">
+            @csrf
+        </form>
+        <form id="admin-login-{{ $env->slug }}" method="POST" action="{{ route('environments.admin-login', [$site->slug, $env->slug]) }}" class="hidden"
+            data-admin-login-form>
+            @csrf
+        </form>
+    @endif
 
     @php
         $envKind = match ($env->type) {
@@ -197,24 +195,28 @@
             @if ($env->server_path)
                 <x-lifna::button variant="secondary" icon="lucide:external-link" :href="route('environments.open', [$site->slug, $env->slug])" target="_blank" rel="noopener">Visit</x-lifna::button>
             @endif
-            <form method="POST" action="{{ route('deployments.deploy', [$site->slug, $env->slug]) }}" data-deploy-form data-primary-deploy-form>
-                @csrf
-                <x-lifna::button type="submit" :icon="$hasActiveAction ? 'lucide:loader-2' : 'lucide:rocket'"
-                    :disabled="$hasActiveAction">{{ $primaryActionLabel === 'Deploy' ? 'Deploy ' . $env->branch : $primaryActionLabel }}</x-lifna::button>
-            </form>
-            <x-lifna::dropdown id="env-more" icon="lucide:ellipsis" :ariaLabel="'More actions for ' . $env->label()" align="right" variant="secondary">
-                @if ($env->server_path)
-                    <x-lifna::dropdown-item icon="lucide:log-in" data-submit-form="admin-login-{{ $env->slug }}">Admin login</x-lifna::dropdown-item>
-                @endif
-                @if ($shellTokens->isConfigured())
-                    <x-lifna::dropdown-item icon="lucide:terminal" data-shell-open
-                        data-start-url="{{ route('environments.shell-start', [$site->slug, $env->slug]) }}" data-env-name="{{ $env->label() }}"
-                        data-is-prod="{{ $env->isProduction() ? '1' : '0' }}">Open console</x-lifna::dropdown-item>
-                @endif
-                <x-lifna::dropdown-item icon="lucide:copy" href="#copy-data">Copy data from…</x-lifna::dropdown-item>
-                <x-lifna::dropdown-item icon="lucide:clock" data-submit-form="run-cron-{{ $env->slug }}">Run cron now</x-lifna::dropdown-item>
-                <x-lifna::dropdown-item icon="lucide:eraser" data-submit-form="clear-cache-{{ $env->slug }}">Clear caches</x-lifna::dropdown-item>
-            </x-lifna::dropdown>
+            @can('deploy', $site)
+                <form method="POST" action="{{ route('deployments.deploy', [$site->slug, $env->slug]) }}" data-deploy-form data-primary-deploy-form>
+                    @csrf
+                    <x-lifna::button type="submit" :icon="$hasActiveAction ? 'lucide:loader-2' : 'lucide:rocket'"
+                        :disabled="$hasActiveAction">{{ $primaryActionLabel === 'Deploy' ? 'Deploy ' . $env->branch : $primaryActionLabel }}</x-lifna::button>
+                </form>
+            @endcan
+            @if ($canEdit)
+                <x-lifna::dropdown id="env-more" icon="lucide:ellipsis" :ariaLabel="'More actions for ' . $env->label()" align="right" variant="secondary">
+                    @if ($env->server_path)
+                        <x-lifna::dropdown-item icon="lucide:log-in" data-submit-form="admin-login-{{ $env->slug }}">Admin login</x-lifna::dropdown-item>
+                    @endif
+                    @if ($shellTokens->isConfigured())
+                        <x-lifna::dropdown-item icon="lucide:terminal" data-shell-open
+                            data-start-url="{{ route('environments.shell-start', [$site->slug, $env->slug]) }}" data-env-name="{{ $env->label() }}"
+                            data-is-prod="{{ $env->isProduction() ? '1' : '0' }}">Open console</x-lifna::dropdown-item>
+                    @endif
+                    <x-lifna::dropdown-item icon="lucide:copy" href="#copy-data">Copy data from…</x-lifna::dropdown-item>
+                    <x-lifna::dropdown-item icon="lucide:clock" data-submit-form="run-cron-{{ $env->slug }}">Run cron now</x-lifna::dropdown-item>
+                    <x-lifna::dropdown-item icon="lucide:eraser" data-submit-form="clear-cache-{{ $env->slug }}">Clear caches</x-lifna::dropdown-item>
+                </x-lifna::dropdown>
+            @endif
         </x-slot:actions>
     </x-page-header>
 
@@ -525,6 +527,6 @@
         });
     </script>
 
-    @include('environments.partials.shell-modal')
-    @include('components.action-log-modal')
+    @includeWhen($canEdit && $shellTokens->isConfigured(), 'environments.partials.shell-modal')
+    @include('sites.partials.auto-refresh')
 </x-app-layout>

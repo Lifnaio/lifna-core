@@ -30,7 +30,7 @@
         @if ($deployments->count() > 1)
             <div>
                 <h3 class="mb-2 text-xs font-semibold uppercase tracking-wide text-fg-muted">Earlier deploys</h3>
-                <ul class="divide-y divide-line rounded-xl border border-line">
+                <ul class="divide-y divide-line rounded-card border border-line">
                     @foreach ($deployments->skip(1) as $deployment)
                         <li>
                             <a href="{{ route('deployments.show', [$site->slug, $deployment]) }}"

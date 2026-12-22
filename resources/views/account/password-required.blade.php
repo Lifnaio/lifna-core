@@ -15,8 +15,7 @@
                 <div class="grid gap-4 sm:grid-cols-2">
                     <div>
                         <label for="password" class="block text-sm font-medium text-fg-muted mb-1">New password</label>
-                        <input id="password" name="password" type="password" required autocomplete="new-password"
-                            class="block w-full rounded-lg border-line-control shadow-sm focus:border-accent focus:ring-accent text-sm">
+                        <x-lifna::input id="password" name="password" type="password" required autocomplete="new-password" />
                         <x-password-strength for="password" />
                         @error('password')
                             <p class="mt-1 text-xs font-medium text-danger-fg">{{ $message }}</p>
@@ -24,8 +23,7 @@
                     </div>
                     <div>
                         <label for="password_confirmation" class="block text-sm font-medium text-fg-muted mb-1">Confirm password</label>
-                        <input id="password_confirmation" name="password_confirmation" type="password" required autocomplete="new-password"
-                            class="block w-full rounded-lg border-line-control shadow-sm focus:border-accent focus:ring-accent text-sm">
+                        <x-lifna::input id="password_confirmation" name="password_confirmation" type="password" required autocomplete="new-password" />
                     </div>
                 </div>
 

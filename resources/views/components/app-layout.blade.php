@@ -13,7 +13,7 @@
     <x-poll-guard />
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
-    @vite('resources/css/app.css')
+    @vite(['resources/css/app.css', 'resources/js/confirm.js'])
     <script src="https://code.iconify.design/iconify-icon/2.1.0/iconify-icon.min.js" defer></script>
 </head>
 
@@ -218,6 +218,7 @@
             {{ $slot }}
         </div>
     </x-lifna::app-shell>
+    <x-lifna::confirm-modal id="ask-first" action="" confirmTone="danger" />
 
     <x-lifna::command-palette :items="collect($workspaceNav)
         ->map(fn($item) => ['label' => $item['label'], 'href' => $item['href'], 'group' => 'Workspace', 'icon' => $item['icon']])
@@ -260,7 +261,7 @@
                                 state === 'success' ? 'text-fg' :
                                 state === 'failed' ? 'text-danger-fg' :
                                 state === 'warning' ? 'text-warning-fg' :
-                                state === 'running' ? 'rounded-md bg-accent-soft px-3 text-accent-fg font-semibold' :
+                                state === 'running' ? 'text-fg font-semibold' :
                                 'text-fg-muted'
                             );
                         }

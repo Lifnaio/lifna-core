@@ -53,7 +53,7 @@ test('workspace spend lists a server-billed site at no plan price', function ():
     $row = app(WorkspaceSpendService::class)->siteRow(serverBilledSite());
 
     expect($row['plan'])->toBe('server')
-        ->and($row['plan_label'])->toBe('Server plan')
+        ->and($row['plan_label'])->toBe('On your server')
         ->and($row['plan_pence'])->toBe(0);
 });
 

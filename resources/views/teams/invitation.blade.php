@@ -9,7 +9,7 @@
                 </div>
             @else
                 <div class="text-center">
-                    <div class="mx-auto flex h-12 w-12 items-center justify-center rounded-xl bg-accent-soft ring-1 ring-accent-line">
+                    <div class="mx-auto flex h-12 w-12 items-center justify-center rounded-card bg-accent-soft ring-1 ring-accent-line">
                         <iconify-icon icon="lucide:users" class="text-2xl text-accent-fg"></iconify-icon>
                     </div>
                     <h1 class="mt-3 text-lg font-semibold text-fg">Join {{ $invitation->team->name }}</h1>

@@ -105,7 +105,7 @@ class ServerController extends Controller
             }
             $server = $hosts->order($provider, $data['name'], (string) $data['server_type'], (string) $data['location'], $price, $user->id, providerCost: $cost);
 
-            return $redirect->with('success', "Ordered {$server->name}. Lifna creates it once the order is confirmed, and it shows Active here when it's ready for sites.");
+            return $redirect->with('success', "Ordered {$server->name}. Lifna creates it once the order is confirmed, and it shows Online here when it's ready for sites.");
         }
 
         $agencyId = ($data['owner'] ?? 'me') === 'agency' ? $user->ownedAgency?->id : null;

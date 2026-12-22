@@ -246,7 +246,7 @@ test('a dedicated site needs one of the customer\'s own servers that is ready', 
     $this->actingAs($this->user)->post(route('sites.store'), ['starter' => 'drupal/cms', 'name' => 'Acme', 'slug' => 'acme', 'hosting' => 'dedicated', 'server_id' => $theirs->id])
         ->assertSessionHasErrors(['server_id' => 'Choose one of your servers.']);
     $this->actingAs($this->user)->post(route('sites.store'), ['starter' => 'drupal/cms', 'name' => 'Acme', 'slug' => 'acme', 'hosting' => 'dedicated', 'server_id' => $pending->id])
-        ->assertSessionHasErrors(['server_id' => "New box isn't ready to host sites yet. Pick another server, or wait until it shows Active."]);
+        ->assertSessionHasErrors(['server_id' => "New box isn't ready to host sites yet. Pick another server, or wait until it shows Online."]);
 
     expect(Site::where('slug', 'acme')->exists())->toBeFalse();
 });

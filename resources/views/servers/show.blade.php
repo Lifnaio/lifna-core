@@ -65,7 +65,7 @@
     } else {
         $capacityItem += ['status' => 'success', 'state' => 'Fits its size', 'detail' => 'last 24 hours'];
     }
-    $updatesItem = $server->reboot_required
+    $updatesItem = $server->needsRestart()
         ? [
             'name' => 'Updates',
             'icon' => 'lucide:refresh-cw',
@@ -102,8 +102,8 @@
         $capacityStats[] = ['label' => 'Size', 'value' => $server->provider_server_type, 'hint' => $sizeHint];
     }
 
-    $groupStatus = $serverItem['status'] === 'pending' ? 'pending' : ($server->reboot_required ? 'warning' : $serverItem['status']);
-    $groupState = $server->reboot_required && !$ordered ? 'Restart needed' : $serverItem['state'];
+    $groupStatus = $serverItem['status'] === 'pending' ? 'pending' : ($server->needsRestart() ? 'warning' : $serverItem['status']);
+    $groupState = $serverItem['state'] . ($server->needsRestart() ? ', restart needed' : '');
     $treeItems = [];
     foreach ($sites as $environments) {
         $site = $environments->first()->site;

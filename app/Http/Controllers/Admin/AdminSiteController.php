@@ -35,7 +35,7 @@ class AdminSiteController extends Controller
             ->with([
                 'currentUsage',
                 'environments' => fn ($query) => $query
-                    ->select('id', 'site_id', 'name', 'slug', 'status', 'health_ok', 'health_message', 'last_health_check_at')
+                    ->select('id', 'site_id', 'name', 'slug', 'type', 'status', 'health_ok', 'health_message', 'last_health_check_at', 'last_deploy_at', 'drupal_installed_at')
                     ->latest('id'),
             ])
             ->withCount([

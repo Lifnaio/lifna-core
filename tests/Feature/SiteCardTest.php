@@ -85,7 +85,7 @@ test('a dedicated site labels its usage as the whole server\'s figures', functio
 test('a trial site says how many days are left', function (): void {
     $site = Site::factory()->for(User::factory())->create(['billing_status' => 'free', 'trial_ends_at' => now()->addDays(12)->addHour()]);
 
-    expect(siteCard($site)['plan'])->toBe('Trial, 13 days left');
+    expect(siteCard($site)['plan'])->toBe('Per-site trial, 13 days left');
 });
 
 test('the sites list card opens the site and keeps its actions reachable', function (): void {

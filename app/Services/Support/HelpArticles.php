@@ -111,7 +111,7 @@ class HelpArticles
         ],
         'billing' => [
             'title' => 'Plans and billing',
-            'summary' => 'The free trial, the Live plan, your card and invoices, usage limits and add-ons.',
+            'summary' => 'Servers, workspace plans, the earlier per-site plan, your card and invoices.',
             'icon' => 'lucide:credit-card',
             'category' => 'teams-and-billing',
             'keywords' => 'billing price plan trial live payment card stripe invoice receipt usage spend storage visitors bandwidth add-on',

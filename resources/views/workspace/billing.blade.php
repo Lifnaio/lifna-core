@@ -10,7 +10,12 @@
         default => 'neutral',
     };
     $planLine = $billableSites . ' × ' . $money($planPrice);
-    $planHint = 'Live plan, billed monthly per live site. Estimated ' . $money($summary['total_pence']) . ' this month.';
+    $planHint =
+        'The earlier plan, billed monthly for each Live site. Estimated ' .
+        $money($summary['total_pence']) .
+        ' this month. It stays as it is until you choose to change it.';
+    // The per-site plan only means something to accounts that still have a site on it.
+    $onPerSitePlan = $billableSites > 0 || $subscribed;
 @endphp
 <x-app-layout title="Invoices and payment">
     @include('workspace._billing_header', ['current' => 'billing'])
@@ -23,11 +28,17 @@
                 <div class="flex min-w-0 items-start gap-3">
                     <iconify-icon icon="lucide:layers" class="mt-0.5 text-base text-fg-muted" aria-hidden="true"></iconify-icon>
                     <div>
-                        <p class="font-medium text-fg">Current plan: Live, per site <span class="ml-1 font-mono text-xs font-normal">{{ $planLine }}</span>
-                        </p>
-                        <p class="text-sm text-fg-muted">{{ $planHint }}</p>
-                        @if ($summary['discount_pence'] > 0)
-                            <p class="text-sm text-fg-muted">− {{ $money($summary['discount_pence']) }} discount</p>
+                        @if ($onPerSitePlan)
+                            <p class="font-medium text-fg">Current plan: Live, per site <span
+                                    class="ml-1 font-mono text-xs font-normal">{{ $planLine }}</span></p>
+                            <p class="text-sm text-fg-muted">{{ $planHint }}</p>
+                            @if ($summary['discount_pence'] > 0)
+                                <p class="text-sm text-fg-muted">− {{ $money($summary['discount_pence']) }} discount</p>
+                            @endif
+                        @else
+                            <p class="font-medium text-fg">No Lifna plan charge</p>
+                            <p class="text-sm text-fg-muted">Workspace plan prices are not confirmed yet, so you are not paying for one. Servers are billed
+                                separately.</p>
                         @endif
                     </div>
                 </div>
@@ -35,8 +46,6 @@
                     <x-lifna::badge tone="success">Subscribed</x-lifna::badge>
                 @elseif ($billableSites > 0)
                     <x-lifna::badge tone="warning">Not subscribed yet</x-lifna::badge>
-                @else
-                    <x-lifna::badge tone="neutral">No live sites</x-lifna::badge>
                 @endif
             </div>
 
@@ -46,10 +55,10 @@
                     <div>
                         @if ($hasCard)
                             <p class="font-medium text-fg">{{ ucfirst($user->pm_type ?? 'Card') }} ending {{ $user->pm_last_four }}</p>
-                            <p class="text-sm text-fg-muted">Plans and add-ons for every site you own are charged to this card.</p>
+                            <p class="text-sm text-fg-muted">What Lifna bills you is charged to this card.</p>
                         @else
                             <p class="font-medium text-fg">No card on file</p>
-                            <p class="text-sm text-fg-muted">Add one to take a site live or connect a custom domain.</p>
+                            <p class="text-sm text-fg-muted">Add one before Lifna bills you for a server or a plan.</p>
                         @endif
                     </div>
                 </div>
@@ -95,21 +104,18 @@
                         <div class="flex items-start justify-between gap-2">
                             <h3 class="font-medium text-fg">{{ $plan['label'] }}</h3>
                             @if ($recommended)
-                                <x-lifna::badge tone="info">Fits your {{ $billableSites }} live {{ str('site')->plural($billableSites) }}</x-lifna::badge>
+                                <x-lifna::badge tone="info">Fits your {{ $planSites }} live {{ str('site')->plural($planSites) }}</x-lifna::badge>
                             @endif
                         </div>
                         <p class="mt-1 text-sm text-fg-muted">Up to {{ $plan['production_sites'] }} production
                             {{ str('site')->plural($plan['production_sites']) }}, with test and preview environments.</p>
                         <p class="mt-3 font-mono text-sm text-fg">{{ $plan['price_label'] }}</p>
-                        <div class="mt-auto pt-4">
-                            <x-lifna::button variant="secondary" size="sm"
-                                :disabled="true">{{ $plan['purchasable'] ? 'Switching opens soon' : 'Available soon' }}</x-lifna::button>
-                        </div>
                     </li>
                 @endforeach
             </ul>
-            <p class="mt-2 text-xs text-fg-muted">Nothing changes on your current subscription until you choose a new plan. Visitors, bandwidth and storage are
-                not sold as extras on these plans.</p>
+            <p class="mt-2 text-xs text-fg-muted">
+                {{ $onPerSitePlan ? 'Nothing changes on your current subscription until you choose a new plan.' : 'None of these can be bought yet.' }}
+                Visitors, bandwidth and storage are not sold as extras on these plans.</p>
         </section>
 
         @if ($deals->isNotEmpty())
@@ -162,7 +168,7 @@
             @elseif (count($invoices) === 0)
                 <div class="rounded-card border border-line bg-surface">
                     <x-lifna::empty-state icon="lucide:receipt" title="No invoices yet"
-                        description="Your first invoice arrives when a site goes live on the Live plan." />
+                        description="Your first invoice arrives after Lifna first bills you for a server or a plan." />
                 </div>
             @else
                 <x-lifna::table caption="Invoices">

@@ -26,7 +26,46 @@
         ],
     );
     $tile =
-        'flex h-full items-start gap-3 rounded-xl border border-line bg-surface p-4 transition-colors hover:border-accent-line peer-checked:border-accent peer-checked:bg-accent-soft/60 peer-checked:ring-1 peer-checked:ring-accent peer-focus-visible:ring-2 peer-focus-visible:ring-accent/40 peer-disabled:cursor-not-allowed peer-disabled:opacity-60 peer-disabled:hover:border-line';
+        'flex h-full items-start gap-3 rounded-control border border-line-control bg-surface p-3 transition-colors hover:border-fg-subtle peer-checked:border-fg peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-accent';
+    // A provider can be picked only when this install can create servers there. Everything else is listed apart, saying why.
+    $simulated = \App\Services\Demo\DemoMode::enabled();
+    $offered = collect($providers)->filter(fn($p, $key) => isset($options[$key]));
+    $notOffered = collect($providers)
+        ->reject(fn($p, $key) => isset($options[$key]))
+        ->map(
+            fn($p, $key) => [
+                'brand' => $key,
+                'label' => $p['label'],
+                'planned' => false,
+                'badge' => $p['available'] ? 'Not reachable' : ($simulated ? 'Off in this demo' : 'Coming soon'),
+                'note' => match (true) {
+                    $p['available'] => 'Its sizes and prices could not be loaded just now.',
+                    $simulated => 'Supported by Lifna. A demo never contacts a provider, so it cannot be picked here.',
+                    default => 'Supported by Lifna, but not switched on for this install yet.',
+                },
+            ],
+        )
+        ->values();
+    if (!$forAdmin) {
+        $notOffered = $notOffered->concat(
+            collect(['aws' => 'Amazon Web Services', 'google-cloud' => 'Google Cloud'])
+                ->map(
+                    fn($label, $brand) => [
+                        'brand' => $brand,
+                        'label' => $label,
+                        'planned' => true,
+                        'badge' => 'Planned',
+                        'note' => 'Not built yet. You can connect an Ubuntu server you run there as your own server.',
+                    ],
+                )
+                ->values(),
+        );
+    }
+    $manualLabel = $forAdmin ? 'A server we already run' : 'Your own server';
+    $manualNote =
+        ($simulated ? 'Simulated in this demo: no machine is contacted. ' : '') .
+        'Any Ubuntu 22.04 or 24.04 server with root access, from any provider. Connect it with one command.';
+    $startsManual = $selectedProvider === 'manual' || $selectedProvider === null;
 @endphp
 
 <form method="POST" action="{{ $action }}" class="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr),340px]" data-server-order
@@ -38,69 +77,18 @@
 
     <div class="min-w-0 space-y-5">
         <x-card :level="2" title="Where should it run?"
-            subtitle="{{ $forAdmin ? 'Lifna creates the server at the provider and it joins the pool by itself.' : 'Lifna creates the server at the provider you pick and looks after it for you.' }}">
+            subtitle="{{ $forAdmin ? 'Lifna creates the server at the provider and it joins the pool by itself.' : ($offered->isEmpty() ? 'Connect a server you already have. Lifna looks after Drupal on it.' : 'Lifna can create the server at a provider, or you can connect one you already have.') }}">
             <fieldset>
                 <legend class="sr-only">Provider</legend>
                 <div class="grid gap-3 sm:grid-cols-2">
-                    @foreach ($providers as $key => $provider)
-                        @php($orderable = isset($options[$key]))
-                        <label class="relative block cursor-pointer" data-provider-option="{{ $key }}">
-                            <input type="radio" name="provider" value="{{ $key }}" class="peer sr-only" @checked($selectedProvider === $key)
-                                @disabled(!$orderable)>
-                            <span class="{{ $tile }}">
-                                <span class="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg border border-line bg-surface">
-                                    <x-lifna::brand-logo :brand="$key" size="lg" />
-                                </span>
-                                <span class="min-w-0 flex-1 pr-5">
-                                    <span class="flex flex-wrap items-center gap-2">
-                                        <span class="text-sm font-semibold text-fg">{{ $provider['label'] }}</span>
-                                        @if (!$provider['available'])
-                                            <x-badge class="!px-2 !py-0.5">Coming soon</x-badge>
-                                        @endif
-                                    </span>
-                                    <span class="mt-1 block text-xs leading-relaxed text-fg-muted">{{ $provider['blurb'] }}</span>
-                                </span>
-                            </span>
-                            <iconify-icon class="pointer-events-none absolute right-3 top-3 hidden text-lg text-accent-fg peer-checked:block"
-                                icon="lucide:circle-check"></iconify-icon>
-                        </label>
+                    @foreach ($offered as $key => $provider)
+                        <x-lifna::choice-card name="provider" :value="$key" :brand="$key" :label="$provider['label']" :description="$provider['blurb']" :checked="$selectedProvider === $key"
+                            data-provider-option="{{ $key }}" />
                     @endforeach
                     @if ($allowConnect)
-                        <label class="relative block cursor-pointer" data-provider-option="manual">
-                            <input type="radio" name="provider" value="manual" class="peer sr-only" @checked($selectedProvider === 'manual')>
-                            <span class="{{ $tile }}">
-                                <span class="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg bg-subtle text-fg-muted">
-                                    <iconify-icon class="text-lg" icon="lucide:terminal"></iconify-icon>
-                                </span>
-                                <span class="min-w-0 flex-1 pr-5">
-                                    <span class="text-sm font-semibold text-fg">{{ $forAdmin ? 'A server we already run' : 'Your own server' }}</span>
-                                    <span class="mt-1 block text-xs leading-relaxed text-fg-muted">Any Ubuntu 22.04 or 24.04 server with root access, from any
-                                        provider. Connect it with one command.</span>
-                                </span>
-                            </span>
-                            <iconify-icon class="pointer-events-none absolute right-3 top-3 hidden text-lg text-accent-fg peer-checked:block"
-                                icon="lucide:circle-check"></iconify-icon>
-                        </label>
+                        <x-lifna::choice-card name="provider" value="manual" icon="lucide:terminal" :label="$manualLabel" :description="$manualNote" :checked="$selectedProvider === 'manual'"
+                            data-provider-option="manual" />
                     @endif
-                    @unless ($forAdmin)
-                        @foreach (['Amazon Web Services' => 'aws', 'Google Cloud' => 'google-cloud'] as $plannedName => $plannedBrand)
-                            <div class="relative block cursor-not-allowed opacity-60" data-provider-planned>
-                                <span class="{{ $tile }}">
-                                    <span class="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg border border-line bg-surface">
-                                        <x-lifna::brand-logo :brand="$plannedBrand" size="lg" />
-                                    </span>
-                                    <span class="min-w-0 flex-1 pr-5">
-                                        <span class="flex flex-wrap items-center gap-2">
-                                            <span class="text-sm font-semibold text-fg">{{ $plannedName }}</span>
-                                            <x-badge class="!px-2 !py-0.5">Planned</x-badge>
-                                        </span>
-                                        <span class="mt-1 block text-xs leading-relaxed text-fg-muted">Not available yet. Connect an Ubuntu server there as your own
-                                            server meanwhile.</span>
-                                    </span>
-                                </span>
-                            </div>
-                        @endforeach
-                    @endunless
                 </div>
                 @error('provider')
                     <p class="mt-2 text-sm text-danger-fg">{{ $message }}</p>
@@ -110,10 +98,26 @@
                 @elseif ($forAdmin && $firstAvailable === null)
                     <p class="mt-3 text-xs text-fg-muted">Set <code class="font-mono">LIFNA_HETZNER_API_TOKEN</code> or <code
                             class="font-mono">LIFNA_DIGITALOCEAN_API_TOKEN</code> to create servers from here.</p>
-                @elseif (!$forAdmin && $firstAvailable === null)
+                @elseif (!$forAdmin && $firstAvailable === null && !$allowConnect)
                     <p class="mt-3 text-xs text-fg-muted">Dedicated servers aren't available to order yet.</p>
                 @endif
             </fieldset>
+            @if ($notOffered->isNotEmpty())
+                <h3 class="mt-5 text-xs font-medium text-fg-muted">Not available to pick</h3>
+                <ul class="mt-2 divide-y divide-line rounded-control border border-line" data-providers-unavailable>
+                    @foreach ($notOffered as $row)
+                        <li class="flex items-start gap-3 px-3 py-2.5"
+                            @if ($row['planned']) data-provider-planned @else data-provider-option="{{ $row['brand'] }}" @endif>
+                            <x-lifna::brand-logo :brand="$row['brand']" size="md" class="mt-0.5" />
+                            <div class="min-w-0 flex-1">
+                                <p class="text-sm font-medium text-fg">{{ $row['label'] }}</p>
+                                <p class="text-xs text-fg-muted">{{ $row['note'] }}</p>
+                            </div>
+                            <x-lifna::badge>{{ $row['badge'] }}</x-lifna::badge>
+                        </li>
+                    @endforeach
+                </ul>
+            @endif
         </x-card>
 
         @foreach ($options as $key => $offer)
@@ -129,7 +133,7 @@
                                     <input type="radio" data-name="location" value="{{ $region['name'] }}" class="peer sr-only" @checked($selectedLocation === $region['name'] || ($loop->first && !collect($offer['regions'])->contains('name', $selectedLocation)))>
                                     <span class="{{ $tile }} !items-center !p-3">
                                         <span
-                                            class="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full bg-subtle font-mono text-[11px] font-semibold text-fg-muted">{{ $region['country'] }}</span>
+                                            class="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-control bg-subtle font-mono text-2xs font-semibold text-fg-muted">{{ $region['country'] }}</span>
                                         <span class="min-w-0">
                                             <span class="block text-sm font-semibold text-fg">{{ $region['city'] }}</span>
                                             <span class="block text-xs text-fg-muted">{{ $countries[$region['country']] ?? $region['country'] }} ·
@@ -154,10 +158,11 @@
                                 @php($memory = rtrim(rtrim(number_format($size['memory_gb'], 1), '0'), '.'))
                                 <li>
                                     <label
-                                        class="group flex cursor-pointer items-center gap-4 px-5 py-3 transition-colors hover:bg-subtle has-[:checked]:bg-accent-soft/60 has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-50"
+                                        class="group flex cursor-pointer items-center gap-4 px-5 py-3 transition-colors hover:bg-subtle has-[:checked]:bg-subtle has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-50"
                                         data-size-option="{{ $size['name'] }}" data-prices='@json($size[$priceKey])'>
                                         <input type="radio" data-name="server_type" value="{{ $size['name'] }}"
-                                            class="h-4 w-4 border-line-control text-accent-fg focus:ring-accent" @checked($selectedType === $size['name'])>
+                                            class="h-4 w-4 border-line-control bg-surface text-fg focus:ring-2 focus:ring-accent/25"
+                                            @checked($selectedType === $size['name'])>
                                         <span class="w-16 flex-shrink-0 whitespace-nowrap font-mono text-sm font-semibold text-fg">{{ $size['label'] }}</span>
                                         <span class="min-w-0 flex-1">
                                             <span class="grid grid-cols-3 gap-2 text-sm text-fg-muted sm:max-w-sm">
@@ -190,7 +195,7 @@
                         @foreach ([['Get a fresh server', 'Ubuntu 22.04 or 24.04 with root access, at any provider. 2 vCPU and 4 GB of memory is the smallest that runs Drupal well.'], ['Run one command', 'Lifna gives you a one-time install command. It installs Docker and the Lifna agent, and opens only the web ports.'], ['It shows up here', 'The agent connects out to Lifna, usually within a minute. Lifna never logs in to the server.']] as [$step, $detail])
                             <li class="flex gap-3">
                                 <span
-                                    class="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-full bg-accent-soft text-xs font-semibold text-accent-fg">{{ $loop->iteration }}</span>
+                                    class="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-full border border-line-strong text-xs font-semibold text-fg-muted">{{ $loop->iteration }}</span>
                                 <div>
                                     <p class="text-sm font-semibold text-fg">{{ $step }}</p>
                                     <p class="mt-0.5 text-xs leading-relaxed text-fg-muted">{{ $detail }}</p>
@@ -202,7 +207,7 @@
             </div>
         @endif
 
-        <x-card :level="2" title="Details">
+        <x-card :level="2" title="Name">
             <div class="grid gap-4 md:grid-cols-2">
                 <div>
                     <x-label for="name">Server name</x-label>
@@ -216,20 +221,20 @@
                 @if ($forAdmin)
                     <div>
                         <x-label for="pool">Role</x-label>
-                        <select id="pool" name="pool" class="w-full rounded-lg border-line text-sm">
+                        <x-lifna::select id="pool" name="pool">
                             @foreach (\App\Models\Server::ROLES as $value => $label)
                                 <option value="{{ $value }}" @selected(old('pool', 'shared') === $value)>{{ $label }}</option>
                             @endforeach
-                        </select>
+                        </x-lifna::select>
                         <p class="mt-1 text-xs text-fg-muted">New sites go to the shared pool. A role keeps a Pod to production or to previews.</p>
                     </div>
                 @elseif (!empty($agency) && $allowConnect)
                     <div data-provider-fields="manual">
                         <x-label for="owner">Belongs to</x-label>
-                        <select id="owner" name="owner" class="w-full rounded-lg border-line text-sm">
+                        <x-lifna::select id="owner" name="owner">
                             <option value="me" @selected(old('owner') === 'me')>Me</option>
                             <option value="agency" @selected(old('owner', 'agency') === 'agency')>{{ $agency->name }} (all agency sites)</option>
-                        </select>
+                        </x-lifna::select>
                     </div>
                 @endif
             </div>
@@ -243,11 +248,11 @@
                     <dt class="text-fg-muted">Provider</dt>
                     <dd class="text-right font-medium text-fg" data-summary-provider></dd>
                 </div>
-                <div class="flex items-center justify-between gap-3" data-summary-cloud>
+                <div class="flex items-center justify-between gap-3" data-summary-cloud @if ($startsManual) hidden @endif>
                     <dt class="text-fg-muted">Region</dt>
                     <dd class="text-right text-fg" data-summary-region></dd>
                 </div>
-                <div class="flex items-center justify-between gap-3" data-summary-cloud>
+                <div class="flex items-center justify-between gap-3" data-summary-cloud @if ($startsManual) hidden @endif>
                     <dt class="text-fg-muted">Size</dt>
                     <dd class="text-right text-fg"><span class="font-mono" data-summary-size></span> <span class="block text-xs text-fg-muted"
                             data-summary-specs></span>
@@ -255,7 +260,8 @@
                 </div>
             </dl>
 
-            <dl class="mt-4 space-y-1.5 border-t border-line pt-4 text-sm" data-summary-cloud data-summary-breakdown>
+            <dl class="mt-4 space-y-1.5 border-t border-line pt-4 text-sm" data-summary-cloud data-summary-breakdown
+                @if ($startsManual) hidden @endif>
                 <div class="flex items-center justify-between gap-3">
                     <dt class="text-fg-muted">Server</dt>
                     <dd class="text-right tabular-nums text-fg" data-line="server"></dd>
@@ -272,10 +278,10 @@
                 @endunless
             </dl>
 
-            <div class="mt-4 rounded-lg bg-subtle px-4 py-3">
-                <p class="text-xs font-medium uppercase tracking-wide text-fg-muted" data-summary-cloud>Total</p>
+            <div class="mt-4 rounded-control bg-subtle px-4 py-3">
+                <p class="text-xs text-fg-muted" data-summary-cloud @if ($startsManual) hidden @endif>Total</p>
                 <p class="flex items-baseline gap-1">
-                    <span class="text-2xl font-semibold tracking-tight text-fg" data-summary-price></span>
+                    <span class="font-mono text-xl text-fg" data-summary-price></span>
                     <span class="text-sm text-fg-muted" data-summary-per>/ month</span>
                 </p>
                 <p class="mt-1 text-xs text-fg-muted" data-summary-caption></p>
@@ -286,7 +292,8 @@
                 <x-button :href="$cancelUrl" variant="ghost" class="w-full justify-center">Cancel</x-button>
             </div>
             @if (!$forAdmin)
-                <p class="mt-3 text-xs text-fg-muted" data-summary-cloud>Lifna confirms each order before the server is created. You can cancel any time
+                <p class="mt-3 text-xs text-fg-muted" data-summary-cloud @if ($startsManual) hidden @endif>Lifna confirms each order before the
+                    server is created. You can cancel any time
                     before
                     then.</p>
             @endif
@@ -337,7 +344,7 @@
             manual: ['Get install command', 'Billed by whoever runs the server.'],
         } : {
             cloud: ['Order server',
-                'Everything included: the server, daily backups kept for 7 days, monitoring, security updates and support. No setup fee, billed monthly by Lifna.'
+                'The server, daily backups kept for 7 days and the Lifna management fee. Billed monthly by Lifna, no setup fee.'
             ],
             manual: ['Get install command', 'You pay your provider directly for the server.'],
         };

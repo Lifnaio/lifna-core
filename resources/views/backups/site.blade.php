@@ -23,7 +23,7 @@
         ['label' => $site->name, 'url' => route('sites.show', $site->slug)],
         ['label' => 'Backups'],
     ]">
-        @if ($env)
+        @if ($env && Gate::allows('deploy', $site))
             <x-slot:actions>
                 <form method="POST" action="{{ route('backups.store', [$site->slug, $env->slug]) }}">
                     @csrf
@@ -143,7 +143,7 @@
                                     <td data-label="Kept until" class="whitespace-nowrap px-4 py-3 text-fg-muted">
                                         {{ $backup->expires_at?->format('j F Y') ?? 'Until deleted' }}</td>
                                     <td data-actions class="px-4 py-3 sm:text-right max-sm:absolute max-sm:right-2 max-sm:top-2 max-sm:!w-auto">
-                                        @if ($backup->status === 'complete')
+                                        @if ($backup->status === 'complete' && Gate::allows('deploy', $site))
                                             <x-lifna::dropdown id="backup-{{ $backup->id }}" icon="lucide:ellipsis"
                                                 ariaLabel="Actions for the backup taken {{ $taken }}" align="right" size="sm" variant="ghost">
                                                 @if ($testEnv)

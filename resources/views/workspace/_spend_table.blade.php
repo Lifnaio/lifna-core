@@ -3,7 +3,7 @@
     $money = fn(int $pence): string => '£' . number_format($pence / 100, 2);
     $size = fn(float $mb): string => $mb >= 1024 ? number_format($mb / 1024, 1) . ' GB' : number_format($mb, 0) . ' MB';
     $servers = $servers ?? collect();
-    $badgeTone = ['purple' => 'info', 'success' => 'success', 'warning' => 'warning', 'neutral' => 'neutral'];
+    $badgeTone = ['purple' => 'neutral', 'success' => 'success', 'warning' => 'warning', 'neutral' => 'neutral'];
     $grandTotal = $summary['total_pence'] + $servers->sum('monthly_price_pence');
 @endphp
 <div data-spend-section="{{ $headingId }}">
@@ -25,9 +25,9 @@
                 <tr>
                     <th scope="col" class="px-4 py-2.5 font-medium">Site</th>
                     <th scope="col" class="px-4 py-2.5 font-medium">Plan</th>
-                    <th scope="col" class="px-4 py-2.5 font-medium">Visitors</th>
-                    <th scope="col" class="px-4 py-2.5 font-medium">Storage</th>
-                    <th scope="col" class="px-4 py-2.5 text-right font-medium">This month</th>
+                    <th scope="col" class="px-4 py-2.5 font-medium">Visitors this month</th>
+                    <th scope="col" class="px-4 py-2.5 font-medium">Storage now</th>
+                    <th scope="col" class="px-4 py-2.5 text-right font-medium">Cost this month</th>
                 </tr>
             </thead>
             <tbody class="divide-y divide-line">
@@ -38,13 +38,26 @@
                         $planLabel = $onServer && $site->server ? 'On ' . $site->server->name : $row['plan_label'];
                         if ($row['plan'] === 'trial' && $site->trial_ends_at && $site->trial_ends_at->isFuture()) {
                             $daysLeft = (int) ceil(now()->diffInDays($site->trial_ends_at));
-                            $planLabel = 'Trial, ' . $daysLeft . ' ' . str('day')->plural($daysLeft) . ' left';
+                            $planLabel = 'Per-site trial, ' . $daysLeft . ' ' . str('day')->plural($daysLeft) . ' left';
                         }
-                        $visitorPct = $row['visitor_allowance'] > 0 ? min(100, ($row['unique_visitors'] / $row['visitor_allowance']) * 100) : 0;
-                        $storagePct = $row['storage_quota_mb'] > 0 ? min(100, ($row['storage_mb'] / $row['storage_quota_mb']) * 100) : 0;
+                        $visitorPct =
+                            $row['visitor_allowance'] > 0 && $row['unique_visitors'] !== null
+                                ? min(100, ($row['unique_visitors'] / $row['visitor_allowance']) * 100)
+                                : 0;
+                        $storagePct = $row['storage_quota_mb'] > 0 ? min(100, ((float) $row['storage_mb'] / $row['storage_quota_mb']) * 100) : 0;
                         $barTone = fn(float $pct): string => $pct >= 100 ? 'bg-danger-solid' : ($pct >= 80 ? 'bg-warning-solid' : 'bg-fg');
-                        $visitors = number_format($row['unique_visitors']) . ($onServer ? '' : ' of ' . number_format($row['visitor_allowance']));
-                        $storage = $size($row['storage_mb']) . ($onServer ? '' : ' of ' . $size($row['storage_quota_mb']));
+                        // Allowances come with the earlier per-site plan only; a server's sites are limited by the server.
+                        $hasAllowance = $row['visitor_allowance'] !== null;
+                        $visitors =
+                            $row['unique_visitors'] === null
+                                ? ($row['gone_live']
+                                    ? 'Not counted yet'
+                                    : 'Not live yet')
+                                : number_format($row['unique_visitors']) . ($hasAllowance ? ' of ' . number_format($row['visitor_allowance']) : '');
+                        $storage =
+                            $row['storage_mb'] === null
+                                ? 'Not measured'
+                                : $size($row['storage_mb']) . ($hasAllowance ? ' of ' . $size($row['storage_quota_mb']) : '');
                         $host = parse_url($site->main_url, PHP_URL_HOST) ?: $site->slug;
                     @endphp
                     <tr data-spend-row="{{ $site->slug }}">
@@ -54,22 +67,31 @@
                             <span class="mt-0.5 block text-xs text-fg-muted">{{ $host }}</span>
                         </td>
                         <td data-label="Plan" class="px-4 py-3"><x-lifna::badge :tone="$badgeTone[$row['plan_tone']] ?? 'neutral'">{{ $planLabel }}</x-lifna::badge></td>
-                        <td data-label="Visitors" class="px-4 py-3">
-                            <span class="font-mono text-xs">{{ $visitors }}</span>
-                            @unless ($onServer)
+                        <td data-label="Visitors this month" class="px-4 py-3">
+                            <span @class([
+                                'text-xs',
+                                'font-mono' => $row['unique_visitors'] !== null,
+                                'text-fg-muted' => $row['unique_visitors'] === null,
+                            ]) data-spend-visitors>{{ $visitors }}</span>
+                            @if ($hasAllowance && $row['unique_visitors'] !== null)
                                 <span class="mt-1.5 block h-1 max-w-32 overflow-hidden rounded-full bg-subtle" aria-hidden="true"><span
                                         class="block h-full rounded-full {{ $barTone($visitorPct) }}" style="width: {{ $visitorPct }}%"></span></span>
-                            @endunless
+                            @endif
                         </td>
-                        <td data-label="Storage" class="px-4 py-3">
-                            <span class="font-mono text-xs">{{ $storage }}</span>
-                            @unless ($onServer)
+                        <td data-label="Storage now" class="px-4 py-3">
+                            <span @class([
+                                'text-xs',
+                                'font-mono' => $row['storage_mb'] !== null,
+                                'text-fg-muted' => $row['storage_mb'] === null,
+                            ])>{{ $storage }}</span>
+                            @if ($hasAllowance && $row['storage_mb'] !== null)
                                 <span class="mt-1.5 block h-1 max-w-32 overflow-hidden rounded-full bg-subtle" aria-hidden="true"><span
                                         class="block h-full rounded-full {{ $barTone($storagePct) }}" style="width: {{ $storagePct }}%"></span></span>
-                            @endunless
+                            @endif
                         </td>
-                        <td data-label="This month" class="px-4 py-3 sm:text-right">
-                            <span class="font-mono text-xs">{{ $onServer && $row['total_pence'] === 0 ? 'Server plan' : $money($row['total_pence']) }}</span>
+                        <td data-label="Cost this month" class="px-4 py-3 sm:text-right">
+                            <span
+                                class="font-mono text-xs">{{ $onServer && $row['total_pence'] === 0 ? 'No site charge' : $money($row['total_pence']) }}</span>
                             @if ($row['discount_pence'] > 0)
                                 <span class="mt-0.5 block text-xs text-fg-muted">{{ $money($row['discount_pence']) }} off</span>
                             @endif
@@ -78,7 +100,7 @@
                 @endforeach
                 @foreach ($servers as $server)
                     <tr class="bg-subtle" data-spend-server="{{ $server->slug }}">
-                        <td colspan="4" class="px-4 py-3 text-right text-fg-muted max-sm:hidden">{{ $server->name }}, dedicated server</td>
+                        <td colspan="4" class="px-4 py-3 text-right text-fg-muted max-sm:hidden">{{ $server->name }}, server billed by Lifna</td>
                         <td data-label="{{ $server->name }}" class="px-4 py-3 sm:text-right"><span
                                 class="font-mono text-xs">{{ $money((int) $server->monthly_price_pence) }}</span></td>
                     </tr>

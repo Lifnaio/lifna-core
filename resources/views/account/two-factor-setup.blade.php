@@ -5,7 +5,7 @@
     <div class="max-w-2xl space-y-4">
         <x-card title="Scan the QR code" subtitle="Use an authenticator app such as 1Password, Google Authenticator, Microsoft Authenticator or Authy.">
             <div class="flex flex-col gap-6 sm:flex-row sm:items-start">
-                <div class="mx-auto shrink-0 rounded-xl border border-line bg-surface p-3 sm:mx-0" data-two-factor-qr>
+                <div class="mx-auto shrink-0 rounded-card border border-line bg-surface p-3 sm:mx-0" data-two-factor-qr>
                     {!! $qrCode !!}
                 </div>
 
@@ -13,7 +13,7 @@
                     <div>
                         <p class="text-sm font-medium text-fg-muted">Can't scan it?</p>
                         <p class="mt-1 text-xs text-fg-muted">Enter this setup key in your app instead.</p>
-                        <code class="mt-2 block break-all rounded-lg bg-subtle px-3 py-2 font-mono text-sm text-fg"
+                        <code class="mt-2 block break-all rounded-control bg-subtle px-3 py-2 font-mono text-sm text-fg"
                             data-two-factor-secret>{{ $secret }}</code>
                     </div>
 

@@ -12,18 +12,17 @@
         <x-alert tone="info" title="Coming soon" class="mb-4">Adding your own servers is not open yet. Your sites run on servers Lifna manages.</x-alert>
     @else
         @if (session('return_to_site'))
-            <div
-                class="mb-4 flex flex-col gap-3 rounded-xl border border-accent-line bg-accent-soft/70 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
-                <p class="text-sm text-fg-muted">Once the server shows <strong class="font-semibold text-fg">Active</strong>, pick it for your
-                    new site. What you filled in on the new-site form is kept until you go back to it.</p>
-                <x-button :href="route('sites.create', ['hosting' => 'dedicated'])" variant="secondary" iconRight="lucide:arrow-right" class="whitespace-nowrap">Back to new site</x-button>
-            </div>
+            <x-lifna::alert tone="info" class="mb-4">
+                <p>Once the server shows <strong class="font-medium">Online</strong>, pick it for your new site. What you filled in on the new-site form is
+                    kept until you go back to it.</p>
+                <x-button :href="route('sites.create', ['hosting' => 'dedicated'])" variant="secondary" iconRight="lucide:arrow-right" class="mt-3">Back to new site</x-button>
+            </x-lifna::alert>
         @endif
 
         @if (session('install_command'))
             <x-card title="Install the Lifna agent" subtitle="Run this once as root on a fresh Ubuntu 22.04 or 24.04 server. The token in it works once."
                 class="mb-4">
-                <pre data-install-command class="overflow-x-auto rounded-lg bg-slate-900 p-4 text-xs text-slate-100 font-mono whitespace-pre-wrap break-all">{{ session('install_command') }}</pre>
+                <x-lifna::log-viewer data-install-command :log="session('install_command')" source="Install command" :compact="true" />
                 <p class="mt-3 text-xs text-fg-muted">The agent installs Docker, opens only the web ports and connects out to Lifna. Lifna never logs in to
                     your server.</p>
             </x-card>
@@ -98,11 +97,7 @@
                                 @endif
                             </td>
                             <td data-label="Status" class="px-4 py-3">
-                                @if ($server->reboot_required && !$ordered && $server->status === 'active')
-                                    <x-lifna::badge tone="warning">Restart needed</x-lifna::badge>
-                                @else
-                                    <x-lifna::badge :tone="$ordered ? 'info' : $server->statusTone()">{{ $ordered ? 'Order received' : $server->statusLabel() }}</x-lifna::badge>
-                                @endif
+                                <x-server-state :server="$server" />
                                 <span class="mt-1 block text-xs text-fg-muted">{{ $seen }}</span>
                             </td>
                             <td data-label="Sites" class="px-4 py-3">{{ $sitesLabel }}</td>
@@ -110,7 +105,8 @@
                             <td data-label="Memory" class="px-4 py-3"><span class="font-mono text-xs">{{ $memory === null ? '–' : $memory . '%' }}</span></td>
                             <td data-label="Disk" class="px-4 py-3"><span class="font-mono text-xs">{{ $disk === null ? '–' : $disk . '%' }}</span></td>
                             <td data-label="Cost" class="px-4 py-3 text-fg-muted">
-                                {{ $server->monthly_price_pence ? '£' . number_format($server->monthly_price_pence / 100, 2) . ' / month' : '–' }}</td>
+                                {{ $server->monthly_price_pence ? '£' . number_format($server->monthly_price_pence / 100, 2) . ' / month' : ($server->provider === 'manual' ? 'Billed by your provider' : '–') }}
+                            </td>
                             <td data-actions class="px-4 py-3 max-sm:absolute max-sm:right-2 max-sm:top-2 max-sm:!w-auto sm:text-right">
                                 <x-lifna::dropdown :id="'server-menu-' . $server->id" icon="lucide:ellipsis" :ariaLabel="'Actions for ' . $server->name" align="right" size="sm" variant="ghost">
                                     <x-lifna::dropdown-item icon="lucide:server" :href="route('servers.show', $server)">Open</x-lifna::dropdown-item>
@@ -131,7 +127,7 @@
         @endif
         @if ($sharedSites > 0)
             <p class="mt-4 text-sm text-fg-muted" data-shared-sites>
-                {{ $sharedSites . ' ' . str('site')->plural($sharedSites) . ($servers->isEmpty() ? ' run' : ' also run') . ' on a Lifna-managed server, looked after by Lifna.' }}
+                {{ $sharedSites . ' ' . str('site')->plural($sharedSites) . ($servers->isEmpty() ? ' ' : ' also ') . ($sharedSites === 1 ? 'runs' : 'run') . ' on a Lifna-managed server, looked after by Lifna.' }}
                 <x-lifna::link :href="route('sites.index')">See all sites</x-lifna::link>
             </p>
         @endif

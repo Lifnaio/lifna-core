@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Environment;
 use App\Models\Server;
 use App\Models\Team;
 use App\Services\BillingDealResolver;
@@ -39,11 +40,15 @@ class WorkspaceController extends Controller
         $user = $this->signedInUser($request);
         $sites = $this->currentTeam->sites($user)->with(['server', 'primaryDomain'])->orderBy('name')->get();
 
-        // Dedicated servers that run this workspace's sites carry their own monthly price, so they belong in the estimate.
+        // The owner's servers that run these sites carry their own monthly price, so they belong in the estimate. A site
+        // on a formerly pooled server names it only on its environments.
+        $serverIds = $sites->pluck('server_id')
+            ->merge(Environment::query()->whereIn('site_id', $sites->modelKeys())->pluck('server_id'))
+            ->filter()->unique();
         $servers = Server::ownedBy($user)
             ->where('status', '!=', 'revoked')
             ->whereNotNull('monthly_price_pence')
-            ->whereIn('id', $sites->pluck('server_id')->filter()->unique())
+            ->whereIn('id', $serverIds)
             ->orderBy('name')
             ->get();
 
@@ -67,15 +72,20 @@ class WorkspaceController extends Controller
         // and without this the browser drops it silently.
         $request->attributes->set('csp_form_action', WorkspaceBillingService::PORTAL_ORIGIN);
 
+        $summary = $this->spend->summarise($sites);
+        // Workspace plans count production sites however each one is paid for today.
+        $planSites = $summary['rows']->where('gone_live', true)->count();
+
         return view('workspace.billing', [
             'team' => $this->currentTeam->for($user),
             'user' => $user,
-            'summary' => $this->spend->summarise($sites),
+            'summary' => $summary,
             'invoices' => $billing->invoices($user),
             'subscribed' => $user->subscribed('default'),
             'billableSites' => $livePlan->billableSiteCount($user),
             'plans' => $plans->tiers(),
-            'recommendedPlan' => $plans->recommendedFor($livePlan->billableSiteCount($user)),
+            'recommendedPlan' => $planSites > 0 ? $plans->recommendedFor($planSites) : null,
+            'planSites' => $planSites,
             'deals' => $deals->summaryFor($user),
             'portalAvailable' => filled(config('cashier.secret')),
         ]);

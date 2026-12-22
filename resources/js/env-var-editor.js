@@ -11,7 +11,7 @@ export function parseKey(line) {
 
 export function highlightLine(line) {
     if (line.trimStart().startsWith('#')) {
-        return `<span class="italic text-slate-400">${escapeHtml(line)}</span>`;
+        return `<span class="italic text-terminal-muted">${escapeHtml(line)}</span>`;
     }
     const match = line.match(LINE);
     if (!match) {
@@ -20,12 +20,12 @@ export function highlightLine(line) {
     const [, indent, exported, key, equals, value] = match;
     const masked = value.trim() === MASK;
     const quoted = /^\s*["']/.test(value);
-    const tone = masked ? 'text-slate-400' : (quoted ? 'text-sky-300' : 'text-emerald-300');
+    const tone = masked ? 'text-terminal-muted' : (quoted ? 'text-sky-300' : 'text-emerald-300');
 
     return escapeHtml(indent)
         + (exported ? `<span class="text-pink-400">${escapeHtml(exported)}</span>` : '')
         + `<span class="text-amber-300">${escapeHtml(key)}</span>`
-        + `<span class="text-slate-400">${escapeHtml(equals)}</span>`
+        + `<span class="text-terminal-muted">${escapeHtml(equals)}</span>`
         + `<span class="${tone}">${escapeHtml(value)}</span>`;
 }
 
@@ -93,10 +93,10 @@ export function setUpEnvEditor(form) {
         rows.innerHTML = lines.map((line, i) => {
             const error = errorLines.get(i + 1);
             const note = error ?? noteFor(parseKey(line), inheritedFrom, overriddenIn);
-            const gutter = error ? 'text-red-300 bg-danger-solid/20' : (i === caretLine ? 'text-slate-200' : 'text-slate-400');
+            const gutter = error ? 'text-red-300 bg-danger-solid/20' : (i === caretLine ? 'text-terminal-fg' : 'text-terminal-muted');
             return `<div class="relative flex ${i === caretLine ? 'bg-white/5' : ''}" data-env-line="${i + 1}">`
                 + `<span class="w-12 shrink-0 select-none pr-4 text-right ${gutter}">${i + 1}</span>`
-                + `<span class="min-w-0 flex-1 whitespace-pre-wrap break-all px-4 ${reserve ? 'sm:pr-48' : ''}">${highlightLine(line) || '&#8203;'}</span>`
+                + `<span class="min-w-0 flex-1 whitespace-pre-wrap break-words px-4 ${reserve ? 'sm:pr-48' : ''}">${highlightLine(line) || '&#8203;'}</span>`
                 + (note ? `<span class="pointer-events-none absolute right-3 top-0 hidden max-w-44 truncate font-sans text-xs leading-6 sm:block ${error ? 'text-red-300' : 'text-amber-300'}"># ${escapeHtml(note)}</span>` : '')
                 + '</div>';
         }).join('');

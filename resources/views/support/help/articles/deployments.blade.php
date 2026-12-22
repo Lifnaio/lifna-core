@@ -7,9 +7,9 @@
     <li><strong>The Deploy button</strong> on the environment page. A deploy you start yourself always runs, whatever the mode.</li>
 </ul>
 <p>Production environments default to Manual, so nothing reaches your live site until you say so. When changes are waiting, the environment shows how many are
-    ready, and the sidebar shows <strong>Deploy ready</strong>. Choose <strong>Deploy now</strong> to release the newest one. It includes the older changes, so
+    ready. Open <strong>Deployments</strong> and choose <strong>Release to Production</strong> to release the newest one. It includes the older changes, so
     those are cancelled rather than deployed one by one.</p>
-<p>Change the mode on the environment's <strong>Settings</strong> tab, under <strong>Deploys</strong>.</p>
+<p>Change the mode on the environment's page, under <strong>Environment settings</strong>, <strong>Releases</strong>.</p>
 
 <h2>What runs during a deploy</h2>
 <ol>
@@ -20,11 +20,12 @@
         is empty) and <code>drush cr</code>.</li>
     <li>It checks the site responds.</li>
 </ol>
-<p>Change the commands under <strong>Settings</strong>, <strong>Build and deploy commands</strong>, <strong>Configure</strong>. Each line runs on its own. Lines
+<p>Change the commands in the site's <strong>Settings</strong>, under <strong>Build and deploy</strong>. A test or preview environment can use Production's
+    commands or its own, separately for build and for deploy. That never changes when it releases or which variables it gets. Each line runs on its own. Lines
     starting with <code>#</code> are comments. The first line that fails stops the deploy. <strong>Restore defaults</strong> puts Lifna's commands back.</p>
 
 <h2>When a deploy fails</h2>
-<p>Open <strong>Deployments</strong> in the site sidebar and choose <strong>View logs</strong> to see each step's output. If the build fails, Lifna puts the
+<p>Open <strong>Deployments</strong> in the site sidebar and open the failed one. Its log opens at the line that stopped it. If the build fails, Lifna puts the
     previous code back and the live site stays as it was. Common causes:</p>
 <ul>
     <li>A Composer error: run <code>composer install</code> locally and commit the updated <code>composer.lock</code>.</li>

@@ -95,6 +95,8 @@ class BackupController extends Controller
     public function download(string $slug, Backup $backup, string $kind)
     {
         $site = $this->getSiteForUser($slug);
+        // A backup holds the whole database, so read-only access to the site is not enough.
+        $this->authorize('update', $site);
         abort_unless($backup->site_id === $site->id, 404);
         abort_unless(in_array($kind, ['db', 'files'], true), 404);
 

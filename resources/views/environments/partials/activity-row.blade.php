@@ -29,7 +29,10 @@
             'running' => ['In progress', 'info'],
             default => [null, null],
         };
-    $canRetry = $tone === 'failed' && in_array($action->type, ['deploy', 'sync', 'cache_clear', 'cron', 'provision'], true);
+    $canRetry =
+        $tone === 'failed' &&
+        in_array($action->type, ['deploy', 'sync', 'cache_clear', 'cron', 'provision'], true) &&
+        Gate::allows($action->type === 'deploy' ? 'deploy' : 'update', $site);
     $linkCls = 'inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-accent/30';
 @endphp
 <div class="flex gap-3 py-3" data-activity-row data-activity-type="{{ $action->type }}">
@@ -90,7 +93,7 @@
                     <iconify-icon icon="lucide:chevron-right" class="text-xs transition-transform group-open:rotate-90"></iconify-icon>
                     Show all {{ $runCount }} runs
                 </summary>
-                <ul class="mt-2 divide-y divide-line rounded-lg border border-line bg-subtle text-xs">
+                <ul class="mt-2 divide-y divide-line rounded-card border border-line bg-subtle text-xs">
                     @foreach ($runs as $run)
                         <li class="flex items-center justify-between gap-3 px-3 py-1.5">
                             <span class="text-fg-muted" title="{{ $run->created_at->toDayDateTimeString() }}">

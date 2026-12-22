@@ -1,4 +1,4 @@
-@include('components.action-log-modal')
+@include('sites.partials.auto-refresh')
 
 <script>
     document.addEventListener('DOMContentLoaded', () => {

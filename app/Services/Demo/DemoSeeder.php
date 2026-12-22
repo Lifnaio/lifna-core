@@ -46,6 +46,8 @@ class DemoSeeder
     // that owns those sites, so it is theirs now and new sites go on a server of their own.
     private ?Server $pooled = null;
 
+    private Server $own;
+
     /** @var list<DemoAccount> */
     private array $accounts = [];
 
@@ -136,11 +138,20 @@ class DemoSeeder
 
         $server = new Server;
         $server->forceFill([
-            'name' => 'fernhill-01', 'slug' => 'fernhill-01', 'pool' => 'dedicated', 'provider' => 'manual', 'status' => 'active',
-            'user_id' => $owner->id, 'public_ipv4' => '203.0.113.24', 'last_heartbeat_at' => $this->now, 'pod_version' => 'demo',
+            'name' => 'fernhill-01', 'slug' => 'fernhill-01', 'pool' => 'dedicated', 'provider' => 'hetzner', 'status' => 'active',
+            'user_id' => $owner->id, 'provider_server_type' => 'cx43', 'provider_location' => 'nbg1', 'public_ipv4' => '203.0.113.24', 'last_heartbeat_at' => $this->now, 'pod_version' => 'demo',
             'reboot_required' => true, 'monthly_price_pence' => 5900, 'capabilities' => self::CAPABILITIES,
             'capacity' => ['cpu_cores' => 8, 'memory_bytes' => 16 * 1024 ** 3, 'memory_used_bytes' => 10 * 1024 ** 3, 'disk_bytes' => 160 * 1024 ** 3, 'disk_used_bytes' => 69 * 1024 ** 3],
         ])->save();
+
+        // A machine the customer already had: its provider bills them, so Lifna has no price for it.
+        $own = new Server;
+        $own->forceFill([
+            'name' => 'studio-01', 'slug' => 'studio-01', 'pool' => 'dedicated', 'provider' => 'manual', 'status' => 'active',
+            'user_id' => $owner->id, 'public_ipv4' => '203.0.113.42', 'last_heartbeat_at' => $this->now, 'pod_version' => 'demo', 'capabilities' => self::CAPABILITIES,
+            'capacity' => ['cpu_cores' => 4, 'memory_bytes' => 8 * 1024 ** 3, 'memory_used_bytes' => 3 * 1024 ** 3, 'disk_bytes' => 80 * 1024 ** 3, 'disk_used_bytes' => 18 * 1024 ** 3],
+        ])->save();
+        $this->own = $own;
 
         $rows = [];
         for ($i = 96; $i >= 0; $i--) {
@@ -236,10 +247,10 @@ class DemoSeeder
 
         // Just created on the server: nothing deployed or backed up yet, so its pages show their empty states.
         $saltmarsh = $this->site($base + [
-            'name' => 'Saltmarsh Arts Festival', 'slug' => 'saltmarsh-arts', 'hosting' => 'dedicated', 'server_id' => $server->id, 'billing_status' => 'server',
+            'name' => 'Saltmarsh Arts Festival', 'slug' => 'saltmarsh-arts', 'hosting' => 'dedicated', 'server_id' => $this->own->id, 'billing_status' => 'server',
             'created_at' => $this->now->copy()->subHours(3),
         ]);
-        $this->environment($saltmarsh, 'main', 'production', 'main', ['server_id' => $server->id, 'drupal_installed_at' => null, 'last_deploy_at' => null]);
+        $this->environment($saltmarsh, 'main', 'production', 'main', ['server_id' => $this->own->id, 'drupal_installed_at' => null, 'last_deploy_at' => null]);
 
         // A trial site still building, with a long name.
         $driftwood = $this->site($base + [
@@ -277,7 +288,7 @@ class DemoSeeder
             'is_primary' => $type === 'production', 'url' => 'https://' . $prefix . $site->slug . '.' . $site->siteDomain(),
             'health_ok' => true, 'last_health_check_at' => $this->now->copy()->subMinutes(2), 'php_version' => $site->php_version,
             'deploy_mode' => $type === 'production' ? 'manual' : 'auto', 'drupal_installed_at' => $this->now->copy()->subDays(200),
-            'last_deploy_at' => $this->now->copy()->subHours(5),
+            'last_deploy_at' => $this->now->copy()->subHours(5), 'created_at' => $site->created_at,
         ])->save();
 
         return $environment;
@@ -422,7 +433,7 @@ class DemoSeeder
         DB::table('usage_snapshots')->insert($snapshotRows);
 
         DB::table('usage_records')->insert([
-            'site_id' => $site->id, 'period' => $monthStart->format('Y-m'), 'visits' => $month['page_views'], 'unique_visitors' => $month['visitors'],
+            'site_id' => $site->id, 'period' => $monthStart->format('Y-m'), 'visits' => $month['page_views'], 'unique_visitors' => $live ? $month['visitors'] : null,
             'db_size_bytes' => $db, 'files_size_bytes' => $files, 'bandwidth_bytes' => $month['bandwidth'], 'search_size_bytes' => 0,
             'visits_warning' => false, 'db_warning' => false, 'files_warning' => false, 'bandwidth_warning' => false, 'storage_warning' => false, 'over_limit' => false,
             'recorded_at' => $this->now, 'created_at' => $this->now, 'updated_at' => $this->now,
@@ -620,11 +631,16 @@ class DemoSeeder
             ['Error', 'Call to a member function label() on null', 'modules/custom/wishlist/src/WishlistBlock.php', 48, 3, 20, 12],
             [\GuzzleHttp\Exception\ConnectException::class, 'cURL error 28: Operation timed out', 'modules/contrib/commerce_stripe/src/Plugin/Commerce/PaymentGateway/Stripe.php', 211, 14, 60 * 24 * 6, 60 * 20],
         ] as [$type, $message, $file, $line, $times, $firstAgo, $lastAgo]) {
-            ErrorIssue::create([
+            $issue = ErrorIssue::create([
                 'environment_id' => $environment->id, 'fingerprint' => hash('sha256', $environment->id . $message), 'type' => $type, 'message' => $message,
                 'file' => $file, 'line' => $line, 'status' => ErrorIssue::STATUS_OPEN, 'occurrences' => $times, 'latest_event' => [],
                 'first_seen_at' => $this->now->copy()->subMinutes($firstAgo), 'last_seen_at' => $this->now->copy()->subMinutes($lastAgo),
             ]);
+            // One event per occurrence, spread evenly, so the hourly error chart adds up to the times each error was seen.
+            for ($i = 0; $i < $times; $i++) {
+                $minutesAgo = $lastAgo + intdiv(($firstAgo - $lastAgo) * $i, max(1, $times - 1));
+                DB::table('error_events')->insert(['error_issue_id' => $issue->id, 'created_at' => $this->now->copy()->subMinutes($minutesAgo)]);
+            }
         }
     }
 

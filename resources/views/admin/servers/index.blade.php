@@ -1,5 +1,5 @@
 <x-app-layout title="Servers (Admin)">
-    <x-page-header title="Servers" subtitle="The shared pool that hosts customers' sites, and the dedicated servers customers run on.">
+    <x-page-header title="Servers" subtitle="Customers' own servers, and the pooled servers that still run earlier sites.">
         <x-slot:actions>
             <x-button :href="route('admin.servers.create')" icon="lucide:plus">Add a Pod</x-button>
         </x-slot:actions>
@@ -20,7 +20,7 @@
 
     @if (session('install_command'))
         <x-card title="Connect your server" subtitle="Run this once as root on an Ubuntu 22.04 or 24.04 server. The token in it works once." class="mb-4">
-            <pre data-install-command class="overflow-x-auto rounded-lg bg-slate-900 p-4 text-xs text-slate-100 font-mono whitespace-pre-wrap break-all">{{ session('install_command') }}</pre>
+            <x-lifna::log-viewer data-install-command :log="session('install_command')" source="Install command" :compact="true" />
         </x-card>
     @endif
 
@@ -28,7 +28,7 @@
         @if ($orders->isNotEmpty())
             <x-card tone="accent" padding="p-0">
                 <div class="flex items-center gap-3 border-b border-line px-5 py-4">
-                    <span class="flex h-9 w-9 items-center justify-center rounded-lg bg-accent-soft text-accent-fg"><iconify-icon class="text-lg"
+                    <span class="flex h-9 w-9 items-center justify-center rounded-control bg-accent-soft text-accent-fg"><iconify-icon class="text-lg"
                             icon="lucide:shopping-bag"></iconify-icon></span>
                     <div>
                         <h2 class="text-sm font-semibold text-fg">Dedicated server orders</h2>
@@ -54,7 +54,7 @@
                             @endif
                             <div class="flex items-center gap-2">
                                 <button type="button" onclick="openConfirmModal('decline-order-{{ $server->id }}')"
-                                    class="rounded-lg px-3 py-1.5 text-xs font-medium text-fg-muted hover:bg-subtle hover:text-fg">Decline</button>
+                                    class="rounded-control px-3 py-1.5 text-xs font-medium text-fg-muted hover:bg-subtle hover:text-fg">Decline</button>
                                 <form method="POST" action="{{ route('admin.servers.approve', $server) }}">
                                     @csrf
                                     <x-button size="sm" icon="lucide:check">Approve and create</x-button>
@@ -82,7 +82,7 @@
                     <div class="p-6">
                         @if ($isShared)
                             <x-empty-state icon="lucide:server" title="No shared Pods yet"
-                                description="Every site runs on this host for now. Add a Pod to give customers' sites somewhere to run.">
+                                description="Only earlier sites use the shared pool. New sites run on their owner's own server.">
                                 <x-slot:action>
                                     <x-button :href="route('admin.servers.create')" icon="lucide:plus" variant="secondary">Add a Pod</x-button>
                                 </x-slot:action>
@@ -101,7 +101,7 @@
                                         {{ $isShared ? 'Role' : 'Customer' }}</th>
                                     <th class="px-5 py-2 text-left text-xs font-semibold text-fg-muted uppercase tracking-wider">Status</th>
                                     <th class="px-5 py-2 text-left text-xs font-semibold text-fg-muted uppercase tracking-wider">Load</th>
-                                    <th class="px-5 py-2 text-left text-xs font-semibold text-fg-muted uppercase tracking-wider">Sites</th>
+                                    <th class="px-5 py-2 text-left text-xs font-semibold text-fg-muted uppercase tracking-wider">Environments</th>
                                     <th class="px-5 py-2"><span class="sr-only">Actions</span></th>
                                 </tr>
                             </thead>
@@ -128,7 +128,7 @@
                                             {{ $isShared ? $server->roleLabel() : $server->agency?->name ?? $server->user?->name }}
                                         </td>
                                         <td class="px-5 py-3">
-                                            <x-badge :tone="$server->statusTone()" :pulse="$server->status === 'pending'">{{ $server->statusLabel() }}</x-badge>
+                                            <x-server-state :server="$server" />
                                             <p class="mt-1 text-xs text-fg-muted">
                                                 {{ $server->last_heartbeat_at ? 'Seen ' . $server->last_heartbeat_at->diffForHumans() : 'Not seen yet' }}
                                             </p>
@@ -176,7 +176,8 @@
                                         </td>
                                         <td class="px-5 py-3 text-xs text-fg-muted">
                                             @if ($server->capacity)
-                                                <p>{{ $server->capacity['cpu_cores'] ?? '?' }} cores · load {{ $server->capacity['load_1m'] ?? '?' }}</p>
+                                                <p>{{ $server->capacity['cpu_cores'] ?? 'Unknown' }} cores · load
+                                                    {{ $server->capacity['load_1m'] ?? 'not reported' }}</p>
                                                 @if ($server->usageSummary())
                                                     <p>{{ $server->usageSummary() }}</p>
                                                 @endif
@@ -276,8 +277,8 @@
         data-ssh-key>
         <ul class="-mx-6 divide-y divide-line border-y border-line">
             <li class="flex flex-col gap-3 px-6 py-3 sm:flex-row sm:items-center">
-                <span class="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg bg-accent-soft text-accent-fg"><iconify-icon class="text-lg"
-                        icon="lucide:key-round"></iconify-icon></span>
+                <span class="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-control bg-accent-soft text-accent-fg"><iconify-icon
+                        class="text-lg" icon="lucide:key-round"></iconify-icon></span>
                 <div class="min-w-0 flex-1">
                     <p class="text-sm font-semibold text-fg">lifna-cloud <span class="font-normal text-fg-muted">· made by Lifna</span></p>
                     <p class="truncate font-mono text-xs text-fg-muted">{{ $sshKey->fingerprint_sha256 }}</p>
@@ -286,7 +287,7 @@
             </li>
             @foreach ($operatorKeys as $key)
                 <li class="flex flex-col gap-3 px-6 py-3 sm:flex-row sm:items-center" data-operator-key="{{ $key->name }}">
-                    <span class="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg bg-subtle text-fg-muted"><iconify-icon class="text-lg"
+                    <span class="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-control bg-subtle text-fg-muted"><iconify-icon class="text-lg"
                             icon="lucide:user-round"></iconify-icon></span>
                     <div class="min-w-0 flex-1">
                         <p class="text-sm font-semibold text-fg">{{ $key->name }} <span class="font-normal text-fg-muted">· added by
@@ -313,8 +314,8 @@
             </div>
             <div>
                 <x-label for="public_key">Your public key</x-label>
-                <textarea id="public_key" name="public_key" rows="2" required placeholder="ssh-ed25519 AAAA… you@laptop"
-                    class="w-full rounded-lg border-line font-mono text-xs">{{ old('public_key') }}</textarea>
+                <x-lifna::textarea id="public_key" name="public_key" rows="2" required placeholder="ssh-ed25519 AAAA… you@laptop"
+                    class="font-mono">{{ old('public_key') }}</x-lifna::textarea>
                 <p class="mt-1 text-xs text-fg-muted">On a Mac: <span class="font-mono">cat ~/.ssh/id_ed25519.pub</span>. Applies to servers created from now
                     on.</p>
                 @error('public_key')
@@ -327,7 +328,6 @@
         </form>
     </x-card>
 
-    @include('partials.line-chart-script')
     <script>
         // Creating and joining take a few minutes; refresh while a Pod is on its way, but never
         // while a one-time install command is on screen.
@@ -372,42 +372,6 @@
             }
             window.lifnaWhenAwake(pollProgress, 5000);
 
-            function drawCharts(body) {
-                const {
-                    colours,
-                    lineChart
-                } = window.lifnaCharts;
-                const range = body.querySelector('[data-usage-range]')?.dataset.usageRange;
-                const label = (s) => new Date(s.date).toLocaleString(undefined, range === '24h' ? {
-                    hour: '2-digit',
-                    minute: '2-digit'
-                } : {
-                    day: 'numeric',
-                    month: 'short',
-                    hour: '2-digit',
-                    minute: '2-digit'
-                });
-                const percent = {
-                    max: 100,
-                    spanGaps: false,
-                    label,
-                    format: (v) => Math.round(v) + '%'
-                };
-                const charts = [
-                    ['cpu', 'CPU', colours.purple],
-                    ['memory', 'Memory', colours.blue],
-                    ['disk', 'Disk', colours.fuchsia],
-                ];
-                window.lifnaCharts.ready(() => charts.forEach(([key, name, colour]) => {
-                    const canvas = body.querySelector('canvas[id$="-' + key + '"]');
-                    if (canvas) lineChart(canvas, [{
-                        label: name,
-                        colour,
-                        value: (s) => s[key]
-                    }], percent);
-                }));
-            }
-
             async function loadUsage(button, range) {
                 const body = document.querySelector('[data-usage-row="' + button.dataset.usageToggle + '"] [data-usage-body]');
                 const url = new URL(button.dataset.usageUrl, window.location.href);
@@ -428,7 +392,6 @@
                 body.querySelectorAll('[data-usage-range-button]').forEach((rangeButton) => {
                     rangeButton.addEventListener('click', () => loadUsage(button, rangeButton.dataset.usageRangeButton));
                 });
-                drawCharts(body);
             }
 
             document.querySelectorAll('[data-usage-toggle]').forEach((button) => {

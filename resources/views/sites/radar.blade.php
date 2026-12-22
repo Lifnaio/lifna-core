@@ -1,7 +1,6 @@
 @php
     $fmt = fn(?int $ms) => \App\Services\PerformanceService::formatDuration($ms);
     $pct = fn(?float $rate) => $rate === null ? '–' : number_format($rate * 100, $rate && $rate * 1000 < 1 ? 2 : 1) . '%';
-    $compact = fn(int $n) => \Illuminate\Support\Number::abbreviate($n, maxPrecision: 1);
     $trackErrors = config('lifna.error_tracking.enabled');
     $series = $performance['series'] ?? [];
     $from = $series[0]['hour'] ?? now()->startOfHour();
@@ -78,7 +77,9 @@
             <section aria-labelledby="errors-h" data-radar-issues>
                 <div class="mb-3 flex flex-wrap items-baseline justify-between gap-2">
                     <h2 id="errors-h" class="text-sm font-semibold text-fg">Open errors on {{ $envLabel }}</h2>
-                    <x-lifna::link :href="route('environments.issues', [$site->slug, $env->slug])">All errors</x-lifna::link>
+                    @if ($canUpdate)
+                        <x-lifna::link :href="route('environments.issues', [$site->slug, $env->slug])">All errors</x-lifna::link>
+                    @endif
                 </div>
                 @if ($issues->isEmpty())
                     <x-lifna::empty-state :level="3" icon="lucide:circle-check" title="No open errors"
@@ -98,8 +99,12 @@
                             @foreach ($issues as $issue)
                                 <tr>
                                     <td data-primary class="px-4 py-3">
-                                        <a href="{{ route('environments.issues.show', [$site->slug, $env->slug, $issue->id]) }}"
-                                            class="font-medium text-fg hover:underline hover:underline-offset-4">{{ Str::limit($issue->message, 140) }}</a>
+                                        @if ($canUpdate)
+                                            <a href="{{ route('environments.issues.show', [$site->slug, $env->slug, $issue->id]) }}"
+                                                class="font-medium text-fg hover:underline hover:underline-offset-4">{{ Str::limit($issue->message, 140) }}</a>
+                                        @else
+                                            <span class="font-medium text-fg">{{ Str::limit($issue->message, 140) }}</span>
+                                        @endif
                                         <span class="mt-0.5 block break-all font-mono text-xs text-fg-muted">{{ $issue->type }}@if ($issue->file)
                                                 · {{ $issue->file }}@if ($issue->line)
                                                     :{{ $issue->line }}
@@ -171,9 +176,32 @@
             <p class="mt-3 text-xs text-fg-muted">Errors and performance are kept for 30 days.</p>
         @elseif ($performance !== null)
             @php
-                $peakRequests = max(1, ...array_map(fn($p) => $p['requests'], $series));
-                $okTotal = $performance['requests'] - $performance['client_errors'] - $performance['server_errors'];
                 $fastShare = $performance['fast_share'];
+                $hourLabels = array_map(fn(array $point): string => $point['hour']->timezone($tz)->format($hours > 24 ? 'j M H:00' : 'D H:00'), $series);
+                // Hours before the environment existed were never measured, which is not the same as no traffic.
+                $counted = fn(array $values): array => array_map(
+                    fn(array $point, int $value): ?int => $point['requests'] === 0 &&
+                    $value === 0 &&
+                    $env->created_at &&
+                    $point['hour']->copy()->endOfHour()->lt($env->created_at)
+                        ? null
+                        : $value,
+                    $series,
+                    array_values($values),
+                );
+                $requestSeries = [
+                    [
+                        'label' => 'Successful',
+                        'tone' => 'accent',
+                        'values' => $counted(array_map(fn(array $p): int => max(0, $p['requests'] - $p['client_errors'] - $p['server_errors']), $series)),
+                    ],
+                    ['label' => '4xx', 'tone' => 'warning', 'values' => $counted(array_column($series, 'client_errors'))],
+                    ['label' => '5xx', 'tone' => 'danger', 'values' => $counted(array_column($series, 'server_errors'))],
+                ];
+                $responseSeries = [
+                    ['label' => 'p95', 'tone' => 'accent', 'values' => array_column($series, 'p95_ms')],
+                    ['label' => 'Median', 'tone' => 'grey', 'values' => array_column($series, 'p50_ms')],
+                ];
             @endphp
             <form method="GET" action="{{ route('sites.radar', $site->slug) }}" class="mb-4 flex flex-wrap items-end justify-between gap-3" data-radar-range>
                 <input type="hidden" name="env" value="{{ $env->slug }}">
@@ -194,62 +222,15 @@
             @include('components.partials.auto-submit')
 
             <div class="grid gap-4 lg:grid-cols-3">
-                <x-lifna::card title="Requests" :level="2" class="lg:col-span-2" data-radar-requests>
-                    <div class="flex flex-wrap items-end justify-between gap-4">
-                        <p class="text-2xl font-semibold tabular-nums text-fg">{{ number_format($performance['requests']) }}</p>
-                        <dl class="flex gap-5">
-                            @foreach ([['Successful', $okTotal, 'bg-accent'], ['4xx', $performance['client_errors'], 'bg-warning'], ['5xx', $performance['server_errors'], 'bg-danger-solid']] as [$label, $value, $dot])
-                                <div class="text-right">
-                                    <dt class="flex items-center justify-end gap-1.5 text-xs text-fg-muted"><span
-                                            class="h-2 w-2 rounded-sm {{ $dot }}" aria-hidden="true"></span>{{ $label }}</dt>
-                                    <dd class="font-medium tabular-nums text-fg">{{ $compact(max(0, $value)) }}</dd>
-                                </div>
-                            @endforeach
-                        </dl>
-                    </div>
-                    @if ($performance['requests'] === 0)
-                        <p class="mt-4 text-fg-muted">No requests recorded yet. Traffic appears about a minute after {{ $envLabel }} serves its first
-                            pages.</p>
-                    @else
-                        <div class="relative mt-5 h-40">
-                            <div class="pointer-events-none absolute inset-0 flex flex-col justify-between" aria-hidden="true">
-                                <div class="border-t border-dashed border-line"></div>
-                                <div class="border-t border-dashed border-line"></div>
-                                <div class="border-t border-line"></div>
-                            </div>
-                            <div class="relative flex h-full items-end gap-px" role="img"
-                                aria-label="Requests per hour, peaking at {{ number_format($peakRequests) }}">
-                                @foreach ($series as $point)
-                                    @php
-                                        $total = $point['requests'];
-                                        $barHeight = $total > 0 ? max(3, (int) round(($total / $peakRequests) * 100)) : 0;
-                                        $errorsShare = $total > 0 ? ($point['server_errors'] / $total) * 100 : 0;
-                                        $clientShare = $total > 0 ? ($point['client_errors'] / $total) * 100 : 0;
-                                    @endphp
-                                    <div class="group flex h-full flex-1 items-end justify-center"
-                                        title="{{ $point['hour']->timezone($tz)->format('D j M, H:00') }} · {{ number_format($total) }} requests · {{ $point['client_errors'] }} 4xx · {{ $point['server_errors'] }} 5xx">
-                                        @if ($total > 0)
-                                            <div class="flex w-full max-w-[14px] flex-col overflow-hidden rounded-t-[3px]"
-                                                style="height: {{ $barHeight }}%">
-                                                @if ($point['server_errors'] > 0)
-                                                    <div class="w-full bg-danger-solid" style="height: {{ max(4, $errorsShare) }}%"></div>
-                                                @endif
-                                                @if ($point['client_errors'] > 0)
-                                                    <div class="w-full bg-warning" style="height: {{ max(4, $clientShare) }}%"></div>
-                                                @endif
-                                                <div class="w-full flex-1 bg-accent"></div>
-                                            </div>
-                                        @endif
-                                    </div>
-                                @endforeach
-                            </div>
-                        </div>
-                        <div class="mt-1.5 flex justify-between text-[11px] tabular-nums text-fg-subtle">
-                            <span>{{ $from->timezone($tz)->format($hours > 24 ? 'D j M' : 'H:00') }}</span>
-                            <span>Now</span>
-                        </div>
-                    @endif
-                </x-lifna::card>
+                @if ($performance['requests'] === 0)
+                    <x-lifna::card title="Requests" :level="2" class="lg:col-span-2" data-radar-requests>
+                        <p class="text-fg-muted">No requests recorded yet. Traffic appears about a minute after {{ $envLabel }} serves its first pages.</p>
+                    </x-lifna::card>
+                @else
+                    <x-lifna::chart type="bar" title="Requests per hour" :level="2" class="lg:col-span-2" height="h-48" :axis="true"
+                        :totals="true" missing="Not measured" :value="number_format($performance['requests'])" :labels="$hourLabels" :series="$requestSeries"
+                        description="Successful requests, 4xx and 5xx responses for each hour." data-radar-requests />
+                @endif
 
                 <x-lifna::card title="Fast responses" :level="2" data-radar-fast>
                     <div class="relative mx-auto mt-2 h-36 w-36">
@@ -279,32 +260,12 @@
                     </dl>
                 </x-lifna::card>
 
-                <x-lifna::card title="Response time" :level="2" class="lg:col-span-2" data-radar-response-time>
-                    <div class="mb-3 flex items-center justify-end gap-4 text-xs text-fg-muted">
-                        <span class="flex items-center gap-1.5"><span class="h-0.5 w-3 bg-accent-solid" aria-hidden="true"></span>p95</span>
-                        <span class="flex items-center gap-1.5"><span class="h-0.5 w-3 bg-info" aria-hidden="true"></span>Median</span>
-                    </div>
-                    @include('sites.partials.radar-line', [
-                        'lines' => [
-                            ['values' => array_column($series, 'p95_ms'), 'stroke' => 'stroke-accent', 'fill' => 'fill-accent/15'],
-                            ['values' => array_column($series, 'p50_ms'), 'stroke' => 'stroke-info'],
-                        ],
-                        'format' => $fmt,
-                        'label' => 'Median and 95th percentile response time per hour',
-                    ])
-                </x-lifna::card>
+                <x-lifna::chart title="Response time per hour" :level="2" class="lg:col-span-2" height="h-32" :axis="true"
+                    missing="No requests" :labels="$hourLabels" :series="$responseSeries" :format="fn($ms) => $fmt((int) $ms)"
+                    description="Median and 95th percentile. Hours with no requests are left as gaps." data-radar-response-time />
 
-                <x-lifna::card title="Errors" :level="2" data-radar-errors>
-                    <div class="mb-3 flex items-baseline justify-between gap-3">
-                        <p class="tabular-nums text-fg"><span class="text-xl font-semibold">{{ number_format(array_sum($errorSeries)) }}</span> <span
-                                class="text-xs text-fg-muted">exceptions</span></p>
-                        <span class="text-xs text-fg-muted">5xx rate {{ $pct($performance['error_rate']) }}</span>
-                    </div>
-                    @include('sites.partials.radar-line', [
-                        'lines' => [['values' => $errorSeries, 'stroke' => 'stroke-danger', 'fill' => 'fill-danger/15']],
-                        'label' => 'Exceptions per hour',
-                    ])
-                </x-lifna::card>
+                <x-lifna::chart type="bar" title="Errors per hour" :level="2" height="h-32" :axis="true" missing="Not measured"
+                    :value="number_format(array_sum($errorSeries)) . ' ' . Str::plural('exception', array_sum($errorSeries))" :stats="[['label' => '5xx rate', 'value' => $pct($performance['error_rate'])]]" :labels="$hourLabels" :series="[['label' => 'Exceptions', 'tone' => 'danger', 'values' => $counted($errorSeries)]]" data-radar-errors />
             </div>
 
             <div class="mt-4 grid gap-4 lg:grid-cols-2">

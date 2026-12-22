@@ -82,7 +82,10 @@
             class="text-xs font-medium {{ $tone === 'failed' ? 'text-danger-fg hover:text-danger-fg border border-danger-line hover:border-danger-line px-2.5 py-1 rounded-md focus:outline-none focus:ring-2 focus:ring-danger/30' : 'text-fg-muted hover:text-fg px-2.5 py-1 focus:outline-none focus:ring-2 focus:ring-accent/30 rounded-md' }}">
             View logs
         </a>
-        @if ($tone === 'failed' && in_array($action->type, ['deploy', 'sync', 'cache_clear', 'cron', 'provision'], true))
+        @if (
+            $tone === 'failed' &&
+                in_array($action->type, ['deploy', 'sync', 'cache_clear', 'cron', 'provision'], true) &&
+                Gate::allows($action->type === 'deploy' ? 'deploy' : 'update', $action->site))
             <form method="POST" action="{{ route('actions.retry', [$action->site->slug, $action->id]) }}">
                 @csrf
                 <button type="submit"

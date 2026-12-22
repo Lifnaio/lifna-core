@@ -26,7 +26,7 @@ class PodPlacementService
     public function newSiteRefusal(string $type, ?Server $dedicated = null): ?string
     {
         if ($dedicated instanceof Server && ! $dedicated->canHostNewSites()) {
-            return "{$dedicated->name} isn't ready to host sites yet. Pick another server, or wait until it shows Active.";
+            return "{$dedicated->name} isn't ready to host sites yet. Pick another server, or wait until it shows Online.";
         }
         $required = $this->pods->requiredCapabilities($type, $this->databaseDriverForNewSites($type, $dedicated));
         if ($dedicated instanceof Server) {

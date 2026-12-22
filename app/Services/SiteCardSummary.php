@@ -50,9 +50,9 @@ class SiteCardSummary
     private function plan(Site $site): string
     {
         return match ($site->billing_status) {
-            'active' => 'Live, £' . number_format(config()->integer('lifna.base_price_pence') / 100, 0) . ' a month',
+            'active' => 'Live plan, billed per site',
             'exempt' => 'No billing',
-            'server' => 'Included with server',
+            'server' => 'No per-site charge',
             'past_due' => 'Payment failed',
             'restricted' => 'Restricted',
             'suspended' => 'Suspended',
@@ -67,7 +67,7 @@ class SiteCardSummary
         $ends = $site->trial_ends_at ?? $site->created_at?->copy()->addDays(config()->integer('lifna.free_trial_days'));
         $days = $ends ? (int) ceil(now()->diffInHours($ends, false) / 24) : 0;
 
-        return $days > 0 ? 'Trial, ' . $days . ' ' . str('day')->plural($days) . ' left' : 'Trial';
+        return $days > 0 ? 'Per-site trial, ' . $days . ' ' . str('day')->plural($days) . ' left' : 'Per-site trial';
     }
 
     /** @return array{tone: string, label: string} */

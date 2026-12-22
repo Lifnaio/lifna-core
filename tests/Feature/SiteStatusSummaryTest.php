@@ -80,6 +80,10 @@ test('a domain waiting for DNS is named and links to the domain settings', funct
     SiteDomain::factory()->for($site)->create(['domain' => 'example.com', 'verified' => true, 'is_primary' => true]);
     SiteDomain::factory()->for($site)->create(['domain' => 'www.example.com', 'verified' => false, 'is_primary' => false]);
 
+    // Someone who can only look at the site gets no link to a page they can't open.
+    expect(siteStatus($site)['Domains']['href'])->toBeNull();
+
+    $this->actingAs($site->user);
     $item = siteStatus($site)['Domains'];
 
     expect($item['state'])->toBe('1 of 2 connected')

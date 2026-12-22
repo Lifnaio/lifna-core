@@ -174,8 +174,20 @@ class EnvironmentWorkerService
             return ['success' => false, 'output' => 'The environment no longer exists.', 'skipped' => true];
         }
 
-        // A run that outlasts its interval would otherwise start a second copy on top of itself.
-        $lock = Cache::lock("environment-worker-schedule-{$worker->id}", 900);
+        // The job was queued while the environment was on. It may have been paused, or the schedule switched off, since.
+        if ($env->status !== 'active' || ($trigger === 'schedule' && ! $worker->enabled)) {
+            $reason = $env->status !== 'active' ? "{$env->label()} is not running." : 'this job was paused.';
+            $worker->runs()->create([
+                'trigger' => $trigger, 'user_id' => $userId, 'status' => 'skipped', 'started_at' => now(), 'finished_at' => now(),
+                'duration_seconds' => 0, 'output' => "Skipped: {$reason}",
+            ]);
+
+            return ['success' => true, 'output' => $reason, 'skipped' => true];
+        }
+
+        // A run that outlasts its interval would otherwise start a second copy on top of itself. Held for longer than the
+        // queue job may take, so it can't expire under a run that is still going.
+        $lock = Cache::lock("environment-worker-schedule-{$worker->id}", 1020);
         if (! $lock->get()) {
             $worker->runs()->create([
                 'trigger' => $trigger, 'user_id' => $userId, 'status' => 'skipped', 'started_at' => now(), 'finished_at' => now(),

@@ -119,7 +119,7 @@
             @endif
 
             @if ($latestEvent)
-                <details class="group mt-4 rounded-lg bg-subtle px-3 py-2 text-sm" data-pilot-latest>
+                <details class="group mt-4 rounded-control bg-subtle px-3 py-2 text-sm" data-pilot-latest>
                     <summary class="flex cursor-pointer list-none items-start gap-2 [&::-webkit-details-marker]:hidden">
                         <iconify-icon icon="lucide:activity" class="mt-0.5 flex-shrink-0 text-fg-subtle"></iconify-icon>
                         <span class="min-w-0 flex-1">

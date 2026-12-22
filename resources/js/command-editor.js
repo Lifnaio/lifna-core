@@ -4,7 +4,7 @@ const escapeHtml = text => text.replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': 
 
 export function highlightLine(line) {
     if (line.trimStart().startsWith('#')) {
-        return `<span class="italic text-fg-muted">${escapeHtml(line)}</span>`;
+        return `<span class="italic text-terminal-muted">${escapeHtml(line)}</span>`;
     }
 
     let html = '';
@@ -17,7 +17,7 @@ export function highlightLine(line) {
             html += `<span class="text-sky-300">${escapeHtml(text)}</span>`;
             expectCommand = false;
         } else if (operator !== undefined) {
-            html += `<span class="text-slate-300">${escapeHtml(text)}</span>`;
+            html += `<span class="text-terminal-fg">${escapeHtml(text)}</span>`;
             expectCommand = true;
         } else if (variable !== undefined) {
             html += `<span class="text-violet-300">${escapeHtml(text)}</span>`;
@@ -52,8 +52,8 @@ function setUpEditor(root, onChange) {
             .map((line, i) => {
                 const active = i === caretLine;
                 return `<div class="flex ${active ? 'bg-surface/5' : ''}">`
-                    + `<span class="w-12 shrink-0 select-none pr-4 text-right ${active ? 'text-slate-200' : 'text-fg-muted'}">${i + 1}</span>`
-                    + `<span class="min-w-0 flex-1 whitespace-pre-wrap break-all px-4">${highlightLine(line) || '&#8203;'}</span>`
+                    + `<span class="w-12 shrink-0 select-none pr-4 text-right ${active ? 'text-terminal-fg' : 'text-terminal-muted'}">${i + 1}</span>`
+                    + `<span class="min-w-0 flex-1 whitespace-pre-wrap break-words px-4">${highlightLine(line) || '&#8203;'}</span>`
                     + '</div>';
             })
             .join('');

@@ -60,7 +60,7 @@
                 <tr class="max-sm:relative" data-environment-row="{{ $env->slug }}">
                     <td data-primary class="px-4 py-3 max-sm:!pr-10">
                         <a href="{{ route('environments.show', [$site->slug, $env->slug]) }}"
-                            class="flex items-center gap-2 font-medium text-fg hover:underline hover:underline-offset-4">
+                            class="inline-flex max-w-full items-center gap-2 font-medium text-fg hover:underline hover:underline-offset-4">
                             <iconify-icon icon="{{ $icons[$env->type] ?? 'lucide:box' }}" class="text-fg-muted"
                                 aria-hidden="true"></iconify-icon>{{ $label }}
                         </a>
@@ -92,9 +92,13 @@
                             @if ($canDeploy && $env->type !== 'update')
                                 <x-lifna::dropdown-item data-submits="deploy-{{ $env->slug }}" icon="lucide:rocket">Deploy</x-lifna::dropdown-item>
                             @endif
-                            <x-lifna::dropdown-item :href="route('environments.show', [$site->slug, $env->slug]) . '#copy-data'" icon="lucide:copy">Copy data from…</x-lifna::dropdown-item>
+                            @can('update', $site)
+                                <x-lifna::dropdown-item :href="route('environments.show', [$site->slug, $env->slug]) . '#copy-data'" icon="lucide:copy">Copy data from…</x-lifna::dropdown-item>
+                            @endcan
                             <x-lifna::dropdown-item :href="route('environments.show', [$site->slug, $env->slug])" icon="lucide:layout-dashboard">Open environment</x-lifna::dropdown-item>
-                            <x-lifna::dropdown-item :href="route('environments.show', [$site->slug, $env->slug]) . '#settings'" icon="lucide:settings">Environment settings</x-lifna::dropdown-item>
+                            @can('update', $site)
+                                <x-lifna::dropdown-item :href="route('environments.show', [$site->slug, $env->slug]) . '#settings'" icon="lucide:settings">Environment settings</x-lifna::dropdown-item>
+                            @endcan
                         </x-lifna::dropdown>
                         @if ($canDeploy && $env->type !== 'update')
                             <form id="deploy-{{ $env->slug }}" method="POST" action="{{ route('deployments.deploy', [$site->slug, $env->slug]) }}"
@@ -117,79 +121,81 @@
     <p class="mt-3 text-xs text-fg-muted" data-test-slots>{{ $customerTestEnvs->count() }} of {{ $previewMax }} test and preview environments in use.</p>
 @endif
 
-<section id="add-environment" aria-labelledby="add-environment-h" class="mt-8 scroll-mt-6">
-    <h2 id="add-environment-h" class="mb-3 text-sm font-semibold text-fg">Add an environment</h2>
-    <div class="rounded-card border border-line bg-surface p-4">
-        @if (!$canAddEnv)
-            <p class="text-fg-muted">All {{ $previewMax }} test and preview slots are in use. Delete an environment from its settings to free one.</p>
-        @elseif (!$devEnv)
-            <form method="POST" action="{{ route('environments.create-develop', $site->slug) }}" class="flex flex-wrap items-center justify-between gap-3">
-                @csrf
-                <p class="text-fg-muted">Create Test, a copy of Production on the {{ $site->git_develop_branch ?: 'develop' }} branch, to try changes before
-                    they go live.</p>
-                <x-button type="submit" variant="secondary" icon="lucide:flask-conical">Create Test</x-button>
-            </form>
-        @else
-            <form method="POST" action="{{ route('environments.create-preview', $site->slug) }}" class="flex flex-wrap items-end gap-3">
-                @csrf
-                <div class="min-w-0 flex-1 basis-56">
-                    <x-lifna::label for="new-preview-branch">Branch</x-lifna::label>
-                    <x-lifna::input id="new-preview-branch" name="branch" placeholder="feature/my-branch" required
-                        list="lifna-branches-{{ $site->slug }}" />
-                    @if (!empty($branches))
-                        <datalist id="lifna-branches-{{ $site->slug }}">
-                            @foreach ($branches as $branch)
-                                <option value="{{ $branch }}"></option>
+@can('update', $site)
+    <section id="add-environment" aria-labelledby="add-environment-h" class="mt-8 scroll-mt-6">
+        <h2 id="add-environment-h" class="mb-3 text-sm font-semibold text-fg">Add an environment</h2>
+        <div class="rounded-card border border-line bg-surface p-4">
+            @if (!$canAddEnv)
+                <p class="text-fg-muted">All {{ $previewMax }} test and preview slots are in use. Delete an environment from its settings to free one.</p>
+            @elseif (!$devEnv)
+                <form method="POST" action="{{ route('environments.create-develop', $site->slug) }}" class="flex flex-wrap items-center justify-between gap-3">
+                    @csrf
+                    <p class="text-fg-muted">Create Test, a copy of Production on the {{ $site->git_develop_branch ?: 'develop' }} branch, to try changes before
+                        they go live.</p>
+                    <x-button type="submit" variant="secondary" icon="lucide:flask-conical">Create Test</x-button>
+                </form>
+            @else
+                <form method="POST" action="{{ route('environments.create-preview', $site->slug) }}" class="flex flex-wrap items-end gap-3">
+                    @csrf
+                    <div class="min-w-0 flex-1 basis-56">
+                        <x-lifna::label for="new-preview-branch">Branch</x-lifna::label>
+                        <x-lifna::input id="new-preview-branch" name="branch" placeholder="feature/my-branch" required
+                            list="lifna-branches-{{ $site->slug }}" />
+                        @if (!empty($branches))
+                            <datalist id="lifna-branches-{{ $site->slug }}">
+                                @foreach ($branches as $branch)
+                                    <option value="{{ $branch }}"></option>
+                                @endforeach
+                            </datalist>
+                        @endif
+                    </div>
+                    <div class="w-full sm:w-56">
+                        <x-lifna::label for="new-preview-source">Copy data from</x-lifna::label>
+                        <x-lifna::select id="new-preview-source" name="source">
+                            @foreach ($sourceOptions as $sourceEnv)
+                                <option value="{{ $sourceEnv->slug }}">{{ $overview->environmentLabel($sourceEnv) }}</option>
                             @endforeach
-                        </datalist>
-                    @endif
-                </div>
-                <div class="w-full sm:w-56">
-                    <x-lifna::label for="new-preview-source">Copy data from</x-lifna::label>
-                    <x-lifna::select id="new-preview-source" name="source">
-                        @foreach ($sourceOptions as $sourceEnv)
-                            <option value="{{ $sourceEnv->slug }}">{{ $overview->environmentLabel($sourceEnv) }}</option>
-                        @endforeach
-                    </x-lifna::select>
-                </div>
-                <x-button type="submit" variant="secondary" icon="lucide:plus">Add preview</x-button>
-            </form>
-        @endif
+                        </x-lifna::select>
+                    </div>
+                    <x-button type="submit" variant="secondary" icon="lucide:plus">Add preview</x-button>
+                </form>
+            @endif
 
-        @if ($inactiveBranches->isNotEmpty())
-            <div class="mt-4 border-t border-line pt-4" data-inactive-branches>
-                <p class="mb-2 text-sm font-medium text-fg">
-                    {{ $inactiveBranches->count() . ' ' . str('branch')->plural($inactiveBranches->count()) . ' on GitHub without an environment' }}</p>
-                <ul class="divide-y divide-line">
-                    @foreach ($inactiveBranches as $branch)
-                        <li class="flex flex-wrap items-center justify-between gap-3 py-2">
-                            <code class="break-all font-mono text-xs text-fg">{{ $branch }}</code>
-                            @if (!$canAddEnv)
-                                <span class="text-xs text-fg-muted">No free slot</span>
-                            @elseif ($branch === $site->git_develop_branch && !$devEnv)
-                                <form method="POST" action="{{ route('environments.create-develop', $site->slug) }}">
-                                    @csrf
-                                    <x-button type="submit" variant="secondary" size="sm" icon="lucide:play">Activate</x-button>
-                                </form>
-                            @else
-                                <form method="POST" action="{{ route('environments.create-preview', $site->slug) }}"
-                                    class="flex flex-wrap items-center gap-2">
-                                    @csrf
-                                    <input type="hidden" name="branch" value="{{ $branch }}">
-                                    <label for="source-{{ md5($branch) }}" class="text-xs text-fg-muted">from</label>
-                                    <x-lifna::select id="source-{{ md5($branch) }}" name="source" class="w-auto">
-                                        @foreach ($sourceOptions as $sourceEnv)
-                                            <option value="{{ $sourceEnv->slug }}" @selected($sourceEnv->isProduction())>{{ $overview->environmentLabel($sourceEnv) }}
-                                            </option>
-                                        @endforeach
-                                    </x-lifna::select>
-                                    <x-button type="submit" variant="secondary" size="sm" icon="lucide:play">Activate</x-button>
-                                </form>
-                            @endif
-                        </li>
-                    @endforeach
-                </ul>
-            </div>
-        @endif
-    </div>
-</section>
+            @if ($inactiveBranches->isNotEmpty())
+                <div class="mt-4 border-t border-line pt-4" data-inactive-branches>
+                    <p class="mb-2 text-sm font-medium text-fg">
+                        {{ $inactiveBranches->count() . ' ' . str('branch')->plural($inactiveBranches->count()) . ' on GitHub without an environment' }}</p>
+                    <ul class="divide-y divide-line">
+                        @foreach ($inactiveBranches as $branch)
+                            <li class="flex flex-wrap items-center justify-between gap-3 py-2">
+                                <code class="break-all font-mono text-xs text-fg">{{ $branch }}</code>
+                                @if (!$canAddEnv)
+                                    <span class="text-xs text-fg-muted">No free slot</span>
+                                @elseif ($branch === $site->git_develop_branch && !$devEnv)
+                                    <form method="POST" action="{{ route('environments.create-develop', $site->slug) }}">
+                                        @csrf
+                                        <x-button type="submit" variant="secondary" size="sm" icon="lucide:play">Activate</x-button>
+                                    </form>
+                                @else
+                                    <form method="POST" action="{{ route('environments.create-preview', $site->slug) }}"
+                                        class="flex flex-wrap items-center gap-2">
+                                        @csrf
+                                        <input type="hidden" name="branch" value="{{ $branch }}">
+                                        <label for="source-{{ md5($branch) }}" class="text-xs text-fg-muted">from</label>
+                                        <x-lifna::select id="source-{{ md5($branch) }}" name="source" class="w-auto">
+                                            @foreach ($sourceOptions as $sourceEnv)
+                                                <option value="{{ $sourceEnv->slug }}" @selected($sourceEnv->isProduction())>{{ $overview->environmentLabel($sourceEnv) }}
+                                                </option>
+                                            @endforeach
+                                        </x-lifna::select>
+                                        <x-button type="submit" variant="secondary" size="sm" icon="lucide:play">Activate</x-button>
+                                    </form>
+                                @endif
+                            </li>
+                        @endforeach
+                    </ul>
+                </div>
+            @endif
+        </div>
+    </section>
+@endcan

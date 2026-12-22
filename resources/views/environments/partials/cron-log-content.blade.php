@@ -9,7 +9,7 @@
             </x-slot:action>
         </x-empty-state>
     @else
-        <ul class="divide-y divide-line rounded-xl border border-line">
+        <ul class="divide-y divide-line rounded-card border border-line">
             @foreach ($schedules as $schedule)
                 <li class="flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-sm">
                     <div class="min-w-0">

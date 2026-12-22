@@ -7,8 +7,8 @@
                 @csrf
                 <div>
                     <label for="name" class="block text-sm font-medium text-fg-muted mb-1">Team name</label>
-                    <input id="name" name="name" type="text" value="{{ old('name') }}" required maxlength="100" autofocus
-                        placeholder="Acme web team" class="block w-full rounded-lg border-line-control shadow-sm focus:border-accent focus:ring-accent text-sm">
+                    <x-lifna::input id="name" name="name" type="text" value="{{ old('name') }}" required maxlength="100" autofocus
+                        placeholder="Acme web team" />
                     @error('name')
                         <p class="mt-1 text-xs text-danger-fg">{{ $message }}</p>
                     @enderror

@@ -827,7 +827,7 @@ class SiteController extends Controller
         }
 
         $user = $this->signedInUser($request);
-        if ($this->billingService->needsCardToActivate($site, $user)) {
+        if (! DemoMode::enabled() && $this->billingService->needsCardToActivate($site, $user)) {
             if (blank(config('cashier.secret'))) {
                 return back()->withErrors(['billing' => 'Please add a payment method before activating a plan.']);
             }
@@ -1157,7 +1157,7 @@ class SiteController extends Controller
 
         $values = $site->getEnvVarsDecrypted();
 
-        return response()->json(['text' => $parser->serialize($values), 'values' => (object) $values]);
+        return $this->secretResponse(['text' => $parser->serialize($values), 'values' => (object) $values]);
     }
 
     public function previewBulkEnvVars(Request $request, string $slug, EnvVariableBulkEditor $editor): JsonResponse
@@ -1212,7 +1212,7 @@ class SiteController extends Controller
         return back()->with('success', 'Saved ' . $editor->summary($plan) . ' on the project. Environments pick them up on their next restart.');
     }
 
-    public function revealEnvVar(string $slug, string $key)
+    public function revealEnvVar(string $slug, string $key): JsonResponse
     {
         $site = $this->getSiteForUser($slug);
         $this->authorize('update', $site);
@@ -1221,7 +1221,7 @@ class SiteController extends Controller
             abort(404);
         }
 
-        return response()->json(['key' => $key, 'value' => $vars[$key]]);
+        return $this->secretResponse(['key' => $key, 'value' => $vars[$key]]);
     }
 
     public function deleteEnvVar(string $slug, string $key)

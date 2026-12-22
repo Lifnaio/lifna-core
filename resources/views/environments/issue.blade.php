@@ -149,13 +149,14 @@
                                             </span>
                                         </summary>
                                         @if ($frame['context'] !== [])
-                                            <div class="overflow-x-auto bg-slate-900 py-3 font-mono text-xs leading-5 text-slate-200">
+                                            <div class="overflow-x-auto bg-terminal py-3 font-mono text-xs leading-5 text-terminal-fg">
                                                 @foreach ($frame['context'] as $number => $source)
                                                     <div @class([
                                                         'flex px-5',
-                                                        'bg-danger-solid/25 text-danger-on' => $number === $frame['line'],
+                                                        'border-l-2 border-terminal-error bg-terminal-error-bg' =>
+                                                            $number === $frame['line'],
                                                     ])><span
-                                                            class="w-12 shrink-0 select-none pr-4 text-right text-fg-muted">{{ $number }}</span><span
+                                                            class="w-12 shrink-0 select-none pr-4 text-right text-terminal-muted">{{ $number }}</span><span
                                                             class="whitespace-pre">{{ $source }}</span>
                                                     </div>
                                                 @endforeach

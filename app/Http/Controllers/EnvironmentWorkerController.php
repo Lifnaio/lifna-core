@@ -82,6 +82,19 @@ class EnvironmentWorkerController extends Controller
             }
         };
 
+        $duplicateCron = function (string $attribute, mixed $value, Closure $fail) use ($request, $env, $current, $type): void {
+            $job = new EnvironmentWorker(['type' => $type, 'command' => is_string($value) ? $value : '']);
+            if (! $request->boolean('enabled') || ! $job->isSchedule() || ! $job->runsDrupalCron()) {
+                return;
+            }
+            $other = $env->workers()->where('type', 'schedule')->where('enabled', true)
+                ->when($current instanceof EnvironmentWorker, fn ($query) => $query->whereKeyNot($current?->id))
+                ->get()->first(fn (EnvironmentWorker $worker): bool => $worker->runsDrupalCron());
+            if ($other instanceof EnvironmentWorker) {
+                $fail("\"{$other->name}\" already runs Drupal cron here. Edit, pause or remove it first, so cron does not run twice.");
+            }
+        };
+
         $otherProcesses = (int) $env->workers()
             ->where('enabled', true)
             ->where('type', '!=', 'schedule')
@@ -93,7 +106,7 @@ class EnvironmentWorkerController extends Controller
             'name' => ['required', 'string', 'max:60'],
             'type' => ['required', Rule::in(EnvironmentWorker::TYPES)],
             'queues' => [Rule::requiredIf($type === 'queue'), 'nullable', 'string', 'max:500', 'regex:/^[A-Za-z0-9_.:\-\s,]*$/'],
-            'command' => [Rule::requiredIf($type !== 'queue'), 'nullable', 'string', 'max:1000', $printable],
+            'command' => [Rule::requiredIf($type !== 'queue'), 'nullable', 'string', 'max:1000', $printable, $duplicateCron],
             'schedule' => [Rule::requiredIf($type === 'schedule'), 'nullable', 'string', 'max:100', function (string $attribute, mixed $value, Closure $fail): void {
                 if (is_string($value) && ! CronExpression::isValidExpression(trim($value))) {
                     $fail('Use a cron expression with five fields, such as */15 * * * *.');

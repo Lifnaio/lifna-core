@@ -233,10 +233,12 @@ test('reveal returns the scope as .env text', function (): void {
 
     $this->actingAs($user)->getJson(route('sites.export-env-vars', $site->slug))
         ->assertOk()
+        ->assertHeader('Cache-Control', 'max-age=0, no-store, private')
         ->assertExactJson(['text' => "SHARED_KEY=project-value\nAPI_URL=https://api.example", 'values' => ['SHARED_KEY' => 'project-value', 'API_URL' => 'https://api.example']]);
 
     $this->actingAs($user)->getJson(route('environments.export-env-vars', [$site->slug, 'staging']))
         ->assertOk()
+        ->assertHeader('Cache-Control', 'max-age=0, no-store, private')
         ->assertExactJson(['text' => "STAGING_ONLY=old-value\nDEBUG=true", 'values' => ['STAGING_ONLY' => 'old-value', 'DEBUG' => 'true']]);
 });
 

@@ -8,7 +8,10 @@
     $quotaGb = $storage['quota_mb'] / 1024;
     $includedGb = ($storage['included_mb'] ?? config('lifna.storage.included_mb')) / 1024;
 @endphp
-@if ($site->isDedicated() || $site->runsOnOwnServer())
+@if (!$storage['recorded_at'])
+    <p class="text-sm text-fg-muted" data-storage-unmeasured>Not measured yet. The first measurement arrives within a day of the site being live.</p>
+@endif
+@if ($storage['recorded_at'] && ($site->isDedicated() || $site->runsOnOwnServer()))
     @php
         $gb = fn(float $mb): string => $mb >= 1024 ? number_format($mb / 1024, 1) . ' GB' : number_format($mb, 0) . ' MB';
     @endphp
@@ -27,11 +30,13 @@
         </div>
     </dl>
     <p class="text-xs text-fg-muted mt-2">Stored on {{ $site->ownServer()?->name ?? 'your server' }}. Its disk is the limit, shown under Hosting.</p>
-@else
-    <x-usage-meter label="Database and files" unit="GB" :used="$storage['used_mb'] / 1024" :quota="$storage['quota_mb'] / 1024" :segments="[
-        ['label' => 'Database', 'value' => $storage['db_mb'] / 1024, 'tone' => 'primary'],
-        ['label' => 'Files', 'value' => $storage['files_mb'] / 1024, 'tone' => 'secondary'],
-    ]" />
+@elseif (!$site->isDedicated() && !$site->runsOnOwnServer())
+    @if ($storage['recorded_at'])
+        <x-usage-meter label="Database and files" unit="GB" :used="$storage['used_mb'] / 1024" :quota="$storage['quota_mb'] / 1024" :segments="[
+            ['label' => 'Database', 'value' => $storage['db_mb'] / 1024, 'tone' => 'primary'],
+            ['label' => 'Files', 'value' => $storage['files_mb'] / 1024, 'tone' => 'secondary'],
+        ]" />
+    @endif
     @if ($storage['hard_block'])
         <p class="text-xs text-danger-fg mt-2">Over the storage allowance, so deploys are paused. Free up space, or contact support.</p>
     @elseif($storage['soft_warn'])

@@ -8,8 +8,8 @@
     };
     $isPulse = in_array($env->status, ['deploying', 'syncing', 'provisioning'], true);
     $rowCls = $prominent
-        ? 'p-5 border border-accent-line bg-accent-soft/40 rounded-xl shadow-sm'
-        : 'p-4 bg-subtle hover:bg-surface border border-line hover:border-line rounded-xl transition-colors';
+        ? 'p-5 border border-accent-line bg-accent-soft/40 rounded-card'
+        : 'p-4 bg-subtle hover:bg-surface border border-line hover:border-line rounded-card transition-colors';
     $badgeCls = match ($badge) {
         'PROD' => 'bg-accent-soft text-accent-fg',
         'TEST', 'DEV' => 'bg-info-soft text-info-fg',
@@ -33,7 +33,7 @@
 @endphp
 <div class="relative flex flex-col gap-3 {{ $rowCls }} group">
     {{-- Whole-card link to the environment page --}}
-    <a href="{{ route('environments.show', [$site->slug, $env->slug]) }}" class="absolute inset-0 rounded-xl z-0" aria-label="Manage {{ $env->name }}"></a>
+    <a href="{{ route('environments.show', [$site->slug, $env->slug]) }}" class="absolute inset-0 rounded-card z-0" aria-label="Manage {{ $env->name }}"></a>
 
     <div class="flex items-start gap-3 min-w-0">
         <x-status-dot :tone="$statusTone" size="lg" :pulse="$isPulse" class="mt-1.5" />
@@ -47,7 +47,7 @@
                     <x-badge tone="purple" icon="lucide:rocket" data-env-deploy-ready>Deploy ready</x-badge>
                 @endif
                 {{-- Hover cue --}}
-                <iconify-icon icon="lucide:chevron-right" class="text-slate-300 group-hover:text-fg-subtle text-sm ml-auto transition-colors"></iconify-icon>
+                <iconify-icon icon="lucide:chevron-right" class="text-fg-subtle group-hover:text-fg-subtle text-sm ml-auto transition-colors"></iconify-icon>
             </div>
             @if ($env->server_path)
                 <a href="{{ route('environments.open', [$site->slug, $env->slug]) }}" target="_blank" rel="noopener"
@@ -73,7 +73,7 @@
                         {{ $env->last_deploy_at->diffForHumans() }}</span>
                 @endif
             </div>
-            @if (!$env->isProduction() && $parentOptions->isNotEmpty())
+            @if (!$env->isProduction() && $parentOptions->isNotEmpty() && Gate::allows('update', $site))
                 <form method="POST" action="{{ route('environments.parent', [$site->slug, $env->slug]) }}"
                     class="relative z-10 mt-2 inline-flex items-center gap-2 text-xs text-fg-muted">
                     @csrf
@@ -81,14 +81,13 @@
                         <iconify-icon icon="lucide:corner-down-right" class="text-xs"></iconify-icon>
                         parent
                     </label>
-                    <select id="parent-{{ $env->slug }}" name="source" onchange="this.form.submit()"
-                        class="rounded-lg border-line bg-surface py-1 pl-2 pr-7 text-xs font-medium text-fg-muted shadow-sm focus:border-accent focus:ring-accent">
+                    <x-lifna::select id="parent-{{ $env->slug }}" name="source" onchange="this.form.submit()">
                         @foreach ($parentOptions as $sourceEnv)
                             <option value="{{ $sourceEnv->slug }}" @selected($env->source_environment_id === $sourceEnv->id)>
                                 {{ $sourceEnv->name }}
                             </option>
                         @endforeach
-                    </select>
+                    </x-lifna::select>
                 </form>
             @endif
         </div>

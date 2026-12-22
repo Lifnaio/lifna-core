@@ -84,11 +84,15 @@ class SiteAddonService
     }
 
     /**
-     * @return array{level: 'success'|'warning', message: string}
+     * @return array{level: 'success'|'warning'|'error', message: string}
      */
     public function setBlocks(Site $site, string $addon, int $blocks, string $message): array
     {
         $blocks = max(0, min(self::MAX_BLOCKS, $blocks));
+        // Extra visitors and storage top up the earlier per-site plan. A site on its owner's server has no allowance to extend.
+        if (! $site->usesPerSitePlan() && $blocks > $this->blocks($site, $addon)) {
+            return ['level' => 'error', 'message' => "{$site->name} runs without a visitor or storage allowance, so there is nothing to add."];
+        }
         $site->update([$this->column($addon) => $blocks]);
         $synced = $this->syncStripeQuantity($site->fresh(['user']) ?? $site, $this->priceId($addon), $blocks);
 
