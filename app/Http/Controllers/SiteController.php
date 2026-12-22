@@ -1212,7 +1212,7 @@ class SiteController extends Controller
         return back()->with('success', 'Saved ' . $editor->summary($plan) . ' on the project. Environments pick them up on their next restart.');
     }
 
-    public function revealEnvVar(string $slug, string $key)
+    public function revealEnvVar(string $slug, string $key): JsonResponse
     {
         $site = $this->getSiteForUser($slug);
         $this->authorize('update', $site);

@@ -173,7 +173,7 @@ class EnvironmentController extends Controller
         ]);
     }
 
-    public function revealEnvVar(string $slug, string $envSlug, string $key)
+    public function revealEnvVar(string $slug, string $envSlug, string $key): JsonResponse
     {
         $site = $this->getSiteForUser($slug);
         $this->authorize('update', $site);

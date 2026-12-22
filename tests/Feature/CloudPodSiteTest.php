@@ -117,7 +117,7 @@ test('without pooled hosting the new site page asks where it runs, offers only t
         ->and($html)->not->toMatch('/<input[^>]*value="shared"/');
     $page->assertSee('Needs a Pod agent update before it can host sites from GitHub.')
         ->assertSee('Review and costs')
-        ->assertSee('Price to be confirmed');
+        ->assertSee('No charge yet. Workspace plan prices are still being confirmed.');
 });
 
 test('a GitHub site can be created on a dedicated server whose agent can host it', function (): void {
