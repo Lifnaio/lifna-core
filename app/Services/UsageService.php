@@ -117,7 +117,15 @@ class UsageService
 
     public function isWithoutAllowances(Site $site): bool
     {
-        return $site->isServerBilled() || $site->isDedicated() || $site->runsOnOwnServer();
+        if ($site->isServerBilled()) {
+            return true;
+        }
+
+        if ($site->isDedicated()) {
+            return true;
+        }
+
+        return $site->runsOnOwnServer();
     }
 
     private function percent(float $used, float $limit): float

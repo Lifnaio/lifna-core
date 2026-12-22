@@ -618,3 +618,25 @@ test('real worker logs read the last lines of only that worker\'s containers', f
     @unlink($script);
     @unlink($capture);
 });
+
+test('an environment cannot run Drupal cron from two scheduled jobs at once', function (): void {
+    [$user, $site, $env] = workersSite();
+    app()->instance(SiteProvisioningService::class, workerRecordingProvisioner());
+    $hourly = EnvironmentWorker::factory()->for($env)->schedule('0 * * * *', 'vendor/bin/drush core:cron')->create(['name' => 'Hourly cron']);
+    $job = ['name' => 'Drupal cron', 'type' => 'schedule', 'command' => 'drush cron', 'schedule' => '*/15 * * * *'];
+    $store = route('environments.workers.store', [$site->slug, $env->slug]);
+
+    $this->actingAs($user)->post($store, [...$job, 'enabled' => '1'])
+        ->assertSessionHasErrors(['command' => '"Hourly cron" already runs Drupal cron here. Edit, pause or remove it first, so cron does not run twice.']);
+
+    // A paused one runs nothing, but cannot be resumed beside the other.
+    $this->post($store, [...$job, 'enabled' => '0'])->assertSessionHasNoErrors();
+    $paused = $env->workers()->where('name', 'Drupal cron')->sole();
+    $this->put(route('environments.workers.update', [$site->slug, $env->slug, $paused->id]), [...$job, 'enabled' => '1'])->assertSessionHasErrors('command');
+    expect($paused->refresh()->enabled)->toBeFalse();
+
+    // The existing job can still be changed, and another environment is not affected.
+    $this->put(route('environments.workers.update', [$site->slug, $env->slug, $hourly->id]), [...$job, 'schedule' => '30 * * * *', 'enabled' => '1'])->assertSessionHasNoErrors();
+    $develop = Environment::factory()->for($site)->create(['slug' => 'develop', 'name' => 'develop', 'type' => 'development', 'status' => 'active']);
+    $this->post(route('environments.workers.store', [$site->slug, $develop->slug]), [...$job, 'enabled' => '1'])->assertSessionHasNoErrors();
+});
