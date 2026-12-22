@@ -122,7 +122,6 @@
             ['title' => 'Data from DDEV', 'text' => 'One command sends the database and public files.', 'status' => 'available'],
             ['title' => 'Upload in the browser', 'text' => 'For teams that don’t use DDEV.', 'status' => $offer->status('browser_import')],
             [
-                'logos' => ['gitlab', 'bitbucket'],
                 'title' => 'GitLab and Bitbucket',
                 'text' => 'Import from other Git hosts.',
                 'status' => $offer->status('other_git_hosts'),

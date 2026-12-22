@@ -95,7 +95,6 @@
                 'status' => $offer->status('previews_without_production_secrets'),
             ],
             [
-                'logos' => ['gitlab', 'bitbucket'],
                 'title' => 'GitLab and Bitbucket',
                 'text' => 'Today, sites connect to GitHub.',
                 'status' => $offer->status('other_git_hosts'),

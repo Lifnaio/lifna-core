@@ -137,3 +137,10 @@ test('named providers show their shared lifna-ui logo as decoration', function (
         // The provider's name is always written beside its mark, so a label would be read out twice.
         ->assertDontSee('role="img" aria-label="Hetzner', false);
 });
+
+test('GitLab’s logo stays off the pages until Lifna Cloud connects to GitLab', function (string $route): void {
+    // docs/brand-logos.md in lifna-ui allows this mark only for naming a working integration.
+    expect(app(MarketingOffer::class)->status('other_git_hosts'))->not->toBe('available');
+
+    $this->get(route($route))->assertOk()->assertDontSee('data-brand-logo="gitlab"', false);
+})->with('cloud pages');
