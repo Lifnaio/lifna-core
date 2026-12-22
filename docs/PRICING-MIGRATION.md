@@ -20,7 +20,7 @@ Billing without prices. Nothing can be bought on them and no existing subscripti
   warnings and limits on shared servers, server resize and auto resize.
 
 Everything lives in `config('lifna.plans')`. `WorkspacePlans` reads it. While
-`LIFNA_PLAN_PRICES_CONFIRMED=false`, every screen says "Price to be confirmed" and a plan is never
+`LIFNA_PLAN_PRICES_CONFIRMED=false`, screens say prices are still being confirmed and a plan is never
 purchasable. A plan becomes purchasable only when prices are confirmed **and** it has a
 `LIFNA_PLAN_*_STRIPE_PRICE_ID`.
 
@@ -38,7 +38,8 @@ purchasable. A plan becomes purchasable only when prices are confirmed **and** i
 
 - The Live plan (`LIFNA_LIVE_PLAN_STRIPE_PRICE_ID`, one unit per paid site), agency seats, deals,
   trials and the Bunny CDN overage item keep billing exactly as before.
-- Visitor and storage allowances are still enforced for sites on the Live plan.
+- Visitor and storage allowances are still enforced for sites on the Live plan. Sites on a server of
+  the owner's, or billed by server, have none, so Usage and Billing show no allowance for them.
 - No subscription is moved, cancelled or re-priced automatically.
 
 ## Switching, once prices are confirmed (follow-up PR)
