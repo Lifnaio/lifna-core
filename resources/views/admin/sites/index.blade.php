@@ -57,6 +57,7 @@
                         $storageBytes = (int) (($usage?->db_size_bytes ?? 0) + ($usage?->files_size_bytes ?? 0));
                         $latestHealthCheck = $site->environments->pluck('last_health_check_at')->filter()->sortDesc()->first();
                         $problemEnv = $site->environments->first(fn($env) => $env->status === 'failed' || $env->health_ok === false);
+                        $goneLive = $site->environments->contains(fn($env) => $env->type === 'production' && $env->hasGoneLive());
                         $siteTone = match ($site->status) {
                             'active' => 'success',
                             'provisioning' => 'info',
@@ -98,8 +99,14 @@
                         </td>
                         <td data-label="Health" class="px-4 py-3">
                             <div class="min-w-0">
-                                <x-badge :tone="$healthTone">{{ $site->healthy_environments_count }}/{{ $site->environments_count }} healthy</x-badge>
-                                @if ($problemEnv)
+                                @if ($goneLive)
+                                    <x-badge :tone="$healthTone">{{ $site->healthy_environments_count }}/{{ $site->environments_count }} healthy</x-badge>
+                                @else
+                                    <x-badge>Not live yet</x-badge>
+                                @endif
+                                @if (!$goneLive && $problemEnv && $problemEnv->status !== 'failed' && blank($problemEnv->health_message))
+                                    <span class="mt-1 block text-xs text-fg-muted">Production has not finished a deployment</span>
+                                @elseif ($problemEnv)
                                     <span class="mt-1 block max-w-56 text-xs text-danger-fg">{{ $problemEnv->name }}:
                                         {{ $problemEnv->health_message ?: str_replace('_', ' ', $problemEnv->status) }}</span>
                                 @elseif ($latestHealthCheck)
@@ -126,8 +133,16 @@
                         </td>
                         <td data-label="Traffic" class="px-4 py-3">
                             <div class="min-w-0">
-                                <span class="font-mono text-xs">{{ number_format($usage?->visits ?? 0) }} visits</span>
-                                <span class="block text-xs text-fg-muted">{{ $formatBytes($usage?->bandwidth_bytes ?? 0) }} bandwidth</span>
+                                @if ($goneLive && $usage)
+                                    <span
+                                        class="text-xs">{{ $usage->unique_visitors === null ? 'Visitors not counted' : number_format($usage->unique_visitors) . ' visitors' }}</span>
+                                    <span class="block text-xs text-fg-muted">{{ number_format($usage->visits) }} page views ·
+                                        {{ $formatBytes($usage->bandwidth_bytes) }}</span>
+                                @else
+                                    <span class="text-xs">Not counted</span>
+                                    <span
+                                        class="block text-xs text-fg-muted">{{ $goneLive ? 'Awaiting usage collection' : 'Starts when Production is live' }}</span>
+                                @endif
                                 <span class="block text-xs text-fg-muted">Updated {{ $site->updated_at->diffForHumans() }}</span>
                             </div>
 

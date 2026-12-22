@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Environment;
 use App\Models\Server;
 use App\Models\Team;
 use App\Services\BillingDealResolver;
@@ -39,11 +40,15 @@ class WorkspaceController extends Controller
         $user = $this->signedInUser($request);
         $sites = $this->currentTeam->sites($user)->with(['server', 'primaryDomain'])->orderBy('name')->get();
 
-        // Dedicated servers that run this workspace's sites carry their own monthly price, so they belong in the estimate.
+        // The owner's servers that run these sites carry their own monthly price, so they belong in the estimate. A site
+        // on a formerly pooled server names it only on its environments.
+        $serverIds = $sites->pluck('server_id')
+            ->merge(Environment::query()->whereIn('site_id', $sites->modelKeys())->pluck('server_id'))
+            ->filter()->unique();
         $servers = Server::ownedBy($user)
             ->where('status', '!=', 'revoked')
             ->whereNotNull('monthly_price_pence')
-            ->whereIn('id', $sites->pluck('server_id')->filter()->unique())
+            ->whereIn('id', $serverIds)
             ->orderBy('name')
             ->get();
 
