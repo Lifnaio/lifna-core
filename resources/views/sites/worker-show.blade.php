@@ -39,11 +39,11 @@
         @endif
 
         <x-lifna::stats :items="[
-                                    ['label' => 'Status', 'mono' => false, 'value' => $state['label']],
-                                    ['label' => 'Processes', 'value' => $worker->enabled ? $running . ' of ' . $worker->processes : (string) $worker->processes, 'hint' => $worker->enabled ? 'running' : 'when resumed'],
-                                    ['label' => 'Restart delay', 'value' => $worker->sleep . ' s', 'hint' => 'after it exits'],
-                                    ['label' => $worker->type === 'queue' ? 'Time limit' : 'Added', 'value' => $worker->type === 'queue' ? ($worker->time_limit > 0 ? $worker->time_limit . ' s' : 'None') : $worker->created_at?->format('j M Y') ?? '—', 'hint' => $worker->type === 'queue' ? 'per queue run' : null],
-                                ]" />
+                                            ['label' => 'Status', 'mono' => false, 'value' => $state['label']],
+                                            ['label' => 'Processes', 'value' => $worker->enabled ? $running . ' of ' . $worker->processes : (string) $worker->processes, 'hint' => $worker->enabled ? 'running' : 'when resumed'],
+                                            ['label' => 'Restart delay', 'value' => $worker->sleep . ' s', 'hint' => 'after it exits'],
+                                            ['label' => $worker->type === 'queue' ? 'Time limit' : 'Added', 'value' => $worker->type === 'queue' ? ($worker->time_limit > 0 ? $worker->time_limit . ' s' : 'None') : $worker->created_at?->format('j M Y') ?? '—', 'hint' => $worker->type === 'queue' ? 'per queue run' : null],
+                                        ]" />
 
         <section aria-labelledby="runs-h">
             <h2 id="runs-h" class="mb-3 text-sm font-semibold text-fg">What runs</h2>

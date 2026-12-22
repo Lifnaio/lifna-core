@@ -447,7 +447,7 @@ class DemoSeeder
     /** Lifna's own Drupal cron runs on Production every 15 minutes; these rows are what the jobs list reads its last run from. */
     private function lifnaCron(Site $site, Environment $production): void
     {
-        foreach ([0, 15, 30] as $minutesAgo) {
+        foreach ([30, 15, 0] as $minutesAgo) {
             $at = $this->now->copy()->startOfHour()->addMinutes(intdiv($this->now->minute, 15) * 15 - $minutesAgo);
             DB::table('actions')->insert([
                 'site_id' => $site->id, 'environment_id' => $production->id, 'user_id' => null, 'type' => 'cron', 'status' => 'success',
