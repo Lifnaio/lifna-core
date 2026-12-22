@@ -6,6 +6,7 @@ use App\Jobs\ProvisionSiteJob;
 use App\Jobs\RefreshDrupalInstallStateJob;
 use App\Models\Environment;
 use App\Models\EnvironmentWorker;
+use App\Models\EnvironmentWorkerRun;
 use App\Models\Server;
 use App\Models\Site;
 use App\Models\SiteDomain;
@@ -518,11 +519,19 @@ class SiteController extends Controller
     {
         $all = $env->workers()->orderBy('name')->get();
         $continuous = $all->filter(fn (EnvironmentWorker $worker): bool => $worker->isContinuous())->values();
+        $jobs = $all->filter(fn (EnvironmentWorker $worker): bool => $worker->isSchedule())->values();
+        $statuses = $continuous->isNotEmpty() ? $workers->statuses($env) : [];
+        $latestRuns = EnvironmentWorkerRun::query()->whereIn('environment_worker_id', $jobs->pluck('id'))
+            ->whereIn('id', EnvironmentWorkerRun::query()->selectRaw('max(id)')->groupBy('environment_worker_id'))
+            ->get()->keyBy('environment_worker_id');
 
         return [
             'workers' => $continuous,
-            'jobs' => $all->filter(fn (EnvironmentWorker $worker): bool => $worker->isSchedule())->values(),
-            'statuses' => $continuous->isNotEmpty() ? $workers->statuses($env) : [],
+            'jobs' => $jobs,
+            'statuses' => $statuses,
+            'workerStates' => $continuous->mapWithKeys(fn (EnvironmentWorker $worker): array => [$worker->id => $workers->workerState($worker, $env, $statuses)])->all(),
+            'jobStates' => $jobs->mapWithKeys(fn (EnvironmentWorker $job): array => [$job->id => $workers->jobState($job, $latestRuns->get($job->id))])->all(),
+            'supportsWorkers' => app(SiteProvisioningService::class)->supportsWorkers($env),
             'processesInUse' => array_sum($continuous->filter(fn (EnvironmentWorker $worker): bool => $worker->enabled)->map(fn (EnvironmentWorker $worker): int => (int) $worker->processes)->all()),
             'processLimit' => EnvironmentWorker::MAX_PROCESSES_PER_ENVIRONMENT,
             'lifnaCron' => $cron->covers($env) ? ['next' => $cron->nextRunAt(), 'last' => $cron->lastRun($env)] : null,

@@ -447,8 +447,8 @@ class DemoSeeder
     /** Lifna's own Drupal cron runs on Production every 15 minutes; these rows are what the jobs list reads its last run from. */
     private function lifnaCron(Site $site, Environment $production): void
     {
-        foreach ([12, 27, 42] as $minutesAgo) {
-            $at = $this->now->copy()->subMinutes($minutesAgo);
+        foreach ([30, 15, 0] as $minutesAgo) {
+            $at = $this->now->copy()->startOfHour()->addMinutes(intdiv($this->now->minute, 15) * 15 - $minutesAgo);
             DB::table('actions')->insert([
                 'site_id' => $site->id, 'environment_id' => $production->id, 'user_id' => null, 'type' => 'cron', 'status' => 'success',
                 'progress' => 100, 'message' => 'Cron ran for ' . $site->slug . '/' . $production->slug . '.', 'log' => 'Demo: simulated run.',
@@ -466,23 +466,62 @@ class DemoSeeder
         DB::table('environment_workers')->insert([
             $row($environment, ['name' => 'Drupal queues', 'type' => 'custom', 'command' => EnvironmentWorker::DRUPAL_QUEUES_COMMAND, 'processes' => 2]),
             $row($develop, ['name' => 'Drupal cron', 'type' => 'schedule', 'command' => 'drush cron', 'schedule' => '*/30 * * * *',
-                'last_run_at' => $this->now->copy()->subMinutes(18), 'last_run_ok' => true, 'last_run_output' => 'Demo: simulated run. Cron run completed.']),
+                'last_run_at' => $this->now->copy()->startOfHour()->addMinutes($this->now->minute >= 30 ? 30 : 0), 'last_run_ok' => true, 'last_run_output' => 'Demo: simulated run. Cron run completed.']),
             $row($develop, ['name' => 'Search index', 'type' => 'schedule', 'command' => 'drush search-api:index', 'schedule' => '0 */6 * * *',
-                'last_run_at' => $this->now->copy()->subHours(2), 'last_run_ok' => false, 'last_run_output' => "Demo: simulated run.\n[error] Search server is not reachable."]),
+                'last_run_at' => $this->now->copy()->startOfDay()->addHours(intdiv($this->now->hour, 6) * 6), 'last_run_ok' => false, 'last_run_output' => "Demo: simulated run.\n[error] Search server is not reachable."]),
             $row($develop, ['name' => 'Image derivatives', 'type' => 'custom', 'command' => 'drush kestrel:warm-image-styles', 'enabled' => false]),
         ]);
         DB::table('environment_workers')->insert([
             [
-                'environment_id' => $environment->id, 'name' => 'Order emails', 'type' => 'queue', 'queues' => json_encode(['default']), 'command' => null, 'schedule' => null,
+                'environment_id' => $environment->id, 'name' => 'Order emails', 'type' => 'queue', 'queues' => json_encode(['default']), 'command' => null, 'schedule' => null, 'timezone' => null,
                 'time_limit' => 300, 'sleep' => 3, 'processes' => 1, 'enabled' => true, 'last_run_at' => null, 'last_run_ok' => null, 'last_run_output' => null,
                 'created_at' => $this->now, 'updated_at' => $this->now,
             ],
             [
-                'environment_id' => $environment->id, 'name' => 'Stock sync', 'type' => 'schedule', 'queues' => null, 'command' => 'drush kestrel:stock-sync', 'schedule' => '0 * * * *',
-                'time_limit' => 600, 'sleep' => 10, 'processes' => 1, 'enabled' => true, 'last_run_at' => $this->now->copy()->subMinutes(37), 'last_run_ok' => true,
-                'last_run_output' => 'Demo: simulated run. 14 products updated.', 'created_at' => $this->now, 'updated_at' => $this->now,
+                'environment_id' => $environment->id, 'name' => 'Stock sync', 'type' => 'schedule', 'queues' => null, 'command' => 'drush kestrel:stock-sync', 'schedule' => '0 * * * *', 'timezone' => null,
+                'time_limit' => 600, 'sleep' => 10, 'processes' => 1, 'enabled' => true, 'last_run_at' => $this->now->copy()->startOfHour(), 'last_run_ok' => false,
+                'last_run_output' => self::STOCK_SYNC_FAILED, 'created_at' => $this->now, 'updated_at' => $this->now,
+            ],
+            [
+                'environment_id' => $environment->id, 'name' => 'Nightly order export', 'type' => 'schedule', 'queues' => null, 'command' => 'drush kestrel:export-orders --since=yesterday',
+                'schedule' => '0 2 * * *', 'timezone' => 'Europe/London', 'time_limit' => 0, 'sleep' => 0, 'processes' => 1, 'enabled' => false,
+                'last_run_at' => $this->now->copy()->subDays(3)->setTime(2, 0), 'last_run_ok' => true, 'last_run_output' => 'Demo: simulated run. Exported 23 orders to orders-export.csv.',
+                'created_at' => $this->now, 'updated_at' => $this->now,
             ],
         ]);
+        $this->jobRuns($environment);
+    }
+
+    private const string STOCK_SYNC_FAILED = "Demo: simulated run.\n> drush kestrel:stock-sync\n [notice] Fetching stock levels from the supplier feed\n [notice] 212 products in the feed\n [error]  Supplier feed answered 503 Service Unavailable after 30 seconds.\n [error]  Stock sync stopped. No stock levels were changed.";
+
+    // Hourly runs of Stock sync for the last half day, the newest failed, so a job's history and failed state show truthfully.
+    private function jobRuns(Environment $environment): void
+    {
+        $workers = DB::table('environment_workers')->where('environment_id', $environment->id)->where('type', 'schedule')->pluck('id', 'name');
+        $rows = [];
+        $latest = $this->now->copy()->startOfHour();
+        foreach (range(0, 11) as $hoursAgo) {
+            $at = $latest->copy()->subHours($hoursAgo);
+            $failed = $hoursAgo === 0;
+            $updated = 9 + ($hoursAgo * 5) % 11;
+            $rows[] = [
+                'environment_worker_id' => $workers['Stock sync'], 'trigger' => $hoursAgo === 4 ? 'manual' : 'schedule', 'user_id' => null,
+                'status' => $failed ? 'failed' : 'succeeded', 'started_at' => $at, 'finished_at' => $at->copy()->addSeconds($failed ? 31 : 6 + $hoursAgo % 4),
+                'duration_seconds' => $failed ? 31 : 6 + $hoursAgo % 4,
+                'output' => $failed ? self::STOCK_SYNC_FAILED : "Demo: simulated run.\n> drush kestrel:stock-sync\n [notice] Fetching stock levels from the supplier feed\n [notice] 212 products in the feed\n [success] {$updated} products updated.",
+                'created_at' => $at, 'updated_at' => $at,
+            ];
+        }
+        foreach ([3, 4, 5] as $daysAgo) {
+            $at = $this->now->copy()->subDays($daysAgo)->setTime(2, 0);
+            $rows[] = [
+                'environment_worker_id' => $workers['Nightly order export'], 'trigger' => 'schedule', 'user_id' => null, 'status' => 'succeeded',
+                'started_at' => $at, 'finished_at' => $at->copy()->addSeconds(14), 'duration_seconds' => 14,
+                'output' => "Demo: simulated run.\n> drush kestrel:export-orders --since=yesterday\n [success] Exported " . (18 + $daysAgo) . ' orders to orders-export.csv.',
+                'created_at' => $at, 'updated_at' => $at,
+            ];
+        }
+        DB::table('environment_worker_runs')->insert($rows);
     }
 
     // Nightly scans for the other live sites: one clean, one that failed, so Security shows each state truthfully.

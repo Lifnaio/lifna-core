@@ -361,7 +361,54 @@ await journey('Workers and jobs: two separate forms, and Lifna\'s cron in the jo
     assert(await page.locator('details').count() > 0, 'advanced settings are not tucked away');
     await go(page, `/sites/${slug}/settings/jobs/new?env=main&preset=cron`);
     assert(await page.locator('input[name=command]').inputValue() === 'drush cron', 'the Drupal cron preset does not fill the command');
-    assert(await page.locator('[data-next-runs]').count() > 0, 'the next runs are not shown');
+    assert((await page.locator('[data-job-next]').innerText()).includes('next runs'), 'the next runs are not shown');
+    assert((await page.locator('[data-job-preview]').innerText()).includes('drush cron'), 'the terminal preview does not show the command');
+});
+
+await journey('Workers and jobs: the forms keep up with what is typed', async () => {
+    const slug = sharedSlug();
+    await go(page, `/sites/${slug}/settings/workers/new?env=main`);
+    await page.check('input[name=queue_scope][value=some]');
+    await page.fill('input[name=queues]', 'mail, feeds');
+    assert((await page.locator('[data-worker-preview]').innerText()).includes('drush queue:run mail --time-limit=60 && drush queue:run feeds'), 'the preview does not follow the queues');
+    await page.check('input[name=type][value=custom]');
+    await page.fill('input[name=command]', 'drush search-api:index');
+    assert((await page.locator('[data-worker-preview]').innerText()).includes('drush search-api:index'), 'the preview does not follow the command');
+
+    await go(page, `/sites/${slug}/settings/jobs/new?env=main`);
+    await page.check('input[name=preset][value=search]');
+    assert(await page.locator('input[name=command]').inputValue() === 'drush search-api:index', 'the preset does not fill the command');
+    assert(await page.locator('[data-job-cron-note]').isHidden(), 'the cron note stays for a job that is not cron');
+    await page.locator('[data-job-advanced] summary').click();
+    await page.selectOption('select[name=timezone]', 'Europe/London');
+    await page.fill('input[name=schedule_custom]', '30 4 * * *');
+    await page.locator('[data-job-next]:has-text("Every day at 04:30"):has-text("Europe/London")').waitFor({ timeout: 5000 });
+    if (await page.locator('select[name=env] option[value=develop]').count() > 0) {
+        await page.selectOption('select[name=env]', 'develop');
+        assert((await page.locator('[data-job-page]').getAttribute('action')).includes('/environments/develop/'), 'choosing an environment does not change where the job goes');
+        assert(await page.locator('input[name=schedule_custom]').inputValue() === '30 4 * * *', 'choosing an environment lost what was typed');
+    }
+});
+
+await journey('Workers and jobs: open a worker log and a cron run from a phone', async () => {
+    const slug = sharedSlug();
+    await page.setViewportSize({ width: 390, height: 844 });
+    try {
+        await go(page, `/sites/${slug}/settings?tab=workers&env=main`);
+        for (const row of await page.locator('[data-worker-row], [data-lifna-cron]').all()) {
+            const [outer, menu] = [await row.boundingBox(), await row.locator('button[aria-haspopup=menu]').boundingBox()];
+            assert(menu && menu.y >= outer.y && menu.y < outer.y + outer.height, 'a row menu is not on its own row');
+        }
+        const worker = page.locator('[data-workers-list] [data-worker-row] a').first();
+        if (await worker.count() > 0) {
+            await Promise.all([page.waitForNavigation(), worker.click()]);
+            assert(await page.locator('[data-worker-show] [data-lifna-log]').count() >= 2, 'the worker page has no command and log terminals');
+        }
+        await go(page, `/sites/${slug}/settings/jobs/lifna-cron?env=main`);
+        assert(await page.locator('[data-run-history]').count() === 1, 'no cron run history');
+    } finally {
+        await page.setViewportSize({ width: 1440, height: 900 });
+    }
 });
 
 await journey('Workers and jobs: add a scheduled job and remove it', async () => {
@@ -439,7 +486,7 @@ await journey('Dedicated site names its server and the server page lists the sit
     const slug = dedicatedSlug();
     await go(page, `/sites/${slug}`);
     const hosting = page.locator('#main [data-site-hosting]');
-    assert((await hosting.textContent()).toLowerCase().includes('dedicated'), 'hosting card does not say dedicated');
+    assert((await hosting.textContent()).toLowerCase().includes('your server'), 'hosting card does not say it is your server');
     await go(page, '/servers');
     const serverLink = page.locator('a[href*="/servers/"]').and(page.locator('a:not([href$="/create"]):not([href*="/size"])')).first();
     if (await serverLink.count() === 0) {
@@ -452,12 +499,17 @@ await journey('Dedicated site names its server and the server page lists the sit
     assert(await page.locator(`[data-server-sites] a[href$="/sites/${slug}"]`).count() > 0, 'the site is not listed on its server');
 }, { needs: Boolean(dedicatedSlug()) });
 
-await journey('Shared site says it is on shared hosting without server detail', async () => {
+await journey('Pooled site says whose server it runs on, and links to it only when it is yours', async () => {
     await go(page, `/sites/${sharedSlug()}`);
     const text = (await page.locator('#main [data-site-hosting]').textContent()).toLowerCase();
-    assert(text.includes('shared'), 'hosting card does not say shared');
-    assert(await page.locator('[data-site-hosting] a[href*="/servers/"]').count() === 0, 'shared site links to a server');
-    assert(/shared/i.test(await page.locator('#main [data-site-hosting]').textContent()), 'hosting card does not say shared');
+    const links = await page.locator('[data-site-hosting] a[href*="/servers/"]').count();
+    if (text.includes('now in your account')) {
+        assert(links > 0, 'an adopted pooled server is not linked');
+    } else {
+        assert(text.includes('lifna-managed server'), 'hosting card does not say Lifna-managed server');
+        assert(links === 0, 'a site on a Lifna-managed server links to a server');
+    }
+    assert(!/shared hosting/i.test(text), 'hosting card still says shared hosting');
 });
 
 await journey('Workspace pages open: servers, usage and billing, members, account, support', async () => {

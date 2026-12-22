@@ -22,10 +22,14 @@ class RunScheduledWorkerJob implements ShouldQueue
 
     public bool $deleteWhenMissingModels = true;
 
-    public function __construct(public readonly EnvironmentWorker $worker) {}
+    public function __construct(
+        public readonly EnvironmentWorker $worker,
+        public readonly string $trigger = 'schedule',
+        public readonly ?int $userId = null,
+    ) {}
 
     public function handle(EnvironmentWorkerService $workers): void
     {
-        $workers->runSchedule($this->worker);
+        $workers->runSchedule($this->worker, $this->trigger, $this->userId);
     }
 }

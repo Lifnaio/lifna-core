@@ -19,10 +19,17 @@ test('cron expressions are described in plain words', function (string $expressi
     ['15 3 * * 1-5', '15 3 * * 1-5'],
 ]);
 
+test('the next runs carry a date when they are not today and follow the time zone given', function (): void {
+    $this->travelTo(Carbon\Carbon::parse('2026-07-01 12:00', 'UTC'));
+
+    expect(CronDescription::nextRuns('0 3 * * *', 2))->toBe(['2 Jul 03:00', '3 Jul 03:00'])
+        ->and(CronDescription::nextRuns('0 14 * * *', 1, 'Europe/London'))->toBe(['14:00']);
+});
+
 test('the next runs of an expression are listed and invalid ones give none', function (): void {
     $this->travelTo(now()->setDate(2026, 12, 21)->setTime(10, 5));
 
-    expect(CronDescription::nextRuns('*/15 * * * *'))->toBe(['21 Dec, 10:15', '21 Dec, 10:30', '21 Dec, 10:45'])
+    expect(CronDescription::nextRuns('*/15 * * * *'))->toBe(['10:15', '10:30', '10:45'])
         ->and(CronDescription::nextRuns('not a cron'))->toBe([]);
 });
 

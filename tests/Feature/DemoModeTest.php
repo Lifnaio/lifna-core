@@ -266,3 +266,16 @@ test('onboarding replay refuses outside demo mode and in production', function (
     asProduction();
     $this->artisan('lifna:demo:replay-onboarding')->assertFailed();
 });
+
+test('a demo never reaches for a Pod to take a backup; the mock provisioner simulates it', function (): void {
+    $server = Server::factory()->create(['provider' => 'hetzner']);
+    $env = App\Models\Environment::factory()->create(['server_id' => $server->id]);
+    $pods = app(App\Services\PodBackupService::class);
+
+    config(['lifna.demo.enabled' => false]);
+    expect($pods->handles($env))->toBeTrue();
+
+    config(['lifna.demo.enabled' => true]);
+    expect($pods->handles($env))->toBeFalse()
+        ->and($pods->blockerFor($env))->toBeNull();
+});

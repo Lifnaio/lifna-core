@@ -278,6 +278,9 @@ Route::middleware(['auth', 'not_blocked', 'password.safe', 'two_factor'])->group
     Route::get('/sites/{slug}/settings/workers/new', [App\Http\Controllers\SiteWorkerFormController::class, 'createWorker'])->name('sites.workers.create');
     Route::get('/sites/{slug}/settings/jobs/new', [App\Http\Controllers\SiteWorkerFormController::class, 'createJob'])->name('sites.jobs.create');
     Route::get('/sites/{slug}/settings/workers/{worker}/edit', [App\Http\Controllers\SiteWorkerFormController::class, 'edit'])->whereNumber('worker')->name('sites.workers.edit');
+    Route::get('/sites/{slug}/settings/workers/{worker}', [App\Http\Controllers\SiteWorkerController::class, 'show'])->whereNumber('worker')->name('sites.workers.show');
+    Route::get('/sites/{slug}/settings/jobs/next-runs', [App\Http\Controllers\SiteWorkerFormController::class, 'nextRuns'])->name('sites.jobs.next-runs');
+    Route::get('/sites/{slug}/settings/jobs/lifna-cron', [App\Http\Controllers\SiteWorkerController::class, 'lifnaCron'])->name('sites.jobs.lifna-cron');
     Route::put('/sites/{slug}/settings/build', [SiteController::class, 'updateBuildSettings'])->name('sites.build-settings.update');
     Route::delete('/sites/{slug}', [SiteController::class, 'destroy'])->name('sites.destroy');
 
@@ -310,6 +313,7 @@ Route::middleware(['auth', 'not_blocked', 'password.safe', 'two_factor'])->group
     Route::post('/sites/{slug}/environments/{envSlug}/workers', [EnvironmentWorkerController::class, 'store'])->name('environments.workers.store');
     Route::put('/sites/{slug}/environments/{envSlug}/workers/{worker}', [EnvironmentWorkerController::class, 'update'])->whereNumber('worker')->name('environments.workers.update');
     Route::delete('/sites/{slug}/environments/{envSlug}/workers/{worker}', [EnvironmentWorkerController::class, 'destroy'])->whereNumber('worker')->name('environments.workers.destroy');
+    Route::post('/sites/{slug}/environments/{envSlug}/workers/{worker}/run', [App\Http\Controllers\SiteWorkerController::class, 'run'])->whereNumber('worker')->middleware('throttle:10,1')->name('environments.workers.run');
     Route::get('/sites/{slug}/environments/{envSlug}/env-vars', [EnvironmentController::class, 'envVars'])->name('environments.env-vars');
     Route::post('/sites/{slug}/environments/{envSlug}/env-vars', [EnvironmentController::class, 'setEnvVar'])->name('environments.set-env-var');
     Route::get('/sites/{slug}/environments/{envSlug}/env-vars/export', [EnvironmentController::class, 'exportEnvVars'])->name('environments.export-env-vars');
