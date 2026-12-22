@@ -649,26 +649,29 @@
     </script>
 
     @if ($site->isFree())
-        <x-confirm-modal id="plan-modal-{{ $site->slug }}" title="Activate your Live site plan"
-            message="Custom domains, production limits and paid add-ons for this site. Billing starts today and ends your free trial." :confirmLabel="$needsCardToActivate ? 'Add card and activate — £25/mo' : 'Activate — £25/mo'"
+        @php
+            $livePrice = '£' . number_format(config()->integer('lifna.base_price_pence') / 100, 0) . '/mo';
+            $liveIncludes = [
+                'Paid add-ons such as Meilisearch and RabbitMQ',
+                'Custom domain and SSL',
+                number_format(config()->integer('lifna.usage_limits.visits')) . ' visitors a month',
+                number_format(config()->integer('lifna.storage.included_mb') / 1024, 0) . ' GB storage',
+            ];
+        @endphp
+        <x-lifna::confirm-modal id="plan-modal-{{ $site->slug }}" title="Activate the Live plan for this site?"
+            message="This is the earlier per-site plan. Billing starts today and ends the free trial." :confirmLabel="($needsCardToActivate ? 'Add card and activate — ' : 'Activate — ') . $livePrice"
             confirmTone="primary" cancelLabel="Maybe later" :action="route('sites.billing.activate', $site->slug)">
             <x-slot:extra>
-                <ul class="space-y-1.5 text-sm text-fg-muted">
-                    <li class="flex items-center gap-2"><iconify-icon icon="lucide:check" class="text-success-fg flex-shrink-0"></iconify-icon>
-                        Paid add-ons such as Meilisearch and RabbitMQ</li>
-                    <li class="flex items-center gap-2"><iconify-icon icon="lucide:check" class="text-success-fg flex-shrink-0"></iconify-icon>
-                        Custom domain + SSL</li>
-                    <li class="flex items-center gap-2"><iconify-icon icon="lucide:check" class="text-success-fg flex-shrink-0"></iconify-icon>
-                        20,000 visits/month</li>
-                    <li class="flex items-center gap-2"><iconify-icon icon="lucide:check" class="text-success-fg flex-shrink-0"></iconify-icon>
-                        5 GB storage</li>
+                <ul class="list-inside list-disc space-y-1.5 text-sm text-fg-muted">
+                    @foreach ($liveIncludes as $included)
+                        <li>{{ $included }}</li>
+                    @endforeach
                 </ul>
                 @if ($needsCardToActivate)
-                    <p class="mt-3 flex items-center gap-2 text-xs text-fg-muted"><iconify-icon icon="lucide:lock" class="flex-shrink-0"></iconify-icon>
-                        You'll enter your card details on Stripe's secure page next.</p>
+                    <p class="mt-3 text-xs text-fg-muted">You enter your card details on Stripe's secure page next.</p>
                 @endif
             </x-slot:extra>
-        </x-confirm-modal>
+        </x-lifna::confirm-modal>
     @endif
 
     @vite(['resources/js/command-editor.js', 'resources/js/env-var-editor.js'])

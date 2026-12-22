@@ -67,15 +67,20 @@ class WorkspaceController extends Controller
         // and without this the browser drops it silently.
         $request->attributes->set('csp_form_action', WorkspaceBillingService::PORTAL_ORIGIN);
 
+        $summary = $this->spend->summarise($sites);
+        // Workspace plans count production sites however each one is paid for today.
+        $planSites = $summary['rows']->where('gone_live', true)->count();
+
         return view('workspace.billing', [
             'team' => $this->currentTeam->for($user),
             'user' => $user,
-            'summary' => $this->spend->summarise($sites),
+            'summary' => $summary,
             'invoices' => $billing->invoices($user),
             'subscribed' => $user->subscribed('default'),
             'billableSites' => $livePlan->billableSiteCount($user),
             'plans' => $plans->tiers(),
-            'recommendedPlan' => $plans->recommendedFor($livePlan->billableSiteCount($user)),
+            'recommendedPlan' => $planSites > 0 ? $plans->recommendedFor($planSites) : null,
+            'planSites' => $planSites,
             'deals' => $deals->summaryFor($user),
             'portalAvailable' => filled(config('cashier.secret')),
         ]);

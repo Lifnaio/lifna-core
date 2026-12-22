@@ -30,9 +30,9 @@ class UsageOverLimitNotification extends Notification
             ->action('View usage', route('sites.usage', $site->slug));
 
         if ($this->isWarning) {
-            $msg->line('You can add more storage or visitors from the usage page in one click.');
+            $msg->line('The usage page shows what is close to its limit. Contact support if the site needs more room.');
         } else {
-            $msg->error()->line('Your site keeps running. Add more storage or visitors from the usage page in one click.');
+            $msg->error()->line('Your site keeps running. The usage page shows which limit it passed; contact support if the site needs more room.');
         }
 
         return $msg;

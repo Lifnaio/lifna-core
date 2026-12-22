@@ -1,8 +1,4 @@
-<p>Building a site on Lifna is free while you develop it. You pay when the site goes live on your own domain.</p>
-
-<h2>Free trial</h2>
-<p>New sites include a 60-day free trial with a preview address, deploys, backups and security updates. No card is needed. Lifna emails you 7 days and 1 day
-    before a trial ends. If you need more time, <a href="{{ route('support.create', ['type' => 'extend_free_period']) }}">ask for an extension</a>.</p>
+<p>What you pay has two parts: the server your sites run on, and a Lifna plan. Sites that started on the earlier per-site plan keep it.</p>
 
 <h2>Servers</h2>
 <p>Every new site runs on a server of your own. A server Lifna creates at Hetzner or DigitalOcean is billed through Lifna at the provider's price plus a
@@ -13,8 +9,9 @@
 <p>Lifna is moving to one plan per workspace, sized by how many production sites you run, with servers paid separately. The plans are shown on the Billing
     page. Prices are still being confirmed, so none of them can be bought yet, and nothing changes on your current subscription until you choose a new plan.</p>
 
-<h2>Sites on the Live plan</h2>
-<p>Sites already on the Live plan keep it and are billed as before. Lifna no longer sells extra visitors, bandwidth or storage. Add-ons you already have stay
+<h2>The earlier per-site plan</h2>
+<p>Older sites are paid for one by one: a free trial, then the Live plan for that site. They keep it and are billed as before. Lifna emails you 7 days and 1 day
+    before such a trial ends, and you can <a href="{{ route('support.create', ['type' => 'extend_free_period']) }}">ask for more time</a>. Lifna no longer sells extra visitors, bandwidth or storage. Add-ons you already have stay
     on your invoice until you remove them on the site's <strong>Usage</strong> page.</p>
 <p>Open <strong>Usage</strong> in the site sidebar to see visitors, bandwidth, storage and deployments over the last 7 to 90 days, and how full the server
     is.</p>

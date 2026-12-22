@@ -72,6 +72,12 @@ class Environment extends Model
         ];
     }
 
+    /** Whether this environment has ever served the site itself: a finished deployment, or a finished Drupal install. */
+    public function hasGoneLive(): bool
+    {
+        return $this->last_deploy_at !== null || $this->drupal_installed_at !== null;
+    }
+
     public const array COMMAND_KINDS = ['build', 'deploy'];
 
     /** @param  'build'|'deploy'  $kind */

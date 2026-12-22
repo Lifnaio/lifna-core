@@ -257,7 +257,7 @@
                                     <p class="font-medium text-fg">
                                         {{ $isFreeTrial ? 'The free trial ends in ' . $trialDaysLeft . ' ' . str('day')->plural($trialDaysLeft) : 'The free trial has ended' }}
                                     </p>
-                                    <p class="mt-0.5 text-fg-muted">Activate the Live plan to keep the site, connect your domain and lift the trial limits.</p>
+                                    <p class="mt-0.5 text-fg-muted">This site is on the earlier per-site plan. Activate its Live plan to keep it and connect your domain.</p>
                                 </div>
                                 @can('update', $site)
                                     <x-button variant="secondary" :href="route('sites.settings', $site->slug) . '#plan'">See the plan</x-button>

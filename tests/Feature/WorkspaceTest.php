@@ -114,7 +114,7 @@ test('usage adds the monthly price of dedicated servers that run the workspace s
         ->get(route('workspace.usage'))
         ->assertOk()
         ->assertSee('data-spend-server="fernhill-01"', false)
-        ->assertSee('fernhill-01, dedicated server')
+        ->assertSee('fernhill-01, server billed by Lifna')
         ->assertSee('On fernhill-01')
         ->assertSee('£59.00')
         ->assertDontSee('idle-02');
@@ -145,9 +145,9 @@ test('spend rows price live, trial and exempt sites differently', function (): v
     $exempt = $spend->siteRow(Site::factory()->for($user)->create(['billing_status' => 'exempt', 'storage_addon_blocks' => 3]));
     $pastDue = $spend->siteRow(Site::factory()->for($user)->create(['billing_status' => 'past_due']));
 
-    expect($live['plan_label'])->toBe('Live')
+    expect($live['plan_label'])->toBe('Live, per site')
         ->and($live['total_pence'])->toBe(2500 + 2 * 500)
-        ->and($trial['plan_label'])->toBe('Trial')
+        ->and($trial['plan_label'])->toBe('Per-site trial')
         ->and($trial['total_pence'])->toBe(0)
         ->and($exempt['plan_label'])->toBe('Free plan')
         ->and($exempt['total_pence'])->toBe(0)
@@ -347,5 +347,5 @@ test('usage shows how many trial days a site has left', function (): void {
 
     $this->actingAs($user)->get(route('workspace.usage'))
         ->assertOk()
-        ->assertSee('Trial, 41 days left');
+        ->assertSee('Per-site trial, 41 days left');
 });

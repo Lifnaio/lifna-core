@@ -699,6 +699,15 @@ class Site extends Model
         return $this->billing_status === 'server';
     }
 
+    /**
+     * On the earlier per-site plan: a trial or a Live plan charged for this one site, with its own visitor and
+     * storage allowance. Sites on their owner's server are not, and new sites on Lifna Cloud never are.
+     */
+    public function usesPerSitePlan(): bool
+    {
+        return ! $this->isServerBilled() && ! $this->isBillingExempt() && ! $this->isDedicated();
+    }
+
     public function hasActiveBillingEntitlement(): bool
     {
         return in_array($this->billing_status, ['active', 'exempt', 'server'], true);

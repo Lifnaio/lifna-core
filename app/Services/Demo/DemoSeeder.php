@@ -422,7 +422,7 @@ class DemoSeeder
         DB::table('usage_snapshots')->insert($snapshotRows);
 
         DB::table('usage_records')->insert([
-            'site_id' => $site->id, 'period' => $monthStart->format('Y-m'), 'visits' => $month['page_views'], 'unique_visitors' => $month['visitors'],
+            'site_id' => $site->id, 'period' => $monthStart->format('Y-m'), 'visits' => $month['page_views'], 'unique_visitors' => $live ? $month['visitors'] : null,
             'db_size_bytes' => $db, 'files_size_bytes' => $files, 'bandwidth_bytes' => $month['bandwidth'], 'search_size_bytes' => 0,
             'visits_warning' => false, 'db_warning' => false, 'files_warning' => false, 'bandwidth_warning' => false, 'storage_warning' => false, 'over_limit' => false,
             'recorded_at' => $this->now, 'created_at' => $this->now, 'updated_at' => $this->now,
