@@ -41,7 +41,9 @@
         <x-lifna::alert tone="info" class="mb-6">Your discount application is being reviewed.</x-lifna::alert>
     @endif
 
-    <x-card title="AI client tasks" subtitle="Generate a task list for your client sites, or copy the prompt into GPT." class="mb-6">
+    <x-card title="AI client tasks" :subtitle="$clientTaskAiConfigured
+        ? 'Generate a task list for your client sites, or copy the prompt into your own AI assistant.'
+        : 'Copy this prompt into your own AI assistant to get a task list for your client sites.'" class="mb-6">
         <div class="space-y-3">
             <x-lifna::textarea id="client-task-prompt" rows="8" readonly aria-label="Prompt"
                 class="font-mono text-xs">{{ $clientTaskPrompt }}</x-lifna::textarea>
@@ -50,14 +52,16 @@
                     @if ($clientTaskAiConfigured)
                         Generated tasks are not saved. Review before sharing if site names or URLs are client-sensitive.
                     @else
-                        Add <code class="font-mono">LIFNA_OPENAI_API_KEY</code> to generate in-app.
+                        The prompt includes your client site names and addresses.
                     @endif
                 </p>
                 <div class="flex flex-wrap items-center gap-2">
-                    <x-button type="button" variant="primary" size="sm" icon="lucide:sparkles" data-client-task-generate
-                        data-url="{{ route('agency.client-task-suggestions.store') }}" :disabled="!$clientTaskAiConfigured">
-                        <span data-generate-label>{{ $clientTaskAiConfigured ? 'Generate tasks' : 'AI not configured' }}</span>
-                    </x-button>
+                    @if ($clientTaskAiConfigured)
+                        <x-button type="button" variant="primary" size="sm" icon="lucide:sparkles" data-client-task-generate
+                            data-url="{{ route('agency.client-task-suggestions.store') }}">
+                            <span data-generate-label>Generate tasks</span>
+                        </x-button>
+                    @endif
                     <x-button type="button" variant="secondary" size="sm" icon="lucide:copy" data-copy-target="client-task-prompt">
                         <span data-copy-label>Copy prompt</span>
                     </x-button>

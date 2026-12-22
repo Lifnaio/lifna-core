@@ -1,5 +1,5 @@
 <x-app-layout title="Servers (Admin)">
-    <x-page-header title="Servers" subtitle="The shared pool that hosts customers' sites, and the dedicated servers customers run on.">
+    <x-page-header title="Servers" subtitle="Customers' own servers, and the pooled servers that still run earlier sites.">
         <x-slot:actions>
             <x-button :href="route('admin.servers.create')" icon="lucide:plus">Add a Pod</x-button>
         </x-slot:actions>
@@ -82,7 +82,7 @@
                     <div class="p-6">
                         @if ($isShared)
                             <x-empty-state icon="lucide:server" title="No shared Pods yet"
-                                description="Every site runs on this host for now. Add a Pod to give customers' sites somewhere to run.">
+                                description="Only earlier sites use the shared pool. New sites run on their owner's own server.">
                                 <x-slot:action>
                                     <x-button :href="route('admin.servers.create')" icon="lucide:plus" variant="secondary">Add a Pod</x-button>
                                 </x-slot:action>
@@ -101,7 +101,7 @@
                                         {{ $isShared ? 'Role' : 'Customer' }}</th>
                                     <th class="px-5 py-2 text-left text-xs font-semibold text-fg-muted uppercase tracking-wider">Status</th>
                                     <th class="px-5 py-2 text-left text-xs font-semibold text-fg-muted uppercase tracking-wider">Load</th>
-                                    <th class="px-5 py-2 text-left text-xs font-semibold text-fg-muted uppercase tracking-wider">Sites</th>
+                                    <th class="px-5 py-2 text-left text-xs font-semibold text-fg-muted uppercase tracking-wider">Environments</th>
                                     <th class="px-5 py-2"><span class="sr-only">Actions</span></th>
                                 </tr>
                             </thead>
@@ -176,7 +176,8 @@
                                         </td>
                                         <td class="px-5 py-3 text-xs text-fg-muted">
                                             @if ($server->capacity)
-                                                <p>{{ $server->capacity['cpu_cores'] ?? '?' }} cores · load {{ $server->capacity['load_1m'] ?? '?' }}</p>
+                                                <p>{{ $server->capacity['cpu_cores'] ?? 'Unknown' }} cores · load
+                                                    {{ $server->capacity['load_1m'] ?? 'not reported' }}</p>
                                                 @if ($server->usageSummary())
                                                     <p>{{ $server->usageSummary() }}</p>
                                                 @endif

@@ -178,3 +178,12 @@ test('a demo never talks to Stripe, whatever keys are set', function (): void {
         ->and(config('cashier.key'))->toBeNull()
         ->and(config('lifna.live_plan_stripe_price_id'))->toBeNull();
 });
+
+test('an agency is never shown the settings only the person running Lifna can change', function (): void {
+    $this->actingAs(demoUser('agency'))
+        ->get(route('agency.dashboard'))
+        ->assertOk()
+        ->assertSee('Copy prompt')
+        ->assertDontSee('LIFNA_OPENAI_API_KEY')
+        ->assertDontSee('AI not configured');
+});
