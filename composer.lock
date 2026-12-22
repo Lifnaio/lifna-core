@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "340309855e14412a1fd2098c488a6857",
+    "content-hash": "e6b27fcc61c5ab52c3d1c9ff0853dd5f",
     "packages": [
         {
             "name": "aws/aws-crt-php",
@@ -2485,11 +2485,11 @@
         },
         {
             "name": "lifnaio/lifna-ui",
-            "version": "v0.3.1",
+            "version": "dev-claude/project-thread-wxa55w",
             "source": {
                 "type": "git",
                 "url": "https://github.com/Lifnaio/lifna-ui.git",
-                "reference": "0acceac2ff15716acce3cde95546cdcd97492d05"
+                "reference": "7cabfe0ccd178bd3f7dc00304ec7da09c59c7aa4"
             },
             "require": {
                 "illuminate/support": "^11.0|^12.0|^13.0",
@@ -2501,6 +2501,7 @@
                 "orchestra/testbench": "^9.0|^10.0|^11.0",
                 "pestphp/pest": "^3.0|^4.0"
             },
+            "default-branch": true,
             "type": "library",
             "extra": {
                 "laravel": {
@@ -2531,7 +2532,7 @@
                 "MIT"
             ],
             "description": "Lifna's shared Blade components",
-            "time": "2026-12-22T19:44:54+00:00"
+            "time": "2026-12-22T22:44:59+00:00"
         },
         {
             "name": "moneyphp/money",
@@ -10763,9 +10764,18 @@
             "time": "2026-11-15T13:41:13+00:00"
         }
     ],
-    "aliases": [],
+    "aliases": [
+        {
+            "package": "lifnaio/lifna-ui",
+            "version": "dev-claude/project-thread-wxa55w",
+            "alias": "0.3.1",
+            "alias_normalized": "0.3.1.0"
+        }
+    ],
     "minimum-stability": "stable",
-    "stability-flags": {},
+    "stability-flags": {
+        "lifnaio/lifna-ui": 20
+    },
     "prefer-stable": true,
     "prefer-lowest": false,
     "platform": {
