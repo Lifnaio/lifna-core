@@ -569,7 +569,7 @@ class EnvironmentController extends Controller
         $site = $this->getSiteForUser($slug);
         $env = $site->environments()->where('slug', $envSlug)->firstOrFail();
 
-        if (DemoMode::enabled()) {
+        if (DemoMode::enabled() && $env instanceof Environment) {
             // Nothing runs behind the example data, so opening the installer finishes it and the journey can go on.
             if ($this->provisioner->browserInstallPending($env) && $request->user()?->can('update', $site)) {
                 $env->update(['drupal_installed_at' => now()]);
