@@ -2,11 +2,14 @@
 
 namespace App\Services;
 
+use App\Jobs\CollectUsageJob;
 use App\Models\Environment;
 use App\Models\Site;
 use App\Models\UsageRecord;
 use App\Models\User;
 use App\Notifications\StorageUsageThresholdNotification;
+use App\Services\Demo\DemoMode;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use Symfony\Component\Process\Process;
 
@@ -198,22 +201,36 @@ class UsageService
         $filesBytes = 0;
         $searchBytes = 0;
         $traffic = $this->measureTrafficUsage($site);
+        // What Production could not report keeps its last measured size rather than dropping to zero.
+        $last = \App\Models\UsageSnapshot::where('site_id', $site->id)->latest('recorded_at')->first();
+        $keepDb = $keepFiles = false;
 
         foreach ($site->environments()->whereNotNull('server_path')->get() as $env) {
             if (! $env instanceof Environment) {
                 continue;
             }
-            $filesBytes += $this->duBytes($env, '/var/www/html/web/sites/default/files');
+            $files = $this->duBytes($env, '/var/www/html/web/sites/default/files');
             if ($site->meilisearch_enabled) {
                 $searchBytes += $this->meilisearchSizeBytes($env);
             }
 
-            if ($site->usesMariadb() && $env->db_name) {
-                $dbBytes += $this->mariadbSizeBytes($env);
-            } else {
-                // SQLite — single file at /var/www/html/db/drupal.sqlite.
-                $dbBytes += $this->duBytes($env, '/var/www/html/db');
+            // SQLite is a single file at /var/www/html/db/drupal.sqlite.
+            $db = $site->usesMariadb() && $env->db_name
+                ? $this->mariadbSizeBytes($env)
+                : $this->duBytes($env, '/var/www/html/db');
+
+            $filesBytes += $files ?? 0;
+            $dbBytes += $db ?? 0;
+            if ($env->type === 'production') {
+                $keepFiles = $files === null;
+                $keepDb = $db === null;
             }
+        }
+        if ($keepFiles) {
+            $filesBytes = (int) $last?->files_size_bytes;
+        }
+        if ($keepDb) {
+            $dbBytes = (int) $last?->db_size_bytes;
         }
 
         return [
@@ -237,9 +254,8 @@ class UsageService
                 $usage = $this->bunnyCdn->usage($site, now()->startOfMonth(), now());
                 $site->update([
                     'bunny_last_synced_at' => now(),
-                    'bunny_last_error' => null,
+                    'bunny_last_error' => $this->visitorCounts->syncRecentDays($site),
                 ]);
-                $this->visitorCounts->syncRecentDays($site);
 
                 return [
                     'visits' => $usage['visits'],
@@ -280,13 +296,19 @@ class UsageService
         ];
     }
 
-    private function duBytes(Environment $env, string $path): int
+    private function duBytes(Environment $env, string $path): ?int
     {
-        $run = $this->provisioner->runUsageCommand($env, ['du', '-sb', $path]);
+        // One unreachable environment (its Pod is offline, or it was never moved off a host with
+        // local Docker) must not lose the traffic and the other environments' figures.
+        try {
+            $run = $this->provisioner->runUsageCommand($env, ['du', '-sb', $path]);
+        } catch (\Throwable $e) {
+            $run = ['success' => false, 'output' => $e->getMessage()];
+        }
         if (! $run['success'] || preg_match('/^(\d+)\s/', $run['output'], $m) !== 1) {
             Log::info('du failed', ['env' => $env->slug, 'path' => $path, 'output' => mb_substr($run['output'], 0, 500)]);
 
-            return 0;
+            return null;
         }
 
         return (int) $m[1];
@@ -315,14 +337,20 @@ class UsageService
     }
 
     /** Asked as the site's own database user, so no root credential leaves Core. */
-    private function mariadbSizeBytes(Environment $env): int
+    private function mariadbSizeBytes(Environment $env): ?int
     {
-        $run = $this->provisioner->runSqlOnDrupalDb(
-            $env,
-            "SELECT COALESCE(SUM(data_length + index_length), 0) AS lifna_bytes FROM information_schema.tables WHERE table_schema = DATABASE();\n",
-        );
+        try {
+            $run = $this->provisioner->runSqlOnDrupalDb(
+                $env,
+                "SELECT COALESCE(SUM(data_length + index_length), 0) AS lifna_bytes FROM information_schema.tables WHERE table_schema = DATABASE();\n",
+            );
+        } catch (\Throwable $e) {
+            $run = ['success' => false, 'output' => $e->getMessage()];
+        }
         if (! $run['success'] || preg_match_all('/^\s*(\d+)\s*$/m', (string) $run['output'], $m) < 1) {
-            return 0;
+            Log::info('Database size lookup failed', ['env' => $env->slug, 'output' => mb_substr((string) $run['output'], 0, 500)]);
+
+            return null;
         }
 
         return (int) end($m[1]);
@@ -376,6 +404,23 @@ class UsageService
         return ($record->db_size_bytes + $record->files_size_bytes) / 1024 / 1024;
     }
 
+    /** Queues a new measurement when the last is over an hour old, so a page view keeps figures moving even if the hourly task doesn't run. */
+    public function refreshIfStale(Site $site): void
+    {
+        if (config('lifna.provisioning_driver') !== 'real' || DemoMode::enabled()) {
+            return;
+        }
+
+        $measuredAt = $site->currentUsage?->recorded_at;
+        if ($measuredAt !== null && $measuredAt->gte(now()->subHour())) {
+            return;
+        }
+
+        if (Cache::add("usage-refresh:{$site->id}", true, now()->addMinutes(15))) {
+            CollectUsageJob::dispatch($site)->onQueue('usage');
+        }
+    }
+
     /**
      * @return array{used_mb: float, db_mb: float, files_mb: float, quota_mb: int, included_mb: int, addon_blocks: int, addon_mb: int, block_mb: int, block_price_pence: int, addon_price_pence: int, percent: float, db_percent: float, files_percent: float, soft_warn: bool, hard_block: bool, recorded_at: ?\Carbon\Carbon}
      */
@@ -397,8 +442,8 @@ class UsageService
                 } catch (\Throwable $e) {
                     Log::info('Lazy collectUsage failed', ['site' => $site->slug, 'error' => $e->getMessage()]);
                 }
-            } elseif ($record->recorded_at && $record->recorded_at->lt(now()->subHour())) {
-                \App\Jobs\CollectUsageJob::dispatch($site)->onQueue('usage');
+            } else {
+                $this->refreshIfStale($site);
             }
         }
         $record = $site->currentUsage;

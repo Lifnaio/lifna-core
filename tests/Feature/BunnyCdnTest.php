@@ -845,11 +845,13 @@ test('visitor sync records zero for days bunny has no log and skips finalised da
 
     Http::fake([
         'https://logging.bunnycdn.com/*' => Http::response('', 404),
+        'https://api.bunny.net/pullzone/12345' => Http::response(['EnableLogging' => true]),
     ]);
 
-    app(VisitorCountService::class)->syncRecentDays($site);
+    expect(app(VisitorCountService::class)->syncRecentDays($site))->toBeNull();
 
-    Http::assertSentCount(2);
+    // Two days of logs, and one check that logging is on.
+    Http::assertSentCount(3);
     Http::assertNotSent(fn ($request): bool => str_contains((string) $request->url(), $finalDate->format('m-d-y')));
 
     expect(SiteVisitorDay::where('site_id', $site->id)->orderBy('date')->pluck('unique_visitors')->all())->toBe([42, 0, 0])

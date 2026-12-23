@@ -580,6 +580,16 @@ class BunnyCdnService
         return $this->countVisitorsInLog($response->body());
     }
 
+    /** A pull zone with logging off answers 404 for every day, exactly like a zone nobody visited. */
+    public function loggingEnabled(Site $site): bool
+    {
+        $this->assertConfigured();
+        $this->assertPullZone($site);
+        $pullZone = $this->pullZone($site);
+
+        return ($pullZone['EnableLogging'] ?? $pullZone['enableLogging'] ?? true) !== false;
+    }
+
     /**
      * @return array{unique_visitors: int, page_views: int}
      */
