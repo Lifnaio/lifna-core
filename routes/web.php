@@ -192,11 +192,12 @@ Route::middleware(['auth', 'not_blocked', 'password.safe', 'two_factor'])->group
     // `lifna login` sends people here to approve the CLI's device code.
     Route::get('/cli/authorize', [App\Http\Controllers\CliAuthorizeController::class, 'show'])->name('cli.authorize');
     Route::post('/cli/authorize', [App\Http\Controllers\CliAuthorizeController::class, 'decide'])->middleware('throttle:20,1')->name('cli.authorize.decide');
-    // Push notifications and the count on the installed app's icon
-    Route::get('/account/notifications/state', [NotificationController::class, 'state'])->middleware('throttle:60,1')->name('notifications.state');
-    Route::post('/account/notifications/device', [NotificationController::class, 'store'])->middleware('throttle:20,1')->name('notifications.device.store');
+    // Push notifications and the count on the installed app's icon. Each limit has its own name, because unnamed ones share
+    // one counter per person and an open app would use up everybody else's.
+    Route::get('/account/notifications/state', [NotificationController::class, 'state'])->middleware('throttle:60,1,push-state')->name('notifications.state');
+    Route::post('/account/notifications/device', [NotificationController::class, 'store'])->middleware('throttle:20,1,push-device')->name('notifications.device.store');
     Route::delete('/account/notifications/device', [NotificationController::class, 'destroy'])->name('notifications.device.destroy');
-    Route::post('/account/notifications/test', [NotificationController::class, 'test'])->middleware('throttle:6,1')->name('notifications.test');
+    Route::post('/account/notifications/test', [NotificationController::class, 'test'])->middleware('throttle:6,1,push-test')->name('notifications.test');
     Route::patch('/account/notifications', [NotificationController::class, 'update'])->name('notifications.update');
     Route::delete('/account/notifications/devices/{device}', [NotificationController::class, 'remove'])->name('notifications.devices.remove');
     Route::patch('/account/profile', [AccountController::class, 'updateProfile'])->name('account.profile.update');

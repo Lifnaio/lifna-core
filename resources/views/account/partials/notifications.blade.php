@@ -3,17 +3,22 @@
     ['configured' => $configured, 'current' => $current, 'devices' => $devices, 'attention' => $attention, 'groups' => $groups] = $notifications;
     $setting = $attention->setting;
     $total = count($attention->incidents);
-    $categoryRows = array_map(
-        fn(\App\Enums\IncidentCategory $category): array => [
-            'label' => $category->label(),
-            'description' => $category->description(),
-            'fields' => ['on' => ['name' => "categories[{$category->value}]", 'checked' => $setting->wantsCategory($category)]],
-        ],
-        \App\Enums\IncidentCategory::cases(),
-    );
-    $groupRows = [];
-    foreach ($groups as $key => $name) {
-        $groupRows[] = ['label' => $name, 'fields' => ['on' => ['name' => "groups[{$key}]", 'checked' => $setting->wantsGroup($key)]]];
+    $choices = [
+        'Kinds of problem' => array_map(
+            fn(\App\Enums\IncidentCategory $category): array => [
+                'name' => "categories[{$category->value}]",
+                'label' => $category->label(),
+                'description' => $category->description(),
+                'on' => $setting->wantsCategory($category),
+            ],
+            \App\Enums\IncidentCategory::cases(),
+        ),
+    ];
+    // With one place for problems to come from there is nothing to choose.
+    if (count($groups) > 1) {
+        foreach ($groups as $key => $name) {
+            $choices['Where'][] = ['name' => "groups[{$key}]", 'label' => $name, 'description' => null, 'on' => $setting->wantsGroup($key)];
+        }
     }
 @endphp
 <div data-notification-settings>
@@ -48,7 +53,7 @@
         @endforelse
     </x-lifna::settings-section>
 
-    <form method="POST" action="{{ route('notifications.update') }}">
+    <form method="POST" action="{{ route('notifications.update') }}" class="border-t border-line pt-8">
         <x-lifna::settings-section title="What to tell you about" description="Applies to every device, and to the number on the app icon.">
             <x-lifna::settings-row for="badge_enabled" label="Number on the app icon"
                 description="How many things need you. Works on iPhone, iPad, Mac and Windows once Lifna Cloud is installed. Android shows a dot instead.">
@@ -57,10 +62,14 @@
             <x-lifna::settings-row for="show_names" label="Show site and server names" description="Off by default, because anyone can read a locked screen.">
                 <x-lifna::toggle id="show_names" name="show_names" value="1" :checked="$setting->show_names" aria-describedby="show_names-description" />
             </x-lifna::settings-row>
-            <x-lifna::preference-grid :columns="['on' => 'Tell me']" :rows="$categoryRows" />
-            @if (count($groupRows) > 1)
-                <x-lifna::preference-grid :columns="['on' => 'Tell me']" :rows="$groupRows" />
-            @endif
+            @foreach ($choices as $heading => $rows)
+                <h3 class="bg-subtle px-4 py-2 text-xs font-medium text-fg-muted sm:px-5">{{ $heading }}</h3>
+                @foreach ($rows as $row)
+                    <x-lifna::settings-row :for="$row['name']" :label="$row['label']" :description="$row['description']">
+                        <x-lifna::toggle :id="$row['name']" :name="$row['name']" value="1" :checked="$row['on']" :aria-describedby="$row['description'] ? $row['name'] . '-description' : null" />
+                    </x-lifna::settings-row>
+                @endforeach
+            @endforeach
             <x-slot:footer>
                 <span>Finished deployments and backups never notify you.</span>
                 <x-lifna::button>Save</x-lifna::button>

@@ -68,6 +68,7 @@ Start from `.env.production.example`, then change the values below. Laravel Clou
 | `APP_URL` | The Cloud domain until DNS moves, then `https://app.lifna.io` | |
 | `CACHE_STORE` | `redis` | |
 | `SESSION_DRIVER` | `redis` | |
+| `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | see [PUSH-NOTIFICATIONS.md](PUSH-NOTIFICATIONS.md) | Push notifications. Without them push is off and everything else works. |
 | `QUEUE_CONNECTION` | `redis` | Matches the worker cluster's command. |
 | `REDIS_QUEUE_RETRY_AFTER` | `1860` | Must be longer than the worker's `--timeout=1800`. |
 | `REDIS_CLIENT` | `phpredis` | Reconnects on the next command after Valkey restarts or wakes from scale-to-zero, and retries with backoff (`REDIS_MAX_RETRIES`, `REDIS_BACKOFF_*`) on phpredis 6+. Predis reports each drop as an exception. |

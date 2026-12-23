@@ -134,6 +134,14 @@ test('each kind of problem is one incident that goes when it is fixed', function
     'billing' => [fn (Site $s) => $s->update(['billing_status' => 'past_due']), fn (Site $s) => $s->update(['billing_status' => 'active']), IncidentCategory::Billing],
 ]);
 
+test('the newest backup is the one made last, not the one recorded last', function (): void {
+    $user = User::factory()->create();
+    $site = pushSite($user);
+    pushBackup(pushProduction($site), 'failed', now()->subDays(3));
+
+    expect(pushKeys($user))->toBe([]);
+});
+
 test('a stale health check says nothing about now', function (): void {
     $user = User::factory()->create();
     pushSite($user, production: ['health_ok' => false, 'last_health_check_at' => now()->subHours(2)]);
@@ -634,6 +642,18 @@ test('a test goes to this device and reports what the push service said', functi
     $this->actingAs($user)->withCookie(PushDeviceService::COOKIE, (string) $device->id)->withCredentials()->postJson(route('notifications.test'))->assertStatus($expected)->assertJsonStructure(['message']);
     expect($device->fresh()->expired_at !== null)->toBe($expires);
 })->with([[201, 200, false], [410, 410, true], [500, 502, false]]);
+
+test('an open app checking its count does not use up the limit on tests', function (): void {
+    fakePushService([new Response(201)]);
+    $user = User::factory()->create();
+    $device = pushDevice($user);
+    $this->actingAs($user)->withCookie(PushDeviceService::COOKIE, (string) $device->id)->withCredentials();
+    foreach (range(1, 10) as $_) {
+        $this->getJson(route('notifications.state'))->assertOk();
+    }
+
+    $this->postJson(route('notifications.test'))->assertOk();
+});
 
 // --- Preferences ---
 

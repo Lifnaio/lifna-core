@@ -20,8 +20,10 @@ use App\Models\TeamMembership;
 use App\Models\UsageRecord;
 use App\Models\User;
 use App\Services\Demo\DemoMode;
+use Closure;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Support\Carbon;
 
 /**
@@ -31,6 +33,8 @@ use Illuminate\Support\Carbon;
 class IncidentFinder
 {
     private const array BILLING_STATUSES = ['past_due', 'restricted', 'suspended', 'billing_required'];
+
+    private const array FINISHED_BACKUPS = ['complete', 'failed'];
 
     /** @return list<Incident> */
     public function for(User $user): array
@@ -123,8 +127,9 @@ class IncidentFinder
         }
 
         $environments = $sites->map(fn (Site $site): mixed => $site->productionEnvironment)->filter(fn (mixed $env): bool => $env instanceof Environment)->pluck('id');
-        $deployments = Deployment::query()->whereIn('id', $this->latest(Deployment::query()->whereIn('environment_id', $environments)))->get()->keyBy('environment_id');
-        $backups = Backup::query()->whereIn('id', $this->latest(Backup::query()->whereIn('environment_id', $environments)->whereIn('status', ['complete', 'failed'])))->get()->keyBy('environment_id');
+        $deployments = Deployment::query()->whereIn('environment_id', $environments)->where('created_at', $this->newest('deployments'))->orderBy('id')->get()->keyBy('environment_id');
+        $backups = Backup::query()->whereIn('environment_id', $environments)->whereIn('status', self::FINISHED_BACKUPS)
+            ->where('created_at', $this->newest('backups', self::FINISHED_BACKUPS))->orderBy('id')->get()->keyBy('environment_id');
         $deployed = Deployment::query()->whereIn('environment_id', $environments)->where('status', 'success')->distinct()->pluck('environment_id')->flip();
         $tasks = PilotTask::query()->with(['finding', 'findings'])->whereIn('site_id', $sites->modelKeys())
             ->whereIn('state', [PilotTaskState::ReadyForReview->value, PilotTaskState::NeedsReview->value])->get()
@@ -243,13 +248,17 @@ class IncidentFinder
     }
 
     /**
-     * The newest row's id for each environment.
+     * When each environment's newest row was made, as a subquery. Two in the same second are settled by the higher id.
      *
-     * @param  Builder<Backup>|Builder<Deployment>  $query
-     * @return \Illuminate\Support\Collection<array-key, mixed>
+     * @param  list<string>|null  $statuses
      */
-    private function latest(Builder $query): \Illuminate\Support\Collection
+    private function newest(string $table, ?array $statuses = null): Closure
     {
-        return $query->selectRaw('max(id) as id')->groupBy('environment_id')->pluck('id');
+        return function (QueryBuilder $query) use ($table, $statuses): void {
+            $query->selectRaw('max(newest.created_at)')->from("{$table} as newest")->whereColumn('newest.environment_id', "{$table}.environment_id");
+            if ($statuses !== null) {
+                $query->whereIn('newest.status', $statuses);
+            }
+        };
     }
 }
