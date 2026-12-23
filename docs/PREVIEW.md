@@ -94,7 +94,8 @@ Leave everything else unset: no GitHub App, Bunny, Hetzner, DigitalOcean, Resend
 
 | Role | Email | What they see |
 | --- | --- | --- |
-| Owner | `owner@demo.lifna.test` | Meridian Studio team: six sites (shared, dedicated, new, trial, building), a dedicated server, billing with a card on file, members, invitations |
+| Billing | `billing@demo.lifna.test` | Eleven workspaces, one for each plan and billing state. See [below](#billing-scenarios) |
+| Owner | `owner@demo.lifna.test` | Meridian Studio team, still on the older per-site plan: six sites (shared, dedicated, new, trial, building), a dedicated server, billing with a card on file, members, invitations |
 | Team admin | `admin@demo.lifna.test` | Same team, admin role |
 | Developer | `developer@demo.lifna.test` | Same team, can deploy but not manage billing or members |
 | Viewer | `viewer@demo.lifna.test` | Same team, read only |
@@ -104,6 +105,26 @@ Leave everything else unset: no GitHub App, Bunny, Hetzner, DigitalOcean, Resend
 | Lifna support | `support@demo.lifna.test` | Lifna admin screens and the support ticket |
 
 With `LIFNA_DEMO_PASSWORD` set, every account uses it. The example sites cover the approved designs: healthy and failing deployments, a deployment waiting for release, preview and test environments, inherited and overridden variables, domains (verified and pending), backups with restore points, security findings and Pilot tasks, monitoring with errors, a site with no data yet, a trial and a site still being set up.
+
+### Billing scenarios
+
+Sign in as `billing@demo.lifna.test` and switch workspace from the menu at the top of the sidebar. Payments are simulated: no card is asked for and nothing reaches Stripe.
+
+| Workspace | What it shows |
+| --- | --- |
+| Personal (Nadia Frost) | Personal workspace on Starter, using its one server |
+| Harbour Lane Studio | Professional, three of five servers, six sites on one of them, one server through Lifna and two of the customer's own |
+| Larkspur Digital | Agency, seven of fifteen servers across three suppliers |
+| Tidewell Pottery | Starter, full. Try **Add server** to see the allowance page, then move up |
+| Quayside Collective | On trial with nine days left. Try starting a plan, once with the declined card |
+| Moss and Fern | Trial ended three days ago, still inside the grace period |
+| Copperline Cycles | Payment failed three days ago. Pay it from **Manage payment** |
+| Ridgeway Theatre | Payment failed twenty days ago, so changes are paused |
+| Oakhurst Primary | Payment failed and was then paid |
+| Bellwether Books | Cancelled, running until the end of the paid month |
+| Silverbirch Lodges | Ended, changes paused |
+
+For the older per-site plan and the move to a workspace plan, sign in as `support@demo.lifna.test` and open **Billing › Older per-site plans**. Meridian Studio is ready to move once its agreement is recorded. Upland Rambles needs a server first. After opening a move, sign in as `owner@demo.lifna.test` and start a plan to finish it.
 
 ### Reset
 
