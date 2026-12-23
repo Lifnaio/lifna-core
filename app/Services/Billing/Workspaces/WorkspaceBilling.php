@@ -80,8 +80,8 @@ class WorkspaceBilling
     }
 
     /**
-     * Takes a place for one more server. Call inside a transaction: the workspace row stays locked until it commits,
-     * so two requests can't both take the last place.
+     * Takes a place for one more server. Server::save() calls it inside a transaction: the workspace row stays locked
+     * until that commits, so two requests can't both take the last place.
      */
     public function claimServer(int $workspaceId): void
     {
@@ -90,7 +90,12 @@ class WorkspaceBilling
         }
         $workspace = Workspace::whereKey($workspaceId)->lockForUpdate()->firstOrFail();
         $limit = $this->serverLimit($workspace);
-        if ($limit === null || $this->serversUsed($workspace) < $limit) {
+        if ($limit === null) {
+            return;
+        }
+        // A locking read sees what other requests have committed, even when this transaction began before they did.
+        $used = $workspace->servers()->where('status', '!=', 'revoked')->whereNull('revoked_at')->lockForUpdate()->count();
+        if ($used < $limit) {
             return;
         }
 
