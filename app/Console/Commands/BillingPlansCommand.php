@@ -17,7 +17,7 @@ class BillingPlansCommand extends Command
 
         $this->table(['Plan', 'Monthly price', 'Env var', 'Stripe price'], array_map(fn (array $item): array => [
             $item['name'],
-            '£' . number_format($item['price_pence'] / 100, 2),
+            '£' . number_format($item['price_pence'] / 100, 2) . (str_starts_with($item['key'], 'plan_') && ! $item['creatable'] ? ' (not confirmed)' : ''),
             $item['env'],
             $item['stripe_price_id'] ?? 'not linked',
         ], $items));
@@ -29,6 +29,12 @@ class BillingPlansCommand extends Command
         $envLines = [];
         foreach ($items as $item) {
             if ($item['stripe_price_id'] !== null) {
+                continue;
+            }
+
+            if (! $item['creatable'] && str_starts_with($item['key'], 'plan_')) {
+                $this->warn("{$item['name']} has no confirmed price: set its amount and LIFNA_PLAN_PRICES_CONFIRMED=true first.");
+
                 continue;
             }
 

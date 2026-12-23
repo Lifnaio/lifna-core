@@ -143,7 +143,7 @@
                             </div>
                             @if ($site->agency_markup)
                                 <p class="text-xs text-fg-muted mr-3 hidden sm:block">
-                                    Client £{{ number_format(($site->agency_markup['price_pence'] ?? 2500) / 100, 2) }} · Markup
+                                    Client £{{ number_format(($site->agency_markup['price_pence'] ?? config('lifna.base_price_pence')) / 100, 2) }} · Markup
                                     £{{ number_format(($site->agency_markup['markup_pence'] ?? 0) / 100, 2) }}
                                 </p>
                             @endif

@@ -7,6 +7,8 @@ use Stripe\StripeClient;
 
 class BillingPlanCatalog
 {
+    public function __construct(private readonly WorkspacePlans $plans) {}
+
     /**
      * Every recurring charge Lifna puts on a customer's "default" subscription.
      *
@@ -25,7 +27,12 @@ class BillingPlanCatalog
             ['cdn_overage_gb', 'CDN bandwidth overage (per GB)', config('lifna.bunny.overage_price_pence_per_gb'), 'LIFNA_BUNNY_OVERAGE_STRIPE_PRICE_ID', config('lifna.bunny.overage_stripe_price_id'), false],
         ];
 
-        // array_values: with seven items PHPStan stops treating the mapped literal as a list.
+        // A Stripe price can't have its amount edited, so none is made from a figure that may still change.
+        foreach ($this->plans->tiers() as $tier) {
+            $items[] = ['plan_' . $tier['key'], "{$tier['label']} plan (per workspace)", $tier['price_pence'], 'LIFNA_PLAN_' . strtoupper($tier['key']) . '_STRIPE_PRICE_ID', $tier['stripe_price_id'], $tier['price'] !== null];
+        }
+
+        // array_values: with this many items PHPStan stops treating the mapped literal as a list.
         return array_values(array_map(fn (array $item): array => [
             'key' => $item[0],
             'name' => $item[1],

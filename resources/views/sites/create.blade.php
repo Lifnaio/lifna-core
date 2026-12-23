@@ -192,7 +192,8 @@
                         @unless ($pooledOffered)
                             <div class="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1 py-2.5" data-summary-plan>
                                 <dt class="font-medium text-fg">Lifna plan</dt>
-                                <dd class="text-fg-muted sm:text-right">No charge yet. Workspace plan prices are still being confirmed.
+                                <dd class="text-fg-muted sm:text-right">No charge yet.
+                                    {{ ($startingPrice = app(\App\Services\WorkspacePlans::class)->startingPrice()) ? "Workspace plans start at {$startingPrice} a month." : 'Workspace plan prices are still being confirmed.' }}
                                 </dd>
                             </div>
                         @endunless

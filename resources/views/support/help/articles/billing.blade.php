@@ -7,7 +7,12 @@
 
 <h2>Workspace plans</h2>
 <p>Lifna is moving to one plan per workspace, sized by how many production sites you run, with servers paid separately. The plans are shown on the Billing
-    page. Prices are still being confirmed, so none of them can be bought yet, and nothing changes on your current subscription until you choose a new plan.</p>
+    page. @if (app(\App\Services\WorkspacePlans::class)->pricesConfirmed())
+        You can't buy one there yet, and nothing changes on your current subscription until you choose a new plan.
+    @else
+        Prices are still being confirmed, so none of them can be bought yet, and nothing changes on your current subscription until you choose a new plan.
+    @endif
+</p>
 
 <h2>The earlier per-site plan</h2>
 <p>Older sites are paid for one by one: a free trial, then the Live plan for that site. They keep it and are billed as before. Lifna emails you 7 days and 1 day

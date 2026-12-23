@@ -37,8 +37,9 @@
                             @endif
                         @else
                             <p class="font-medium text-fg">No Lifna plan charge</p>
-                            <p class="text-sm text-fg-muted">Workspace plan prices are not confirmed yet, so you are not paying for one. Servers are billed
-                                separately.</p>
+                            <p class="text-sm text-fg-muted">
+                                {{ $planPricesConfirmed ? 'You are not paying for a workspace plan.' : 'Workspace plan prices are not confirmed yet, so you are not paying for one.' }}
+                                Servers are billed separately.</p>
                         @endif
                     </div>
                 </div>
@@ -92,8 +93,8 @@
         <section aria-labelledby="plans-h" data-workspace-plans>
             <div class="mb-3 flex flex-wrap items-baseline justify-between gap-2">
                 <h2 id="plans-h" class="text-sm font-semibold text-fg">Workspace plans</h2>
-                <span class="text-xs text-fg-muted">One monthly Lifna fee by number of production sites. Servers are paid separately, at the provider's
-                    price.</span>
+                <span class="text-xs text-fg-muted">One monthly Lifna fee by number of production sites. Servers are paid separately, with a management fee on
+                    the ones Lifna creates.</span>
             </div>
             <ul class="grid gap-4 md:grid-cols-3">
                 @foreach ($plans as $plan)
@@ -114,7 +115,7 @@
                 @endforeach
             </ul>
             <p class="mt-2 text-xs text-fg-muted">
-                {{ $onPerSitePlan ? 'Nothing changes on your current subscription until you choose a new plan.' : 'None of these can be bought yet.' }}
+                {{ $onPerSitePlan ? 'Nothing changes on your current subscription until you choose a new plan.' : 'You can’t buy one of these here yet.' }}
                 Visitors, bandwidth and storage are not sold as extras on these plans.</p>
         </section>
 

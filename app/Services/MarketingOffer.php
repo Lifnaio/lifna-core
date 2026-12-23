@@ -29,14 +29,7 @@ class MarketingOffer
         'other_git_hosts' => 'planned',
     ];
 
-    // Used until config('lifna.plans') exists. No prices here: only the config may carry them.
-    private const array PLANS = [
-        'starter' => ['label' => 'Starter', 'production_sites' => 1],
-        'team' => ['label' => 'Team', 'production_sites' => 5],
-        'agency' => ['label' => 'Agency', 'production_sites' => 20],
-    ];
-
-    public const string PRICE_PENDING = 'Price to be confirmed';
+    public function __construct(private readonly WorkspacePlans $workspacePlans) {}
 
     public function status(string $capability): string
     {
@@ -45,34 +38,18 @@ class MarketingOffer
 
     public function pricesConfirmed(): bool
     {
-        return config('lifna.plans.prices_confirmed', false) === true;
+        return $this->workspacePlans->pricesConfirmed();
     }
 
     /** @return list<array{label: string, sites: int, price: string, pence: int|null}> */
     public function plans(): array
     {
-        $tiers = config('lifna.plans.tiers');
-        $plans = [];
-        foreach (is_array($tiers) && $tiers !== [] ? $tiers : self::PLANS as $tier) {
-            if (! is_array($tier)) {
-                continue;
-            }
-            if (! is_string($tier['label'] ?? null)) {
-                continue;
-            }
-            if (! is_int($tier['production_sites'] ?? null)) {
-                continue;
-            }
-            $pence = $this->pricesConfirmed() && is_int($tier['price_pence'] ?? null) ? $tier['price_pence'] : null;
-            $plans[] = [
-                'label' => $tier['label'],
-                'sites' => $tier['production_sites'],
-                'price' => $pence === null ? self::PRICE_PENDING : '£' . str_replace('.00', '', number_format($pence / 100, 2)),
-                'pence' => $pence,
-            ];
-        }
-
-        return $plans;
+        return array_map(fn (array $tier): array => [
+            'label' => $tier['label'],
+            'sites' => $tier['production_sites'],
+            'price' => $tier['price'] ?? WorkspacePlans::PRICE_PENDING,
+            'pence' => $tier['price'] === null ? null : $tier['price_pence'],
+        ], $this->workspacePlans->tiers());
     }
 
     /**
