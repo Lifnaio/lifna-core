@@ -61,8 +61,8 @@ document.addEventListener('DOMContentLoaded', () => {
     // Usage progress bars
     document.querySelectorAll('[data-usage-bar]').forEach(bar => {
         const pct = parseFloat(bar.dataset.usageBar) || 0;
-        if (pct >= 100) bar.classList.add('bg-red-500');
-        else if (pct >= 80) bar.classList.add('bg-yellow-500');
-        else bar.classList.add('bg-purple-500');
+        if (pct >= 100) bar.classList.add('bg-danger-solid');
+        else if (pct >= 80) bar.classList.add('bg-warning-solid');
+        else bar.classList.add('bg-accent-solid');
     });
 });

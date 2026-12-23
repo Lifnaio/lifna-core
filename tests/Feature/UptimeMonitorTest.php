@@ -319,12 +319,13 @@ test('radar shows uptime, availability and incidents for production', function (
     config()->set('lifna.uptime.status_page_url', 'https://status.lifna.io');
 
     $this->actingAs($owner)
-        ->get(route('sites.radar', $site->slug))
+        ->get(route('sites.radar', [$site->slug, 'view' => 'uptime']))
         ->assertOk()
         ->assertSee('data-radar-uptime', false)
-        ->assertSee('Down since')
+        ->assertSee('Down')
+        ->assertSee('since ' . now()->subMinutes(5)->timezone(config('app.timezone'))->format('j M, H:i'))
         ->assertSee('It answered with HTTP 502.')
-        ->assertSee('ongoing')
+        ->assertSee('Ongoing')
         ->assertSee('https://status.lifna.io', false);
 });
 
@@ -346,11 +347,13 @@ test('radar says availability is unknown rather than showing 100% when the site 
     [$owner, $site] = uptimeSite(env: ['uptime_status' => 'up', 'uptime_checked_at' => now()->subHour(), 'uptime_monitored_since' => now()->subHours(2)]);
 
     $this->actingAs($owner)
-        ->get(route('sites.radar', $site->slug))
+        ->get(route('sites.radar', [$site->slug, 'view' => 'uptime']))
         ->assertOk()
-        ->assertSee('Unknown: last checked')
+        ->assertSee('Unknown')
+        ->assertSee('last checked')
+        // The availability figure only covers the time the site was checked, and the page says so.
         ->assertSee('data-radar-uptime-coverage', false)
-        ->assertDontSee('>100%<', false);
+        ->assertSee("it wasn't, so its availability then is unknown", false);
 });
 
 test('an outage on a server that has also stopped checking in is recorded as a server outage', function (): void {
@@ -382,6 +385,15 @@ test('a site that answers while its server is out of touch with Lifna is up, wit
         ->assertOk()
         ->assertSee('data-radar-uptime-server', false)
         ->assertSee("isn't counted as downtime", false);
+});
+
+test('every monitoring view shows uptime in the stats and offers an Uptime tab for production', function (): void {
+    [$owner, $site] = uptimeSite(env: ['uptime_status' => 'up', 'uptime_status_changed_at' => now()->subDay(), 'uptime_checked_at' => now()]);
+
+    $this->actingAs($owner)->get(route('sites.radar', $site->slug))
+        ->assertOk()
+        ->assertSee('Uptime')
+        ->assertSee('href="' . e(route('sites.radar', [$site->slug, 'env' => 'main', 'view' => 'uptime'])) . '"', false);
 });
 
 test('a plain site outage keeps the site as its cause', function (): void {

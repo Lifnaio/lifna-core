@@ -2,76 +2,112 @@
     /** @var array{rows: \Illuminate\Support\Collection<int, array<string, mixed>>, total_pence: int} $summary */
     $money = fn(int $pence): string => '£' . number_format($pence / 100, 2);
     $size = fn(float $mb): string => $mb >= 1024 ? number_format($mb / 1024, 1) . ' GB' : number_format($mb, 0) . ' MB';
+    $servers = $servers ?? collect();
+    $badgeTone = ['purple' => 'neutral', 'success' => 'success', 'warning' => 'warning', 'neutral' => 'neutral'];
+    $grandTotal = $summary['total_pence'] + $servers->sum('monthly_price_pence');
 @endphp
-<x-card :title="$title" :subtitle="$subtitle" padding="p-0">
+<div data-spend-section="{{ $headingId }}">
+    <div class="mb-3 flex flex-wrap items-baseline justify-between gap-2">
+        <h2 id="{{ $headingId }}" class="text-sm font-semibold text-fg">{{ $title }}</h2>
+        <span class="text-xs text-fg-muted">{{ $subtitle }}</span>
+    </div>
     @if ($summary['rows']->isEmpty())
-        <x-empty-state icon="lucide:globe" title="No sites yet" description="Sites you create here show their usage and monthly cost in this table.">
-            <x-slot:action>
-                <x-button :href="route('sites.create')" icon="lucide:plus" size="sm">Create site</x-button>
-            </x-slot:action>
-        </x-empty-state>
-    @else
-        <div class="overflow-x-auto">
-            <table class="min-w-full divide-y divide-slate-100 text-sm" data-spend-table>
-                <thead class="bg-slate-50 text-left text-xs font-medium uppercase tracking-wide text-slate-500">
-                    <tr>
-                        <th scope="col" class="px-5 py-3">Site</th>
-                        <th scope="col" class="px-5 py-3">Plan</th>
-                        <th scope="col" class="px-5 py-3">Visitors</th>
-                        <th scope="col" class="px-5 py-3">Storage</th>
-                        <th scope="col" class="px-5 py-3 text-right">Plan price</th>
-                        <th scope="col" class="px-5 py-3 text-right">Add-ons</th>
-                        <th scope="col" class="px-5 py-3 text-right">CDN overage</th>
-                        <th scope="col" class="px-5 py-3 text-right">This month</th>
-                    </tr>
-                </thead>
-                <tbody class="divide-y divide-slate-100">
-                    @foreach ($summary['rows'] as $row)
-                        @php
-                            $visitorPct = $row['visitor_allowance'] > 0 ? min(100, ($row['unique_visitors'] / $row['visitor_allowance']) * 100) : 0;
-                            $storagePct = $row['storage_quota_mb'] > 0 ? min(100, ($row['storage_mb'] / $row['storage_quota_mb']) * 100) : 0;
-                            $barTone = fn(float $pct): string => $pct >= 100 ? 'bg-red-600' : ($pct >= 80 ? 'bg-amber-500' : 'bg-purple-700');
-                        @endphp
-                        <tr data-spend-row="{{ $row['site']->slug }}">
-                            <td class="px-5 py-3">
-                                <a href="{{ route('sites.usage', $row['site']->slug) }}"
-                                    class="font-semibold text-slate-900 hover:text-purple-700">{{ $row['site']->name }}</a>
-                                <p class="text-xs text-slate-500">{{ $row['site']->slug }}</p>
-                            </td>
-                            <td class="px-5 py-3"><x-badge :tone="$row['plan_tone']">{{ $row['plan_label'] }}</x-badge></td>
-                            <td class="px-5 py-3">
-                                <p class="tabular-nums text-slate-900">{{ number_format($row['unique_visitors']) }} <span class="text-slate-500">/
-                                        {{ number_format($row['visitor_allowance']) }}</span></p>
-                                <div class="mt-1 h-1.5 w-28 overflow-hidden rounded-full bg-slate-100">
-                                    <div class="h-full rounded-full {{ $barTone($visitorPct) }}" style="width: {{ $visitorPct }}%"></div>
-                                </div>
-                            </td>
-                            <td class="px-5 py-3">
-                                <p class="tabular-nums text-slate-900">{{ $size($row['storage_mb']) }} <span class="text-slate-500">/
-                                        {{ $size($row['storage_quota_mb']) }}</span></p>
-                                <div class="mt-1 h-1.5 w-28 overflow-hidden rounded-full bg-slate-100">
-                                    <div class="h-full rounded-full {{ $barTone($storagePct) }}" style="width: {{ $storagePct }}%"></div>
-                                </div>
-                            </td>
-                            <td class="px-5 py-3 text-right tabular-nums text-slate-700">
-                                {{ $money($row['plan_pence']) }}
-                                @if ($row['discount_pence'] > 0)
-                                    <p class="text-xs text-purple-700">{{ $money($row['discount_pence']) }} off</p>
-                                @endif
-                            </td>
-                            <td class="px-5 py-3 text-right tabular-nums text-slate-700">{{ $money($row['addons_pence']) }}</td>
-                            <td class="px-5 py-3 text-right tabular-nums text-slate-700">{{ $money($row['overage_pence']) }}</td>
-                            <td class="px-5 py-3 text-right font-semibold tabular-nums text-slate-900">{{ $money($row['total_pence']) }}</td>
-                        </tr>
-                    @endforeach
-                </tbody>
-                <tfoot class="bg-slate-50">
-                    <tr>
-                        <th scope="row" colspan="7" class="px-5 py-3 text-right text-sm font-medium text-slate-600">Estimated total this month</th>
-                        <td class="px-5 py-3 text-right font-bold tabular-nums text-slate-900" data-spend-total>{{ $money($summary['total_pence']) }}</td>
-                    </tr>
-                </tfoot>
-            </table>
+        <div class="rounded-card border border-line bg-surface">
+            <x-lifna::empty-state icon="lucide:globe" title="No sites yet" description="Sites you create here show their usage and monthly cost in this table.">
+                <x-slot:action>
+                    <x-lifna::button :href="route('sites.create')" icon="lucide:plus" size="sm">New site</x-lifna::button>
+                </x-slot:action>
+            </x-lifna::empty-state>
         </div>
+    @else
+        <x-lifna::table :caption="$title" data-spend-table>
+            <thead class="border-b border-line text-left text-xs text-fg-muted">
+                <tr>
+                    <th scope="col" class="px-4 py-2.5 font-medium">Site</th>
+                    <th scope="col" class="px-4 py-2.5 font-medium">Plan</th>
+                    <th scope="col" class="px-4 py-2.5 font-medium">Visitors this month</th>
+                    <th scope="col" class="px-4 py-2.5 font-medium">Storage now</th>
+                    <th scope="col" class="px-4 py-2.5 text-right font-medium">Cost this month</th>
+                </tr>
+            </thead>
+            <tbody class="divide-y divide-line">
+                @foreach ($summary['rows'] as $row)
+                    @php
+                        $site = $row['site'];
+                        $onServer = $row['plan'] === 'server';
+                        $planLabel = $onServer && $site->server ? 'On ' . $site->server->name : $row['plan_label'];
+                        if ($row['plan'] === 'trial' && $site->trial_ends_at && $site->trial_ends_at->isFuture()) {
+                            $daysLeft = (int) ceil(now()->diffInDays($site->trial_ends_at));
+                            $planLabel = 'Per-site trial, ' . $daysLeft . ' ' . str('day')->plural($daysLeft) . ' left';
+                        }
+                        $visitorPct =
+                            $row['visitor_allowance'] > 0 && $row['unique_visitors'] !== null
+                                ? min(100, ($row['unique_visitors'] / $row['visitor_allowance']) * 100)
+                                : 0;
+                        $storagePct = $row['storage_quota_mb'] > 0 ? min(100, ((float) $row['storage_mb'] / $row['storage_quota_mb']) * 100) : 0;
+                        $barTone = fn(float $pct): string => $pct >= 100 ? 'bg-danger-solid' : ($pct >= 80 ? 'bg-warning-solid' : 'bg-fg');
+                        // Allowances come with the earlier per-site plan only; a server's sites are limited by the server.
+                        $hasAllowance = $row['visitor_allowance'] !== null;
+                        $visitors =
+                            $row['unique_visitors'] === null
+                                ? ($row['gone_live']
+                                    ? 'Not counted yet'
+                                    : 'Not live yet')
+                                : number_format($row['unique_visitors']) . ($hasAllowance ? ' of ' . number_format($row['visitor_allowance']) : '');
+                        $storage =
+                            $row['storage_mb'] === null
+                                ? 'Not measured'
+                                : $size($row['storage_mb']) . ($hasAllowance ? ' of ' . $size($row['storage_quota_mb']) : '');
+                        $host = parse_url($site->main_url, PHP_URL_HOST) ?: $site->slug;
+                    @endphp
+                    <tr data-spend-row="{{ $site->slug }}">
+                        <td data-primary class="px-4 py-3">
+                            <a href="{{ route('sites.usage', $site->slug) }}"
+                                class="font-medium text-fg hover:underline hover:underline-offset-4">{{ $site->name }}</a>
+                            <span class="mt-0.5 block text-xs text-fg-muted">{{ $host }}</span>
+                        </td>
+                        <td data-label="Plan" class="px-4 py-3"><x-lifna::badge :tone="$badgeTone[$row['plan_tone']] ?? 'neutral'">{{ $planLabel }}</x-lifna::badge></td>
+                        <td data-label="Visitors this month" class="px-4 py-3">
+                            <span @class([
+                                'text-xs',
+                                'font-mono' => $row['unique_visitors'] !== null,
+                                'text-fg-muted' => $row['unique_visitors'] === null,
+                            ]) data-spend-visitors>{{ $visitors }}</span>
+                            @if ($hasAllowance && $row['unique_visitors'] !== null)
+                                <span class="mt-1.5 block h-1 max-w-32 overflow-hidden rounded-full bg-subtle" aria-hidden="true"><span
+                                        class="block h-full rounded-full {{ $barTone($visitorPct) }}" style="width: {{ $visitorPct }}%"></span></span>
+                            @endif
+                        </td>
+                        <td data-label="Storage now" class="px-4 py-3">
+                            <span @class([
+                                'text-xs',
+                                'font-mono' => $row['storage_mb'] !== null,
+                                'text-fg-muted' => $row['storage_mb'] === null,
+                            ])>{{ $storage }}</span>
+                            @if ($hasAllowance && $row['storage_mb'] !== null)
+                                <span class="mt-1.5 block h-1 max-w-32 overflow-hidden rounded-full bg-subtle" aria-hidden="true"><span
+                                        class="block h-full rounded-full {{ $barTone($storagePct) }}" style="width: {{ $storagePct }}%"></span></span>
+                            @endif
+                        </td>
+                        <td data-label="Cost this month" class="px-4 py-3 sm:text-right">
+                            <span
+                                class="font-mono text-xs">{{ $onServer && $row['total_pence'] === 0 ? 'No site charge' : $money($row['total_pence']) }}</span>
+                            @if ($row['discount_pence'] > 0)
+                                <span class="mt-0.5 block text-xs text-fg-muted">{{ $money($row['discount_pence']) }} off</span>
+                            @endif
+                        </td>
+                    </tr>
+                @endforeach
+                @foreach ($servers as $server)
+                    <tr class="bg-subtle" data-spend-server="{{ $server->slug }}">
+                        <td colspan="4" class="px-4 py-3 text-right text-fg-muted max-sm:hidden">{{ $server->name }}, server billed by Lifna</td>
+                        <td data-label="{{ $server->name }}" class="px-4 py-3 sm:text-right"><span
+                                class="font-mono text-xs">{{ $money((int) $server->monthly_price_pence) }}</span></td>
+                    </tr>
+                @endforeach
+            </tbody>
+        </x-lifna::table>
+        <p class="mt-2 text-right text-sm"><span class="text-fg-muted">Estimated total this month</span> <span class="ml-3 font-mono font-medium text-fg"
+                data-spend-total>{{ $money($grandTotal) }}</span></p>
     @endif
-</x-card>
+</div>

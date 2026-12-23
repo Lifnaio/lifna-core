@@ -78,6 +78,7 @@ web_environment:
   - SESSION_DRIVER=database
   - SESSION_ENCRYPT=true
   - SESSION_SECURE_COOKIE=true
+  - LIFNA_PLAN_PRICES_CONFIRMED=false
   - SESSION_SAME_SITE=lax
   - QUEUE_CONNECTION=database
   - REDIS_CLIENT=phpredis
@@ -102,6 +103,7 @@ web_environment:
   - LIFNA_DOMAIN=lifna.test
   - LIFNA_TEST_SITE_DOMAIN=lifna.site
   - LIFNA_MARKETING_DOMAIN=lifna.ddev.site
+  - LIFNA_CANONICAL_URL=https://lifna.ddev.site
   - LIFNA_LOCAL_PORT=8080
   - LIFNA_DEFAULT_PHP_VERSION=8.4
   - LIFNA_LIVE_PLAN_STRIPE_PRICE_ID=
@@ -138,6 +140,11 @@ web_environment:
   - LIFNA_GITHUB_APP_PRIVATE_KEY_BASE64=
   - LIFNA_GITHUB_PREVIEW_STATUS=true
   - LIFNA_TWO_FACTOR_REQUIRED=true
+  - LIFNA_DEMO_ENABLED=false
+  - LIFNA_DEMO_PASSWORD=
+  - LIFNA_DEMO_EMAIL_DOMAIN=demo.lifna.test
+  - LIFNA_DEMO_REGISTRATION=false
+  - LIFNA_DEMO_TWO_FACTOR=false
   - ADMIN_EMAIL=admin@lifna.io
   - ADMIN_PASSWORD=Local-admin-password1!
   - LIFNA_ICO_REGISTRATION=Local development

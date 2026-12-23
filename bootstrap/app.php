@@ -23,6 +23,7 @@ return Application::configure(basePath: dirname(__DIR__))
 
         $middleware->web(append: [
             App\Http\Middleware\SecureResponseHeaders::class,
+            App\Http\Middleware\GuardDemoInstall::class,
         ]);
 
         $middleware->alias([

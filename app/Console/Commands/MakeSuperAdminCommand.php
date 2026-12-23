@@ -3,22 +3,42 @@
 namespace App\Console\Commands;
 
 use App\Models\User;
+use App\Services\EmailSignupService;
 use Illuminate\Console\Command;
+use Illuminate\Support\Str;
 use Spatie\Permission\Models\Role;
 
 class MakeSuperAdminCommand extends Command
 {
-    protected $signature = 'lifna:super-admin {email : Email address of an existing account}';
+    protected $signature = 'lifna:super-admin {email : Email address of the account}
+        {--create : Create the account first if no account uses that address, and print a one-time password}
+        {--name=Test Administrator : Name for an account made with --create}';
 
-    protected $description = 'Give an existing account the admin role, keeping its other roles';
+    protected $description = 'Give an account the admin role, keeping its other roles';
 
-    public function handle(): int
+    public function handle(EmailSignupService $signup): int
     {
         $email = strtolower(trim((string) $this->argument('email')));
         $user = User::where('email', $email)->first();
 
+        if ($user === null && $this->option('create')) {
+            if (filter_var($email, FILTER_VALIDATE_EMAIL) === false) {
+                $this->error("{$email} is not an email address.");
+
+                return self::FAILURE;
+            }
+
+            $password = Str::password(24);
+            $name = $this->option('name');
+            $user = $signup->createAccount(is_string($name) && filled($name) ? $name : 'Test Administrator', $email, $password);
+
+            $this->info("Created an account for {$user->email}.");
+            // Shown once and stored only as a hash. The person should change it after signing in.
+            $this->line("Password: {$password}");
+        }
+
         if ($user === null) {
-            $this->error("No account uses {$email}. Sign up with that address first, then run this again.");
+            $this->error("No account uses {$email}. Sign up with that address first, or run this again with --create.");
 
             return self::FAILURE;
         }

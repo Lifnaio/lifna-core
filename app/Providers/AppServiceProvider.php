@@ -21,6 +21,11 @@ class AppServiceProvider extends ServiceProvider
         $this->app->bind(
             \App\Services\SiteProvisioningService::class,
             function (): \App\Services\SiteProvisioningService {
+                // A demo install has no Docker, Pods or servers behind it: every operation is simulated.
+                if (\App\Services\Demo\DemoMode::enabled()) {
+                    return new \App\Services\MockSiteProvisioningService;
+                }
+
                 $driver = config('lifna.provisioning_driver', 'mock');
                 $local = $driver === 'real'
                     ? new \App\Services\RealSiteProvisioningService
@@ -41,6 +46,10 @@ class AppServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
+        if (\App\Services\Demo\DemoMode::enabled()) {
+            \App\Services\Demo\DemoIsolation::apply();
+        }
+
         Gate::define('admin', fn (User $user): bool => $user->hasRole('admin'));
 
         // Shared components also answer to their bare names (<x-button>), so the

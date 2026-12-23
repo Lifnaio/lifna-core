@@ -21,8 +21,6 @@ class SiteRadarController extends Controller
 
     public function show(Request $request, string $slug): View
     {
-        abort_unless($this->radar->enabled(), 404);
-
         $site = Site::where('slug', $slug)->firstOrFail();
         $this->authorize('view', $site);
 
@@ -34,8 +32,11 @@ class SiteRadarController extends Controller
         $hours = $request->integer('hours', 24);
         $hours = array_key_exists($hours, RadarService::RANGES) ? $hours : 24;
 
+        $view = in_array($request->string('view')->toString(), ['errors', 'performance', 'uptime'], true) ? $request->string('view')->toString() : 'errors';
+
         return view('sites.radar', [
             'site' => $site,
+            'view' => $view,
             'overview' => $overview,
             'env' => $env,
             'securityUpdates' => $this->radar->securityUpdateCount($site),

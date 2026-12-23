@@ -1075,6 +1075,30 @@ SH;
         return $statuses;
     }
 
+    public function supportsWorkers(Environment $env): bool
+    {
+        return true;
+    }
+
+    public function workerLogs(Environment $env, EnvironmentWorker $worker, int $lines = 200): array
+    {
+        $containers = array_filter($this->workerContainers($env), fn (array $container): bool => $container['worker'] === $worker->id);
+        if ($containers === []) {
+            return ['success' => true, 'output' => ''];
+        }
+        ksort($containers);
+        $output = [];
+        foreach ($containers as $name => $container) {
+            $result = $this->runProcess([LocalDocker::binary(), 'logs', '--tail', (string) max(1, min($lines, 2000)), $name], timeout: 15);
+            if (count($containers) > 1) {
+                $output[] = "== Process {$container['process']} ==";
+            }
+            $output[] = trim($result['output']);
+        }
+
+        return ['success' => true, 'output' => implode("\n", $output)];
+    }
+
     /** @return array<string, array{hash: string, state: string, worker: int, process: int}> */
     private function workerContainers(Environment $env): array
     {

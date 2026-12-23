@@ -95,11 +95,11 @@ test('console start explains when the console is not set up on this install', fu
         ->and(Action::where('type', 'shell')->count())->toBe(0);
 });
 
-test('console button is disabled when the console is not set up on this install', function (): void {
+test('the console is left out of the menu when it is not set up on this install', function (): void {
     config()->set('lifna.shell.webhook_secret');
 
     $this->actingAs($this->user)
         ->get(route('environments.show', [$this->site->slug, $this->env->slug]))
         ->assertOk()
-        ->assertSeeInOrder(['data-shell-open', 'disabled', 'title="The console isn\'t available on this Lifna install yet."', 'Console'], false);
+        ->assertDontSee('Open console');
 });

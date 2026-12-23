@@ -1,7 +1,7 @@
 <x-app-layout title="Add a Pod (Admin)">
     <x-page-header title="Add a Pod"
         subtitle="Grow the shared pool that hosts customers' sites. Each new environment goes to a Pod whose role is made for its type first, then the one with the fewest environments, then the one using the least memory."
-        icon="lucide:server" :breadcrumbs="[['label' => 'Servers', 'url' => route('admin.servers')], ['label' => 'Add a Pod']]" />
+        :breadcrumbs="[['label' => 'Servers', 'url' => route('admin.servers')], ['label' => 'Add a Pod']]" />
 
     @if (!$podsEnabled)
         <x-alert tone="warning" title="Pods are turned off" class="mb-4">

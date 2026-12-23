@@ -170,7 +170,8 @@ test('environment page polls and renders newly queued deployments', function ():
     $page->assertOk()
         ->assertSee('data-deployment-queue', false)
         ->assertSee(route('deployments.queue-status', [$site->slug, $env->slug]), false)
-        ->assertSee('window.setTimeout(refreshQueue, 5000)', false)
+        ->assertSee('window.lifnaWhenAwake(refreshQueue, 5000)', false)
+        ->assertSee('data-poll-guard', false)
         ->assertDontSee('ready to deploy');
 
     app(DeploymentService::class)->deploy(

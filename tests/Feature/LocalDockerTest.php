@@ -62,6 +62,31 @@ test('docker-driven scheduled tasks are skipped when local docker is off', funct
     'lifna:reap-release-builds',
 ]);
 
+// Laravel Cloud has no Docker daemon; sites there live on Pods and still need audits, cron and cleanup.
+test('site tasks run without local docker when pods serve sites', function (string $command): void {
+    config(['lifna.docker.enabled' => false, 'lifna.pod.enabled' => true]);
+
+    expect(scheduledTaskRuns($command))->toBeTrue();
+})->with([
+    'lifna:security-updates',
+    'lifna:cleanup-pilot-environments',
+    'lifna:cleanup-merged-previews',
+    'lifna:run-drupal-cron',
+    'lifna:backup-sites',
+    'lifna:check-environment-health',
+]);
+
+test('tasks that need the local docker daemon stay off on a pod-only install', function (string $command): void {
+    config(['lifna.docker.enabled' => false, 'lifna.pod.enabled' => true]);
+
+    expect(scheduledTaskRuns($command))->toBeFalse();
+})->with([
+    'lifna:sync-backups-offsite',
+    'lifna:ensure-certificates',
+    'lifna:cleanup-tenants',
+    'lifna:reap-release-builds',
+]);
+
 test('usage collection runs without local docker when pods serve sites', function (): void {
     config(['lifna.docker.enabled' => false, 'lifna.pod.enabled' => true]);
 

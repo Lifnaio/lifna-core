@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Exceptions\ServerExecutionUnavailableException;
 use App\Models\Environment;
 use App\Models\Site;
 use App\Services\ActionRecorder;
@@ -41,14 +42,30 @@ class RunDrupalCronCommand extends Command
 
                 continue;
             }
-            if ($provisioner->browserInstallPending($env)) {
+            try {
+                $installPending = $provisioner->browserInstallPending($env);
+            } catch (ServerExecutionUnavailableException $e) {
+                $this->warn("Skipping {$site->slug}/{$env->slug}: {$e->getMessage()}");
+
+                continue;
+            }
+            if ($installPending) {
                 $this->line("Skipping {$site->slug}/{$env->slug}: Drupal installer is pending.");
 
                 continue;
             }
 
             $action = $recorder->start('cron', $site, $env, null, "Scheduled Drupal cron on {$env->name}");
-            $result = $provisioner->runDrushCommand($env, 'cron');
+            try {
+                $result = $provisioner->runDrushCommand($env, 'cron');
+            } catch (ServerExecutionUnavailableException $e) {
+                // One unreachable environment (a Pod that is offline, or a local-Docker site on a Pod-only
+                // install) must not stop cron for every site after it.
+                $action->fail("Cron could not run: {$e->getMessage()}");
+                $this->warn("Skipping {$site->slug}/{$env->slug}: {$e->getMessage()}");
+
+                continue;
+            }
             $action->update(['log' => ($action->log ?? '') . trim((string) $result['output']) . "\n"]);
 
             if ($result['success']) {

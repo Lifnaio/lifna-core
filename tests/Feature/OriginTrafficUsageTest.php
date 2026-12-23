@@ -48,6 +48,7 @@ function siteWithoutCdn(): Site
         'type' => 'production',
         'slug' => 'main',
         'server_path' => 'lifna-' . $site->slug . '-main-data',
+        'last_deploy_at' => now()->subWeek(),
     ]);
 
     return $site;

@@ -8,24 +8,62 @@ use App\Models\Site;
 use App\Models\User;
 use Illuminate\Support\Facades\Queue;
 
-test('env-scoped backups index is accessible to the site owner', function (): void {
+test('the old per-environment backups address opens the site backups with that environment picked', function (): void {
     $user = User::factory()->create();
     $site = Site::factory()->create(['user_id' => $user->id, 'slug' => 'demo']);
     Environment::factory()->create(['site_id' => $site->id, 'slug' => 'main']);
 
     $this->actingAs($user)
         ->get('/sites/demo/environments/main/backups')
-        ->assertOk()
-        ->assertSee('Backups');
+        ->assertRedirect('/sites/demo/backups?env=main');
 });
 
-test('site-level /backups route no longer exists', function (): void {
+test('site-level /backups is the backups section and opens on production', function (): void {
     $user = User::factory()->create();
-    Site::factory()->create(['user_id' => $user->id, 'slug' => 'demo']);
+    $site = Site::factory()->create(['user_id' => $user->id, 'slug' => 'demo']);
+    Environment::factory()->create(['site_id' => $site->id, 'slug' => 'develop', 'name' => 'develop', 'type' => 'development']);
+    Environment::factory()->create(['site_id' => $site->id, 'slug' => 'main', 'name' => 'main', 'type' => 'production']);
 
     $this->actingAs($user)
         ->get('/sites/demo/backups')
-        ->assertNotFound();
+        ->assertOk()
+        ->assertSee('data-environment-picker', false)
+        ->assertSee('Live site')
+        ->assertSee('Next scheduled backup');
+});
+
+test('the backups section switches environment from the address', function (): void {
+    $user = User::factory()->create();
+    $site = Site::factory()->create(['user_id' => $user->id, 'slug' => 'demo']);
+    Environment::factory()->create(['site_id' => $site->id, 'slug' => 'main', 'name' => 'main', 'type' => 'production']);
+    Environment::factory()->create(['site_id' => $site->id, 'slug' => 'develop', 'name' => 'develop', 'type' => 'development']);
+
+    $this->actingAs($user)
+        ->get('/sites/demo/backups?env=develop')
+        ->assertOk()
+        ->assertSee('Safe to change.')
+        ->assertDontSee('Live site')
+        ->assertSee(route('deployments.index', ['demo', 'env' => 'develop']), false);
+});
+
+test('the backups section shows the configured retention policy', function (): void {
+    config(['lifna.backup.retention' => ['daily' => 11, 'weekly' => 6, 'monthly' => 9]]);
+
+    $user = User::factory()->create();
+    $site = Site::factory()->create(['user_id' => $user->id, 'slug' => 'demo']);
+    Environment::factory()->create(['site_id' => $site->id, 'slug' => 'main', 'type' => 'production']);
+
+    $this->actingAs($user)
+        ->get('/sites/demo/backups')
+        ->assertOk()
+        ->assertSee('data-retention-policy', false)
+        ->assertSeeTextInOrder(['Daily', 'kept for 11 days', 'Weekly', 'kept for 6 weeks', 'Monthly', 'kept for 9 months']);
+});
+
+test('the backups section is closed to people outside the site', function (): void {
+    Site::factory()->create(['slug' => 'demo']);
+
+    $this->actingAs(User::factory()->create())->get('/sites/demo/backups')->assertForbidden();
 });
 
 test('manual backup request creates a pending backup and queues the worker job', function (): void {
@@ -74,7 +112,7 @@ test('the backups page shows why a backup failed', function (): void {
     ]);
 
     $this->actingAs($user)
-        ->get('/sites/demo/environments/main/backups')
+        ->get('/sites/demo/backups?env=main')
         ->assertOk()
         ->assertSee('The Pod could not take the backup: files archive: exit 2: disk full');
 });
@@ -86,7 +124,7 @@ test('a failed backup with no recorded reason says so', function (): void {
     Backup::create(['site_id' => $site->id, 'environment_id' => $env->id, 'type' => 'manual', 'status' => 'failed', 'storage_disk' => 'local']);
 
     $this->actingAs($user)
-        ->get('/sites/demo/environments/main/backups')
+        ->get('/sites/demo/backups?env=main')
         ->assertSee('No reason was recorded for this backup');
 });
 

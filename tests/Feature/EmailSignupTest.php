@@ -67,10 +67,10 @@ test('signing up with an existing email emails the owner instead and looks the s
 test('the emailed link lets the person choose a password and creates a verified account', function (): void {
     $link = signupLink();
 
-    $this->get($link)->assertOk()->assertSee('Set up your account')->assertSee('jane@example.com');
+    $this->get($link)->assertOk()->assertSee('Choose a password')->assertSee('jane@example.com');
 
     $this->post($link, ['name' => 'Jane Dev', 'account_for' => 'individual', 'password' => 'Correct-Horse-9-Battery', 'password_confirmation' => 'Correct-Horse-9-Battery'])
-        ->assertRedirect(route('dashboard'));
+        ->assertRedirect(route('sites.index'));
 
     $user = User::where('email', 'jane@example.com')->firstOrFail();
 
@@ -117,7 +117,7 @@ test('an individual signup creates no team', function (): void {
 
 test('a business signup creates a team owned by the new user and switches to it', function (): void {
     $this->post(signupLink(), ['name' => 'Jane Dev', 'account_for' => 'business', 'business_name' => 'Harbour Digital', 'password' => 'Correct-Horse-9-Battery', 'password_confirmation' => 'Correct-Horse-9-Battery'])
-        ->assertRedirect(route('dashboard'));
+        ->assertRedirect(route('sites.index'));
 
     $user = User::where('email', 'jane@example.com')->firstOrFail();
     $team = $user->teams()->firstOrFail();

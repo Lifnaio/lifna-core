@@ -127,11 +127,11 @@ test('platform email block sends as a verified sending domain with the site\'s o
 
     $site = Site::factory()->create([
         'email_use_platform_relay' => true,
-        'relay_from_address' => 'info@mail.jamespittam.com',
-        'relay_from_name' => 'James Pittam',
+        'relay_from_address' => 'info@mail.juniperlane.example',
+        'relay_from_name' => 'Juniper Lane',
         'resend_api_key' => 're_site:key',
     ]);
-    $domain = SiteSendingDomain::factory()->verified()->for($site)->create(['domain' => 'mail.jamespittam.com']);
+    $domain = SiteSendingDomain::factory()->verified()->for($site)->create(['domain' => 'mail.juniperlane.example']);
     $site->update(['sending_domain_id' => $domain->id]);
     $env = Environment::factory()->create(['site_id' => $site->id]);
 
@@ -147,7 +147,7 @@ test('platform email block sends as a verified sending domain with the site\'s o
         ->and($out)->toContain("['plugin'] = 'dsn'")
         ->and($out)->toContain("\$config['mailsystem.settings']['defaults']['sender'] = 'symfony_mailer'")
         ->and($out)->toContain("\$config['mailsystem.settings']['modules']['webform']['none']['sender'] = 'symfony_mailer'")
-        ->and($out)->toContain("\$config['system.site']['mail'] = 'info@mail.jamespittam.com'")
+        ->and($out)->toContain("\$config['system.site']['mail'] = 'info@mail.juniperlane.example'")
         ->and($out)->not->toContain('re_shared')
         ->and($out)->not->toContain("\$config['system.site']['name']")
         ->and($out)->not->toContain("['configuration']['encryption']")
@@ -159,16 +159,16 @@ test('platform email block falls back until the sending domain verifies', functi
 
     $site = Site::factory()->create([
         'email_use_platform_relay' => true,
-        'relay_from_address' => 'info@mail.jamespittam.com',
+        'relay_from_address' => 'info@mail.juniperlane.example',
     ]);
-    $domain = SiteSendingDomain::factory()->for($site)->create(['domain' => 'mail.jamespittam.com', 'status' => 'pending']);
+    $domain = SiteSendingDomain::factory()->for($site)->create(['domain' => 'mail.juniperlane.example', 'status' => 'pending']);
     $site->update(['sending_domain_id' => $domain->id]);
     $env = Environment::factory()->create(['site_id' => $site->id]);
 
     $out = (new SiteSettingsGenerator)->generate($env->fresh()->load('site'));
 
     expect($out)->toContain("\$config['system.site']['mail'] = 'noreply@lifna.test'")
-        ->and($out)->not->toContain('info@mail.jamespittam.com');
+        ->and($out)->not->toContain('info@mail.juniperlane.example');
 });
 
 test('platform relay uses a live fallback only for sites with a live domain', function (bool $verified, ?string $legacyDomain, string $expected): void {

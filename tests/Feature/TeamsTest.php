@@ -277,7 +277,7 @@ test('a site cannot be moved into a team you are not in', function (): void {
     expect($site->fresh()->team_id)->toBeNull();
 });
 
-test('the sidebar offers the team switcher', function (): void {
+test('the header offers the team switcher', function (): void {
     $user = User::factory()->create();
     teamWith($user);
 
@@ -296,4 +296,63 @@ test('site settings show the team card with the teams you can move the site into
         ->assertOk()
         ->assertSee('data-site-team-form', false)
         ->assertSee('Acme web team');
+});
+
+test('the members page lists people with their role menu, pending invites and what each role can do', function (): void {
+    $owner = User::factory()->create(['name' => 'Olive Owner']);
+    $dev = User::factory()->create(['name' => 'Dev Person', 'email' => 'dev@example.com']);
+    $team = teamWith($owner, ['developer' => $dev]);
+    $team->invitations()->create([
+        'email' => 'new@example.com',
+        'role' => TeamRole::Viewer,
+        'token_hash' => hash('sha256', 'members-page-token'),
+        'invited_by' => $owner->id,
+        'expires_at' => now()->addDays(5),
+    ]);
+
+    $this->actingAs($owner)->get(route('teams.show', $team))
+        ->assertOk()
+        ->assertSee('Everyone in Acme web team can see its sites.')
+        ->assertSee('data-lifna-open="invite-people"', false)
+        ->assertSee('Actions for Dev Person')
+        ->assertDontSee('Actions for Olive Owner')
+        ->assertSee('id="member-role-' . $dev->id . '-admin"', false)
+        ->assertSee('Remove from team…')
+        ->assertSee('Waiting to join')
+        ->assertSee('new@example.com')
+        ->assertSee('Cancel invite')
+        ->assertSee('What each role can do')
+        ->assertSee(TeamRole::Viewer->description())
+        ->assertDontSee('Delete team…');
+
+    // Leaving and deleting moved to Team settings.
+    $this->actingAs($owner)->get(route('teams.settings', $team))
+        ->assertOk()
+        ->assertSee('Delete team…')
+        ->assertSee('name="name"', false);
+});
+
+test('a viewer sees members and roles but no invite or role controls', function (): void {
+    $owner = User::factory()->create();
+    $viewer = User::factory()->create();
+    $team = teamWith($owner, ['viewer' => $viewer]);
+
+    $this->actingAs($viewer)->get(route('teams.show', $team))
+        ->assertOk()
+        ->assertSee('What each role can do')
+        ->assertDontSee('data-lifna-open="invite-people"', false)
+        ->assertDontSee('Remove from team…');
+
+    $this->actingAs($viewer)->get(route('teams.settings', $team))
+        ->assertOk()
+        ->assertDontSee('Delete team…')
+        ->assertDontSee('name="name"', false)
+        ->assertSee('Leave team…');
+});
+
+test('team settings are only for members', function (): void {
+    $owner = User::factory()->create();
+    $team = teamWith($owner);
+
+    $this->actingAs(User::factory()->create())->get(route('teams.settings', $team))->assertNotFound();
 });

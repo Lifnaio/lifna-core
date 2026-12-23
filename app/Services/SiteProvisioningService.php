@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Environment;
+use App\Models\EnvironmentWorker;
 use App\Models\Site;
 
 /**
@@ -79,6 +80,16 @@ abstract class SiteProvisioningService
      * @return array<int, array<int, string>>
      */
     abstract public function workerStatuses(Environment $env): array;
+
+    /** Whether this environment's server can run continuous workers at all. */
+    abstract public function supportsWorkers(Environment $env): bool;
+
+    /**
+     * The last lines each process of a continuous worker printed, newest last.
+     *
+     * @return array{success: bool, output: string}
+     */
+    abstract public function workerLogs(Environment $env, EnvironmentWorker $worker, int $lines = 200): array;
 
     /**
      * @param  array<string, string>  $packageVersions

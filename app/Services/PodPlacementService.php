@@ -26,7 +26,7 @@ class PodPlacementService
     public function newSiteRefusal(string $type, ?Server $dedicated = null): ?string
     {
         if ($dedicated instanceof Server && ! $dedicated->canHostNewSites()) {
-            return "{$dedicated->name} isn't ready to host sites yet. Pick another server, or wait until it shows Active.";
+            return "{$dedicated->name} isn't ready to host sites yet. Pick another server, or wait until it shows Online.";
         }
         $required = $this->pods->requiredCapabilities($type, $this->databaseDriverForNewSites($type, $dedicated));
         if ($dedicated instanceof Server) {
@@ -37,13 +37,9 @@ class PodPlacementService
         if (LocalDocker::enabled()) {
             return null;
         }
-        if ($this->hasRoomForNewSites()) {
-            return $this->hasRoomForNewSites($required)
-                ? null
-                : 'Shared hosting can\'t take sites from a git repository yet. Choose a dedicated server instead.';
-        }
 
-        return 'Shared hosting has no server ready for new sites yet. Choose a dedicated server, or ask an administrator to add a Pod on the Servers page.';
+        // On Lifna Cloud every new site runs on a server of its owner's; the pooled servers only keep the sites already on them.
+        return 'New sites run on a server of your own. Pick one of your servers, or add one first.';
     }
 
     /** Whether the customer's dedicated server can take a new site of this type right now. */
@@ -56,20 +52,6 @@ class PodPlacementService
     public function databaseDriverForNewSites(string $type = 'new', ?Server $dedicated = null): string
     {
         return 'mariadb';
-    }
-
-    /** @param  list<string>  $capabilities  needed beyond creating environments */
-    public function hasRoomForNewSites(array $capabilities = []): bool
-    {
-        return config('lifna.pod.enabled')
-            && Server::where('provider', '!=', 'local')
-                ->where('status', 'active')
-                ->whereNull('revoked_at')
-                ->whereNull('user_id')
-                ->whereNull('agency_id')
-                ->whereIn('pool', ['production', 'shared'])
-                ->get()
-                ->contains(fn (Server $server): bool => $server->canHostNewSites() && $server->hasCapabilities($capabilities));
     }
 
     public function choose(Environment $env): ?Server
@@ -93,8 +75,10 @@ class PodPlacementService
             ->where('status', 'active')
             ->whereNull('revoked_at')
             ->whereIn('pool', $pools)
-            ->whereNull('user_id')
-            ->whereNull('agency_id')
+            // Pooled servers handed to the account that owns the sites on them keep taking that account's
+            // new environments, so previews of sites already on the pool still find a home.
+            ->where(fn ($query) => $query->where(fn ($pooled) => $pooled->whereNull('user_id')->whereNull('agency_id'))
+                ->orWhere('user_id', $site->user_id))
             ->withCount('environments')
             ->get()
             ->filter(fn (Server $server): bool => $server->canHostNewSites()

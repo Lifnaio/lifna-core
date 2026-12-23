@@ -19,7 +19,7 @@ test('create page offers every configured starter plus GitHub import', function 
     $this->actingAs($this->user)
         ->get(route('sites.create'))
         ->assertOk()
-        ->assertSee('Choose a starting point')
+        ->assertSee('Starting point')
         ->assertSee('Drupal CMS')
         ->assertSee('Commerce Kickstart')
         ->assertSee('Drupal core')
