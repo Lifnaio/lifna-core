@@ -8,7 +8,7 @@ return new class extends Migration
 {
     // This file was renamed from ..._add_uptime_monitor_to_environments after some preview databases had run it,
     // so each column is only added when it is missing.
-    private const COLUMNS = ['uptime_status', 'uptime_failures', 'uptime_status_changed_at', 'uptime_checked_at'];
+    private const array COLUMNS = ['uptime_status', 'uptime_failures', 'uptime_status_changed_at', 'uptime_checked_at'];
 
     public function up(): void
     {
