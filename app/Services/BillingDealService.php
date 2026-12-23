@@ -21,7 +21,7 @@ class BillingDealService
     ) {}
 
     /**
-     * @param  array{kind: string, percent_off?: float|int|string|null, amount_off_pence?: int|null, reason: string, ends_at?: \DateTimeInterface|null}  $terms
+     * @param  array{kind: string, percent_off?: float|int|string|null, amount_off_pence?: int|null, price_pence?: int|null, reason: string, ends_at?: \DateTimeInterface|null}  $terms
      */
     public function give(User|Team|Site $target, array $terms, User $admin): BillingDeal
     {
@@ -33,6 +33,7 @@ class BillingDealService
                 'kind' => $terms['kind'],
                 'percent_off' => $terms['kind'] === BillingDeal::KIND_PERCENT ? $terms['percent_off'] ?? null : null,
                 'amount_off_pence' => $terms['kind'] === BillingDeal::KIND_FIXED ? $terms['amount_off_pence'] ?? null : null,
+                'price_pence' => $terms['kind'] === BillingDeal::KIND_PRICE ? $terms['price_pence'] ?? null : null,
                 'reason' => $terms['reason'],
                 'ends_at' => $terms['ends_at'] ?? null,
                 'created_by_id' => $admin->id,

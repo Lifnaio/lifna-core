@@ -12,7 +12,7 @@
 @endphp
 <x-app-layout title="Billing deals (Admin)">
     <x-page-header title="Billing deals"
-        subtitle="Give a customer, a team or a single site a free plan or a discount on the Live plan. The most specific deal wins: a site's own deal beats its team's, which beats its owner's." />
+        subtitle="Give a customer, a team or a single site a free plan, a discount or a fixed price on the Live plan. The most specific deal wins: a site's own deal beats its team's, which beats its owner's." />
     @include('admin.partials.tabs', ['group' => 'billing'])
 
     <div class="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,24rem)_minmax(0,1fr)]">
@@ -60,8 +60,8 @@
 
                 <fieldset class="min-w-0">
                     <legend class="text-sm font-medium text-fg-muted">Deal</legend>
-                    <div class="mt-2 grid grid-cols-3 gap-2">
-                        @foreach (['free' => 'Free plan', 'percent' => '% off', 'fixed' => '£ off'] as $value => $label)
+                    <div class="mt-2 grid grid-cols-2 gap-2">
+                        @foreach (['free' => 'Free plan', 'percent' => '% off', 'fixed' => '£ off', 'price' => 'Fixed price'] as $value => $label)
                             <label
                                 class="flex cursor-pointer items-center justify-center gap-1.5 rounded-control border border-line px-3 py-2 text-sm font-medium text-fg-muted hover:border-line-control has-[:checked]:border-accent has-[:checked]:bg-accent-soft has-[:checked]:text-accent-fg">
                                 <input type="radio" name="kind" value="{{ $value }}" @checked($kind === $value) data-deal-kind class="sr-only">
@@ -90,8 +90,20 @@
                         <p class="mt-1 text-xs text-fg-muted">Never takes a site below £0.</p>
                         <x-field-error :messages="$errors->get('amount_off')" />
                     </div>
-                    <p class="mt-2 text-xs text-fg-muted">Discounts come off the per-site Live plan only, not server bills, add-ons or overage. A site
-                        that isn't paying yet gets its discount when its Live plan starts.</p>
+                    <div class="mt-2" data-deal-field="price">
+                        <x-label for="deal-price">Price for each site, per month</x-label>
+                        <div class="relative">
+                            <span class="pointer-events-none absolute inset-y-0 left-3 flex items-center text-sm text-fg-subtle">£</span>
+                            <x-input id="deal-price" name="price" type="number" step="0.01" min="0.01" :value="old('price')" class="pl-7"
+                                :invalid="$errors->has('price')" />
+                        </div>
+                        <p class="mt-1 text-xs text-fg-muted">Replaces the standard £{{ number_format(config()->integer('lifna.base_price_pence') / 100, 2) }},
+                            and stays the same if that goes up.</p>
+                        <x-field-error :messages="$errors->get('price')" />
+                    </div>
+                    <p class="mt-2 text-xs text-fg-muted">Discounts and fixed prices change the per-site Live plan only, not server bills, add-ons or overage. A
+                        site
+                        that isn't paying yet gets its deal when its Live plan starts.</p>
                 </fieldset>
 
                 <div>

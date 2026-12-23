@@ -485,3 +485,58 @@ test('the accounts list links to a discount form filled in for the customer', fu
         ->assertOk()
         ->assertSee(route('admin.billing-deals', ['target_type' => 'customer', 'target' => 'charity@example.com', 'kind' => 'percent']));
 });
+
+test('a fixed price sets what a site pays and holds when the standard price goes up', function (): void {
+    $deal = new BillingDeal(['kind' => 'price', 'price_pence' => 1500]);
+
+    expect($deal->label())->toBe('£15.00 per site each month')
+        ->and($deal->discountPence(2500))->toBe(1000)
+        ->and($deal->discountPence(3000))->toBe(1500)
+        ->and($deal->discountPence(1200))->toBe(0);
+});
+
+test('an admin can give a site a fixed price and Stripe takes off the difference', function (): void {
+    $calls = fakeCouponStripe();
+    $owner = subscribedOwner();
+    $site = Site::factory()->for($owner)->create(['slug' => 'pottery', 'billing_status' => 'active']);
+    Site::factory()->for($owner)->create(['billing_status' => 'active']);
+
+    $this->actingAs(dealAdmin())->post(route('admin.billing-deals.store'), [
+        'target_type' => 'site',
+        'target' => 'pottery',
+        'kind' => 'price',
+        'price' => '15.50',
+        'duration' => 'forever',
+        'reason' => 'Agreed price',
+    ])->assertRedirect(route('admin.billing-deals'))->assertSessionHas('success', "£15.50 per site each month given to {$site->name}.");
+
+    app(LivePlanSubscriptionService::class)->syncDiscount($owner->fresh());
+
+    expect(BillingDeal::sole()->price_pence)->toBe(1550)
+        ->and($owner->fresh()->live_plan_coupon_id)->toBe('lifna_discount_950_gbp')
+        ->and($calls->getArrayCopy())->toContain(['subscriptions.update', 'sub_deal', ['discounts' => [['coupon' => 'lifna_discount_950_gbp']]]]);
+});
+
+test('a fixed price must be above zero and below the standard price', function (?string $price): void {
+    Site::factory()->create(['slug' => 'pottery']);
+
+    $this->actingAs(dealAdmin())->post(route('admin.billing-deals.store'), [
+        'target_type' => 'site',
+        'target' => 'pottery',
+        'kind' => 'price',
+        'price' => $price,
+        'duration' => 'forever',
+        'reason' => 'Agreed price',
+    ])->assertSessionHasErrors(['price']);
+
+    expect(BillingDeal::count())->toBe(0);
+})->with([null, '0', '25', '40']);
+
+test('customers see their fixed price in settings and on the billing page', function (): void {
+    $owner = User::factory()->create(['account_type' => 'customer']);
+    $site = Site::factory()->for($owner)->create(['billing_status' => 'active']);
+    giveDeal($site, ['kind' => 'price', 'price_pence' => 1500]);
+
+    $this->actingAs($owner)->get(route('sites.settings', $site->slug))->assertOk()->assertSee('£15/mo')->assertSee('£15.00 per site each month');
+    $this->actingAs($owner)->get(route('workspace.billing'))->assertOk()->assertSee('£15.00 per site each month')->assertSee('− £10.00 discount');
+});

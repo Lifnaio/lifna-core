@@ -19,6 +19,7 @@ use Illuminate\Database\Eloquent\Relations\MorphTo;
  * @property string $kind
  * @property string|null $percent_off
  * @property int|null $amount_off_pence
+ * @property int|null $price_pence
  * @property string $reason
  * @property int|null $created_by_id
  * @property \Illuminate\Support\Carbon|null $ends_at
@@ -37,10 +38,12 @@ class BillingDeal extends Model
 
     public const string KIND_FIXED = 'fixed';
 
-    public const array KINDS = [self::KIND_FREE, self::KIND_PERCENT, self::KIND_FIXED];
+    public const string KIND_PRICE = 'price';
+
+    public const array KINDS = [self::KIND_FREE, self::KIND_PERCENT, self::KIND_FIXED, self::KIND_PRICE];
 
     protected $fillable = [
-        'kind', 'percent_off', 'amount_off_pence', 'reason', 'created_by_id', 'ends_at', 'ended_at', 'ended_by_id',
+        'kind', 'percent_off', 'amount_off_pence', 'price_pence', 'reason', 'created_by_id', 'ends_at', 'ended_at', 'ended_by_id',
     ];
 
     #[\Override]
@@ -49,6 +52,7 @@ class BillingDeal extends Model
         return [
             'percent_off' => 'decimal:2',
             'amount_off_pence' => 'integer',
+            'price_pence' => 'integer',
             'ends_at' => 'datetime',
             'ended_at' => 'datetime',
         ];
@@ -101,6 +105,7 @@ class BillingDeal extends Model
             self::KIND_FREE => $pricePence,
             self::KIND_PERCENT => (int) round($pricePence * (float) $this->percent_off / 100),
             self::KIND_FIXED => (int) $this->amount_off_pence,
+            self::KIND_PRICE => $pricePence - ($this->price_pence ?? $pricePence),
             default => 0,
         };
 
@@ -113,6 +118,7 @@ class BillingDeal extends Model
             self::KIND_FREE => 'Free plan',
             self::KIND_PERCENT => rtrim(rtrim(number_format((float) $this->percent_off, 2), '0'), '.') . '% off',
             self::KIND_FIXED => '£' . number_format((int) $this->amount_off_pence / 100, 2) . ' off per site each month',
+            self::KIND_PRICE => '£' . number_format((int) $this->price_pence / 100, 2) . ' per site each month',
             default => 'Discount',
         };
     }

@@ -43,16 +43,22 @@ class AdminBillingDealController extends Controller
 
     public function store(Request $request): RedirectResponse
     {
+        $standardPrice = config()->integer('lifna.base_price_pence') / 100;
         $data = $request->validate([
             'target_type' => ['required', Rule::in(['customer', 'team', 'site'])],
             'target' => ['required', 'string', 'max:255'],
             'kind' => ['required', Rule::in(BillingDeal::KINDS)],
             'percent_off' => ['nullable', 'required_if:kind,percent', 'numeric', 'gt:0', 'lt:100'],
             'amount_off' => ['nullable', 'required_if:kind,fixed', 'numeric', 'gt:0', 'max:10000'],
+            // Deals only ever reduce the Stripe line, so a fixed price has to be below the standard one.
+            'price' => ['nullable', 'required_if:kind,price', 'numeric', 'min:0.01', 'lt:' . $standardPrice],
             'duration' => ['required', Rule::in(['forever', 'months', 'until'])],
             'months' => ['nullable', 'required_if:duration,months', 'integer', 'between:1,60'],
             'until' => ['nullable', 'required_if:duration,until', 'date', 'after:today'],
             'reason' => ['required', 'string', 'max:500'],
+        ], [
+            'price.min' => 'Enter a price above £0, or choose Free plan.',
+            'price.lt' => 'Enter less than the standard £' . number_format($standardPrice, 2) . ' a month.',
         ]);
 
         $target = $this->findTarget($data['target_type'], trim((string) $data['target']));
@@ -63,6 +69,7 @@ class AdminBillingDealController extends Controller
             'kind' => $data['kind'],
             'percent_off' => $data['percent_off'] ?? null,
             'amount_off_pence' => isset($data['amount_off']) ? (int) round((float) $data['amount_off'] * 100) : null,
+            'price_pence' => isset($data['price']) ? (int) round((float) $data['price'] * 100) : null,
             'reason' => $data['reason'],
             'ends_at' => match ($data['duration']) {
                 'months' => now()->addMonths((int) $data['months']),
