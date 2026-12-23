@@ -241,52 +241,31 @@
                 strip.dataset.polling = 'true';
                 const url = strip.dataset.pollUrl;
                 const startedAt = Date.now() - parseElapsedSeconds(strip.querySelector('[data-elapsed]')?.textContent || '0s') * 1000;
-                const barEl = strip.querySelector('[data-progress-bar]');
-                const pctEl = strip.querySelector('[data-progress-pct]');
-                const stepWrap = strip.querySelector('[data-step]');
-                const stepEl = strip.querySelector('[data-step-text]');
+                const progress = strip.querySelector('[data-progress]');
                 const elapsedEl = strip.querySelector('[data-elapsed]');
-                const shimmer = strip.querySelector('[data-shimmer]');
-                let lastPct = parseInt(pctEl?.textContent ?? '0', 10);
-                let lastChangeMs = Date.now();
+                let shownSteps = '';
 
-                const updateOperationSteps = steps => {
-                    steps.forEach(step => {
-                        const item = strip.querySelector(`[data-operation-step][data-step-key="${step.key}"]`);
-                        if (!item) return;
-                        const icon = item.querySelector('[data-step-icon]');
-                        const content = item.querySelector('[data-step-content]');
-                        const state = step.status || 'pending';
-                        if (content) {
-                            content.className = 'min-h-7 min-w-0 break-words pb-3 text-sm font-medium leading-6 ' + (
-                                state === 'success' ? 'text-fg' :
-                                state === 'failed' ? 'text-danger-fg' :
-                                state === 'warning' ? 'text-warning-fg' :
-                                state === 'running' ? 'text-fg font-semibold' :
-                                'text-fg-muted'
-                            );
-                        }
-                        if (icon) {
-                            icon.className = 'flex h-7 w-7 shrink-0 items-center justify-center rounded-full border-2 ' +
-                                (state === 'success' ? '' : 'bg-surface ') +
-                                (
-                                    state === 'success' ? 'border-success bg-success-solid text-success-on' :
-                                    state === 'failed' ? 'border-danger text-danger-fg' :
-                                    state === 'warning' ? 'border-warning text-warning-fg' :
-                                    state === 'running' ? 'border-accent text-accent-fg' :
-                                    'border-line-control text-fg-subtle'
-                                );
-                            icon.innerHTML = state === 'success' ?
-                                '<iconify-icon icon="lucide:check" class="text-sm"></iconify-icon>' :
-                                state === 'failed' ?
-                                '<iconify-icon icon="lucide:x" class="text-sm"></iconify-icon>' :
-                                state === 'warning' ?
-                                '<iconify-icon icon="lucide:triangle-alert" class="text-sm"></iconify-icon>' :
-                                state === 'running' ?
-                                '<iconify-icon icon="lucide:loader-2" class="text-sm animate-spin"></iconify-icon>' :
-                                '<span class="h-1.5 w-1.5 rounded-full bg-current opacity-40"></span>';
-                        }
+                // The steps may sit outside the strip: a deployment's own page shows them beside its log.
+                const updateSteps = data => {
+                    if (!data.steps_html || data.steps_html === shownSteps) return;
+                    shownSteps = data.steps_html;
+                    document.querySelectorAll(`[data-action-steps="${data.id}"]`).forEach(list => {
+                        list.replaceWith(document.createRange().createContextualFragment(data.steps_html));
                     });
+                };
+
+                const updateProgress = data => {
+                    const bar = progress?.querySelector('[role="progressbar"]');
+                    if (!bar) return;
+                    const pct = Math.max(0, Math.min(100, data.progress || 0));
+                    const [label, value] = progress.firstElementChild.children;
+                    if (data.message && label.textContent !== data.message) {
+                        label.textContent = data.message;
+                        bar.setAttribute('aria-label', data.message);
+                    }
+                    if (value) value.textContent = pct + '%';
+                    bar.setAttribute('aria-valuenow', pct);
+                    bar.firstElementChild.style.width = pct + '%';
                 };
 
                 async function tick() {
@@ -299,23 +278,11 @@
                         });
                         if (!response.ok) throw new Error('HTTP ' + response.status);
                         const data = await response.json();
-                        const pct = Math.max(0, Math.min(100, data.progress || 0));
-                        if (pct !== lastPct) {
-                            lastPct = pct;
-                            lastChangeMs = Date.now();
-                        }
-                        if (barEl) barEl.style.width = pct + '%';
-                        if (pctEl) pctEl.textContent = pct + '%';
-                        strip.querySelector('[data-progress]')?.setAttribute('aria-valuenow', pct);
-                        updateOperationSteps(data.steps || []);
+                        updateProgress(data);
+                        updateSteps(data);
                         document.dispatchEvent(new CustomEvent('lifna:action-progress', {
                             detail: data
                         }));
-
-                        if (stepEl && data.message) {
-                            stepEl.textContent = data.message;
-                            stepWrap?.classList.remove('hidden');
-                        }
 
                         const queueNoteEl = strip.querySelector('[data-queue-note]');
                         if (queueNoteEl) {
@@ -325,7 +292,6 @@
 
                         const elapsedSec = Math.max(0, Math.floor((Date.now() - startedAt) / 1000));
                         if (elapsedEl) elapsedEl.textContent = formatElapsed(elapsedSec);
-                        if (shimmer) shimmer.style.opacity = (Date.now() - lastChangeMs) > 3000 && data.is_running ? '1' : '0';
                         const log = strip.querySelector('[data-log-preview]');
                         if (log && data.log && log.dataset.shown !== data.log) {
                             window.lifnaLog?.set(log.dataset.logId, data.log, 'streaming');

@@ -33,9 +33,8 @@
         'drupal_post_install' => 'Finish the Drupal install',
         'health_check' => 'Check the site responds',
     ];
-    // A deploy that stopped early records no steps of its own; the action that ran it knows how far it got.
-    $actionSteps = $steps->isEmpty() && $action && !$deployment->isInProgress() ? collect($action->steps ?? []) : collect();
-    $actionStatus = ['success' => 'done', 'running' => 'current'];
+    // A deploy that is running, or stopped early, records no steps of its own; the action that ran it knows how far it got.
+    $actionSteps = $steps->isEmpty() && $action ? collect($action->steps ?? []) : collect();
     $failedStep = $steps->firstWhere('status', 'failed');
     $envName = $deployment->environment ? app(\App\Services\SiteOverview::class)->environmentLabel($deployment->environment) : 'Environment removed';
     $who = $deployment->trigger === 'auto' ? 'Push' : ucfirst(str_replace('_', ' ', (string) $deployment->trigger));
@@ -97,7 +96,7 @@
 
     @if ($deployment->isInProgress() && $action)
         <div class="mb-6">
-            <x-live-action-strip :action="$action" :site="$site" :log="false" />
+            <x-live-action-strip :action="$action" :site="$site" :log="false" :steps="false" />
         </div>
     @endif
 
@@ -110,15 +109,16 @@
         @if ($steps->isNotEmpty() || $actionSteps->isNotEmpty())
             <div class="min-w-0 space-y-6">
                 <x-lifna::card title="Steps" :level="2">
-                    <x-lifna::timeline label="Deployment steps">
-                        @foreach ($steps as $step)
-                            <x-lifna::timeline-item :title="$stepNames[$step['step'] ?? ''] ?? ucfirst(str_replace('_', ' ', $step['step'] ?? 'Step'))" :status="$stepStatus[$step['status'] ?? ''] ?? 'warning'"
-                                :last="$loop->last">{{ ($step['status'] ?? '') === 'failed' && is_string($step['message'] ?? null) ? str($step['message'])->limit(120) : '' }}</x-lifna::timeline-item>
-                        @endforeach
-                        @foreach ($actionSteps as $step)
-                            <x-lifna::timeline-item :title="$step['label']" :status="$actionStatus[$step['status'] ?? ''] ?? ($step['status'] ?? 'pending')" :last="$loop->last" />
-                        @endforeach
-                    </x-lifna::timeline>
+                    @if ($actionSteps->isNotEmpty())
+                        @include('components.partials.action-steps')
+                    @else
+                        <x-lifna::timeline label="Deployment steps">
+                            @foreach ($steps as $step)
+                                <x-lifna::timeline-item :title="$stepNames[$step['step'] ?? ''] ?? ucfirst(str_replace('_', ' ', $step['step'] ?? 'Step'))" :status="$stepStatus[$step['status'] ?? ''] ?? 'warning'"
+                                    :last="$loop->last">{{ ($step['status'] ?? '') === 'failed' && is_string($step['message'] ?? null) ? str($step['message'])->limit(120) : '' }}</x-lifna::timeline-item>
+                            @endforeach
+                        </x-lifna::timeline>
+                    @endif
                 </x-lifna::card>
             </div>
         @endif

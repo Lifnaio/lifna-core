@@ -179,9 +179,11 @@ test('a running deploy shows its live steps in the list and on its own page', fu
         ->assertOk()
         ->assertSee($poll, false)
         ->assertSee('Applying database updates')
+        ->assertSee('data-action-steps="' . $action->id . '"', false)
         ->assertDontSee('data-operation-log', false);
     $this->actingAs($user)->getJson(route('actions.json', [$site->slug, $action->id]))
-        ->assertJson(['step_line' => 'Step 4 of 7: Applying database updates']);
+        ->assertJson(['step_line' => 'Step 4 of 7: Applying database updates'])
+        ->assertJsonPath('steps_html', fn (string $html): bool => str_contains($html, 'data-action-steps="' . $action->id . '"') && str_contains($html, 'aria-current="step"'));
 });
 
 test('a deploy that failed shows how far it got even though it recorded no steps', function (): void {

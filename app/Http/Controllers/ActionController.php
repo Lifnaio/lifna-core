@@ -65,6 +65,7 @@ class ActionController extends Controller
             'log' => $action->log,
             'metadata' => $action->metadata,
             'steps' => $action->steps ?? [],
+            'steps_html' => $action->steps ? view('components.partials.action-steps', ['action' => $action])->render() : null,
             'environment_name' => $action->environment?->name,
             'user_name' => $action->user?->name,
             'started_at_human' => $action->started_at?->diffForHumans(),
