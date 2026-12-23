@@ -12,6 +12,9 @@
     @vite('resources/css/app.css')
     <script src="https://code.iconify.design/iconify-icon/2.1.0/iconify-icon.min.js" defer></script>
     <x-lifna::theme-script />
+    @guest
+        <x-app-notifications />
+    @endguest
 </head>
 
 <body class="bg-canvas text-fg antialiased">

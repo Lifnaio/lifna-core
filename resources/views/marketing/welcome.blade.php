@@ -18,6 +18,9 @@
             background: #F8FAFC;
         }
     </style>
+    @guest
+        <x-app-notifications />
+    @endguest
 </head>
 
 @php

@@ -3,7 +3,11 @@
 namespace App\Providers;
 
 use App\Models\User;
+use App\Services\Notifications\PushDeviceService;
+use Illuminate\Auth\Events\Login;
+use Illuminate\Auth\Events\Logout;
 use Illuminate\Support\Facades\Blade;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\ServiceProvider;
 use Lifnaio\LifnaUi\LifnaUiServiceProvider;
@@ -54,6 +58,10 @@ class AppServiceProvider extends ServiceProvider
         foreach (LifnaUiServiceProvider::componentPaths() as $path) {
             Blade::anonymousComponentPath($path);
         }
+
+        // A device gets notifications only while its owner is signed in on it. Trouble here never stops a sign-in or sign-out.
+        Event::listen(Logout::class, fn (Logout $event) => $event->user instanceof User ? rescue(fn () => app(PushDeviceService::class)->pause(request(), $event->user)) : null);
+        Event::listen(Login::class, fn (Login $event) => $event->user instanceof User ? rescue(fn () => app(PushDeviceService::class)->resume(request(), $event->user)) : null);
 
         // Register model policies
         Gate::policy(\App\Models\Site::class, \App\Policies\SitePolicy::class);
