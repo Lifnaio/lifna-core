@@ -86,7 +86,7 @@ class ActionController extends Controller
     public function retry(\Illuminate\Http\Request $request, string $slug, Action $action)
     {
         $site = Site::where('slug', $slug)->firstOrFail();
-        $this->authorize('view', $site);
+        $this->authorize($action->type === 'deploy' ? 'deploy' : 'update', $site);
         abort_unless($action->site_id === $site->id, 404);
 
         if ($action->status !== 'failed') {
@@ -196,7 +196,7 @@ class ActionController extends Controller
     public function cancel(string $slug, Action $action)
     {
         $site = Site::where('slug', $slug)->firstOrFail();
-        $this->authorize('view', $site);
+        $this->authorize('update', $site);
         abort_unless($action->site_id === $site->id, 404);
 
         if (! $action->isRunning()) {

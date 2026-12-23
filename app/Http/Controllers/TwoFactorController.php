@@ -68,7 +68,7 @@ class TwoFactorController extends Controller
 
     public function continue(): RedirectResponse
     {
-        return redirect()->intended(route('dashboard'));
+        return redirect()->intended(route('sites.index'));
     }
 
     public function regenerateRecoveryCodes(Request $request): RedirectResponse

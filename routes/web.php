@@ -51,10 +51,10 @@ use App\Http\Controllers\WorkspaceController;
 use App\Services\MarketingPages;
 use Illuminate\Support\Facades\Route;
 
-// Marketing site — logged-in users go straight to their dashboard
+// Marketing site — signed-in people go straight to their sites
 Route::get('/', function () {
     if (auth()->check()) {
-        return redirect()->route('dashboard');
+        return redirect()->route('sites.index');
     }
 
     return view('marketing.welcome');
@@ -162,6 +162,7 @@ Route::middleware(['auth', 'not_blocked', 'password.safe', 'two_factor'])->group
     Route::post('/teams', [Teams\TeamController::class, 'store'])->name('teams.store');
     Route::post('/teams/switch/{team?}', [Teams\TeamController::class, 'switch'])->name('teams.switch');
     Route::get('/teams/{team:slug}', [Teams\TeamController::class, 'show'])->name('teams.show');
+    Route::get('/teams/{team:slug}/settings', [Teams\TeamController::class, 'settings'])->name('teams.settings');
     Route::patch('/teams/{team:slug}', [Teams\TeamController::class, 'update'])->name('teams.update');
     Route::delete('/teams/{team:slug}', [Teams\TeamController::class, 'destroy'])->name('teams.destroy');
     Route::patch('/teams/{team:slug}/members/{member}', [Teams\TeamMemberController::class, 'update'])->name('teams.members.update');
@@ -182,6 +183,7 @@ Route::middleware(['auth', 'not_blocked', 'password.safe', 'two_factor'])->group
     Route::get('/servers', [ServerController::class, 'index'])->name('servers.index');
     Route::get('/servers/create', [ServerController::class, 'create'])->name('servers.create');
     Route::post('/servers', [ServerController::class, 'store'])->middleware('throttle:10,1')->name('servers.store');
+    Route::get('/servers/{server}', [ServerController::class, 'show'])->name('servers.show');
     Route::delete('/servers/{server}', [ServerController::class, 'destroy'])->name('servers.destroy');
     Route::get('/servers/{server}/size', [ServerController::class, 'size'])->name('servers.size');
     Route::post('/servers/{server}/resize', [ServerController::class, 'resize'])->middleware('throttle:10,1')->name('servers.resize');
@@ -207,6 +209,7 @@ Route::middleware(['auth', 'not_blocked', 'password.safe', 'two_factor'])->group
     // Sites
     Route::get('/sites', [SiteController::class, 'index'])->name('sites.index');
     Route::get('/sites/create', [SiteController::class, 'create'])->name('sites.create');
+    Route::view('/sites/migrate', 'sites.migrate')->name('sites.migrate');
     Route::post('/sites', [SiteController::class, 'store'])->name('sites.store');
     // Site tasks are hidden until the feature is ready; flip LIFNA_SITE_TASKS_ENABLED to restore.
     Route::middleware('feature:site_tasks')->group(function (): void {
@@ -222,6 +225,7 @@ Route::middleware(['auth', 'not_blocked', 'password.safe', 'two_factor'])->group
     Route::patch('/sites/{slug}/settings/team', [Teams\SiteTeamController::class, 'update'])->name('sites.team.update');
     Route::get('/sites/{slug}/usage', [App\Http\Controllers\SiteUsageController::class, 'show'])->name('sites.usage');
     Route::get('/sites/{slug}/radar', [App\Http\Controllers\SiteRadarController::class, 'show'])->name('sites.radar');
+    Route::get('/sites/{slug}/domains', [SiteController::class, 'domains'])->name('sites.domains');
     Route::post('/sites/{slug}/domain', [SiteController::class, 'addDomain'])->name('sites.domain');
     Route::post('/sites/{slug}/domain/verify', [SiteController::class, 'verifyDomain'])->name('sites.domain.verify');
     Route::post('/sites/{slug}/domains/{domain}/verify', [SiteController::class, 'verifySiteDomain'])->name('sites.domains.verify');
@@ -262,9 +266,17 @@ Route::middleware(['auth', 'not_blocked', 'password.safe', 'two_factor'])->group
     Route::get('/sites/{slug}/env-vars/{key}/reveal', [SiteController::class, 'revealEnvVar'])->name('sites.reveal-env-var');
     Route::delete('/sites/{slug}/env-vars/{key}', [SiteController::class, 'deleteEnvVar'])->name('sites.delete-env-var');
     Route::put('/sites/{slug}/build-steps', [SiteController::class, 'updateBuildSteps'])->name('sites.build-steps.update');
+    Route::get('/sites/{slug}/settings/workers/new', [App\Http\Controllers\SiteWorkerFormController::class, 'createWorker'])->name('sites.workers.create');
+    Route::get('/sites/{slug}/settings/jobs/new', [App\Http\Controllers\SiteWorkerFormController::class, 'createJob'])->name('sites.jobs.create');
+    Route::get('/sites/{slug}/settings/workers/{worker}/edit', [App\Http\Controllers\SiteWorkerFormController::class, 'edit'])->whereNumber('worker')->name('sites.workers.edit');
+    Route::get('/sites/{slug}/settings/workers/{worker}', [App\Http\Controllers\SiteWorkerController::class, 'show'])->whereNumber('worker')->name('sites.workers.show');
+    Route::get('/sites/{slug}/settings/jobs/next-runs', [App\Http\Controllers\SiteWorkerFormController::class, 'nextRuns'])->name('sites.jobs.next-runs');
+    Route::get('/sites/{slug}/settings/jobs/lifna-cron', [App\Http\Controllers\SiteWorkerController::class, 'lifnaCron'])->name('sites.jobs.lifna-cron');
+    Route::put('/sites/{slug}/settings/build', [SiteController::class, 'updateBuildSettings'])->name('sites.build-settings.update');
     Route::delete('/sites/{slug}', [SiteController::class, 'destroy'])->name('sites.destroy');
 
     // Environments
+    Route::get('/sites/{slug}/environments', [SiteController::class, 'environments'])->name('sites.environments');
     Route::post('/sites/{slug}/environments/develop', [EnvironmentController::class, 'createDevelop'])->name('environments.create-develop');
     Route::post('/sites/{slug}/environments/preview', [EnvironmentController::class, 'createPreview'])->name('environments.create-preview');
     Route::get('/sites/{slug}/environments/{envSlug}/open', [EnvironmentController::class, 'open'])->name('environments.open');
@@ -292,6 +304,7 @@ Route::middleware(['auth', 'not_blocked', 'password.safe', 'two_factor'])->group
     Route::post('/sites/{slug}/environments/{envSlug}/workers', [EnvironmentWorkerController::class, 'store'])->name('environments.workers.store');
     Route::put('/sites/{slug}/environments/{envSlug}/workers/{worker}', [EnvironmentWorkerController::class, 'update'])->whereNumber('worker')->name('environments.workers.update');
     Route::delete('/sites/{slug}/environments/{envSlug}/workers/{worker}', [EnvironmentWorkerController::class, 'destroy'])->whereNumber('worker')->name('environments.workers.destroy');
+    Route::post('/sites/{slug}/environments/{envSlug}/workers/{worker}/run', [App\Http\Controllers\SiteWorkerController::class, 'run'])->whereNumber('worker')->middleware('throttle:10,1')->name('environments.workers.run');
     Route::get('/sites/{slug}/environments/{envSlug}/env-vars', [EnvironmentController::class, 'envVars'])->name('environments.env-vars');
     Route::post('/sites/{slug}/environments/{envSlug}/env-vars', [EnvironmentController::class, 'setEnvVar'])->name('environments.set-env-var');
     Route::get('/sites/{slug}/environments/{envSlug}/env-vars/export', [EnvironmentController::class, 'exportEnvVars'])->name('environments.export-env-vars');
@@ -309,6 +322,7 @@ Route::middleware(['auth', 'not_blocked', 'password.safe', 'two_factor'])->group
     // Deployments
     Route::get('/sites/{slug}/deployments', [DeploymentController::class, 'index'])->name('deployments.index');
     Route::get('/sites/{slug}/deployments/{deployment}', [DeploymentController::class, 'show'])->name('deployments.show');
+    Route::get('/sites/{slug}/deployments/{deployment}/log', [DeploymentController::class, 'log'])->name('deployments.log');
     Route::get('/sites/{slug}/actions', [ActionController::class, 'index'])->name('actions.index');
     Route::get('/sites/{slug}/actions/{action}', [ActionController::class, 'show'])->name('actions.show');
     Route::get('/sites/{slug}/actions/{action}/json', [ActionController::class, 'showJson'])->name('actions.json');
@@ -320,6 +334,7 @@ Route::middleware(['auth', 'not_blocked', 'password.safe', 'two_factor'])->group
     Route::post('/sites/{slug}/environments/{envSlug}/deploy-mode', [DeploymentController::class, 'setDeployMode'])->name('deployments.deploy-mode');
 
     // Backups
+    Route::get('/sites/{slug}/backups', [BackupController::class, 'site'])->name('sites.backups');
     Route::get('/sites/{slug}/environments/{envSlug}/backups', [BackupController::class, 'index'])->name('backups.index');
     Route::post('/sites/{slug}/environments/{envSlug}/backups', [BackupController::class, 'store'])->name('backups.store');
     Route::post('/sites/{slug}/backups/{backup}/restore', [BackupController::class, 'restore'])->name('backups.restore');

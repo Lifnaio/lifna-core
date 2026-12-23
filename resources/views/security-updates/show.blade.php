@@ -22,31 +22,28 @@
             default => 'purple',
         };
         $statusPill = fn(?string $status) => match ($status) {
-            'passed' => 'bg-emerald-100 text-emerald-800',
-            'needs_review' => 'bg-amber-100 text-amber-900',
-            'failed', 'error' => 'bg-rose-100 text-rose-800',
-            default => 'bg-slate-100 text-slate-700',
+            'passed' => 'bg-success-soft text-success-fg',
+            'needs_review' => 'bg-warning-soft text-warning-fg',
+            'failed', 'error' => 'bg-danger-soft text-danger-fg',
+            default => 'bg-subtle text-fg-muted',
         };
     @endphp
-    <x-page-header :title="'Security update run #' . $task->id" icon="lucide:shield-check" :breadcrumbs="[
+    <x-page-header :title="'Security update run #' . $task->id" :breadcrumbs="[
         ['label' => $site->name, 'url' => route('sites.show', $site->slug)],
         ['label' => 'Security', 'url' => route('security-updates.index', $site->slug)],
         ['label' => 'Run #' . $task->id],
     ]" />
     <div class="space-y-4">
         @if ($majorUpgrades = $task->majorUpgrades())
-            <div class="rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900" data-major-upgrade>
-                <div class="flex items-center gap-2 font-semibold">
-                    <iconify-icon icon="lucide:triangle-alert"></iconify-icon> Major version upgrade: review carefully
-                </div>
-                <p class="mt-1">Only a new major version fixes this advisory, so Lifna changed composer.json and upgraded:</p>
+            <x-alert tone="warning" :live="false" title="Major version upgrade: review carefully" data-major-upgrade>
+                <p>Only a new major version fixes this advisory, so Lifna changed composer.json and upgraded:</p>
                 <ul class="mt-2 list-disc pl-5">
                     @foreach ($majorUpgrades as $upgrade)
                         <li>{{ $upgrade }}</li>
                     @endforeach
                 </ul>
                 <p class="mt-2">Check the package's upgrade notes and test the features that use it. Lifna will not merge this automatically.</p>
-            </div>
+            </x-alert>
         @endif
 
         <x-card padding="p-5" data-pilot-summary>
@@ -54,10 +51,10 @@
                 <div class="min-w-0 space-y-2">
                     <div class="flex flex-wrap items-center gap-2">
                         <x-badge :tone="$stateTone">{{ str($task->state->value)->headline() }}</x-badge>
-                        <span class="truncate font-mono text-sm font-semibold text-slate-900">{{ $task->packageSummary() }}</span>
+                        <span class="truncate font-mono text-sm font-semibold text-fg">{{ $task->packageSummary() }}</span>
                     </div>
                     @if ($findings->isNotEmpty())
-                        <div class="flex flex-wrap items-center gap-1.5 text-xs text-slate-500">
+                        <div class="flex flex-wrap items-center gap-1.5 text-xs text-fg-muted">
                             @foreach ($task->severityCounts() as $severity => $count)
                                 <x-badge class="!px-2 !py-0.5" :tone="$severityTones[$severity] ?? 'neutral'">{{ $count }} {{ $severity }}</x-badge>
                             @endforeach
@@ -94,20 +91,20 @@
                         title="{{ $stage['label'] }}{{ $stage['at'] ? ' · started ' . $stage['at']->toDayDateTimeString() : '' }}">
                         <span @class([
                             'h-1 rounded-full',
-                            'bg-emerald-500' => $stage['status'] === 'done',
-                            'bg-purple-600' => $stage['status'] === 'current',
-                            'bg-amber-500' => $stage['status'] === 'stopped',
-                            'bg-slate-200' => $stage['status'] === 'pending',
+                            'bg-success-solid' => $stage['status'] === 'done',
+                            'bg-accent-solid' => $stage['status'] === 'current',
+                            'bg-warning-solid' => $stage['status'] === 'stopped',
+                            'bg-subtle-active' => $stage['status'] === 'pending',
                         ])></span>
                         <span class="flex items-center gap-1.5 text-xs">
                             <x-pilot.stage-icon class="text-sm" :status="$stage['status']" />
-                            <span class="{{ $stage['status'] === 'pending' ? 'text-slate-400' : 'font-medium text-slate-800' }}">{{ $stage['short'] }}</span>
+                            <span class="{{ $stage['status'] === 'pending' ? 'text-fg-subtle' : 'font-medium text-fg' }}">{{ $stage['short'] }}</span>
                         </span>
                     </li>
                 @endforeach
             </ol>
             @if ($activeStage)
-                <p class="mt-2 text-xs text-slate-500">
+                <p class="mt-2 text-xs text-fg-muted">
                     {{ $activeStage['status'] === 'stopped' ? 'Stopped at' : 'Now' }}: {{ $activeStage['label'] }}
                     @if ($activeStage['at'])
                         · started {{ $activeStage['at']->diffForHumans() }}
@@ -116,41 +113,41 @@
             @endif
 
             @if ($task->state === \App\Enums\PilotTaskState::Failed)
-                <p class="mt-4 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">The last attempt failed. Lifna retries automatically (attempt
+                <x-alert tone="warning" :live="false" class="mt-4">The last attempt failed. Lifna retries automatically (attempt
                     {{ $task->repair_attempts }} of
-                    {{ \App\Models\PilotTask::MAX_REPAIR_ATTEMPTS }}).</p>
+                    {{ \App\Models\PilotTask::MAX_REPAIR_ATTEMPTS }}).</x-alert>
             @endif
 
             @if ($latestEvent)
-                <details class="group mt-4 rounded-lg bg-slate-50 px-3 py-2 text-sm" data-pilot-latest>
+                <details class="group mt-4 rounded-control bg-subtle px-3 py-2 text-sm" data-pilot-latest>
                     <summary class="flex cursor-pointer list-none items-start gap-2 [&::-webkit-details-marker]:hidden">
-                        <iconify-icon icon="lucide:activity" class="mt-0.5 flex-shrink-0 text-slate-400"></iconify-icon>
+                        <iconify-icon icon="lucide:activity" class="mt-0.5 flex-shrink-0 text-fg-subtle"></iconify-icon>
                         <span class="min-w-0 flex-1">
-                            <span class="text-xs text-slate-500">Latest activity · <span
+                            <span class="text-xs text-fg-muted">Latest activity · <span
                                     data-pilot-latest-at>{{ $latestEvent->created_at?->diffForHumans() }}</span></span>
-                            <span class="mt-0.5 block whitespace-pre-line break-words text-slate-700 line-clamp-2 group-open:line-clamp-none"
+                            <span class="mt-0.5 block whitespace-pre-line break-words text-fg-muted line-clamp-2 group-open:line-clamp-none"
                                 data-pilot-latest-message>{{ $latestEvent->message }}</span>
                         </span>
                         <iconify-icon icon="lucide:chevron-down"
-                            class="mt-0.5 flex-shrink-0 text-slate-400 transition-transform group-open:rotate-180"></iconify-icon>
+                            class="mt-0.5 flex-shrink-0 text-fg-subtle transition-transform group-open:rotate-180"></iconify-icon>
                     </summary>
                 </details>
             @endif
 
-            <dl class="mt-4 grid gap-x-6 gap-y-2 border-t border-slate-100 pt-4 text-sm sm:grid-cols-2 lg:grid-cols-4">
+            <dl class="mt-4 grid gap-x-6 gap-y-2 border-t border-line pt-4 text-sm sm:grid-cols-2 lg:grid-cols-4">
                 <div class="min-w-0">
-                    <dt class="text-xs text-slate-500">Branch</dt>
+                    <dt class="text-xs text-fg-muted">Branch</dt>
                     <dd class="truncate font-mono text-xs" title="{{ $task->branch }}">{{ $task->branch ?: 'Not created yet' }}</dd>
                 </div>
                 <div>
-                    <dt class="text-xs text-slate-500">CI</dt>
+                    <dt class="text-xs text-fg-muted">CI</dt>
                     <dd>{{ str($task->ci_status ?: 'not started')->headline() }}</dd>
                 </div>
                 <div>
-                    <dt class="text-xs text-slate-500">Preview</dt>
+                    <dt class="text-xs text-fg-muted">Preview</dt>
                     <dd>
                         @if ($task->environment?->status === 'active' && $task->environment?->url)
-                            <a class="text-purple-700 hover:text-purple-900" href="{{ $task->environment->url }}">Open environment</a>
+                            <a class="text-accent-fg hover:text-accent-fg" href="{{ $task->environment->url }}">Open environment</a>
                         @elseif ($task->environment)
                             {{ $task->environment->status === 'paused' ? 'Inactive' : str($task->environment->status)->headline() }}
                         @else
@@ -159,28 +156,28 @@
                     </dd>
                 </div>
                 <div>
-                    <dt class="text-xs text-slate-500">Production</dt>
+                    <dt class="text-xs text-fg-muted">Production</dt>
                     <dd>{{ $task->state === \App\Enums\PilotTaskState::Resolved ? 'Merged' : 'Not deployed' }}</dd>
                 </div>
             </dl>
             @if ($task->environment && $task->environment->status !== 'active')
-                <p class="mt-3 text-xs text-slate-500">Previews stay inactive after preparation. You can review and merge the code without starting a preview.
+                <p class="mt-3 text-xs text-fg-muted">Previews stay inactive after preparation. You can review and merge the code without starting a preview.
                 </p>
             @endif
         </x-card>
 
-        <x-card title="Advisories" padding="p-0" data-pilot-advisories>
+        <x-card :level="2" title="Advisories" padding="p-0" data-pilot-advisories>
             @if ($findings->isEmpty())
-                <p class="px-5 pb-5 text-sm text-slate-500">No advisories are linked to this run.</p>
+                <p class="px-5 pb-5 text-sm text-fg-muted">No advisories are linked to this run.</p>
             @else
-                <ul class="divide-y divide-slate-100 border-t border-slate-100">
+                <ul class="divide-y divide-line border-t border-line">
                     @foreach ($packages as $package => $packageFindings)
                         @php($first = $packageFindings->first())
                         <li class="grid gap-2 px-5 py-3 text-sm sm:grid-cols-[minmax(0,14rem)_minmax(0,1fr)] sm:items-start"
                             data-pilot-package="{{ $package }}">
                             <div class="min-w-0">
-                                <p class="truncate font-mono text-xs font-semibold text-slate-900" title="{{ $package }}">{{ $package }}</p>
-                                <p class="text-xs text-slate-500">
+                                <p class="truncate font-mono text-xs font-semibold text-fg" title="{{ $package }}">{{ $package }}</p>
+                                <p class="text-xs text-fg-muted">
                                     @if ($first->installed_version)
                                         {{ $first->installed_version }} →
                                     @endif
@@ -206,75 +203,76 @@
             @endif
         </x-card>
 
-        <x-card title="Review details" padding="p-0">
-            <div class="divide-y divide-slate-100 border-t border-slate-100">
+        <x-card :level="2" title="Review details" padding="p-0">
+            <div class="divide-y divide-line border-t border-line">
                 <details class="group" data-pilot-code-changes>
-                    <summary class="flex cursor-pointer list-none items-center gap-3 px-5 py-3 text-sm hover:bg-slate-50 [&::-webkit-details-marker]:hidden">
-                        <iconify-icon icon="lucide:file-diff" class="text-slate-500"></iconify-icon>
-                        <span class="flex-1 font-medium text-slate-900">Code changes</span>
+                    <summary class="flex cursor-pointer list-none items-center gap-3 px-5 py-3 text-sm hover:bg-subtle [&::-webkit-details-marker]:hidden">
+                        <iconify-icon icon="lucide:file-diff" class="text-fg-muted"></iconify-icon>
+                        <span class="flex-1 font-medium text-fg">Code changes</span>
                         @if ($codeChanges?->reference_url)
-                            <a class="inline-flex items-center gap-1 text-xs font-semibold text-purple-700 hover:text-purple-900"
+                            <a class="inline-flex items-center gap-1 text-xs font-semibold text-accent-fg hover:text-accent-fg"
                                 href="{{ $codeChanges->reference_url }}">
                                 <iconify-icon icon="lucide:git-compare"></iconify-icon> View full diff
                             </a>
                         @endif
-                        <iconify-icon icon="lucide:chevron-down" class="text-slate-400 transition-transform group-open:rotate-180"></iconify-icon>
+                        <iconify-icon icon="lucide:chevron-down" class="text-fg-subtle transition-transform group-open:rotate-180"></iconify-icon>
                     </summary>
                     <div class="px-5 pb-4">
                         @if ($codeChanges)
-                            <pre class="max-h-80 overflow-auto rounded-lg bg-slate-950 p-4 text-xs leading-5 text-slate-100">{{ $codeChanges->output }}</pre>
+                            <x-lifna::log-viewer :log="(string) $codeChanges->output" source="Code changes" filename="code-changes.diff" max-height="max-h-80" highlight="none"
+                                :line-numbers="false" />
                         @else
-                            <p class="text-sm text-slate-500">Code change summary has not been captured yet.</p>
+                            <p class="text-sm text-fg-muted">Code change summary has not been captured yet.</p>
                         @endif
                     </div>
                 </details>
                 <details class="group" data-pilot-config-changes @if (in_array($configChanges?->status, ['needs_review', 'failed', 'error'], true)) open @endif>
-                    <summary class="flex cursor-pointer list-none items-center gap-3 px-5 py-3 text-sm hover:bg-slate-50 [&::-webkit-details-marker]:hidden">
-                        <iconify-icon icon="lucide:settings-2" class="text-slate-500"></iconify-icon>
-                        <span class="flex-1 font-medium text-slate-900">Drupal config changes</span>
+                    <summary class="flex cursor-pointer list-none items-center gap-3 px-5 py-3 text-sm hover:bg-subtle [&::-webkit-details-marker]:hidden">
+                        <iconify-icon icon="lucide:settings-2" class="text-fg-muted"></iconify-icon>
+                        <span class="flex-1 font-medium text-fg">Drupal config changes</span>
                         <span class="rounded-full px-2 py-0.5 text-xs font-semibold {{ $statusPill($configChanges?->status) }}">
                             {{ $configChanges ? str($configChanges->status)->headline() : 'Not run' }}
                         </span>
-                        <iconify-icon icon="lucide:chevron-down" class="text-slate-400 transition-transform group-open:rotate-180"></iconify-icon>
+                        <iconify-icon icon="lucide:chevron-down" class="text-fg-subtle transition-transform group-open:rotate-180"></iconify-icon>
                     </summary>
                     <div class="px-5 pb-4">
-                        <p class="mb-2 text-xs text-slate-500">Lifna checks whether the dependency update leaves active configuration different from exported
+                        <p class="mb-2 text-xs text-fg-muted">Lifna checks whether the dependency update leaves active configuration different from exported
                             config.</p>
                         @if ($configChanges)
-                            <pre class="max-h-80 overflow-auto rounded-lg bg-slate-50 p-4 text-xs leading-5 text-slate-700">{{ $configChanges->output }}</pre>
+                            <x-lifna::log-viewer :log="(string) $configChanges->output" source="Drupal config check" filename="config-check.log" max-height="max-h-80" />
                         @else
-                            <p class="text-sm text-slate-500">Drupal config change check has not run yet.</p>
+                            <p class="text-sm text-fg-muted">Drupal config change check has not run yet.</p>
                         @endif
                     </div>
                 </details>
                 <details class="group" data-pilot-validation @if ($failedChecks > 0) open @endif>
-                    <summary class="flex cursor-pointer list-none items-center gap-3 px-5 py-3 text-sm hover:bg-slate-50 [&::-webkit-details-marker]:hidden">
-                        <iconify-icon icon="lucide:list-checks" class="text-slate-500"></iconify-icon>
-                        <span class="flex-1 font-medium text-slate-900">Validation</span>
-                        <span class="text-xs text-slate-500">
+                    <summary class="flex cursor-pointer list-none items-center gap-3 px-5 py-3 text-sm hover:bg-subtle [&::-webkit-details-marker]:hidden">
+                        <iconify-icon icon="lucide:list-checks" class="text-fg-muted"></iconify-icon>
+                        <span class="flex-1 font-medium text-fg">Validation</span>
+                        <span class="text-xs text-fg-muted">
                             @if ($checks->isEmpty())
                                 Not started
                             @else
                                 {{ $checks->where('status', 'passed')->count() }} of {{ $checks->count() }} passed
                                 @if ($failedChecks > 0)
-                                    · <span class="font-semibold text-rose-700">{{ $failedChecks }} failed</span>
+                                    · <span class="font-semibold text-danger-fg">{{ $failedChecks }} failed</span>
                                 @endif
                                 @if ($reviewChecks > 0)
-                                    · <span class="font-semibold text-amber-800">{{ $reviewChecks }} to review</span>
+                                    · <span class="font-semibold text-warning-fg">{{ $reviewChecks }} to review</span>
                                 @endif
                             @endif
                         </span>
-                        <iconify-icon icon="lucide:chevron-down" class="text-slate-400 transition-transform group-open:rotate-180"></iconify-icon>
+                        <iconify-icon icon="lucide:chevron-down" class="text-fg-subtle transition-transform group-open:rotate-180"></iconify-icon>
                     </summary>
                     <div class="px-5 pb-4">
                         @forelse ($checks as $validation)
-                            <div class="flex items-center justify-between gap-3 border-b border-slate-100 py-2 text-sm last:border-0">
+                            <div class="flex items-center justify-between gap-3 border-b border-line py-2 text-sm last:border-0">
                                 <span>{{ $validation->name ?: str($validation->type)->headline() }}</span>
                                 <span
                                     class="rounded-full px-2 py-0.5 text-xs font-semibold {{ $statusPill($validation->status) }}">{{ str($validation->status)->headline() }}</span>
                             </div>
                         @empty
-                            <p class="text-sm text-slate-500">Validation has not started.</p>
+                            <p class="text-sm text-fg-muted">Validation has not started.</p>
                         @endforelse
                     </div>
                 </details>
@@ -308,9 +306,9 @@
                                 }
                             }
                         } catch (error) {}
-                        setTimeout(poll, 10000);
+                        window.lifnaWhenAwake(poll, 10000);
                     };
-                    setTimeout(poll, 10000);
+                    window.lifnaWhenAwake(poll, 10000);
                 })();
             </script>
         @endif

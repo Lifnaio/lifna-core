@@ -42,7 +42,8 @@ class SecureResponseHeaders
         ]));
 
         // Previews and staging serve real-looking pages; header as well as meta tag so non-HTML responses are covered too.
-        if (! app(MarketingPages::class)->isCanonicalHost($request->getHost())) {
+        // A demo install has already set a stricter value, which stays.
+        if (! $response->headers->has('X-Robots-Tag') && ! app(MarketingPages::class)->isCanonicalHost($request->getHost())) {
             $response->headers->set('X-Robots-Tag', 'noindex, nofollow');
         }
 

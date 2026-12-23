@@ -143,7 +143,7 @@ class PreviewStatusReporter
         });
 
         if (in_array($state['key'], ['creating', 'deploying', 'failed', 'ready'], true)) {
-            $settingsUrl = route('environments.settings', ['slug' => $site->slug, 'envSlug' => $env->slug]);
+            $settingsUrl = route('environments.show', ['slug' => $site->slug, 'envSlug' => $env->slug]) . '#settings';
             $lines[] = '';
             $lines[] = '> The environment and its database are removed when this pull request is merged.';
             $lines[] = "> You can manage it in the [environment settings]({$settingsUrl}).";

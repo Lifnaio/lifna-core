@@ -1,45 +1,46 @@
-<x-guest-layout title="Sign in to Lifna" subtitle="Welcome back">
+<x-guest-layout title="Sign in to Lifna Cloud">
     @if (config('lifna.github.client_id') && config('lifna.github.client_secret'))
-        <x-button :href="route('github.connect', ['return_to' => 'dashboard'])" variant="secondary" icon="lucide:github" class="w-full justify-center">
+        <x-lifna::button :href="route('github.connect', ['return_to' => 'sites.index'])" variant="secondary" class="w-full"><x-lifna::brand-logo brand="github" size="sm" class="-ml-0.5" />
             Continue with GitHub
-        </x-button>
+        </x-lifna::button>
 
-        <div class="my-5 flex items-center gap-3 text-xs font-semibold uppercase text-slate-400">
-            <span class="h-px flex-1 bg-slate-200"></span>
-            <span>Email</span>
-            <span class="h-px flex-1 bg-slate-200"></span>
+        <div class="my-5 flex items-center gap-3 text-xs text-fg-subtle">
+            <span class="h-px flex-1 bg-line"></span>
+            <span>or with your email</span>
+            <span class="h-px flex-1 bg-line"></span>
         </div>
     @endif
 
     <form method="POST" action="{{ route('login.post') }}" class="space-y-4">
-        @csrf
         <div>
-            <label for="email" class="block text-sm font-medium text-slate-700 mb-1">Email address</label>
-            <input id="email" name="email" type="email" autocomplete="email" required value="{{ old('email') }}"
-                class="block w-full rounded-lg border-slate-300 shadow-sm focus:border-purple-700 focus:ring-purple-700 text-sm">
+            <x-lifna::label for="email">Email address</x-lifna::label>
+            <x-lifna::input id="email" name="email" type="email" autocomplete="email" required :value="old('email')" :invalid="$errors->has('email')" />
         </div>
 
         <div>
-            <div class="mb-1 flex items-center justify-between gap-3">
-                <label for="password" class="block text-sm font-medium text-slate-700">Password</label>
-                <a href="{{ route('password.request') }}" class="text-xs font-semibold text-purple-700 hover:text-purple-900">Reset password</a>
+            <div class="flex items-baseline justify-between gap-3">
+                <x-lifna::label for="password">Password</x-lifna::label>
+                <x-lifna::link :href="route('password.request')" class="text-xs">Forgotten it?</x-lifna::link>
             </div>
-            <input id="password" name="password" type="password" autocomplete="current-password" required
-                class="block w-full rounded-lg border-slate-300 shadow-sm focus:border-purple-700 focus:ring-purple-700 text-sm">
+            <x-lifna::password-input id="password" autocomplete="current-password" required />
         </div>
 
-        <label class="flex items-center gap-2 text-sm">
-            <input type="checkbox" name="remember" class="rounded border-slate-300 text-purple-700 focus:ring-purple-700">
-            <span class="text-slate-700">Remember me</span>
-        </label>
+        <x-lifna::checkbox name="remember" value="1" label="Keep me signed in on this device" />
 
-        <x-button variant="primary" class="w-full justify-center" iconRight="lucide:arrow-right">Sign in</x-button>
+        <x-lifna::button class="w-full">Sign in</x-lifna::button>
+        @csrf
     </form>
 
-    <p class="mt-6 text-center text-sm text-slate-600">
-        Lifna is in early access.
-        <a href="{{ route('register') }}" class="font-semibold text-purple-700 hover:text-purple-900">Create an account</a>
-        or
-        <a href="{{ route('interest.create') }}" class="font-semibold text-purple-700 hover:text-purple-900">Register interest</a>
-    </p>
+    @if (\App\Services\Demo\DemoMode::registrationOpen())
+        <x-slot:footer>
+            New to Lifna?
+            <x-lifna::link :href="route('register')">Create an account</x-lifna::link>
+            or
+            <x-lifna::link :href="route('interest.create')">register interest</x-lifna::link>
+        </x-slot:footer>
+    @else
+        <x-slot:footer>
+            {{ 'This is a preview. Sign in with one of the test accounts listed in its deploy log.' }}
+        </x-slot:footer>
+    @endif
 </x-guest-layout>

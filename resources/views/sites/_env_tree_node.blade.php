@@ -27,8 +27,8 @@
 
 <div class="relative {{ $depth > 0 ? 'pl-7' : '' }}">
     @if ($depth > 0)
-        <span class="absolute left-0 top-0 w-px bg-slate-200 {{ $isLast ? 'h-7' : 'bottom-0' }}"></span>
-        <span class="absolute left-0 top-7 h-px w-5 bg-slate-200"></span>
+        <span class="absolute left-0 top-0 w-px bg-subtle-active {{ $isLast ? 'h-7' : 'bottom-0' }}"></span>
+        <span class="absolute left-0 top-7 h-px w-5 bg-subtle-active"></span>
     @endif
 
     @include('sites._env_row', [
@@ -59,16 +59,16 @@
 
             @if ($inactiveBranchChildren->isNotEmpty())
                 <div class="relative pl-7">
-                    <span class="absolute left-0 top-0 h-7 w-px bg-slate-200"></span>
-                    <span class="absolute left-0 top-7 h-px w-5 bg-slate-200"></span>
-                    <details data-inactive-branches class="group/inactive rounded-xl border border-dashed border-slate-300 bg-slate-50">
+                    <span class="absolute left-0 top-0 h-7 w-px bg-subtle-active"></span>
+                    <span class="absolute left-0 top-7 h-px w-5 bg-subtle-active"></span>
+                    <details data-inactive-branches class="group/inactive rounded-card border border-dashed border-line-control bg-subtle">
                         <summary
-                            class="flex cursor-pointer list-none items-center gap-2 rounded-xl px-4 py-3 text-sm text-slate-600 hover:bg-white focus:outline-none focus-visible:ring-2 focus-visible:ring-purple-500/30 [&::-webkit-details-marker]:hidden">
-                            <iconify-icon icon="lucide:chevron-right" class="text-slate-400 transition-transform group-open/inactive:rotate-90"></iconify-icon>
-                            <iconify-icon icon="lucide:git-branch" class="text-slate-400"></iconify-icon>
-                            <span class="font-medium text-slate-700">{{ $inactiveBranchChildren->count() }} unprovisioned
+                            class="flex cursor-pointer list-none items-center gap-2 rounded-card px-4 py-3 text-sm text-fg-muted hover:bg-surface focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/30 [&::-webkit-details-marker]:hidden">
+                            <iconify-icon icon="lucide:chevron-right" class="text-fg-subtle transition-transform group-open/inactive:rotate-90"></iconify-icon>
+                            <iconify-icon icon="lucide:git-branch" class="text-fg-subtle"></iconify-icon>
+                            <span class="font-medium text-fg-muted">{{ $inactiveBranchChildren->count() }} unprovisioned
                                 {{ \Illuminate\Support\Str::plural('branch', $inactiveBranchChildren->count()) }}</span>
-                            <span class="text-xs text-slate-500">on GitHub, not running as environments</span>
+                            <span class="text-xs text-fg-muted">on GitHub, not running as environments</span>
                         </summary>
                         <div class="space-y-3 px-3 pb-3">
                             @foreach ($inactiveBranchChildren as $branch)

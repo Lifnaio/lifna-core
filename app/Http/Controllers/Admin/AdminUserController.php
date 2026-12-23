@@ -19,14 +19,24 @@ use Spatie\Permission\Models\Role;
 
 class AdminUserController extends Controller
 {
-    public function index(): View
+    public function index(Request $request): View
     {
+        $search = mb_substr(trim($request->string('q')->toString()), 0, 100);
+        $status = $request->string('status')->toString();
+
         $users = User::withCount('sites')
             ->with(['ownedAgency', 'agencies'])
+            ->when($search !== '', fn ($query) => $query->where(fn ($inner) => $inner
+                ->where('name', 'like', '%' . $search . '%')
+                ->orWhere('email', 'like', '%' . $search . '%')))
+            ->when($status === 'active', fn ($query) => $query->whereNull('blocked_at'))
+            ->when($status === 'blocked', fn ($query) => $query->whereNotNull('blocked_at'))
+            ->when($status === 'no-2fa', fn ($query) => $query->whereNull('two_factor_confirmed_at'))
             ->latest()
-            ->paginate(25);
+            ->paginate(25)
+            ->withQueryString();
 
-        return view('admin.users.index', ['users' => $users]);
+        return view('admin.users.index', ['users' => $users, 'search' => $search, 'status' => $status]);
     }
 
     public function store(Request $request, PasswordPolicy $passwordPolicy): RedirectResponse

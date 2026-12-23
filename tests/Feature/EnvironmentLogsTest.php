@@ -140,7 +140,7 @@ test('the cron log points to workers when nothing is scheduled', function (): vo
         ->get(route('environments.drupal-logs', [$site->slug, $env->slug, 'log' => 'cron']))
         ->assertOk()
         ->assertSee('No scheduled jobs')
-        ->assertSee(route('environments.workers', [$site->slug, $env->slug]), false);
+        ->assertSee(route('sites.settings', [$site->slug, 'tab' => 'workers', 'env' => $env->slug]));
 });
 
 test('the deploy log shows the latest deploy and links earlier ones', function (): void {
@@ -170,4 +170,25 @@ test('other people cannot read an environment\'s logs', function (): void {
     $this->actingAs(User::factory()->create(['account_type' => 'customer']))
         ->get(route('environments.drupal-logs', [$site->slug, $env->slug, 'log' => 'access']))
         ->assertForbidden();
+});
+
+test('logs are a view of the site\'s Monitoring page with the environment picker', function (): void {
+    [$user, $site, $env] = logsEnvironment();
+    Environment::factory()->for($site)->create(['name' => 'develop', 'slug' => 'develop', 'type' => 'development', 'source_environment_id' => $env->id]);
+
+    $html = (string) $this->actingAs($user)
+        ->get(route('environments.drupal-logs', [$site->slug, $env->slug, 'log' => 'cron']))
+        ->assertOk()
+        ->assertSee('Monitoring')
+        ->assertSee('aria-label="Monitoring views"', false)
+        ->assertSee('data-environment-picker', false)
+        ->assertSee('<option value="develop"', false)
+        ->assertDontSee('aria-label="Environment sections"', false)
+        ->getContent();
+
+    expect($html)->toMatch('/aria-current="page"[^>]*>\s*Logs/');
+
+    $this->actingAs($user)
+        ->get(route('environments.drupal-logs', [$site->slug, $env->slug, 'env' => 'develop', 'log' => 'cron']))
+        ->assertRedirect(route('environments.drupal-logs', [$site->slug, 'develop', 'log' => 'cron']));
 });

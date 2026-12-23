@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Services\Demo\DemoMode;
 use Illuminate\Support\Facades\Route;
 
 /**
@@ -75,10 +76,10 @@ class MarketingPages
     }
 
     /**
-     * Preview and staging hosts serve the same pages; only the canonical host may be crawled.
+     * Preview and staging hosts serve the same pages; only the canonical host may be crawled, and never a demo install.
      */
     public function isCanonicalHost(string $host): bool
     {
-        return strcasecmp($host, (string) parse_url(config()->string('lifna.canonical_url'), PHP_URL_HOST)) === 0;
+        return ! DemoMode::enabled() && strcasecmp($host, (string) parse_url(config()->string('lifna.canonical_url'), PHP_URL_HOST)) === 0;
     }
 }

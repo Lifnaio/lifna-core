@@ -1,25 +1,21 @@
-<p>Building a site on Lifna is free while you develop it. You pay when the site goes live on your own domain.</p>
+<p>What you pay has two parts: the server your sites run on, and a Lifna plan. Sites that started on the earlier per-site plan keep it.</p>
 
-<h2>Free trial</h2>
-<p>New sites include a 60-day free trial with a preview address, deploys, backups and security updates. No card is needed. Lifna emails you 7 days and 1 day
-    before a trial ends. If you need more time, <a href="{{ route('support.create', ['type' => 'extend_free_period']) }}">ask for an extension</a>.</p>
+<h2>Servers</h2>
+<p>Every new site runs on a server of your own. A server Lifna creates at Hetzner or DigitalOcean is billed through Lifna at the provider's price plus a
+    management fee, shown before you create it. A server you connect yourself is billed to you by its provider; Lifna doesn't charge for the server.
+    Several sites can share one server.</p>
 
-<h2>The Live plan</h2>
-<p>The Live plan is £25 a month per site. It adds a MariaDB database, custom domains with SSL, 20,000 visitors a month and 5 GB of storage. Choose
-    <strong>Activate Live plan</strong> on the site page and add a payment method. Adding a custom domain also starts billing.
-</p>
+<h2>Workspace plans</h2>
+<p>Lifna is moving to one plan per workspace, sized by how many production sites you run, with servers paid separately. The plans are shown on the Billing
+    page. Prices are still being confirmed, so none of them can be bought yet, and nothing changes on your current subscription until you choose a new plan.</p>
 
-<h2>Usage and add-ons</h2>
-<p>Open <strong>Usage</strong> in the site sidebar to see storage, visitors and bandwidth over the last 7 to 90 days, and your plan limits.</p>
-<ul>
-    <li><strong>Storage</strong>: 5 GB included, then £5 for each extra 10 GB. Lifna warns you at 80%, and pauses deploys at 110% until you add storage or free
-        some up.</li>
-    <li><strong>Visitors</strong>: 20,000 unique visitors a month, reset on the 1st, then £5 for each extra 10,000.</li>
-    <li><strong>Add-ons</strong>: Redis is free, and Meilisearch and RabbitMQ are £10 a month each. See <a
-            href="{{ route('support.help.show', 'site-services') }}">PHP, Redis,
-            search and access</a>.</li>
-</ul>
-<p>Changes to add-ons are prorated on your next invoice.</p>
+<h2>The earlier per-site plan</h2>
+<p>Older sites are paid for one by one: a free trial, then the Live plan for that site. They keep it and are billed as before. Lifna emails you 7 days and 1 day
+    before such a trial ends, and you can <a href="{{ route('support.create', ['type' => 'extend_free_period']) }}">ask for more time</a>. Lifna no longer sells
+    extra visitors, bandwidth or storage. Add-ons you already have stay
+    on your invoice until you remove them on the site's <strong>Usage</strong> page.</p>
+<p>Open <strong>Usage</strong> in the site sidebar to see visitors, bandwidth, storage and deployments over the last 7 to 90 days, and how full the server
+    is.</p>
 
 <h2>Payment method and invoices</h2>
 @if (Route::has('workspace.billing'))
@@ -28,8 +24,7 @@
     <p>Open <strong>Billing</strong> in the workspace section of the sidebar. It shows:</p>
 @endif
 <ul>
-    <li><strong>Plan</strong>: how many of your sites are live and what you're likely to pay this month, including add-ons and overage. <strong>Usage and
-            spend</strong> in the sidebar breaks it down by site.</li>
+    <li><strong>Plan</strong>: your current plan, how many of your sites are live, and the workspace plans that are coming.</li>
     <li><strong>Payment method</strong>: the card your sites are charged to. Choose <strong>Add payment method</strong> or <strong>Manage payment
             method</strong> to open Stripe's secure billing page, then come back to Lifna when you're done.</li>
     <li><strong>Invoices</strong>: your last 12 invoices, each with a link to view or download it.</li>

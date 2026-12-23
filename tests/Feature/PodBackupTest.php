@@ -293,7 +293,7 @@ test('back up now explains why a pod environment cannot be backed up', function 
         ->assertSessionHas('error', 'Backups on Pods need LIFNA_BACKUPS_ENABLED=true.');
 
     $this->actingAs($env->site->user)
-        ->get(route('backups.index', [$env->site->slug, $env->slug]))
+        ->get(route('sites.backups', [$env->site->slug, 'env' => $env->slug]))
         ->assertSee('Backups are not running for this environment');
     Queue::assertNothingPushed();
 });

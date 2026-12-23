@@ -84,7 +84,12 @@ test('site owner can still manage secrets and exports', function (): void {
 
     $this->actingAs($owner)
         ->get(route('environments.env-vars', [$site->slug, $env->slug]))
-        ->assertOk();
+        ->assertRedirect();
+
+    $this->actingAs($owner)
+        ->get(route('sites.settings', [$site->slug, 'tab' => 'variables', 'env' => $env->slug]))
+        ->assertOk()
+        ->assertDontSee('tenant-db-secret');
 
     $this->actingAs($owner)
         ->get(route('exports.create', $site->slug))

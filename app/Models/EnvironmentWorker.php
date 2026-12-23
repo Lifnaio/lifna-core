@@ -8,6 +8,7 @@ use Cron\CronExpression;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
  * A background process for one environment. Queue and custom workers run continuously in
@@ -21,6 +22,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property list<string>|null $queues
  * @property string|null $command
  * @property string|null $schedule
+ * @property string|null $timezone
  * @property int $time_limit
  * @property int $sleep
  * @property int $processes
@@ -88,7 +90,7 @@ class EnvironmentWorker extends Model
     }
 
     protected $fillable = [
-        'environment_id', 'name', 'type', 'queues', 'command', 'schedule',
+        'environment_id', 'name', 'type', 'queues', 'command', 'schedule', 'timezone',
         'time_limit', 'sleep', 'processes', 'enabled',
         'last_run_at', 'last_run_ok', 'last_run_output',
     ];
@@ -111,6 +113,18 @@ class EnvironmentWorker extends Model
     public function environment(): BelongsTo
     {
         return $this->belongsTo(Environment::class);
+    }
+
+    /** @return HasMany<EnvironmentWorkerRun, $this> */
+    public function runs(): HasMany
+    {
+        return $this->hasMany(EnvironmentWorkerRun::class);
+    }
+
+    /** The time zone the schedule is read in. */
+    public function scheduleTimezone(): string
+    {
+        return filled($this->timezone) && in_array($this->timezone, \DateTimeZone::listIdentifiers(), true) ? (string) $this->timezone : 'UTC';
     }
 
     public function isSchedule(): bool
@@ -139,7 +153,7 @@ class EnvironmentWorker extends Model
 
     public function isDue(?\DateTimeInterface $at = null): bool
     {
-        return $this->isSchedule() && filled($this->schedule) && (new CronExpression((string) $this->schedule))->isDue($at ?? now());
+        return $this->isSchedule() && filled($this->schedule) && (new CronExpression((string) $this->schedule))->isDue($at ?? now(), $this->scheduleTimezone());
     }
 
     public function nextRunAt(): ?\DateTimeInterface
@@ -148,7 +162,26 @@ class EnvironmentWorker extends Model
             return null;
         }
 
-        return (new CronExpression((string) $this->schedule))->getNextRunDate(now());
+        return (new CronExpression((string) $this->schedule))->getNextRunDate(now(), 0, false, $this->scheduleTimezone());
+    }
+
+    /**
+     * The next few runs, in the schedule's own time zone.
+     *
+     * @return list<\DateTimeInterface>
+     */
+    public function nextRuns(int $count = 3): array
+    {
+        if (! $this->isSchedule() || blank($this->schedule) || ! CronExpression::isValidExpression((string) $this->schedule)) {
+            return [];
+        }
+        $cron = new CronExpression((string) $this->schedule);
+        $runs = [];
+        for ($i = 0; $i < $count; $i++) {
+            $runs[] = $cron->getNextRunDate(now(), $i, false, $this->scheduleTimezone());
+        }
+
+        return $runs;
     }
 
     public function runsDrupalCron(): bool

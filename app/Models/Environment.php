@@ -22,7 +22,7 @@ class Environment extends Model
     protected $fillable = [
         'site_id', 'server_id', 'source_environment_id', 'name', 'slug', 'type', 'branch', 'url', 'status',
         'is_primary', 'php_version', 'server_path', 'drupal_docroot', 'database_name', 'port',
-        'env_vars', 'pending_env_vars', 'env_vars_inheritable', 'auto_deploy', 'deploy_mode', 'deploy_strategy', 'current_release_id', 'build_commands', 'deploy_commands', 'inherit_commands',
+        'env_vars', 'pending_env_vars', 'env_vars_inheritable', 'auto_deploy', 'deploy_mode', 'deploy_strategy', 'current_release_id', 'build_commands', 'deploy_commands', 'inherit_build_commands', 'inherit_deploy_commands', 'share_env_vars_with_previews',
         'last_deploy_at', 'last_health_check_at', 'drupal_installed_at',
         'health_ok', 'health_message',
         'runner_update_outcome', 'runner_update_message', 'runner_update_at',
@@ -64,23 +64,40 @@ class Environment extends Model
             'runtime_versions_checked_at' => 'datetime',
             'last_health_check_at' => 'datetime',
             'drupal_installed_at' => 'datetime',
-            'inherit_commands' => 'boolean',
+            'inherit_build_commands' => 'boolean',
+            'inherit_deploy_commands' => 'boolean',
+            'share_env_vars_with_previews' => 'boolean',
             'domain_last_checked_at' => 'datetime',
             'runner_update_at' => 'datetime',
         ];
     }
 
-    public function inheritsCommands(): bool
+    /** Whether this environment has ever served the site itself: a finished deployment, or a finished Drupal install. */
+    public function hasGoneLive(): bool
     {
-        return $this->inherit_commands && $this->source instanceof self;
+        return $this->last_deploy_at !== null || $this->drupal_installed_at !== null;
     }
 
-    /** The environment whose build and deploy commands this one runs: itself, or the nearest source it inherits from. */
-    public function commandSource(): self
+    public const array COMMAND_KINDS = ['build', 'deploy'];
+
+    /** @param  'build'|'deploy'  $kind */
+    public function inheritsCommands(string $kind): bool
+    {
+        $flag = $kind === 'build' ? $this->inherit_build_commands : $this->inherit_deploy_commands;
+
+        return $flag && $this->source instanceof self;
+    }
+
+    /**
+     * The environment whose build or deploy commands this one runs: itself, or the nearest source it inherits them from.
+     *
+     * @param  'build'|'deploy'  $kind
+     */
+    public function commandSource(string $kind): self
     {
         $current = $this;
         $visited = [$this->id => true];
-        while ($current->inheritsCommands() && $current->source instanceof self && ! isset($visited[$current->source->id])) {
+        while ($current->inheritsCommands($kind) && $current->source instanceof self && ! isset($visited[$current->source->id])) {
             $current = $current->source;
             $visited[$current->id] = true;
         }
@@ -90,12 +107,12 @@ class Environment extends Model
 
     public function resolvedBuildCommands(): ?string
     {
-        return $this->commandSource()->build_commands;
+        return $this->commandSource('build')->build_commands;
     }
 
     public function resolvedDeployCommands(): ?string
     {
-        return $this->commandSource()->deploy_commands;
+        return $this->commandSource('deploy')->deploy_commands;
     }
 
     public function hasCustomBuildCommands(): bool
@@ -268,6 +285,12 @@ class Environment extends Model
         if ($this->drupal_installed_at === null) {
             $this->update(['drupal_installed_at' => now()]);
         }
+    }
+
+    /** How people know the environment: Production is always "Production", whatever its branch is called. */
+    public function label(): string
+    {
+        return $this->isProduction() ? 'Production' : $this->name;
     }
 
     public function isProduction(): bool
@@ -490,7 +513,8 @@ class Environment extends Model
     {
         return array_values(array_filter(
             $this->ancestorChain(),
-            fn (Environment $ancestor): bool => $ancestor->env_vars_inheritable !== false,
+            fn (Environment $ancestor): bool => $ancestor->env_vars_inheritable !== false
+                && ($this->type !== 'preview' || $ancestor->share_env_vars_with_previews),
         ));
     }
 

@@ -45,7 +45,7 @@ test('a password sign-in stops at the two-factor challenge without signing in', 
     signInWithPassword($this)->assertRedirect(route('two-factor.challenge'));
 
     $this->assertGuest();
-    $this->get(route('two-factor.challenge'))->assertOk()->assertSee('Authentication code')->assertSee('data-code-box', false);
+    $this->get(route('two-factor.challenge'))->assertOk()->assertSee('Authentication code')->assertSee('data-lifna-code-input', false)->assertSee('autocomplete="one-time-code"', false);
 });
 
 test('a valid authenticator code completes the sign-in', function (): void {
@@ -54,7 +54,7 @@ test('a valid authenticator code completes the sign-in', function (): void {
     signInWithPassword($this, extra: ['remember' => 'on']);
 
     $this->post(route('two-factor.challenge.store'), ['code' => currentTwoFactorCode($user->getTwoFactorSecretDecrypted())])
-        ->assertRedirect(route('dashboard'))
+        ->assertRedirect(route('sites.index'))
         ->assertCookie(auth()->guard()->getRecallerName());
 
     $this->assertAuthenticatedAs($user);
@@ -92,7 +92,7 @@ test('a recovery code signs in once and is then used up', function (): void {
 
     signInWithPassword($this);
     $this->post(route('two-factor.challenge.store'), ['recovery_code' => 'AAAAA-11111'])
-        ->assertRedirect(route('dashboard'))
+        ->assertRedirect(route('sites.index'))
         ->assertSessionHas('warning', 'You signed in with a recovery code. You have 1 left.');
 
     $this->assertAuthenticatedAs($user);
@@ -261,7 +261,7 @@ test('two-factor can be turned off when it is not required', function (): void {
 test('the account page shows two-factor status', function (): void {
     $user = User::factory()->create();
 
-    $this->actingAs($user)->get(route('account.show'))
+    $this->actingAs($user)->get(route('account.show', ['tab' => 'security']))
         ->assertOk()
         ->assertSee('Two-factor authentication')
         ->assertSee('2 recovery codes left');

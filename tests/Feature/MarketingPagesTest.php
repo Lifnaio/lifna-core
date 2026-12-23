@@ -52,12 +52,12 @@ test('marketing homepage is honest about automatic security merges', function ()
         ->assertSee('In development');
 });
 
-test('logged in users visiting marketing homepage are sent to dashboard', function (): void {
+test('logged in users visiting marketing homepage are sent to their sites', function (): void {
     $user = User::factory()->create();
 
     $this->actingAs($user)
         ->get(route('welcome'))
-        ->assertRedirect(route('dashboard'));
+        ->assertRedirect(route('sites.index'));
 });
 
 test('pricing page shows the prices billing uses', function (): void {
@@ -165,7 +165,7 @@ test('the logo names the product in purple after Lifna', function (): void {
 
     expect($html)->toContain('Lifna')
         ->toContain('data-logo-product')
-        ->toContain('text-purple-700')
+        ->toContain('text-accent-fg')
         ->toContain('Cloud');
 
     expect(Blade::render('<x-logo product="" />'))->not->toContain('data-logo-product');

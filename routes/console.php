@@ -2,8 +2,15 @@
 
 declare(strict_types=1);
 
+use App\Services\Demo\DemoMode;
 use App\Services\LocalDocker;
 use Illuminate\Support\Facades\Schedule;
+
+// A demo install schedules nothing, so an idle preview can scale to zero instead of waking every minute.
+// Anything a visitor does there runs when they do it.
+if (DemoMode::enabled()) {
+    return;
+}
 
 // Tasks that drive tenant containers through the host's Docker. Instances without
 // local Docker (Laravel Cloud) skip them rather than fail every few minutes.
