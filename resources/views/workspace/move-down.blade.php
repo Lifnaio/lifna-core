@@ -13,18 +13,22 @@
     <div class="mx-auto max-w-2xl">
         <x-lifna::page-header title="Move down to {{ $target->label }}" :subtitle="$mustRemove > 0 ? $target->label . ' covers ' . $covers . '. You have ' . $used . '.' : 'Check the change before it is made.'" :breadcrumbs="[['label' => 'Subscription', 'url' => route('workspace.subscription')], ['label' => 'Move down']]" />
         @if ($mustRemove > 0)
-            <x-lifna::alert tone="neutral" title="Remove {{ $mustRemove }} {{ str('server')->plural($mustRemove) }} first">Lifna never removes a server or a website for you.
+            <x-lifna::alert tone="neutral" title="Remove {{ $mustRemove }} {{ str('server')->plural($mustRemove) }} first">Lifna never removes a server or a
+                website for you.
                 Move any sites you want to keep, then disconnect or delete {{ $mustRemove }} of these.</x-lifna::alert>
             <ul class="mt-4 divide-y divide-line rounded-card border border-line bg-surface shadow-surface">
                 @foreach ($servers as $row)
                     <li class="flex flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-5">
                         <div>
                             <p class="font-mono text-sm font-medium text-fg">{{ $row['server']->name }}</p>
-                            <p class="text-sm text-fg-muted">{{ $row['through_lifna'] ? $row['server']->providerLabel() . ' · billed through Lifna' : 'Your own server' }}</p>
+                            <p class="text-sm text-fg-muted">
+                                {{ $row['through_lifna'] ? $row['server']->providerLabel() . ' · billed through Lifna' : 'Your own server' }}</p>
                         </div>
                         <div class="flex items-center gap-4">
-                            <span class="text-sm text-fg-muted">{{ $row['sites'] . ' ' . str('site')->plural($row['sites']) . ', ' . $row['environments'] . ' ' . str('environment')->plural($row['environments']) }}</span>
-                            <x-lifna::button size="sm" variant="secondary" :href="route('servers.show', $row['server'])">Open<span class="sr-only"> {{ $row['server']->name }}</span></x-lifna::button>
+                            <span
+                                class="text-sm text-fg-muted">{{ $row['sites'] . ' ' . str('site')->plural($row['sites']) . ', ' . $row['environments'] . ' ' . str('environment')->plural($row['environments']) }}</span>
+                            <x-lifna::button size="sm" variant="secondary" :href="route('servers.show', $row['server'])">Open<span class="sr-only">
+                                    {{ $row['server']->name }}</span></x-lifna::button>
                         </div>
                     </li>
                 @endforeach
@@ -33,7 +37,8 @@
         @else
             <section class="overflow-hidden rounded-card border border-line bg-surface shadow-surface">
                 @include('workspace._rows', ['rows' => $rows])
-                <p class="border-t border-line bg-subtle/60 px-4 py-3 text-sm text-fg-muted sm:px-5">You stay on {{ $plan?->label ?? 'your plan' }} until then, but can’t add
+                <p class="border-t border-line bg-subtle/60 px-4 py-3 text-sm text-fg-muted sm:px-5">You stay on {{ $plan?->label ?? 'your plan' }} until then,
+                    but can’t add
                     servers beyond what {{ $target->label }} covers in the meantime.</p>
             </section>
             <form method="POST" action="{{ route('workspace.subscription.change.store', $target->key) }}" class="mt-6 flex flex-wrap gap-3">

@@ -28,13 +28,15 @@
                 @endif
             </div>
             @if ($plan->price())
-                <p class="mt-3"><span class="font-mono text-2xl font-medium text-fg">{{ $plan->price() }}</span> <span class="text-sm text-fg-muted">a month</span></p>
+                <p class="mt-3"><span class="font-mono text-2xl font-medium text-fg">{{ $plan->price() }}</span> <span class="text-sm text-fg-muted">a
+                        month</span></p>
             @else
                 <p class="mt-3 text-sm text-fg-muted">{{ $plan->priceLabel() }}</p>
             @endif
             <p class="mt-3 text-sm font-medium text-fg">{{ $plan->serversLabel() }}</p>
             <p class="mt-1 flex-1 text-sm text-fg-muted">
-                {{ $tooSmall && !$isCurrent ? 'You have ' . $used . ' ' . str('server')->plural($used) . '. Remove ' . $extra . ' to use this plan.' : $plan->description }}</p>
+                {{ $tooSmall && !$isCurrent ? 'You have ' . $used . ' ' . str('server')->plural($used) . '. Remove ' . $extra . ' to use this plan.' : $plan->description }}
+            </p>
             @if (!$isCurrent && $canManage && !$locked && $plan->purchasable())
                 @if ($current)
                     <x-lifna::button variant="secondary" class="mt-4 w-full" :href="route('workspace.subscription.change', $plan->key)">{{ $moveLabel }}</x-lifna::button>

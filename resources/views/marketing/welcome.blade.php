@@ -156,8 +156,9 @@
         'provider' => ['@type' => 'Organization', 'name' => 'Lifna', 'url' => 'https://lifna.io'],
         'url' => app(\App\Services\MarketingPages::class)->canonical('/'),
     ]">
-    <x-marketing.hero eyebrow="Low-cost, low-faff Drupal hosting" title="Drupal on your own cloud server, without the server work."
-        :lead="'Choose a server and put your Drupal sites on it. Lifna deploys them from Git, backs them up and prepares their security updates' . ($from ? ', from ' . $from . ' a month plus the server' : '') . '. You decide what goes live.'"
+    <x-marketing.hero eyebrow="Low-cost, low-faff Drupal hosting" title="Drupal on your own cloud server, without the server work." :lead="'Choose a server and put your Drupal sites on it. Lifna deploys them from Git, backs them up and prepares their security updates' .
+        ($from ? ', from ' . $from . ' a month plus the server' : '') .
+        '. You decide what goes live.'"
         note="Connect a server you create yourself, or let Lifna create one at Hetzner or DigitalOcean.">
         <x-slot:actions>
             <x-lifna::button size="lg" :href="route('register')">Create an account</x-lifna::button>

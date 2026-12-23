@@ -5,7 +5,12 @@
         ['Plan', 'From ' . ($plan?->label ?? 'your plan'), $target->label, null],
         ['Managed servers', 'You use ' . $used . ' now', $subscription->servers . ' → ' . $target->servers, null],
         ['Monthly price', $renews ? 'From your renewal on ' . $renews : null, Money::full($target->pricePence), 'before VAT'],
-        ['To pay today', 'For the rest of this billing month', Money::full($preview->dueNowPence), $preview->taxPence > 0 ? 'includes ' . Money::full($preview->taxPence) . ' VAT' : null],
+        [
+            'To pay today',
+            'For the rest of this billing month',
+            Money::full($preview->dueNowPence),
+            $preview->taxPence > 0 ? 'includes ' . Money::full($preview->taxPence) . ' VAT' : null,
+        ],
     ];
 @endphp
 <x-app-layout title="Move up to {{ $target->label }}">

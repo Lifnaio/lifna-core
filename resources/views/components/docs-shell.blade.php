@@ -60,7 +60,8 @@
             <div class="ml-auto flex items-center gap-2 lg:ml-0">
                 <a href="{{ route('login') }}" class="px-2 py-2 text-sm font-semibold text-fg-muted hover:text-fg">Console</a>
                 <a href="{{ route('register') }}"
-                    class="rounded-lg bg-accent-solid px-3 py-2 text-sm font-semibold text-accent-on shadow-sm hover:bg-accent-solid-hover">Create an account</a>
+                    class="rounded-lg bg-accent-solid px-3 py-2 text-sm font-semibold text-accent-on shadow-sm hover:bg-accent-solid-hover">Create an
+                    account</a>
             </div>
         </div>
     </header>

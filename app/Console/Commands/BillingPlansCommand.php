@@ -16,7 +16,7 @@ class BillingPlansCommand extends Command
     {
         $items = $catalog->items();
         if ($this->option('plans')) {
-            $items = array_values(array_filter($items, fn (array $item): bool => str_starts_with($item['key'], 'plan_')));
+            $items = array_values(array_filter($items, fn (array $item): bool => str_starts_with((string) $item['key'], 'plan_')));
         }
 
         $this->table(['Plan', 'Monthly price', 'Env var', 'Stripe price'], array_map(fn (array $item): array => [

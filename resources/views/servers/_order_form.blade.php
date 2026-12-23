@@ -273,7 +273,8 @@
                 @unless ($forAdmin)
                     <div class="flex items-center justify-between gap-3">
                         <dt class="text-fg-muted">Lifna management</dt>
-                        <dd class="text-right tabular-nums text-fg" @if (empty($planCoversManagement)) data-line="management" @endif>{{ !empty($planCoversManagement) ? 'In your plan' : '' }}</dd>
+                        <dd class="text-right tabular-nums text-fg" @if (empty($planCoversManagement)) data-line="management" @endif>
+                            {{ !empty($planCoversManagement) ? 'In your plan' : '' }}</dd>
                     </div>
                 @endunless
             </dl>

@@ -47,7 +47,7 @@ test('a workspace with a plan pays what the server costs, with no management fee
     $service = app(ServerInvoiceService::class);
     $invoices = collect($service->payers($this->user, $this->month))
         ->map(fn (?Workspace $payer): ?ServerInvoice => $service->build($this->user, $this->month, $payer))
-        ->filter(fn (?ServerInvoice $invoice): bool => $invoice !== null && $invoice->lines->isNotEmpty());
+        ->filter(fn (?ServerInvoice $invoice): bool => $invoice instanceof ServerInvoice && $invoice->lines->isNotEmpty());
     $line = $invoices->sole()->lines->sole();
 
     expect($invoices->sole()->workspace_id)->toBe($this->workspace->id)

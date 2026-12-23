@@ -289,7 +289,11 @@ class Server extends Model
     /** Everyone in a team sees its servers; only owners and admins change them. */
     public function isVisibleTo(User $user): bool
     {
-        return $this->isOwnedBy($user) || $this->team()?->hasMember($user) === true;
+        if ($this->isOwnedBy($user)) {
+            return true;
+        }
+
+        return $this->team()?->hasMember($user) === true;
     }
 
     /**

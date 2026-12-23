@@ -15,9 +15,11 @@
             <tbody class="divide-y divide-line">
                 @foreach ($customers as $customer)
                     <tr>
-                        <td data-primary class="px-4 py-3"><span class="font-medium text-fg">{{ $customer->name }}</span><span class="block text-xs text-fg-muted">{{ $customer->email }}</span></td>
+                        <td data-primary class="px-4 py-3"><span class="font-medium text-fg">{{ $customer->name }}</span><span
+                                class="block text-xs text-fg-muted">{{ $customer->email }}</span></td>
                         <td data-label="Sites" class="px-4 py-3 text-fg-muted">{{ $customer->sites->pluck('name')->join(', ') }}</td>
-                        <td class="px-4 py-3 sm:text-right"><x-lifna::link :href="route('admin.older-plans.show', $customer)">Preview the move<span class="sr-only"> of {{ $customer->name }}</span></x-lifna::link></td>
+                        <td class="px-4 py-3 sm:text-right"><x-lifna::link :href="route('admin.older-plans.show', $customer)">Preview the move<span class="sr-only"> of
+                                    {{ $customer->name }}</span></x-lifna::link></td>
                     </tr>
                 @endforeach
             </tbody>

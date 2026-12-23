@@ -26,7 +26,8 @@
     $range =
         'mt-3 h-6 w-full cursor-pointer accent-fg focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent';
 @endphp
-<div data-pricing-calculator {{ $attributes->merge(['class' => 'mt-8 grid overflow-hidden rounded-card border border-line bg-surface lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]']) }}>
+<div data-pricing-calculator
+    {{ $attributes->merge(['class' => 'mt-8 grid overflow-hidden rounded-card border border-line bg-surface lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]']) }}>
     <script type="application/json" data-calculator-data>{!! json_encode($data, JSON_HEX_TAG | JSON_HEX_AMP | JSON_THROW_ON_ERROR) !!}</script>
 
     <div class="space-y-8 p-5 sm:p-8">
@@ -34,11 +35,12 @@
             <div>
                 <div class="flex items-center justify-between gap-4">
                     <label for="calc-{{ $name }}" class="{{ $label }}">{{ $text }}</label>
-                    <input id="calc-{{ $name }}" data-input="{{ $name }}" type="text" inputmode="numeric" value="{{ $value }}" autocomplete="off"
-                        aria-describedby="calc-{{ $name }}-hint calc-{{ $name }}-error"
+                    <input id="calc-{{ $name }}" data-input="{{ $name }}" type="text" inputmode="numeric" value="{{ $value }}"
+                        autocomplete="off" aria-describedby="calc-{{ $name }}-hint calc-{{ $name }}-error"
                         class="h-11 w-20 rounded-control border-line-control bg-surface text-right font-mono text-base text-fg focus:border-accent focus:ring-2 focus:ring-accent/25">
                 </div>
-                <input type="range" data-slider="{{ $name }}" min="1" max="{{ $max }}" value="{{ $value }}" aria-label="{{ $text }}" class="{{ $range }}">
+                <input type="range" data-slider="{{ $name }}" min="1" max="{{ $max }}" value="{{ $value }}"
+                    aria-label="{{ $text }}" class="{{ $range }}">
                 <p id="calc-{{ $name }}-hint" class="mt-1 text-[13px] text-fg-muted">{{ $hint }}</p>
                 <p id="calc-{{ $name }}-error" data-error="{{ $name }}" hidden class="mt-1 text-[13px] text-danger-fg"></p>
             </div>
@@ -59,7 +61,8 @@
                     </label>
                 @endforeach
             </div>
-            <p class="mt-2 text-[13px] text-fg-muted">Lifna can create servers at Hetzner Cloud and DigitalOcean. Anywhere else, you connect an Ubuntu server you
+            <p class="mt-2 text-[13px] text-fg-muted">Lifna can create servers at Hetzner Cloud and DigitalOcean. Anywhere else, you connect an Ubuntu server
+                you
                 run there.</p>
         </fieldset>
 
@@ -83,7 +86,8 @@
                     aria-describedby="calc-cost-hint calc-cost-error"
                     class="h-11 w-full rounded-control border-line-control bg-surface pl-7 font-mono text-base text-fg focus:border-accent focus:ring-2 focus:ring-accent/25">
             </div>
-            <p id="calc-cost-hint" class="mt-2 text-[13px] text-fg-muted">£{{ $cost / 100 }} is only an example. Enter your provider’s price, or 0 for a server you already
+            <p id="calc-cost-hint" class="mt-2 text-[13px] text-fg-muted">£{{ $cost / 100 }} is only an example. Enter your provider’s price, or 0 for a
+                server you already
                 pay for.</p>
             <p id="calc-cost-error" data-error="cost" hidden class="mt-1 text-[13px] text-danger-fg"></p>
         </div>
@@ -91,16 +95,19 @@
 
     <div class="border-t border-line bg-canvas p-5 sm:p-8 lg:border-l lg:border-t-0">
         <h3 class="text-[13px] font-medium text-fg-subtle">Estimated total</h3>
-            <div data-costs>
-                <p class="mt-1 flex flex-wrap items-baseline gap-x-2"><span data-out="monthly"
-                        class="font-mono text-[44px] font-medium leading-tight tracking-tight">{{ $short($total) }}</span><span class="text-fg-muted">a month</span></p>
-                <p class="mt-1 text-[15px] text-fg-muted"><span data-out="per-site" class="font-mono text-fg">{{ $short($total === null ? null : (int) round($total / $sites)) }}</span>
-                    for each of <span data-out="sites-count">{{ $sites }} websites</span></p>
+        <div data-costs>
+            <p class="mt-1 flex flex-wrap items-baseline gap-x-2"><span data-out="monthly"
+                    class="font-mono text-[44px] font-medium leading-tight tracking-tight">{{ $short($total) }}</span><span class="text-fg-muted">a
+                    month</span></p>
+            <p class="mt-1 text-[15px] text-fg-muted"><span data-out="per-site"
+                    class="font-mono text-fg">{{ $short($total === null ? null : (int) round($total / $sites)) }}</span>
+                for each of <span data-out="sites-count">{{ $sites }} websites</span></p>
             <dl class="mt-6 divide-y divide-line border-y border-line text-sm">
                 <div class="flex items-start justify-between gap-4 py-3">
                     <dt><span class="font-medium" data-out="plan">{{ $plan?->label }}</span><span class="block text-[13px] text-fg-muted"
                             data-out="allowance">{{ $plan?->serversLabel() }}</span></dt>
-                    <dd class="text-right"><span class="font-mono" data-out="subscription">{{ $subscription === null ? 'To be confirmed' : $short($subscription) }}</span><span
+                    <dd class="text-right"><span class="font-mono"
+                            data-out="subscription">{{ $subscription === null ? 'To be confirmed' : $short($subscription) }}</span><span
                             class="block text-[13px] text-fg-muted">Paid to Lifna</span></dd>
                 </div>
                 <div class="flex items-start justify-between gap-4 py-3">
@@ -110,23 +117,28 @@
                 </div>
                 <div class="flex items-start justify-between gap-4 py-3" data-management hidden>
                     <dt>Server management fee</dt>
-                    <dd class="text-right"><span class="font-mono" data-out="management"></span><span class="block text-[13px] text-fg-muted">Billed by Lifna</span></dd>
+                    <dd class="text-right"><span class="font-mono" data-out="management"></span><span class="block text-[13px] text-fg-muted">Billed by
+                            Lifna</span></dd>
                 </div>
                 <div class="flex items-start justify-between gap-4 py-3">
                     <dt>Over a year</dt>
                     <dd class="text-right"><span class="font-mono" data-out="annual">{{ $short($total === null ? null : $total * 12) }}</span><span
-                            class="block text-[13px] text-fg-muted"><span data-out="annual-per-site">{{ $short($total === null ? null : (int) round(($total * 12) / $sites)) }}</span> a
+                            class="block text-[13px] text-fg-muted"><span
+                                data-out="annual-per-site">{{ $short($total === null ? null : (int) round(($total * 12) / $sites)) }}</span> a
                             website</span></dd>
                 </div>
             </dl>
-            </div>
-            <p data-over-limit hidden class="mt-4 text-sm text-fg-muted">Our largest plan covers {{ $largest }} servers. Tell us what you need and we will work it out
-                with you.</p>
-            <x-lifna::button size="lg" class="mt-6 w-full" data-continue data-label="{{ $trialDays > 0 ? 'Start a ' . $trialDays . '-day trial' : 'Create an account' }}"
-                :href="route('register', ['plan' => $plan?->key, 'servers' => $servers, 'provider' => $chosen])">{{ $trialDays > 0 ? 'Start a ' . $trialDays . '-day trial' : 'Create an account' }}</x-lifna::button>
-            <p class="mt-4 text-[13px] leading-relaxed text-fg-muted">An estimate, not a quote. {{ $feed['tax_note'] }} Whether one server can run your websites depends on
-                their traffic and size. You can change all of this before you pay.</p>
-            <p class="sr-only" role="status" data-out="live"></p>
+        </div>
+        <p data-over-limit hidden class="mt-4 text-sm text-fg-muted">Our largest plan covers {{ $largest }} servers. Tell us what you need and we will
+            work it out
+            with you.</p>
+        <x-lifna::button size="lg" class="mt-6 w-full" data-continue
+            data-label="{{ $trialDays > 0 ? 'Start a ' . $trialDays . '-day trial' : 'Create an account' }}"
+            :href="route('register', ['plan' => $plan?->key, 'servers' => $servers, 'provider' => $chosen])">{{ $trialDays > 0 ? 'Start a ' . $trialDays . '-day trial' : 'Create an account' }}</x-lifna::button>
+        <p class="mt-4 text-[13px] leading-relaxed text-fg-muted">An estimate, not a quote. {{ $feed['tax_note'] }} Whether one server can run your websites
+            depends on
+            their traffic and size. You can change all of this before you pay.</p>
+        <p class="sr-only" role="status" data-out="live"></p>
     </div>
 </div>
 @pushOnce('marketing-scripts')

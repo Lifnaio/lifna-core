@@ -171,7 +171,8 @@ class SiteController extends Controller
 
     public function create(Request $request, CurrentTeam $currentTeam)
     {
-        $workspace = $currentTeam->workspace($request->user());
+        $user = $this->signedInUser($request);
+        $workspace = $currentTeam->workspace($user);
         $isFirstSite = $request->user()->sites()->count() === 0;
         $githubRepositories = [];
         $githubError = null;
@@ -184,7 +185,7 @@ class SiteController extends Controller
             }
         }
 
-        $dedicatedServers = Server::usableIn($workspace, $request->user())
+        $dedicatedServers = Server::usableIn($workspace, $user)
             ->withCount('environments')
             ->orderBy('name')
             ->get();

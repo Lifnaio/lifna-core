@@ -2,9 +2,11 @@
 <x-app-layout title="Infrastructure">
     @include('workspace._plan_tabs', ['current' => 'infrastructure', 'workspaceName' => $workspace->name()])
     <div class="mt-6 space-y-6">
-        <p class="text-sm text-fg-muted">Who supplies each server, who bills you for it and what it costs. Servers are never part of the Lifna subscription price.</p>
+        <p class="text-sm text-fg-muted">Who supplies each server, who bills you for it and what it costs. Servers are never part of the Lifna subscription
+            price.</p>
         @if ($servers === [])
-            <x-lifna::empty-state :level="2" icon="lucide:server" title="No servers yet" description="Connect one you already have, or let Lifna create one.">
+            <x-lifna::empty-state :level="2" icon="lucide:server" title="No servers yet"
+                description="Connect one you already have, or let Lifna create one.">
                 @if ($canManage)
                     <x-slot:action><x-lifna::button :href="route('servers.create')" icon="lucide:plus" variant="secondary">Add a server</x-lifna::button></x-slot:action>
                 @endif
@@ -25,8 +27,10 @@
                         @php $server = $row['server']; @endphp
                         <tr data-server-cost="{{ $server->slug }}">
                             <td data-primary class="px-4 py-3">
-                                <a href="{{ route('servers.show', $server) }}" class="font-mono text-xs font-medium text-fg hover:underline hover:underline-offset-4">{{ $server->name }}</a>
-                                <span class="mt-0.5 block text-xs text-fg-muted">{{ implode(' · ', array_filter([$server->provider_location, $server->provider_server_type])) }}</span>
+                                <a href="{{ route('servers.show', $server) }}"
+                                    class="font-mono text-xs font-medium text-fg hover:underline hover:underline-offset-4">{{ $server->name }}</a>
+                                <span
+                                    class="mt-0.5 block text-xs text-fg-muted">{{ implode(' · ', array_filter([$server->provider_location, $server->provider_server_type])) }}</span>
                             </td>
                             <td data-label="Supplied by" class="px-4 py-3">
                                 <span class="flex items-center gap-1.5">
@@ -43,15 +47,18 @@
                                     <span class="font-mono text-xs">{{ $row['pence'] === null ? 'Not known' : Money::full($row['pence']) }}</span>
                                 @elseif ($canManage)
                                     <form method="POST" action="{{ route('servers.own-cost', $server) }}" class="flex items-center gap-2 sm:justify-end">
-                                        <label for="own-cost-{{ $server->id }}" class="text-xs text-fg-muted">£<span class="sr-only"> a month for {{ $server->name }}</span></label>
-                                        <span class="w-32"><x-lifna::input id="own-cost-{{ $server->id }}" name="own_cost" type="number" min="0" step="0.01" inputmode="decimal"
-                                            placeholder="Not known" :value="$server->own_cost_pence === null ? '' : number_format($server->own_cost_pence / 100, 2, '.', '')" /></span>
-                                        <x-lifna::button size="sm" variant="secondary">Save<span class="sr-only"> cost of {{ $server->name }}</span></x-lifna::button>
+                                        <label for="own-cost-{{ $server->id }}" class="text-xs text-fg-muted">£<span class="sr-only"> a month for
+                                                {{ $server->name }}</span></label>
+                                        <span class="w-32"><x-lifna::input id="own-cost-{{ $server->id }}" name="own_cost" type="number" min="0"
+                                                step="0.01" inputmode="decimal" placeholder="Not known" :value="$server->own_cost_pence === null ? '' : number_format($server->own_cost_pence / 100, 2, '.', '')" /></span>
+                                        <x-lifna::button size="sm" variant="secondary">Save<span class="sr-only"> cost of
+                                                {{ $server->name }}</span></x-lifna::button>
                                         @csrf
                                         @method('PATCH')
                                     </form>
                                 @else
-                                    <span class="font-mono text-xs">{{ $server->own_cost_pence === null ? 'Not known' : Money::full($server->own_cost_pence) }}</span>
+                                    <span
+                                        class="font-mono text-xs">{{ $server->own_cost_pence === null ? 'Not known' : Money::full($server->own_cost_pence) }}</span>
                                 @endif
                             </td>
                         </tr>
@@ -61,8 +68,10 @@
             @error('own_cost')
                 <p class="text-sm text-danger-fg">{{ $message }}</p>
             @enderror
-            <p class="text-sm text-fg-muted">Servers billed through Lifna are charged at the provider’s price{{ config('lifna.plans.management_fee') ? ' plus a management fee' : ', with no fee added' }}.
-                Prices in another currency are converted on the day of the invoice, so this is an estimate before VAT. A cost you enter for your own server is only for your totals.</p>
+            <p class="text-sm text-fg-muted">Servers billed through Lifna are charged at the provider’s
+                price{{ config('lifna.plans.management_fee') ? ' plus a management fee' : ', with no fee added' }}.
+                Prices in another currency are converted on the day of the invoice, so this is an estimate before VAT. A cost you enter for your own server is
+                only for your totals.</p>
         @endif
     </div>
 </x-app-layout>

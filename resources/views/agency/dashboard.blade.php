@@ -16,7 +16,8 @@
     <x-page-header :title="$agency->name" subtitle="Your client sites, team and payouts." />
 
     @unless ($offered)
-        <x-lifna::alert tone="info" class="mb-6" title="Client accounts are no longer offered">Everyone here keeps the access they have, and these records stay. To work with other people
+        <x-lifna::alert tone="info" class="mb-6" title="Client accounts are no longer offered">Everyone here keeps the access they have, and these records stay.
+            To work with other people
             on sites, use a team.
             <x-slot:actions><x-lifna::button size="sm" variant="secondary" :href="route('workspace.members')">Go to members</x-lifna::button></x-slot:actions>
         </x-lifna::alert>

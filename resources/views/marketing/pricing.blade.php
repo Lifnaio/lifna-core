@@ -27,10 +27,16 @@
 
     $included = [
         ['title' => 'Git deploys', 'text' => 'Deploy from GitHub, with a log of every step. Production waits for you by default.'],
-        ['title' => 'Test and preview environments', 'text' => "Up to {$previewEnvs} for each site. They use your server’s capacity and never add to the price."],
+        [
+            'title' => 'Test and preview environments',
+            'text' => "Up to {$previewEnvs} for each site. They use your server’s capacity and never add to the price.",
+        ],
         ['title' => 'Domains and SSL', 'text' => 'Add your own domains. Certificates are issued and renewed for you.'],
         ['title' => 'Security checks', 'text' => 'A check every night, and a tested pull request when an update is needed.'],
-        ['title' => 'Backups', 'text' => 'Every night and before production deploys, encrypted, with restore from the dashboard. Storage outside Lifna is extra.'],
+        [
+            'title' => 'Backups',
+            'text' => 'Every night and before production deploys, encrypted, with restore from the dashboard. Storage outside Lifna is extra.',
+        ],
         ['title' => 'Your team', 'text' => 'Invite colleagues as admins, developers or viewers. Everyone shares the workspace’s one subscription.'],
     ];
 
@@ -50,30 +56,65 @@
 
     $faq = [
         ...$confirmed ? [] : [['When will prices be published?', 'When they are final. Register interest if you would like to hear about it.']],
-        ['Is pricing per website?', 'No. You pay for the workspace, by how many servers Lifna manages for it. Adding a website to a server you already have costs nothing more.'],
-        ['Can several websites share one server?', 'Yes. How many depends on their traffic, their size and the server. Lifna shows each server’s memory, CPU and disk so you can see when it is getting full.'],
-        ['Is Lifna Cloud a hosting provider?', 'Not in the usual sense. Your sites run on servers from a cloud provider. Lifna sets those servers up for Drupal, then deploys, backs up and monitors the sites on them.'],
-        ['Can I use a server I already have?', 'Yes, if it runs Ubuntu 22.04 or 24.04 and you have root access. You connect it with one command and keep paying your provider directly.'],
-        ['Which providers are supported?', 'Lifna can create servers at Hetzner Cloud and DigitalOcean. A server anywhere else, including AWS and Google Cloud, can be connected as your own. Creating servers there from Lifna is planned.'],
+        [
+            'Is pricing per website?',
+            'No. You pay for the workspace, by how many servers Lifna manages for it. Adding a website to a server you already have costs nothing more.',
+        ],
+        [
+            'Can several websites share one server?',
+            'Yes. How many depends on their traffic, their size and the server. Lifna shows each server’s memory, CPU and disk so you can see when it is getting full.',
+        ],
+        [
+            'Is Lifna Cloud a hosting provider?',
+            'Not in the usual sense. Your sites run on servers from a cloud provider. Lifna sets those servers up for Drupal, then deploys, backs up and monitors the sites on them.',
+        ],
+        [
+            'Can I use a server I already have?',
+            'Yes, if it runs Ubuntu 22.04 or 24.04 and you have root access. You connect it with one command and keep paying your provider directly.',
+        ],
+        [
+            'Which providers are supported?',
+            'Lifna can create servers at Hetzner Cloud and DigitalOcean. A server anywhere else, including AWS and Google Cloud, can be connected as your own. Creating servers there from Lifna is planned.',
+        ],
         ['Is there a limit on visits?', 'No. Your server’s capacity is the limit. Your provider may charge for traffic above its own allowance.'],
-        ['What happens when I need more servers?', $largest > 0 ? "Move up a plan at any time. The largest covers {$largest} servers; if you need more, talk to us." : 'Move up a plan at any time.'],
-        ['What happens when a server is full?', 'Lifna warns you as memory or disk runs low. You can move to a bigger server, remove environments you have finished with, or put a busy site on a server of its own.'],
-        ['What happens to my websites if I cancel?', 'They keep running. They are on servers you control, and Lifna never deletes a website, a backup or your server because a subscription ended.'],
-        ['Can I move an existing Drupal site, or start a new one?', 'Both. Import a Composer-based site from GitHub and send its database and files with DDEV, or start from Drupal CMS, Commerce Kickstart or plain Drupal.'],
+        [
+            'What happens when I need more servers?',
+            $largest > 0 ? "Move up a plan at any time. The largest covers {$largest} servers; if you need more, talk to us." : 'Move up a plan at any time.',
+        ],
+        [
+            'What happens when a server is full?',
+            'Lifna warns you as memory or disk runs low. You can move to a bigger server, remove environments you have finished with, or put a busy site on a server of its own.',
+        ],
+        [
+            'What happens to my websites if I cancel?',
+            'They keep running. They are on servers you control, and Lifna never deletes a website, a backup or your server because a subscription ended.',
+        ],
+        [
+            'Can I move an existing Drupal site, or start a new one?',
+            'Both. Import a Composer-based site from GitHub and send its database and files with DDEV, or start from Drupal CMS, Commerce Kickstart or plain Drupal.',
+        ],
         ['Are backups included?', 'Taking, checking and restoring them is. Long-term or extra storage with another company is billed by that company.'],
-        ['Can I run Lifna myself instead?', 'Yes. Lifna Core is open source under Apache 2.0. Running it yourself means looking after Lifna as well as your sites, and there is no simple installer yet.'],
-        ['Is Lifna Pilot included?', 'Pilot is a separate product for AI-assisted development and maintenance. It works with Cloud, and Cloud works without it.'],
+        [
+            'Can I run Lifna myself instead?',
+            'Yes. Lifna Core is open source under Apache 2.0. Running it yourself means looking after Lifna as well as your sites, and there is no simple installer yet.',
+        ],
+        [
+            'Is Lifna Pilot included?',
+            'Pilot is a separate product for AI-assisted development and maintenance. It works with Cloud, and Cloud works without it.',
+        ],
         ['I already pay Lifna for a site. What changes?', 'Nothing, until you choose to move. Your current price and subscription stay as they are.'],
     ];
 
     $title = 'Lifna Cloud Pricing: One Subscription, Not One per Site';
-    $description = 'Low-cost Drupal hosting on your own servers. One monthly Lifna subscription for the workspace, by number of servers, with no charge per website or visit.';
+    $description =
+        'Low-cost Drupal hosting on your own servers. One monthly Lifna subscription for the workspace, by number of servers, with no charge per website or visit.';
     // An offer without a price is invalid, so search engines get none until the prices are final.
     $offers = $offer->structuredOffers();
 @endphp
 <x-marketing.page current="pricing" crumb="Pricing" :title="$title" :description="$description" :schema="$offers ? ['@type' => 'Product', 'name' => 'Lifna Cloud', 'description' => $description, 'offers' => $offers] : null">
     <x-marketing.hero eyebrow="Pricing" title="Your servers. Your websites. One simple subscription."
-        lead="Pay for the servers Lifna manages, not for each website on them. The servers themselves are separate, at a price you choose and can see." :note="$confirmed ? null : 'We are finalising the prices. The plans below show how they will work.'" />
+        lead="Pay for the servers Lifna manages, not for each website on them. The servers themselves are separate, at a price you choose and can see."
+        :note="$confirmed ? null : 'We are finalising the prices. The plans below show how they will work.'" />
 
     <x-marketing.section id="plans" title="Plans">
         <x-marketing.tiers :items="$tiers" />

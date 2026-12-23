@@ -31,7 +31,7 @@ class SetupController extends Controller
             return to_route('sites.index');
         }
         if ($request->hasAny(self::PREFERENCES)) {
-            $request->session()->put('setup_preferences', $this->preferences($request));
+            $request->session()->put('setup_preferences', static::preferences($request));
         }
         $preferences = (array) $request->session()->get('setup_preferences', []);
 

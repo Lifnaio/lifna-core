@@ -89,7 +89,9 @@ class OlderPlanMove
         // Servers already in the workspace count towards the plan as well.
         $held = $workspace instanceof Workspace ? $workspace->servers()->where('status', '!=', 'revoked')->whereNotIn('id', $servers->modelKeys())->count() : 0;
         $needed = $servers->count() + $held + ($homeless > 0 ? 1 : 0);
-        $plan = $this->plans->recommendedFor($needed);
+        // An allowance agreed for this workspace stands in for a plan that is large enough.
+        $plan = $this->plans->recommendedFor($needed) ?? (($workspace->approved_servers ?? 0) >= $needed ? $this->plans->largest() : null);
+        $planPence = $workspace->approved_price_pence ?? $plan?->pricePence;
 
         // Today with the management fee, and afterwards on the terms every workspace plan has.
         $terms = FeeTerms::for($user);
@@ -100,7 +102,7 @@ class OlderPlanMove
             $before[] = [$server->name, $server->costIsPassedThrough() ? $server->providerLabel() . ', billed through Lifna, with any management fee' : 'Their own server, billed by its provider', $now];
             $beforePence += (int) $now;
         }
-        $after = [[$plan->label ?? 'No plan is large enough', $needed . ' managed ' . str('server')->plural($needed), $plan?->pricePence]];
+        $after = [[$plan->label ?? 'No plan is large enough', $needed . ' managed ' . str('server')->plural($needed), $plan instanceof Plan ? $planPence : null]];
         foreach ($servers as $index => $server) {
             $after[] = [$server->name, $server->costIsPassedThrough() ? $server->providerLabel() . ', billed through Lifna' : 'Their own server, billed by its provider', $serverPence[$index]];
         }
@@ -118,7 +120,7 @@ class OlderPlanMove
 
         $steps = [
             ['key' => 'one_workspace', 'title' => 'Their sites are in one workspace', 'done' => $teams->count() === 1,
-                'detail' => $teams->count() === 1 ? 'All in ' . $workspace?->name() : "They are in {$teams->count()} workspaces, and each needs its own plan. Bring them together first"],
+                'detail' => $teams->count() === 1 && $workspace instanceof Workspace ? 'All in ' . $workspace->name() : "They are in {$teams->count()} workspaces, and each needs its own plan. Bring them together first"],
             ['key' => 'agreed', 'title' => 'The customer agrees to the new price', 'done' => $agreed, 'detail' => $agreed ? 'Recorded in the workspace’s history' : 'Not recorded yet'],
             ['key' => 'servers', 'title' => 'Every site runs on a server of theirs', 'done' => $homeless === 0 && $offline->isEmpty() && $servers->isNotEmpty(),
                 'detail' => match (true) {
@@ -137,7 +139,7 @@ class OlderPlanMove
         return [
             'user' => $user, 'workspace' => $workspace, 'workspaces' => $teams->count(), 'sites' => $sites,
             'before' => $before, 'beforePence' => max(0, $beforePence), 'after' => $after,
-            'afterPence' => $plan instanceof Plan && $homeless === 0 ? $plan->pricePence + (int) $serverPence->sum() : null,
+            'afterPence' => $plan instanceof Plan && $homeless === 0 ? $planPence + $serverPence->reduce(fn (int $sum, ?int $pence): int => $sum + (int) $pence, 0) : null,
             'plan' => $plan, 'servers' => $moveIn->values(), 'startsAt' => $startsAt, 'subscribed' => $subscribed, 'steps' => $steps,
             'opened' => $workspace?->moving_user_id === $user->id,
         ];

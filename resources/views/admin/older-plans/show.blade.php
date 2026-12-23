@@ -1,6 +1,17 @@
 @php
     use App\Services\Billing\Money;
-    $format = fn(array $row): array => [$row[0], $row[1], $row[2] === null ? (str_starts_with((string) $row[1], 'Their own server') ? 'Not billed by Lifna' : 'Not decided') : ($row[2] === 0 ? 'Nothing' : Money::full($row[2])), null];
+    $format = fn(array $row): array => [
+        $row[0],
+        $row[1],
+        $row[2] === null
+            ? (str_starts_with((string) $row[1], 'Their own server')
+                ? 'Not billed by Lifna'
+                : 'Not decided')
+            : ($row[2] === 0
+                ? 'Nothing'
+                : Money::full($row[2])),
+        null,
+    ];
     $sides = [
         ['Today', array_map($format, $before), Money::full($beforePence)],
         ['After the move', array_map($format, $after), $afterPence === null ? 'Not known yet' : Money::full($afterPence)],
@@ -11,7 +22,8 @@
 <x-app-layout title="Move {{ $user->name }} (Admin)">
     <x-lifna::page-header :title="$user->name . ': move to a workspace plan'" subtitle="A preview. Opening this page changes nothing in Lifna or in Stripe." :breadcrumbs="[['label' => 'Older per-site plans', 'url' => route('admin.older-plans')], ['label' => $user->name]]" />
     @if ($opened)
-        <x-lifna::alert tone="info" class="mb-6" title="This move is open">They can start a workspace plan from their billing page. Their per-site plan carries on until they do.</x-lifna::alert>
+        <x-lifna::alert tone="info" class="mb-6" title="This move is open">They can start a workspace plan from their billing page. Their per-site plan
+            carries on until they do.</x-lifna::alert>
     @endif
     <div class="grid items-start gap-6 lg:grid-cols-2">
         @foreach ($sides as [$title, $rows, $total])
@@ -29,7 +41,8 @@
     <ol class="divide-y divide-line rounded-card border border-line bg-surface shadow-surface">
         @foreach ($steps as $step)
             <li class="flex items-start gap-3 px-4 py-3 sm:px-5" data-move-step="{{ $step['key'] }}">
-                <span class="mt-0.5 flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-full border border-line-strong font-mono text-xs text-fg">{{ $loop->iteration }}</span>
+                <span
+                    class="mt-0.5 flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-full border border-line-strong font-mono text-xs text-fg">{{ $loop->iteration }}</span>
                 <div class="min-w-0 flex-1">
                     <p class="text-sm font-medium text-fg">{{ $step['title'] }}</p>
                     <p class="text-sm text-fg-muted">{{ $step['detail'] }}</p>
@@ -43,7 +56,8 @@
             <form method="POST" action="{{ route('admin.older-plans.agree', $user) }}" class="flex flex-wrap items-end gap-3">
                 <div class="w-full sm:w-96">
                     <x-lifna::label for="how">How and when they agreed</x-lifna::label>
-                    <x-lifna::input id="how" name="how" required maxlength="160" placeholder="Email on 4 January" :value="old('how')" :error="$errors->get('how')" />
+                    <x-lifna::input id="how" name="how" required maxlength="160" placeholder="Email on 4 January" :value="old('how')"
+                        :error="$errors->get('how')" />
                 </div>
                 <x-lifna::button variant="secondary">Record agreement</x-lifna::button>
                 @csrf
@@ -53,7 +67,8 @@
             <form method="POST" action="{{ route('admin.older-plans.open', $user) }}" class="flex flex-wrap items-center gap-3">
                 <x-lifna::button :disabled="!$ready || !$switchedOn">Open the move</x-lifna::button>
                 <p class="max-w-xl text-sm text-fg-muted">
-                    {{ $switchedOn ? ($ready ? 'Lets them start the new plan themselves. When they do, their per-site plan ends at the end of the time they have paid for.' : 'Available once everything above is done.') : 'Moves are switched off on this install.' }}</p>
+                    {{ $switchedOn ? ($ready ? 'Lets them start the new plan themselves. When they do, their per-site plan ends at the end of the time they have paid for.' : 'Available once everything above is done.') : 'Moves are switched off on this install.' }}
+                </p>
                 @csrf
             </form>
         @endunless

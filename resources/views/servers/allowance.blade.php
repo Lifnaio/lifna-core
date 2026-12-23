@@ -17,7 +17,8 @@
                     <x-lifna::button class="mt-4" :href="route('workspace.overview')">Go to billing</x-lifna::button>
                 @elseif ($canGrow)
                     <h2 class="text-sm font-semibold text-fg">Move up to {{ $larger->label }}</h2>
-                    <p class="mt-1 text-sm text-fg-muted">{{ $larger->serversLabel() }}{{ $larger->price() ? ' for ' . $larger->price() . ' a month' . ($paid ? ', instead of ' . Money::short($subscription->price_pence) : '') : '' }}.
+                    <p class="mt-1 text-sm text-fg-muted">
+                        {{ $larger->serversLabel() }}{{ $larger->price() ? ' for ' . $larger->price() . ' a month' . ($paid ? ', instead of ' . Money::short($subscription->price_pence) : '') : '' }}.
                         You see what is due today before you confirm.</p>
                     <x-lifna::button class="mt-4" :href="$paid ? route('workspace.subscription.change', $larger->key) : route('workspace.subscription')">{{ $paid ? 'See the change' : 'See plans' }}</x-lifna::button>
                 @else
@@ -29,7 +30,8 @@
             <div class="border-t border-line pt-6 sm:border-l sm:border-t-0 sm:pl-6 sm:pt-0">
                 <h2 class="text-sm font-semibold text-fg">{{ $paused ? 'What still works' : 'Or use a server you have' }}</h2>
                 <p class="mt-1 text-sm text-fg-muted">
-                    {{ $paused ? 'Your websites, backups and security checks carry on, and you can deploy.' : 'You can still add websites and deploy.' . ($roomiest ? ' ' . $roomiest->name . ' has the most room, with ' . $free . '% of its memory free.' : '') }}</p>
+                    {{ $paused ? 'Your websites, backups and security checks carry on, and you can deploy.' : 'You can still add websites and deploy.' . ($roomiest ? ' ' . $roomiest->name . ' has the most room, with ' . $free . '% of its memory free.' : '') }}
+                </p>
                 @unless ($paused)
                     <x-lifna::button class="mt-4" variant="secondary" :href="route('sites.create', array_filter(['hosting' => 'dedicated', 'server' => $roomiest?->id]))">New site</x-lifna::button>
                 @endunless
@@ -50,7 +52,8 @@
                     @php $server = $row['server']; @endphp
                     <tr>
                         <td data-primary class="px-4 py-3">
-                            <a href="{{ route('servers.show', $server) }}" class="font-mono text-xs font-medium text-fg hover:underline hover:underline-offset-4">{{ $server->name }}</a>
+                            <a href="{{ route('servers.show', $server) }}"
+                                class="font-mono text-xs font-medium text-fg hover:underline hover:underline-offset-4">{{ $server->name }}</a>
                             <span class="mt-0.5 flex items-center gap-1.5 text-xs text-fg-muted">
                                 @if ($server->provider !== 'manual')
                                     <x-lifna::brand-logo :brand="$server->provider" size="xs" />
@@ -60,11 +63,13 @@
                         </td>
                         <td data-label="Status" class="px-4 py-3"><x-server-state :server="$server" /></td>
                         <td data-label="Sites" class="px-4 py-3 font-mono text-xs">{{ $row['sites'] }}</td>
-                        <td data-label="Memory" class="px-4 py-3 font-mono text-xs">{{ $server->usagePercent('memory') === null ? 'No data yet' : $server->usagePercent('memory') . '%' }}</td>
+                        <td data-label="Memory" class="px-4 py-3 font-mono text-xs">
+                            {{ $server->usagePercent('memory') === null ? 'No data yet' : $server->usagePercent('memory') . '%' }}</td>
                     </tr>
                 @endforeach
             </tbody>
         </x-lifna::table>
-        <p class="mt-3 text-sm text-fg-muted">A server being created counts too, and so does one that is offline. Disconnecting or deleting a server frees its place.</p>
+        <p class="mt-3 text-sm text-fg-muted">A server being created counts too, and so does one that is offline. Disconnecting or deleting a server frees its
+            place.</p>
     </div>
 </x-app-layout>

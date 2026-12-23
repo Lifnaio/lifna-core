@@ -25,17 +25,27 @@
     ];
 
     $faq = [
-        ['Can I connect a server that already runs websites?', 'Not safely. The agent takes over the web ports and expects a fresh server. Start a new one, move the sites over, then switch the old one off.'],
+        [
+            'Can I connect a server that already runs websites?',
+            'Not safely. The agent takes over the web ports and expects a fresh server. Start a new one, move the sites over, then switch the old one off.',
+        ],
         [
             'Does it work with AWS, Google Cloud or a dedicated machine?',
             'Yes, as long as it is an x86 server with a fresh Ubuntu and a public address. Lifna can’t create or resize those for you.',
         ],
-        ['Can Lifna log in to my server?', 'No. The agent connects out to Lifna and accepts a fixed list of signed jobs. None of them opens a shell on the host. Its code is public under the MIT licence.'],
-        ['What happens if I disconnect it?', 'The sites keep running, and Lifna stops deploying, backing up and monitoring them. Export each site first, and decide who will look after it.'],
+        [
+            'Can Lifna log in to my server?',
+            'No. The agent connects out to Lifna and accepts a fixed list of signed jobs. None of them opens a shell on the host. Its code is public under the MIT licence.',
+        ],
+        [
+            'What happens if I disconnect it?',
+            'The sites keep running, and Lifna stops deploying, backing up and monitoring them. Export each site first, and decide who will look after it.',
+        ],
         ['Does my own server count towards the plan?', 'Yes. A plan covers a number of servers, wherever they are. Websites on them are not counted.'],
     ];
 @endphp
-<x-marketing.page current="marketing.own-server" crumb="Connect your own server" checked="2026-12-23" title="Drupal Hosting on Your Own Server: Connect It | Lifna Cloud"
+<x-marketing.page current="marketing.own-server" crumb="Connect your own server" checked="2026-12-23"
+    title="Drupal Hosting on Your Own Server: Connect It | Lifna Cloud"
     description="Connect an Ubuntu server from any provider to Lifna with one command, and run several Drupal sites on it. What it needs, what changes and who pays.">
     <x-marketing.hero eyebrow="Bring your own server" title="Keep your server. Skip the server work."
         lead="If you already have a provider, a discount or a machine you like, connect it. Lifna sets it up for Drupal, then deploys, backs up and watches the sites you put on it.">

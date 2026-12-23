@@ -122,9 +122,9 @@ class SubscriptionController extends Controller
             return $this->stripeFailed($e);
         }
 
-        return $preview === null
-            ? view('workspace.move-down', [...$data, 'mustRemove' => max(0, $data['used'] - ($workspace->approved_servers ?? $target->servers))])
-            : view('workspace.move-up', [...$data, 'preview' => $preview]);
+        return $preview instanceof \App\Services\Billing\Workspaces\PlanChangePreview
+            ? view('workspace.move-up', [...$data, 'preview' => $preview])
+            : view('workspace.move-down', [...$data, 'mustRemove' => max(0, $data['used'] - ($workspace->approved_servers ?? $target->servers))]);
     }
 
     public function change(Request $request, string $plan): RedirectResponse

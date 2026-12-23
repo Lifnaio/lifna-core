@@ -18,7 +18,8 @@
         </x-slot:meta>
         @if ($subscription?->isPaid())
             <x-slot:actions>
-                <form method="POST" action="{{ route('admin.workspaces.sync', $workspace) }}"><x-lifna::button variant="secondary" icon="lucide:refresh-cw">Check with Stripe</x-lifna::button>@csrf</form>
+                <form method="POST" action="{{ route('admin.workspaces.sync', $workspace) }}"><x-lifna::button variant="secondary" icon="lucide:refresh-cw">Check
+                        with Stripe</x-lifna::button>@csrf</form>
             </x-slot:actions>
         @endif
     </x-lifna::page-header>
@@ -27,7 +28,8 @@
             <h2 id="facts-h" class="border-b border-line px-4 py-3 text-sm font-semibold text-fg sm:px-5">Now</h2>
             @include('workspace._rows', ['rows' => $facts])
             @if ($subscription?->stripe_subscription_id)
-                <p class="break-all border-t border-line bg-subtle/60 px-4 py-3 font-mono text-xs text-fg-muted sm:px-5">{{ $subscription->stripe_subscription_id }}</p>
+                <p class="break-all border-t border-line bg-subtle/60 px-4 py-3 font-mono text-xs text-fg-muted sm:px-5">
+                    {{ $subscription->stripe_subscription_id }}</p>
             @endif
         </section>
         <x-lifna::card :level="2" title="Agreed terms" subtitle="For one customer only. Leave both empty to use the plan as it is sold.">
@@ -73,7 +75,8 @@
                 @foreach ($servers as $row)
                     <tr>
                         <td data-primary class="px-4 py-3 font-mono text-xs">{{ $row['server']->name }}</td>
-                        <td data-label="Supplied by" class="px-4 py-3">{{ $row['server']->provider === 'manual' ? 'The customer' : $row['server']->providerLabel() . ', through Lifna' }}</td>
+                        <td data-label="Supplied by" class="px-4 py-3">
+                            {{ $row['server']->provider === 'manual' ? 'The customer' : $row['server']->providerLabel() . ', through Lifna' }}</td>
                         <td data-label="Status" class="px-4 py-3"><x-server-state :server="$row['server']" /></td>
                         <td data-label="Sites" class="px-4 py-3 font-mono text-xs">{{ $row['sites'] }}</td>
                         <td data-label="A month" class="px-4 py-3 font-mono text-xs">{{ $row['pence'] === null ? '–' : Money::full($row['pence']) }}</td>

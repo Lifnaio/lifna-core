@@ -4,8 +4,21 @@
     $stopsOn = $ends?->copy()->addDays($graceDays)->format('j M Y');
     $billed = array_values(array_filter($servers, fn($row) => $row['through_lifna']));
     $lists = [
-        ['Carries on after ' . $endsOn, 'lucide:check', ['Your live websites and their scheduled jobs', 'Certificates, nightly backups and security checks, for as long as the servers are connected', 'Deploying when you press Deploy', 'Downloading backups and exporting your data']],
-        [$stopsOn && $graceDays > 0 ? 'Stops ' . $graceDays . ' days later, on ' . $stopsOn : 'Stops when the plan ends', 'lucide:pause', ['Adding servers, websites or environments', 'Deployments that start on their own from a push', 'New preview environments']],
+        [
+            'Carries on after ' . $endsOn,
+            'lucide:check',
+            [
+                'Your live websites and their scheduled jobs',
+                'Certificates, nightly backups and security checks, for as long as the servers are connected',
+                'Deploying when you press Deploy',
+                'Downloading backups and exporting your data',
+            ],
+        ],
+        [
+            $stopsOn && $graceDays > 0 ? 'Stops ' . $graceDays . ' days later, on ' . $stopsOn : 'Stops when the plan ends',
+            'lucide:pause',
+            ['Adding servers, websites or environments', 'Deployments that start on their own from a push', 'New preview environments'],
+        ],
     ];
 @endphp
 <x-app-layout title="Cancel subscription">
@@ -17,16 +30,19 @@
                     <h2 class="text-sm font-semibold text-fg">{{ $title }}</h2>
                     <ul class="mt-3 space-y-2 text-sm text-fg-muted">
                         @foreach ($items as $item)
-                            <li class="flex gap-2"><iconify-icon icon="{{ $icon }}" class="mt-0.5 flex-shrink-0 text-fg-subtle" aria-hidden="true"></iconify-icon>{{ $item }}</li>
+                            <li class="flex gap-2"><iconify-icon icon="{{ $icon }}" class="mt-0.5 flex-shrink-0 text-fg-subtle"
+                                    aria-hidden="true"></iconify-icon>{{ $item }}</li>
                         @endforeach
                     </ul>
                 </section>
             @endforeach
         </div>
         @if ($billed !== [])
-            <x-lifna::alert tone="warning" class="mt-6" title="{{ count($billed) === 1 ? $billed[0]['server']->name . ' is' : count($billed) . ' servers are' }} billed through Lifna">
+            <x-lifna::alert tone="warning" class="mt-6"
+                title="{{ count($billed) === 1 ? $billed[0]['server']->name . ' is' : count($billed) . ' servers are' }} billed through Lifna">
                 Cancelling does not delete {{ count($billed) === 1 ? 'it' : 'them' }}, and you keep paying
-                {{ \App\Services\Billing\Money::full($lifnaServersPence) }} a month before VAT until you delete {{ count($billed) === 1 ? 'it' : 'them' }}.</x-lifna::alert>
+                {{ \App\Services\Billing\Money::full($lifnaServersPence) }} a month before VAT until you delete
+                {{ count($billed) === 1 ? 'it' : 'them' }}.</x-lifna::alert>
         @endif
         <p class="mt-4 text-sm text-fg-muted">Lifna does not delete your websites, backups or servers because a subscription ends.</p>
         <form method="POST" action="{{ route('workspace.subscription.cancel.store') }}" class="mt-6 flex flex-wrap gap-3">

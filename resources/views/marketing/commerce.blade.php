@@ -4,16 +4,28 @@
     $different = [
         [
             'title' => 'Most shop pages can’t be cached',
-            'text' => 'A cart, a checkout and a signed-in customer each need their own page from PHP and the database. Size the server for people buying, not only for people reading.',
+            'text' =>
+                'A cart, a checkout and a signed-in customer each need their own page from PHP and the database. Size the server for people buying, not only for people reading.',
         ],
-        ['title' => 'Orders arrive while you deploy', 'text' => 'Lifna backs production up before each deploy, and production waits until you press Deploy, so you can choose a quiet hour.'],
+        [
+            'title' => 'Orders arrive while you deploy',
+            'text' => 'Lifna backs production up before each deploy, and production waits until you press Deploy, so you can choose a quiet hour.',
+        ],
         ['title' => 'Queues matter', 'text' => 'Order emails, stock updates and exports often run from a queue. Add a worker so they don’t wait for cron.'],
-        ['title' => 'Restoring is not a simple undo', 'text' => 'Going back to last night’s backup also removes the orders taken since. For most problems, fix forward with a new deploy.'],
+        [
+            'title' => 'Restoring is not a simple undo',
+            'text' => 'Going back to last night’s backup also removes the orders taken since. For most problems, fix forward with a new deploy.',
+        ],
     ];
 
     $test = [
         ['cells' => ['Payment keys', 'Give previews the gateway’s test keys. They inherit production’s variables until you override them']],
-        ['cells' => ['Customer data', 'Names and email addresses are scrubbed in the usual Drupal places. Add rules of your own for order fields your shop has added']],
+        [
+            'cells' => [
+                'Customer data',
+                'Names and email addresses are scrubbed in the usual Drupal places. Add rules of your own for order fields your shop has added',
+            ],
+        ],
         ['cells' => ['A full order', 'Buy something, refund it and read both emails, before each release that touches checkout']],
         ['cells' => ['Tax and delivery', 'Try an address in every zone you sell to, including one you don’t']],
     ];
@@ -23,8 +35,14 @@
             'Is Commerce Kickstart required?',
             "No. It is a quick start with a theme, catalogue, cart and checkout, installed from the {$kickstart['version']} range. You can also import any Composer-based Drupal Commerce site.",
         ],
-        ['Which payment providers work?', 'Any with a Drupal Commerce module. The module and your account with the provider do the work. Lifna doesn’t handle card details or take a share.'],
-        ['Does Lifna make my shop PCI compliant?', 'No. That depends on how your shop takes cards and is between you and your payment provider. Using the provider’s own payment page keeps card details off your server.'],
+        [
+            'Which payment providers work?',
+            'Any with a Drupal Commerce module. The module and your account with the provider do the work. Lifna doesn’t handle card details or take a share.',
+        ],
+        [
+            'Does Lifna make my shop PCI compliant?',
+            'No. That depends on how your shop takes cards and is between you and your payment provider. Using the provider’s own payment page keeps card details off your server.',
+        ],
         ['Should a shop share a server?', 'A small one can. Give a busy shop its own server, so a rush on another site can’t slow the checkout.'],
     ];
 @endphp

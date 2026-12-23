@@ -96,8 +96,8 @@ class LivePlanSubscriptionService
     {
         $price = config()->integer('lifna.base_price_pence', 2500);
 
-        return (int) $user->sites()->with('agency')->whereIn('billing_status', self::BILLABLE_STATUSES)->get()
-            ->sum(fn (Site $site): int => $this->deals->monthlyDiscountPence($site, $price));
+        return $user->sites()->with('agency')->whereIn('billing_status', self::BILLABLE_STATUSES)->get()
+            ->reduce(fn (int $sum, Site $site): int => $sum + $this->deals->monthlyDiscountPence($site, $price), 0);
     }
 
     /**

@@ -9,21 +9,28 @@
         @include('workspace._notice')
         @if ($agreed)
             <x-lifna::alert tone="info" title="Lifna has agreed terms with you" data-agreed-terms>
-                {{ implode(' ', array_filter([
-                    $workspace->approved_servers !== null ? 'You can have up to ' . $workspace->approved_servers . ' managed servers, whichever plan you are on.' : null,
-                    $workspace->approved_price_pence !== null ? 'Your price is ' . \App\Services\Billing\Money::short($workspace->approved_price_pence) . ' a month.' : null,
-                ])) }}
+                {{ implode(
+                    ' ',
+                    array_filter([
+                        $workspace->approved_servers !== null ? 'You can have up to ' . $workspace->approved_servers . ' managed servers, whichever plan you are on.' : null,
+                        $workspace->approved_price_pence !== null
+                            ? 'Your price is ' . \App\Services\Billing\Money::short($workspace->approved_price_pence) . ' a month.'
+                            : null,
+                    ]),
+                ) }}
             </x-lifna::alert>
         @endif
         <section aria-labelledby="plans-h">
             <h2 id="plans-h" class="text-sm font-semibold text-fg">Plans</h2>
-            <p class="mb-3 mt-1 text-sm text-fg-muted">Every plan has the same features, for everyone in your workspace and as many websites as your servers can run.
+            <p class="mb-3 mt-1 text-sm text-fg-muted">Every plan has the same features, for everyone in your workspace and as many websites as your servers can
+                run.
                 They differ in how many servers Lifna manages.</p>
             @include('workspace._plans', [
                 'current' => $paid ? $subscription->plan_key : null,
                 'currentServers' => $paid ? $subscription->servers : 0,
                 'used' => $workspace->approved_servers !== null ? 0 : $used,
-                'locked' => $paid && ($subscription->next_plan_key !== null || $subscription->past_due_since !== null || $subscription->cancels_at !== null),
+                'locked' =>
+                    $paid && ($subscription->next_plan_key !== null || $subscription->past_due_since !== null || $subscription->cancels_at !== null),
             ])
             <p class="mt-3 text-sm text-fg-muted">{{ $taxNote ? $taxNote . ' ' : '' }}Servers are paid for separately.
                 @if ($largest)

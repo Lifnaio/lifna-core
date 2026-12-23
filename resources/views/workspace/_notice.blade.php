@@ -8,7 +8,8 @@
 @endphp
 @if ($workspace->moving_user_id !== null)
     <x-lifna::alert tone="info" data-billing-notice="move" title="Your move to a workspace plan is ready">
-        Choose a plan below to replace your per-site plan. {{ $workspace->plan_starts_at?->isFuture() ? 'You are not charged for it until ' . $workspace->plan_starts_at->format('j M Y') . ', when the days you have already paid for run out. ' : '' }}Your
+        Choose a plan below to replace your per-site plan.
+        {{ $workspace->plan_starts_at?->isFuture() ? 'You are not charged for it until ' . $workspace->plan_starts_at->format('j M Y') . ', when the days you have already paid for run out. ' : '' }}Your
         websites, domains and backups stay as they are.
     </x-lifna::alert>
 @endif
@@ -19,7 +20,8 @@
         @if ($canManage)
             <x-slot:actions>
                 @if ($unpaid)
-                    <form method="POST" action="{{ route('workspace.subscription.portal') }}"><x-lifna::button size="sm">Pay or update card</x-lifna::button>@csrf</form>
+                    <form method="POST" action="{{ route('workspace.subscription.portal') }}"><x-lifna::button size="sm">Pay or update
+                            card</x-lifna::button>@csrf</form>
                 @else
                     <x-lifna::button size="sm" :href="route('workspace.subscription')">Choose a plan</x-lifna::button>
                 @endif
@@ -32,7 +34,8 @@
         @if ($canManage)
             <x-slot:actions>
                 @if ($unpaid)
-                    <form method="POST" action="{{ route('workspace.subscription.portal') }}"><x-lifna::button size="sm">Pay or update card</x-lifna::button>@csrf</form>
+                    <form method="POST" action="{{ route('workspace.subscription.portal') }}"><x-lifna::button size="sm">Pay or update
+                            card</x-lifna::button>@csrf</form>
                 @else
                     <x-lifna::button size="sm" :href="route('workspace.subscription')">Choose a plan</x-lifna::button>
                 @endif
@@ -44,12 +47,14 @@
         You are not charged again. Nothing is deleted when it ends.
         @if ($canManage)
             <x-slot:actions>
-                <form method="POST" action="{{ route('workspace.subscription.keep') }}"><x-lifna::button size="sm" variant="secondary">Keep my plan</x-lifna::button>@csrf</form>
+                <form method="POST" action="{{ route('workspace.subscription.keep') }}"><x-lifna::button size="sm" variant="secondary">Keep my
+                        plan</x-lifna::button>@csrf</form>
             </x-slot:actions>
         @endif
     </x-lifna::alert>
 @elseif ($nextPlan !== null && $subscription?->next_plan_at !== null)
-    <x-lifna::alert tone="neutral" data-billing-notice="moving-down" title="You move to {{ $nextPlan->label }} on {{ $subscription->next_plan_at->format('j M Y') }}">
+    <x-lifna::alert tone="neutral" data-billing-notice="moving-down"
+        title="You move to {{ $nextPlan->label }} on {{ $subscription->next_plan_at->format('j M Y') }}">
         Until then you can’t add servers beyond the {{ $nextPlan->servers }} it covers.
         @if ($canManage)
             <x-slot:actions>

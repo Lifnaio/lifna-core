@@ -145,7 +145,7 @@ test('creating plan prices leaves every other missing price alone', function ():
     config()->set('lifna.plans.tiers.starter.stripe_price_id', 'price_starter');
     config()->set('lifna.plans.tiers.professional.stripe_price_id', 'price_professional');
     config()->set('lifna.plans.tiers.agency.stripe_price_id', 'price_agency');
-    config()->set('lifna.live_plan_stripe_price_id', null);
+    config()->set('lifna.live_plan_stripe_price_id');
     $this->mock(StripeClient::class);
 
     $this->artisan('lifna:billing-plans', ['--create' => true, '--plans' => true])->expectsOutputToContain('Nothing to create.')->assertSuccessful();

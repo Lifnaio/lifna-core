@@ -1,7 +1,14 @@
 @php
     use App\Services\Billing\Money;
     $th = 'px-4 py-2.5 font-medium';
-    $states = ['active' => 'Active', 'trial' => 'On trial', 'grace' => 'Payment due or ended', 'paused' => 'Paused', 'no_plan' => 'No plan', 'not_applied' => 'Older plan'];
+    $states = [
+        'active' => 'Active',
+        'trial' => 'On trial',
+        'grace' => 'Payment due or ended',
+        'paused' => 'Paused',
+        'no_plan' => 'No plan',
+        'not_applied' => 'Older plan',
+    ];
 @endphp
 <x-app-layout title="Workspaces (Admin)">
     <x-lifna::page-header title="Billing" subtitle="Every personal and team workspace, what it subscribes to and what needs attention." />
@@ -63,12 +70,15 @@
                     @endphp
                     <tr data-workspace="{{ $row['workspace']->id }}">
                         <td data-primary class="px-4 py-3">
-                            <a href="{{ route('admin.workspaces.show', $row['workspace']) }}" class="font-medium text-fg hover:underline hover:underline-offset-4">{{ $row['workspace']->name() }}</a>
+                            <a href="{{ route('admin.workspaces.show', $row['workspace']) }}"
+                                class="font-medium text-fg hover:underline hover:underline-offset-4">{{ $row['workspace']->name() }}</a>
                             <span class="block text-xs text-fg-muted">{{ $row['workspace']->team_id ? 'Team' : 'Personal' }}</span>
                         </td>
                         <td data-label="Plan" class="px-4 py-3 text-fg">{{ $row['plan']?->label ?? '–' }}</td>
                         <td data-label="Status" class="px-4 py-3">@include('admin.workspaces._state', ['state' => $row['state'], 'subscription' => $subscription])</td>
-                        <td data-label="Servers" class="px-4 py-3 font-mono text-xs">{{ $row['used'] . ($row['workspace']->approved_servers ?? $subscription?->servers ? ' of ' . ($row['workspace']->approved_servers ?? $subscription->servers) : '') }}</td>
+                        <td data-label="Servers" class="px-4 py-3 font-mono text-xs">
+                            {{ $row['used'] . ($row['workspace']->approved_servers ?? $subscription?->servers ? ' of ' . ($row['workspace']->approved_servers ?? $subscription->servers) : '') }}
+                        </td>
                         <td data-label="Servers through Lifna" class="px-4 py-3 font-mono text-xs">{{ Money::full($row['lifnaServersPence']) }}</td>
                         <td data-label="Renews" class="px-4 py-3 text-fg-muted">{{ $renews }}</td>
                     </tr>

@@ -132,7 +132,7 @@ class SimulatedSubscriptionGateway implements SubscriptionGateway
             $tax = $this->plans->taxMode() === 'none' ? 0 : (int) round($subscription->price_pence * 0.2);
             $invoices[] = new WorkspaceInvoice(
                 number: sprintf('DEMO-%04d-%04d', $workspace->id, $total - $index),
-                date: $date,
+                date: Carbon::instance($date),
                 totalPence: $subscription->price_pence + $tax,
                 currency: $subscription->currency,
                 status: $open ? 'open' : 'paid',
