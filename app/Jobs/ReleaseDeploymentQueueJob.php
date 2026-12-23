@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Jobs;
 
+use App\Models\Action;
 use App\Models\Environment;
 use App\Models\User;
 use App\Services\DeploymentService;
@@ -17,9 +18,10 @@ class ReleaseDeploymentQueueJob implements ShouldQueue
 {
     use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
 
-    public int $tries = 2;
+    public int $tries = 1;
 
-    public int $timeout = 600;
+    // The same deploy as DeployEnvironmentJob, so the same limit: a shorter one kills it midway.
+    public int $timeout = 1800;
 
     public function __construct(
         private readonly Environment $environment,
@@ -29,6 +31,16 @@ class ReleaseDeploymentQueueJob implements ShouldQueue
 
     public function handle(DeploymentService $deploymentService): void
     {
+        // Cancelled while it waited, or handed out again after its worker died: either way it must not run.
+        if ($this->actionId !== null && Action::find($this->actionId)?->isRunning() === false) {
+            return;
+        }
+
         $deploymentService->flushQueue($this->environment, $this->triggeredBy, $this->actionId);
+    }
+
+    public function failed(?\Throwable $e): void
+    {
+        app(DeploymentService::class)->recordWorkerFailure($this->actionId, $e);
     }
 }

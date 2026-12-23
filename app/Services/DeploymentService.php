@@ -10,6 +10,8 @@ use App\Models\Environment;
 use App\Models\Release;
 use App\Models\Site;
 use App\Models\User;
+use Illuminate\Queue\TimeoutExceededException;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
@@ -24,6 +26,7 @@ class DeploymentService
         private readonly ReleaseActivationService $releaseActivation,
         private readonly EnvironmentCommandService $commands,
         private readonly EnvironmentWorkerService $workers,
+        private readonly DeployHeartbeat $heartbeat,
     ) {}
 
     /**
@@ -213,8 +216,19 @@ class DeploymentService
 
     private function runDeployment(Deployment $deployment, Environment $env, Site $site, Action $action): void
     {
+        $this->heartbeat->watch($action);
+        try {
+            $this->runDeploymentSteps($deployment, $env, $site, $action);
+        } finally {
+            $this->heartbeat->stop();
+        }
+    }
+
+    private function runDeploymentSteps(Deployment $deployment, Environment $env, Site $site, Action $action): void
+    {
         $steps = [];
 
+        $action->update(['metadata' => [...($action->metadata ?? []), 'deployment_id' => $deployment->id]]);
         $action->startStep('prepare_release', 5, 'Preparing the release...');
 
         if (! $this->provisioner instanceof MockSiteProvisioningService && blank($env->server_path)) {
@@ -257,7 +271,14 @@ class DeploymentService
                 $previousGitHead = $head !== '' ? $head : null;
             }
 
+            if ($this->stopIfCancelled($deployment, $action, $steps)) {
+                return;
+            }
+
             $fetchResult = $this->provisioner->runGitCommand($env, ['fetch', 'origin']);
+            if ($this->stopIfCancelled($deployment, $action, $steps)) {
+                return;
+            }
             if (! $fetchResult['success']) {
                 $steps[] = ['step' => 'git_fetch', 'status' => 'failed', 'output' => $fetchResult['output']];
                 $this->failDeployment($deployment, $env, 'git fetch failed: ' . $fetchResult['output']);
@@ -299,6 +320,10 @@ class DeploymentService
             $gitResetArgs = ['reset', '--hard', "origin/{$branch}"];
         }
 
+        if ($this->stopIfCancelled($deployment, $action, $steps)) {
+            return;
+        }
+
         // Pre-deploy backup for paid/production environments
         if ($env->isProduction() && $site->hasActiveBillingEntitlement()) {
             $action->startStep('backup', 10, 'Creating pre-deployment backup...');
@@ -315,6 +340,10 @@ class DeploymentService
             }
         } else {
             $action->skipStep('backup');
+        }
+
+        if ($this->stopIfCancelled($deployment, $action, $steps, changingSite: true)) {
+            return;
         }
 
         if ($gitResetArgs !== null) {
@@ -678,6 +707,91 @@ class DeploymentService
                 $queued->appendLog('Included in deployment #' . $deployment->id);
                 $this->updateCodePushAction($queued, 'deployed');
             });
+    }
+
+    /**
+     * A running deploy can't be killed from the web app, so it checks for a cancellation itself.
+     * With $changingSite it also closes the door: the row lock means a cancel lands either before
+     * the live code changes or is refused, never halfway.
+     *
+     * @param  array<int, array<string, mixed>>  $steps
+     *
+     * @phpstan-impure the user can cancel between two calls
+     */
+    private function stopIfCancelled(Deployment $deployment, Action $action, array $steps, bool $changingSite = false): bool
+    {
+        $status = DB::transaction(function () use ($action, $changingSite): ?string {
+            $current = Action::query()->lockForUpdate()->find($action->id);
+            if ($changingSite && $current?->isRunning()) {
+                $action->update(['metadata' => [...($action->metadata ?? []), 'changing_site' => true]]);
+            }
+
+            return $current?->status;
+        });
+        if (in_array($status, ['pending', 'running'], true)) {
+            return false;
+        }
+        if ($status !== 'cancelled') {
+            // The clean-up already closed this deploy as interrupted, records included.
+            return true;
+        }
+
+        $finished = now();
+        $deployment->update([
+            'status' => 'cancelled',
+            'finished_at' => $finished,
+            'duration_seconds' => (int) abs(Carbon::parse($deployment->started_at)->diffInSeconds($finished)),
+            'steps' => $steps,
+        ]);
+        $deployment->appendLog('Cancelled before anything on the site was changed.');
+        $this->updateCodePushAction($deployment, 'superseded');
+
+        return true;
+    }
+
+    /** A job the queue lost with its worker, for example at the time limit, never reaches the normal failure handling. */
+    public function recordWorkerFailure(?int $actionId, ?\Throwable $e): void
+    {
+        $action = $actionId !== null ? Action::find($actionId) : null;
+        if ($action instanceof Action) {
+            $this->recordInterruption($action, $e instanceof TimeoutExceededException
+                ? 'The deploy ran out of time and was stopped.'
+                : 'The deploy stopped unexpectedly' . ($e instanceof \Throwable ? ': ' . $e->getMessage() : '.'));
+        }
+    }
+
+    /** Closes every record of a deploy whose worker is gone and says whether the site was touched. */
+    public function recordInterruption(Action $action, string $reason): void
+    {
+        $changedSite = DB::transaction(function () use ($action): ?bool {
+            $current = Action::query()->lockForUpdate()->find($action->id);
+            if (! $current instanceof Action || ! $current->isRunning()) {
+                return null;
+            }
+            $current->update(['status' => 'failed', 'heartbeat_at' => null]);
+
+            return ($current->metadata['changing_site'] ?? false) === true;
+        });
+        if ($changedSite === null) {
+            return;
+        }
+
+        $action->refresh();
+        $reason .= $changedSite
+            ? ' It had already started changing the site, so check the site, then deploy again.'
+            : ' Nothing on the site was changed. Deploy again.';
+        $deployment = Deployment::find($action->metadata['deployment_id'] ?? null);
+        $env = $action->environment;
+        if ($deployment instanceof Deployment && $env instanceof Environment && $deployment->status === 'pending') {
+            $health = $env->only(['health_ok', 'health_message']);
+            $this->failDeployment($deployment, $env, $reason);
+            if (! $changedSite) {
+                $env->update(['status' => 'active', ...$health]);
+            }
+        } elseif ($env?->status === 'deploying') {
+            $env->update(['status' => 'active']);
+        }
+        $action->fail($reason);
     }
 
     private function failDeployment(Deployment $deployment, Environment $env, string $reason): void
