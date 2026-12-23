@@ -20,6 +20,8 @@ return [
     'plans' => [
         // Publication control: while false, no price is shown anywhere and no plan can be bought.
         'prices_confirmed' => (bool) env('LIFNA_PLAN_PRICES_CONFIRMED', false),
+        // Lets an admin open the move of one agreed customer from the per-site plan. Previews work without it.
+        'moves_enabled' => (bool) env('LIFNA_PLAN_MOVES_ENABLED', false),
         // Turns on workspace subscriptions and server allowances. Off, accounts carry on exactly as before.
         'billing_enabled' => (bool) env('LIFNA_WORKSPACE_BILLING_ENABLED', false),
         'currency' => 'GBP',
@@ -134,6 +136,9 @@ return [
         'client_task_model' => env('LIFNA_CLIENT_TASK_AI_MODEL', 'gpt-5.6-terra'),
     ],
     'features' => [
+        // The older client accounts: agency markup, seats and client tasks. No longer offered. Off keeps what exists readable
+        // and stops anything new being added.
+        'client_access' => (bool) env('LIFNA_CLIENT_ACCESS_ENABLED', false),
         'site_tasks' => (bool) env('LIFNA_SITE_TASKS_ENABLED', false),
     ],
     'error_tracking' => [

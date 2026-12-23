@@ -6,6 +6,12 @@
     $pauseDate = $pausesAt?->format('j M Y');
     $stays = 'Your websites, scheduled jobs, backups, security checks and certificates carry on, and you can still deploy.';
 @endphp
+@if ($workspace->moving_user_id !== null)
+    <x-lifna::alert tone="info" data-billing-notice="move" title="Your move to a workspace plan is ready">
+        Choose a plan below to replace your per-site plan. {{ $workspace->plan_starts_at?->isFuture() ? 'You are not charged for it until ' . $workspace->plan_starts_at->format('j M Y') . ', when the days you have already paid for run out. ' : '' }}Your
+        websites, domains and backups stay as they are.
+    </x-lifna::alert>
+@endif
 @if ($state === State::Grace)
     <x-lifna::alert tone="warning" data-billing-notice="grace" :title="$unpaid ? 'Your last payment did not go through' : ($trialOver ? 'Your trial has ended' : 'Your plan has ended')">
         {{ $stays }} From {{ $pauseDate }}, adding servers, websites and environments and automatic deployments pause until

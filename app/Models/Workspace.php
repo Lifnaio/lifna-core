@@ -25,6 +25,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property int|null $approved_price_pence
  * @property string|null $approval_reason
  * @property int|null $approved_by_id
+ * @property int|null $moving_user_id
+ * @property \Illuminate\Support\Carbon|null $plan_starts_at
  * @property-read User|null $user
  * @property-read Team|null $team
  */
@@ -33,12 +35,13 @@ class Workspace extends Model
     protected $fillable = [
         'user_id', 'team_id', 'stripe_id', 'pm_type', 'pm_last_four',
         'approved_servers', 'approved_stripe_price_id', 'approved_price_pence', 'approval_reason', 'approved_by_id',
+        'moving_user_id', 'plan_starts_at',
     ];
 
     #[\Override]
     protected function casts(): array
     {
-        return ['approved_servers' => 'integer', 'approved_price_pence' => 'integer'];
+        return ['approved_servers' => 'integer', 'approved_price_pence' => 'integer', 'plan_starts_at' => 'datetime'];
     }
 
     public static function forUser(User $user): self

@@ -12,6 +12,7 @@ use App\Services\Demo\DemoMode;
 use Illuminate\Support\Facades\Route;
 
 beforeEach(function (): void {
+    config(['lifna.features.client_access' => true]);
     config(['lifna.demo.enabled' => true, 'lifna.demo.password' => 'a-shared-demo-password-for-tests']);
     $this->artisan('lifna:demo:seed')->assertSuccessful();
 });

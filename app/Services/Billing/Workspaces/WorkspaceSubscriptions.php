@@ -74,6 +74,11 @@ class WorkspaceSubscriptions
         $this->assertFits($workspace, $plan);
         $trialDays = $this->plans->trialNeedsCard() && $this->trialRefusal($workspace, $by) === null ? $this->plans->trialDays() : 0;
 
+        if ($workspace->plan_starts_at?->isFuture() === true) {
+            // Moving from the per-site plan: the first charge waits until the days already paid for are used.
+            $trialDays = (int) ceil(now()->diffInDays($workspace->plan_starts_at));
+        }
+
         return $this->gateway->checkoutUrl($workspace, $plan, $by, $trialDays, $successUrl, $cancelUrl);
     }
 
@@ -154,7 +159,7 @@ class WorkspaceSubscriptions
      */
     public function sync(StripeSubscriptionState $state): WorkspaceSubscription
     {
-        return DB::transaction(function () use ($state): WorkspaceSubscription {
+        $subscription = DB::transaction(function () use ($state): WorkspaceSubscription {
             $workspace = Workspace::where('stripe_id', $state->customerId)->lockForUpdate()->firstOrFail();
             $subscription = WorkspaceSubscription::where('stripe_subscription_id', $state->id)->first();
             if ($subscription instanceof WorkspaceSubscription && $subscription->workspace_id !== $workspace->id) {
@@ -195,6 +200,14 @@ class WorkspaceSubscriptions
 
             return $subscription;
         });
+
+        // Outside the transaction because it asks Stripe to end the older plan. A failure is tried again on the next sync.
+        $workspace = $subscription->workspace;
+        if ($workspace->moving_user_id !== null && in_array($subscription->status, ['active', 'trialing'], true) && ! $subscription->hasEnded()) {
+            app(OlderPlanMove::class)->finish($workspace);
+        }
+
+        return $subscription;
     }
 
     /** Adds a line to the history. Returns false when this reference is already there. */

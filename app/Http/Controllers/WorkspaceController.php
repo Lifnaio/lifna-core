@@ -64,6 +64,7 @@ class WorkspaceController extends Controller
             'summary' => $this->spend->summarise($sites),
             'servers' => $servers,
             'portalAvailable' => filled(config('cashier.secret')),
+            'moveReady' => $this->currentTeam->workspace($user)->moving_user_id !== null,
             'workspacePlan' => app(WorkspaceBilling::class)->state($this->currentTeam->workspace($user)) !== WorkspaceBillingState::NotApplied,
         ]);
     }
@@ -98,6 +99,7 @@ class WorkspaceController extends Controller
             'managedServers' => $managedServers,
             'deals' => $deals->summaryFor($user),
             'portalAvailable' => filled(config('cashier.secret')),
+            'moveReady' => $this->currentTeam->workspace($user)->moving_user_id !== null,
         ]);
     }
 

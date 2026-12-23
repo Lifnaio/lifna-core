@@ -49,7 +49,7 @@ class AppNavigation
             $items[] = $this->item('team-settings', 'Team settings', 'lucide:settings', route('teams.settings', $team), ['teams.settings']);
         }
 
-        if ($user->isAgency()) {
+        if (config('lifna.features.client_access') && $user->isAgency()) {
             $items[] = $this->item('clients', 'Clients', 'lucide:building-2', route('agency.dashboard'), ['agency.dashboard']);
             $items[] = $this->item('agency-tasks', 'Tasks', 'lucide:list-checks', route('agency.tasks.index'), ['agency.tasks.*']);
         }
@@ -253,7 +253,7 @@ class AppNavigation
             $this->item('admin-sites', 'Sites', 'lucide:globe', route('admin.sites'), ['admin.sites*']),
             $this->item('admin-servers', 'Servers', 'lucide:server', route('admin.servers'), ['admin.servers*'], $serverOrders, $serverOrders . ' server ' . str('order')->plural($serverOrders) . ' to approve'),
             $this->item('admin-support', 'Support', 'lucide:life-buoy', route('admin.support.index'), ['admin.support.*'], $waiting, $waiting . ' ' . str('conversation')->plural($waiting) . ' waiting for Lifna'),
-            $this->item('admin-billing', 'Billing', 'lucide:banknote', route('admin.revenue'), ['admin.revenue*', 'admin.billing-deals*', 'admin.discount-applications*']),
+            $this->item('admin-billing', 'Billing', 'lucide:banknote', route('admin.workspaces'), ['admin.workspaces*', 'admin.older-plans*', 'admin.revenue*', 'admin.billing-deals*', 'admin.discount-applications*']),
         ];
     }
 

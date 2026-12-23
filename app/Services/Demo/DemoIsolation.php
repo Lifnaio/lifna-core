@@ -52,7 +52,7 @@ class DemoIsolation
         // Payments are simulated: whatever keys are set, live or test, plans are tracked in Lifna only and nothing reaches Stripe.
         config(['cashier.secret' => null, 'cashier.key' => null, 'lifna.live_plan_stripe_price_id' => null]);
         // Workspace plans are on so they can be tried, at the catalogue's prices, against a simulated payment page.
-        config(['lifna.plans.billing_enabled' => true, 'lifna.plans.prices_confirmed' => true, 'lifna.plans.tax_mode' => config('lifna.plans.tax_mode') ?: 'vat_rate']);
+        config(['lifna.plans.moves_enabled' => true, 'lifna.plans.billing_enabled' => true, 'lifna.plans.prices_confirmed' => true, 'lifna.plans.tax_mode' => config('lifna.plans.tax_mode') ?: 'vat_rate']);
         foreach (array_keys((array) config('lifna.plans.tiers')) as $tier) {
             config(["lifna.plans.tiers.{$tier}.stripe_price_id" => "price_demo_{$tier}", "lifna.plans.tiers.{$tier}.previous_stripe_price_ids" => '']);
         }

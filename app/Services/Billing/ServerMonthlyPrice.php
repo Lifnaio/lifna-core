@@ -13,9 +13,9 @@ class ServerMonthlyPrice
     public function __construct(private readonly ServerFeeCalculator $fees, private readonly ExchangeRates $rates) {}
 
     /** Null for a server the customer pays their own provider for, with nothing extra from Lifna. */
-    public function pence(Server $server): ?int
+    public function pence(Server $server, ?FeeTerms $terms = null): ?int
     {
-        $terms = FeeTerms::forWorkspace($server->workspace, $server->user);
+        $terms ??= FeeTerms::forWorkspace($server->workspace, $server->user);
         $cover = $server->cover_enabled === true ? $this->fees->coverAddon($server->cover_partner_cost_pence ?? (int) FeeTerms::number('cover_partner_cost_pence'), $terms) : 0;
         if (! $server->costIsPassedThrough()) {
             return $cover > 0 ? $cover : null;

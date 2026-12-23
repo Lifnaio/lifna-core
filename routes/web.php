@@ -6,11 +6,13 @@ use App\Http\Controllers\Admin\AdminBillingDealController;
 use App\Http\Controllers\Admin\AdminDashboardController;
 use App\Http\Controllers\Admin\AdminEnvironmentMoveController;
 use App\Http\Controllers\Admin\AdminInterestRegistrationController;
+use App\Http\Controllers\Admin\AdminOlderPlanController;
 use App\Http\Controllers\Admin\AdminRevenueController;
 use App\Http\Controllers\Admin\AdminServerController;
 use App\Http\Controllers\Admin\AdminSiteController;
 use App\Http\Controllers\Admin\AdminSupportController;
 use App\Http\Controllers\Admin\AdminUserController;
+use App\Http\Controllers\Admin\AdminWorkspaceController;
 use App\Http\Controllers\Agency\AgencyDashboardController;
 use App\Http\Controllers\Agency\AgencyMarkupController;
 use App\Http\Controllers\Agency\AgencyTeamController;
@@ -418,17 +420,20 @@ Route::middleware(['auth', 'not_blocked', 'password.safe', 'two_factor'])->group
     Route::middleware('agency')->prefix('agency')->name('agency.')->group(function (): void {
         Route::get('/dashboard', AgencyDashboardController::class)->name('dashboard');
         Route::get('/tasks', [ClientTaskController::class, 'index'])->name('tasks.index');
-        Route::post('/tasks', [ClientTaskController::class, 'store'])->name('tasks.store');
-        Route::post('/tasks/{task}/spin-up', [ClientTaskController::class, 'spinUp'])->name('tasks.spin-up');
         Route::post('/tasks/{task}/approve', [ClientTaskController::class, 'approve'])->name('tasks.approve');
         Route::post('/tasks/{task}/archive', [ClientTaskController::class, 'archive'])->name('tasks.archive');
-        Route::post('/client-task-suggestions', ClientTaskSuggestionController::class)
-            ->middleware('throttle:10,1')
-            ->name('client-task-suggestions.store');
-        Route::post('/team', [AgencyTeamController::class, 'store'])->name('team.store');
         Route::delete('/team/{membership}', [AgencyTeamController::class, 'destroy'])->name('team.destroy');
-        Route::post('/sites/{slug}/markup', [AgencyMarkupController::class, 'setMarkup'])->name('markup');
-        Route::post('/discount/apply', [AgencyMarkupController::class, 'applyForDiscount'])->name('discount.apply');
+        // Client access is no longer offered, so these stay closed unless an install turns it back on.
+        Route::middleware('feature:client_access')->group(function (): void {
+            Route::post('/tasks', [ClientTaskController::class, 'store'])->name('tasks.store');
+            Route::post('/tasks/{task}/spin-up', [ClientTaskController::class, 'spinUp'])->name('tasks.spin-up');
+            Route::post('/client-task-suggestions', ClientTaskSuggestionController::class)
+                ->middleware('throttle:10,1')
+                ->name('client-task-suggestions.store');
+            Route::post('/team', [AgencyTeamController::class, 'store'])->name('team.store');
+            Route::post('/sites/{slug}/markup', [AgencyMarkupController::class, 'setMarkup'])->name('markup');
+            Route::post('/discount/apply', [AgencyMarkupController::class, 'applyForDiscount'])->name('discount.apply');
+        });
     });
 
     // Admin routes
@@ -454,6 +459,14 @@ Route::middleware(['auth', 'not_blocked', 'password.safe', 'two_factor'])->group
         Route::get('/users/{user}/delete', [AdminUserController::class, 'confirmDelete'])->name('users.confirm-delete');
         Route::delete('/users/{user}', [AdminUserController::class, 'destroy'])->name('users.destroy');
         Route::get('/agencies', [AdminSiteController::class, 'agencies'])->name('agencies');
+        Route::get('/workspaces', [AdminWorkspaceController::class, 'index'])->name('workspaces');
+        Route::get('/workspaces/{workspace}', [AdminWorkspaceController::class, 'show'])->name('workspaces.show');
+        Route::put('/workspaces/{workspace}/terms', [AdminWorkspaceController::class, 'terms'])->name('workspaces.terms');
+        Route::post('/workspaces/{workspace}/sync', [AdminWorkspaceController::class, 'sync'])->middleware('throttle:20,1')->name('workspaces.sync');
+        Route::get('/older-plans', [AdminOlderPlanController::class, 'index'])->name('older-plans');
+        Route::get('/older-plans/{user}', [AdminOlderPlanController::class, 'show'])->name('older-plans.show');
+        Route::post('/older-plans/{user}/agreement', [AdminOlderPlanController::class, 'agree'])->name('older-plans.agree');
+        Route::post('/older-plans/{user}/open', [AdminOlderPlanController::class, 'open'])->name('older-plans.open');
         Route::get('/revenue', [AdminRevenueController::class, 'index'])->name('revenue');
         Route::get('/billing-deals', [AdminBillingDealController::class, 'index'])->name('billing-deals');
         Route::post('/billing-deals', [AdminBillingDealController::class, 'store'])->name('billing-deals.store');

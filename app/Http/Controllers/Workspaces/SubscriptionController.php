@@ -203,7 +203,7 @@ class SubscriptionController extends Controller
 
     private function applies(Workspace $workspace): bool
     {
-        return $this->billing->state($workspace) !== WorkspaceBillingState::NotApplied;
+        return $workspace->moving_user_id !== null || $this->billing->state($workspace) !== WorkspaceBillingState::NotApplied;
     }
 
     private function plan(string $key): Plan
