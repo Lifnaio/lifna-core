@@ -65,10 +65,11 @@ Schedule::command('model:prune', ['--model' => [App\Models\ErrorEvent::class, Ap
 // Purge expired data export files after their short download window
 Schedule::command('lifna:expire-exports')->hourly()->withoutOverlapping(120);
 
-// Auto-clean actions left running by killed workers (every 5 minutes). Keep the
+// Auto-clean actions left running by killed workers (every minute). Keep the
 // window longer than queue job timeouts so legitimate long deploy/sync steps
-// are not marked failed just because a child process is quiet.
-Schedule::command('lifna:sweep-stale-actions --minutes=35')->everyFiveMinutes()->withoutOverlapping(30);
+// are not marked failed just because a child process is quiet. Every minute, because a deploy
+// waiting on a Pod has a heartbeat and is closed soon after that stops.
+Schedule::command('lifna:sweep-stale-actions --minutes=35')->everyMinute()->withoutOverlapping(30);
 
 // Refresh tenant health so installed sites stop showing stale installer state.
 Schedule::command('lifna:check-environment-health')->everyFiveMinutes()->withoutOverlapping(30)->onOneServer()->when(static fn (): bool => LocalDocker::enabled() || (bool) config('lifna.pod.enabled'));
@@ -119,7 +120,7 @@ Schedule::command('lifna:sweep-pod-jobs')->everyMinute()->withoutOverlapping(30)
 Schedule::command('lifna:check-pod-alerts')->everyFiveMinutes()->withoutOverlapping(30)->onOneServer()
     ->when(static fn (): bool => (bool) config('lifna.pod.enabled'));
 // Push notifications for new incidents. Everyone's count is worked out afresh, so a missed run loses nothing.
-Schedule::command('lifna:notify-incidents')->everyMinute()->withoutOverlapping(5)->onOneServer()
+Schedule::command('lifna:notify-incidents')->everyMinute()->withoutOverlapping(30)->onOneServer()
     ->when(static fn (): bool => App\Services\Notifications\WebPushSender::configured());
 // Moves Pods to LIFNA_POD_AGENT_VERSION; each Pod restarts only its agent, so sites keep serving.
 Schedule::command('lifna:upgrade-pod-agents')->everyFiveMinutes()->withoutOverlapping(30)->onOneServer()

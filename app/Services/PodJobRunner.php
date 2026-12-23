@@ -36,6 +36,17 @@ class PodJobRunner
     /** @return array{success: bool, result: array<string, mixed>, error: string|null, job: PodJob} */
     public function await(PodJob $job, int $waitSeconds): array
     {
+        $heartbeat = app(DeployHeartbeat::class);
+        try {
+            return $this->waitFor($job, $waitSeconds, $heartbeat);
+        } finally {
+            $heartbeat->rest();
+        }
+    }
+
+    /** @return array{success: bool, result: array<string, mixed>, error: string|null, job: PodJob} */
+    private function waitFor(PodJob $job, int $waitSeconds, DeployHeartbeat $heartbeat): array
+    {
         $deadline = now()->addSeconds($waitSeconds);
         $job->refresh();
         while (! $job->isFinal()) {
@@ -50,6 +61,7 @@ class PodJobRunner
                     'job' => $job,
                 ];
             }
+            $heartbeat->beat();
             Sleep::for(self::POLL_SECONDS)->seconds();
             $job->refresh();
         }

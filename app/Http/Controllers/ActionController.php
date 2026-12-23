@@ -4,7 +4,9 @@ namespace App\Http\Controllers;
 
 use App\Models\Action;
 use App\Models\Environment;
+use App\Models\PodJob;
 use App\Models\Site;
+use App\Services\PodJobService;
 use App\Services\QueueBacklog;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\DB;
@@ -193,23 +195,33 @@ class ActionController extends Controller
         return back();
     }
 
-    public function cancel(string $slug, Action $action)
+    public function cancel(string $slug, Action $action, PodJobService $podJobs)
     {
         $site = Site::where('slug', $slug)->firstOrFail();
         $this->authorize('update', $site);
         abort_unless($action->site_id === $site->id, 404);
 
-        if (! $action->isRunning()) {
-            return back()->with('error', 'This action is no longer running.');
+        $wasPending = false;
+        $refusal = DB::transaction(function () use (&$action, &$wasPending): ?string {
+            $action = Action::query()->lockForUpdate()->findOrFail($action->id);
+            if (! $action->isRunning()) {
+                return 'This action is no longer running.';
+            }
+            if ($action->type === 'deploy' && ($action->metadata['changing_site'] ?? false) === true) {
+                return 'This deploy is already changing the site, so it can no longer be cancelled safely.';
+            }
+            $wasPending = $action->status === 'pending';
+            $action->update([
+                'status' => 'cancelled',
+                'message' => 'Cancelled by user.',
+                'finished_at' => now(),
+            ]);
+
+            return null;
+        });
+        if ($refusal !== null) {
+            return back()->with('error', $refusal);
         }
-
-        $wasPending = $action->status === 'pending';
-
-        $action->update([
-            'status' => 'cancelled',
-            'message' => 'Cancelled by user.',
-            'finished_at' => now(),
-        ]);
         $action->appendLog('Cancelled by user.');
 
         // If the env got stuck in a working state, restore it
@@ -222,6 +234,18 @@ class ActionController extends Controller
             DB::table('jobs')->where('payload', 'like', '%"actionId";i:' . $action->id . '%')->delete();
 
             return back()->with('success', "Cancelled queued action #{$action->id}.");
+        }
+
+        if ($action->type === 'deploy') {
+            // The deploy stops itself at its next check; ending its fetch saves it waiting that out.
+            PodJob::where('environment_id', $action->environment_id)
+                ->where('operation', 'git.fetch')
+                ->whereNotIn('status', PodJob::FINAL)
+                ->where('created_at', '>=', $action->started_at)
+                ->get()
+                ->each(fn (PodJob $job) => $podJobs->cancel($job));
+
+            return back()->with('success', 'Deploy cancelled. Nothing on the site was changed.');
         }
 
         // Running = worker is mid-job. Restart the local daemon to kill it.
