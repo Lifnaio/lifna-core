@@ -202,7 +202,7 @@
 
     <x-marketing.section :n="3" id="cost" title="A cost you can work out">
         <x-marketing.prose :paragraphs="[
-            'You pay for the server, and a Lifna subscription based on how many servers it manages. There is no charge per website or per visit, and adding a second site doesn’t mean paying for a second server.',
+            'You pay for the server, and a Lifna subscription based on how many servers it manages. There is no charge per visit or per website, and adding a second site doesn’t mean paying for a second server.',
         ]" :link="['How the plans work', route('pricing')]" />
     </x-marketing.section>
 

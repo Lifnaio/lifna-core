@@ -21,7 +21,7 @@ class ServerInvoiceSender
         if ($invoice->stripe_invoice_id !== null) {
             return true;
         }
-        $customerId = $invoice->user?->stripe_id;
+        $customerId = $invoice->workspace_id !== null ? $invoice->workspace?->stripe_id : $invoice->user?->stripe_id;
         if ($customerId === null) {
             return false;
         }

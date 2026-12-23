@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Enums\TeamRole;
 use App\Services\Billing\ServerBillingService;
 use App\Services\Billing\Workspaces\WorkspaceBilling;
 use Illuminate\Database\Eloquent\Builder;
@@ -73,7 +74,7 @@ class Server extends Model
     ];
 
     protected $fillable = [
-        'name', 'slug', 'pool', 'provider', 'ordered_at', 'monthly_price_pence', 'monthly_cost_minor', 'cost_currency', 'cover_enabled', 'cover_partner_cost_pence', 'status', 'agency_id', 'user_id', 'workspace_id',
+        'name', 'slug', 'pool', 'provider', 'ordered_at', 'monthly_price_pence', 'monthly_cost_minor', 'cost_currency', 'cover_enabled', 'cover_partner_cost_pence', 'status', 'agency_id', 'user_id', 'workspace_id', 'own_cost_pence',
         'provider_server_id', 'provider_location', 'provider_server_type', 'public_ipv4', 'public_ipv6',
         'capabilities', 'capacity', 'pod_public_key', 'pod_version', 'agent_upgrade', 'reboot_required', 'alerts', 'ssh_host_key',
         'last_heartbeat_at', 'revoked_at',
@@ -98,6 +99,7 @@ class Server extends Model
             'autoscale_enabled' => 'boolean',
             'autoscale_window_hour' => 'integer',
             'monthly_cost_minor' => 'integer',
+            'own_cost_pence' => 'integer',
             'cover_enabled' => 'boolean',
             'cover_partner_cost_pence' => 'integer',
         ];
@@ -251,8 +253,17 @@ class Server extends Model
         };
     }
 
+    /** A server in a team's workspace belongs to the team, whoever added it. */
+    public function team(): ?Team
+    {
+        return $this->workspace?->team;
+    }
+
     public function acceptsSite(Site $site): bool
     {
+        if ($this->workspace?->team_id !== null) {
+            return $site->team_id === $this->workspace->team_id;
+        }
         if ($this->user_id !== null) {
             return $site->user_id === $this->user_id;
         }
@@ -265,8 +276,19 @@ class Server extends Model
 
     public function isOwnedBy(User $user): bool
     {
+        $team = $this->team();
+        if ($team instanceof Team) {
+            return $team->roleOf($user)?->canManageMembers() === true;
+        }
+
         return $this->user_id === $user->id
             || ($this->agency_id !== null && $this->agency_id === $user->ownedAgency?->id);
+    }
+
+    /** Everyone in a team sees its servers; only owners and admins change them. */
+    public function isVisibleTo(User $user): bool
+    {
+        return $this->isOwnedBy($user) || $this->team()?->hasMember($user) === true;
     }
 
     /**
@@ -277,8 +299,14 @@ class Server extends Model
     {
         $agencyId = $user->ownedAgency?->id;
 
-        return $query->where(fn (Builder $q) => $q->where('user_id', $user->id)
-            ->when($agencyId !== null, fn (Builder $inner) => $inner->orWhere('agency_id', $agencyId)));
+        $teamWorkspaces = Workspace::query()->whereNotNull('team_id')->select('id');
+        $managed = Workspace::query()->whereIn('team_id', $user->teams()->wherePivotIn('role', [TeamRole::Owner->value, TeamRole::Admin->value])->select('teams.id'))->select('id');
+
+        return $query->where(fn (Builder $q) => $q
+            ->where(fn (Builder $own) => $own
+                ->where(fn (Builder $by) => $by->where('user_id', $user->id)->when($agencyId !== null, fn (Builder $inner) => $inner->orWhere('agency_id', $agencyId)))
+                ->where(fn (Builder $personal) => $personal->whereNull('workspace_id')->orWhereNotIn('workspace_id', $teamWorkspaces)))
+            ->orWhereIn('workspace_id', $managed));
     }
 
     /** Lifna names every server after its role, e.g. "shared-3"; nobody picks or edits the name. */

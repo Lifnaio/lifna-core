@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Models;
 
 use App\Enums\TeamRole;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -100,6 +101,19 @@ class Workspace extends Model
         $all = $this->subscriptions()->whereNotIn('status', ['incomplete', 'incomplete_expired'])->latest('id')->get();
 
         return $all->first(fn (WorkspaceSubscription $subscription): bool => ! $subscription->hasEnded()) ?? $all->first();
+    }
+
+    /** A workspace that has bought a plan has its own card, so its servers are charged to it rather than to a person. */
+    public function paysForServers(): bool
+    {
+        return $this->stripe_id !== null && $this->subscriptions()->whereNotNull('stripe_subscription_id')->whereNotIn('status', ['incomplete', 'incomplete_expired'])->exists();
+    }
+
+    /** The plan pays for managing servers from the month it starts, and the fee doesn't come back if the plan ends. */
+    public function coversManagementIn(CarbonImmutable $month): bool
+    {
+        return ! config()->boolean('lifna.plans.management_fee', false)
+            && $this->subscriptions()->where('created_at', '<', $month->startOfMonth()->addMonth())->whereNotIn('status', ['incomplete', 'incomplete_expired'])->exists();
     }
 
     public function roleOf(User $user): ?TeamRole

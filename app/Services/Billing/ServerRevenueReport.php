@@ -21,14 +21,18 @@ class ServerRevenueReport
     public function forMonth(CarbonImmutable $month): array
     {
         $start = $month->startOfMonth();
-        $sent = ServerInvoice::with('lines')->whereDate('period_start', $start->toDateString())->where('status', '!=', 'draft')->get()->keyBy('user_id');
+        $sent = ServerInvoice::with('lines')->whereDate('period_start', $start->toDateString())->where('status', '!=', 'draft')->get()->groupBy('user_id');
         $userIds = $this->invoices->customersBilledIn($start)->merge($sent->keys())->unique();
 
         $rows = [];
         foreach (User::whereIn('id', $userIds)->orderBy('name')->get() as $user) {
-            $invoice = $sent->get($user->id);
-            $totals = $invoice !== null
-                ? [...$invoice->only(['server_cost_pence', 'management_fee_pence', 'cover_pence', 'subtotal_pence']), 'lines' => $invoice->lines->all()]
+            $invoices = $sent->get($user->id);
+            $totals = $invoices !== null
+                ? [
+                    'server_cost_pence' => $invoices->sum('server_cost_pence'), 'management_fee_pence' => $invoices->sum('management_fee_pence'),
+                    'cover_pence' => $invoices->sum('cover_pence'), 'subtotal_pence' => $invoices->sum('subtotal_pence'),
+                    'lines' => $invoices->flatMap(fn (ServerInvoice $invoice) => $invoice->lines)->all(),
+                ]
                 : $this->invoices->calculate($user, $start);
             if ($totals['lines'] === []) {
                 continue;
@@ -52,7 +56,7 @@ class ServerRevenueReport
                 'cover_pence' => (int) $totals['cover_pence'],
                 'subtotal_pence' => (int) $totals['subtotal_pence'],
                 'status' => match (true) {
-                    $invoice !== null => 'Invoiced',
+                    $invoices !== null => 'Invoiced',
                     $start->isSameMonth(now()) => 'Projected',
                     default => 'Not invoiced yet',
                 },

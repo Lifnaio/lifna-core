@@ -28,13 +28,13 @@ return [
         'tax_mode' => env('LIFNA_PLAN_TAX_MODE'),
         'trial' => [
             // 0 turns trials off.
-            'days' => (int) env('LIFNA_PLAN_TRIAL_DAYS', 0),
+            'days' => (int) env('LIFNA_PLAN_TRIAL_DAYS', 14),
             // With a card, Stripe charges it when the trial ends and the customer is told so before starting.
             // Without one, a trial ends with nothing charged until they choose a plan.
             'card_required' => (bool) env('LIFNA_PLAN_TRIAL_CARD_REQUIRED', false),
         ],
         // Whether workspaces on these plans also pay the management fee in server_billing on servers Lifna creates.
-        'management_fee' => (bool) env('LIFNA_PLAN_MANAGEMENT_FEE', true),
+        'management_fee' => (bool) env('LIFNA_PLAN_MANAGEMENT_FEE', false),
         // Days after a failed payment (or an ended trial or plan) before new servers, sites and environments and
         // automatic deployments are paused. Running sites, backups, security checks and certificates never stop.
         'grace_days' => (int) env('LIFNA_PLAN_GRACE_DAYS', 14),

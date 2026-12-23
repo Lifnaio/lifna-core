@@ -7,6 +7,7 @@ namespace App\Services\Billing;
 use App\Models\ServerBillingPeriod;
 use App\Models\ServerInvoice;
 use App\Models\User;
+use App\Models\Workspace;
 use App\Services\ExchangeRates;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
@@ -25,26 +26,40 @@ class ServerInvoiceService
     }
 
     /**
+     * Who pays for this person's servers that month: each workspace that has bought a plan pays for its own, and the
+     * person (null) pays for the rest.
+     *
+     * @return list<Workspace|null>
+     */
+    public function payers(User $user, CarbonImmutable $month): array
+    {
+        $ids = $this->periodsQuery($month->startOfMonth())->where('user_id', $user->id)->whereNotNull('workspace_id')->distinct()->pluck('workspace_id');
+        $workspaces = Workspace::whereKey($ids)->orderBy('id')->get()->filter(fn (Workspace $workspace): bool => $workspace->paysForServers());
+
+        return [null, ...array_values($workspaces->all())];
+    }
+
+    /**
      * Builds the customer's invoice for a calendar month from their servers' billing periods. A draft is
      * rebuilt from scratch; once sent to Stripe it is left as it was.
      */
-    public function build(User $user, CarbonImmutable $month): ?ServerInvoice
+    public function build(User $user, CarbonImmutable $month, ?Workspace $payer = null): ?ServerInvoice
     {
         $start = $month->startOfMonth();
-        $existing = ServerInvoice::where('user_id', $user->id)->whereDate('period_start', $start->toDateString())->first();
+        $existing = ServerInvoice::where('user_id', $user->id)->where('workspace_id', $payer?->id)->whereDate('period_start', $start->toDateString())->first();
         if ($existing !== null && $existing->status !== 'draft') {
             return $existing;
         }
 
-        $totals = $this->calculate($user, $start);
+        $totals = $this->calculate($user, $start, [$payer]);
         if ($totals['lines'] === []) {
             $existing?->delete();
 
             return null;
         }
 
-        return DB::transaction(function () use ($user, $start, $existing, $totals): ServerInvoice {
-            $invoice = $existing ?? new ServerInvoice(['user_id' => $user->id, 'period_start' => $start->toDateString()]);
+        return DB::transaction(function () use ($user, $start, $existing, $totals, $payer): ServerInvoice {
+            $invoice = $existing ?? new ServerInvoice(['user_id' => $user->id, 'workspace_id' => $payer?->id, 'period_start' => $start->toDateString()]);
             $invoice->fill([
                 'period_end' => $start->endOfMonth()->toDateString(),
                 'server_cost_pence' => $totals['server_cost_pence'],
@@ -65,23 +80,30 @@ class ServerInvoiceService
 
     /**
      * What the customer owes for a month, without saving anything. For the current month, servers still
-     * running are counted to the month's end, so it reads as a projection.
+     * running are counted to the month's end, so it reads as a projection. Without payers, it is the total for all of them.
      *
+     * @param  list<Workspace|null>|null  $payers
      * @return array{lines: list<array<string, mixed>>, server_cost_pence: int, management_fee_pence: int, cover_pence: int, subtotal_pence: int, vat_percent: float, vat_pence: int, total_pence: int}
      */
-    public function calculate(User $user, CarbonImmutable $month): array
+    public function calculate(User $user, CarbonImmutable $month, ?array $payers = null): array
     {
         $start = $month->startOfMonth();
         $end = $start->endOfMonth()->startOfDay();
         $daysInMonth = $start->daysInMonth;
-        $terms = FeeTerms::for($user);
+        $agreed = FeeTerms::for($user);
+        $billedElsewhere = $payers === null ? collect() : $this->serversAlreadyInvoiced($user, $start, $payers);
         // Euro costs are converted at the rate on the day the invoice is raised, the 1st of the next month.
         $rateDay = $end->addDay()->min(now()->toImmutable()->startOfDay());
         $vatPercent = FeeTerms::number('vat_percent');
         $defaultPartnerCost = (int) FeeTerms::number('cover_partner_cost_pence');
 
         $lines = [];
-        foreach ($this->periodsQuery($start)->where('user_id', $user->id)->orderBy('starts_at')->get() as $period) {
+        foreach ($this->periodsQuery($start)->where('user_id', $user->id)->with('workspace')->orderBy('starts_at')->get() as $period) {
+            $payer = $period->workspace?->paysForServers() ? $period->workspace_id : null;
+            if ($payers !== null && (! in_array($payer, array_map(fn (?Workspace $workspace): ?int => $workspace?->id, $payers), true) || $billedElsewhere->contains($period->server_id))) {
+                continue;
+            }
+            $terms = $period->workspace?->coversManagementIn($start) ? $agreed->withoutManagementFee() : $agreed;
             $from = $period->starts_at->toImmutable()->startOfDay()->max($start);
             // The day a period ends belongs to the next one, so a same-day resize isn't charged twice.
             $until = $period->ends_at !== null ? $period->ends_at->toImmutable()->startOfDay()->min($end->addDay()) : $end->addDay();
@@ -161,6 +183,22 @@ class ServerInvoiceService
         }
 
         return $amounts;
+    }
+
+    /**
+     * Servers on an invoice already sent for this month to someone else, such as the person before their workspace had a
+     * plan. Building the month again must not charge for them twice.
+     *
+     * @param  list<Workspace|null>  $payers
+     * @return \Illuminate\Support\Collection<array-key, mixed>
+     */
+    private function serversAlreadyInvoiced(User $user, CarbonImmutable $start, array $payers): \Illuminate\Support\Collection
+    {
+        $ids = array_map(fn (?Workspace $workspace): ?int => $workspace?->id, $payers);
+
+        return ServerInvoice::with('lines')->where('user_id', $user->id)->whereDate('period_start', $start->toDateString())->where('status', '!=', 'draft')->get()
+            ->reject(fn (ServerInvoice $invoice): bool => in_array($invoice->workspace_id, $ids, true))
+            ->flatMap(fn (ServerInvoice $invoice) => $invoice->lines->pluck('server_id'))->filter();
     }
 
     /** @return \Illuminate\Database\Eloquent\Builder<ServerBillingPeriod> */
