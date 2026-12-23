@@ -52,6 +52,8 @@ The build script runs `composer install`, `npm ci`, `npm run build` and `php art
 
   Use Pro compute with at least 1 GiB of memory per process. Some jobs run for up to 30 minutes.
 
+With `LIFNA_LOCAL_DOCKER=false` and `LIFNA_POD_ENABLED=true`, the scheduler still runs every task that reaches sites through their Pod: the nightly security audit at 03:00 UTC (with retries at 06:30, 10:30, 14:30 and 18:30 for sites whose audit failed), Drupal cron every 15 minutes, backups, usage, health checks, and the clean-up of Pilot and merged-preview environments. Only the tasks that drive a local Docker daemon are skipped: off-site copies of local backups, certificate warming, tenant clean-up and release build reaping.
+
 Don't add a Laravel Cloud managed queue yet. Each managed queue serves only one queue name, Flex workers stop jobs after 90 seconds, and creating one sets `QUEUE_CONNECTION=cloud` for every job. Lifna uses eight queue names, and some of its jobs run for 30 minutes.
 
 ## Environment variables
@@ -119,7 +121,7 @@ Sign up with the address first, then run this from the environment's **Commands*
 php artisan lifna:super-admin someone@example.com
 ```
 
-It adds the `admin` role and keeps the account's other roles. Don't run `db:seed` on a live database to get an admin: it also creates the demo accounts.
+It adds the `admin` role and keeps the account's other roles. Don't run `db:seed` on a live database to get an admin. With `APP_ENV=production` it only creates the roles and the `ADMIN_EMAIL` account (and needs a strong `ADMIN_PASSWORD`); anywhere else it also creates the demo accounts, which sign in with `password`.
 
 ## Before moving production
 

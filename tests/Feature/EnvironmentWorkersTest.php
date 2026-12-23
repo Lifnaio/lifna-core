@@ -537,3 +537,37 @@ test('real worker sync removes every worker of a paused environment', function (
     @unlink($script);
     @unlink($capture);
 });
+
+test('Lifna\'s own Drupal cron carries on past an environment it cannot reach', function (): void {
+    $sites = collect(['offline', 'online'])->map(function (string $slug): Site {
+        $site = Site::factory()->create(['slug' => $slug, 'status' => 'active']);
+        Environment::factory()->for($site)->create(['type' => 'production', 'slug' => 'main', 'status' => 'active']);
+
+        return $site;
+    });
+    $provisioner = new class extends MockSiteProvisioningService
+    {
+        public array $ran = [];
+
+        public function runDrushCommand(Environment $env, string $command): array
+        {
+            if ($env->site?->slug === 'offline') {
+                throw new App\Exceptions\ServerExecutionUnavailableException('The Pod is not reachable.');
+            }
+            $this->ran[] = $env->site?->slug;
+
+            return ['success' => true, 'output' => '', 'exit_code' => 0];
+        }
+
+        public function browserInstallPending(Environment $env): bool
+        {
+            return false;
+        }
+    };
+    app()->instance(SiteProvisioningService::class, $provisioner);
+
+    $this->artisan('lifna:run-drupal-cron')->assertSuccessful();
+
+    expect($provisioner->ran)->toBe(['online'])
+        ->and(Action::where('site_id', $sites[0]->id)->where('type', 'cron')->value('status'))->toBe('failed');
+});
