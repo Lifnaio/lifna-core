@@ -79,7 +79,7 @@ They stay on it, at the same price, until each one agrees to move. Nothing is mo
 
 Each step can be repeated safely and is kept in the workspace's history. If the older subscription also holds add-ons, Lifna leaves it running, logs it as critical and marks the workspace, because a person has to decide.
 
-A site on Lifna's pooled servers needs a server of its owner's first. For Chris's own sites that is `lifna:servers:adopt-pooled <email>`, which only previews without `--apply`. A server handed over this way starts to be billed, so preview the move before applying it.
+A site on Lifna's pooled servers needs a server of its owner's first. For sites on the oldest pooled servers that is `lifna:servers:adopt-pooled <email>`, which only previews without `--apply`. A server handed over this way starts to be billed, so preview the move before applying it.
 
 ## Client accounts
 
