@@ -59,7 +59,7 @@ class BillingPlanCatalog
             return $existing->data[0]->id;
         }
 
-        $productId = $this->plans->find(str_replace('plan_', '', $item['key']))?->stripeProductId
+        $productId = $this->plans->find(str_replace('plan_', '', $item['key']))->stripeProductId
             ?? $stripe->products->create(['name' => 'Lifna ' . $item['name']])->id;
 
         return $stripe->prices->create([

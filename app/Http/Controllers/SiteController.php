@@ -12,6 +12,8 @@ use App\Models\Site;
 use App\Models\SiteDomain;
 use App\Models\Team;
 use App\Models\User;
+use App\Models\Workspace;
+use App\Services\Billing\Workspaces\WorkspaceBilling;
 use App\Services\BillingService;
 use App\Services\CurrentTeam;
 use App\Services\Demo\DemoMode;
@@ -261,6 +263,8 @@ class SiteController extends Controller
                 return back()->withInput()->withErrors(['server_id' => 'Choose one of your servers.']);
             }
         }
+
+        app(WorkspaceBilling::class)->assertCanAdd($team instanceof Team ? Workspace::forTeam($team) : Workspace::forUser($user));
 
         $refusal = $this->placement->newSiteRefusal($validated['type'], $dedicated);
         if ($refusal !== null) {

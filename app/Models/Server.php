@@ -5,11 +5,13 @@ declare(strict_types=1);
 namespace App\Models;
 
 use App\Services\Billing\ServerBillingService;
+use App\Services\Billing\Workspaces\WorkspaceBilling;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Facades\DB;
 
 /**
  * A host that runs tenant workloads: the control plane's own Docker host, or a Pod server.
@@ -32,6 +34,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property string|null $public_ipv6
  * @property string $status
  * @property int|null $agency_id
+ * @property int|null $workspace_id
  * @property array<string, mixed>|null $capabilities
  * @property array<string, mixed>|null $capacity
  * @property string|null $pod_public_key
@@ -70,7 +73,7 @@ class Server extends Model
     ];
 
     protected $fillable = [
-        'name', 'slug', 'pool', 'provider', 'ordered_at', 'monthly_price_pence', 'monthly_cost_minor', 'cost_currency', 'cover_enabled', 'cover_partner_cost_pence', 'status', 'agency_id', 'user_id',
+        'name', 'slug', 'pool', 'provider', 'ordered_at', 'monthly_price_pence', 'monthly_cost_minor', 'cost_currency', 'cover_enabled', 'cover_partner_cost_pence', 'status', 'agency_id', 'user_id', 'workspace_id',
         'provider_server_id', 'provider_location', 'provider_server_type', 'public_ipv4', 'public_ipv6',
         'capabilities', 'capacity', 'pod_public_key', 'pod_version', 'agent_upgrade', 'reboot_required', 'alerts', 'ssh_host_key',
         'last_heartbeat_at', 'revoked_at',
@@ -100,9 +103,27 @@ class Server extends Model
         ];
     }
 
+    /** One transaction, so the plan's last free place can't be taken twice between the check and the write. */
+    #[\Override]
+    public function save(array $options = []): bool
+    {
+        return DB::transaction(fn (): bool => parent::save($options));
+    }
+
     #[\Override]
     protected static function booted(): void
     {
+        static::saving(function (self $server): void {
+            if ($server->workspace_id === null && $server->isCustomerOwned()) {
+                $owner = $server->user_id ?? Agency::whereKey($server->agency_id)->value('owner_id');
+                $server->workspace_id = $owner !== null ? Workspace::firstOrCreate(['user_id' => $owner])->id : null;
+            }
+            $hadPlace = $server->exists && $server->getOriginal('workspace_id') === $server->workspace_id
+                && $server->getOriginal('status') !== 'revoked' && $server->getOriginal('revoked_at') === null;
+            if ($server->workspace_id !== null && WorkspaceBilling::holdsPlace($server) && ! $hadPlace) {
+                app(WorkspaceBilling::class)->claimServer($server->workspace_id);
+            }
+        });
         static::saved(fn (self $server) => app(ServerBillingService::class)->sync($server));
         static::deleting(fn (self $server) => app(ServerBillingService::class)->stop($server));
     }
@@ -351,6 +372,12 @@ class Server extends Model
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
+    }
+
+    /** @return BelongsTo<Workspace, $this> */
+    public function workspace(): BelongsTo
+    {
+        return $this->belongsTo(Workspace::class);
     }
 
     /** @return BelongsTo<Agency, $this> */

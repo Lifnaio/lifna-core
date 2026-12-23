@@ -6,6 +6,7 @@ use App\Enums\TeamRole;
 use App\Models\Site;
 use App\Models\Team;
 use App\Models\User;
+use App\Models\Workspace;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -65,6 +66,17 @@ class TeamService
     {
         if ($team->roleOf($actor) !== TeamRole::Owner) {
             throw new AuthorizationException('Only an owner can delete the team.');
+        }
+
+        $workspace = Workspace::where('team_id', $team->id)->first();
+        if ($workspace instanceof Workspace) {
+            $subscription = $workspace->subscription();
+            if ($subscription?->isPaid() === true && ! $subscription->hasEnded()) {
+                throw new InvalidArgumentException('Cancel the team\'s plan and wait for it to end before deleting the team.');
+            }
+            if ($workspace->servers()->where('status', '!=', 'revoked')->exists()) {
+                throw new InvalidArgumentException('Remove the team\'s servers before deleting the team.');
+            }
         }
 
         DB::transaction(function () use ($team): void {

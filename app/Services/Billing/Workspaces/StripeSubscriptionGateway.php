@@ -1,0 +1,184 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Services\Billing\Workspaces;
+
+use App\Exceptions\WorkspaceBillingException;
+use App\Models\User;
+use App\Models\Workspace;
+use App\Models\WorkspaceSubscription;
+use App\Services\Billing\FeeTerms;
+use App\Services\Billing\Plan;
+use App\Services\Billing\PlanCatalogue;
+use App\Services\Billing\StripeVatRate;
+use Illuminate\Support\Carbon;
+use Laravel\Cashier\Cashier;
+use Stripe\PaymentMethod;
+use Stripe\StripeClient;
+use Stripe\Subscription;
+
+class StripeSubscriptionGateway implements SubscriptionGateway
+{
+    public function __construct(private readonly PlanCatalogue $plans, private readonly StripeVatRate $vat) {}
+
+    #[\Override]
+    public function checkoutUrl(Workspace $workspace, Plan $plan, User $by, int $trialDays, string $successUrl, string $cancelUrl): string
+    {
+        $data = ['metadata' => ['lifna_workspace_id' => (string) $workspace->id]];
+        if ($trialDays > 0) {
+            $data['trial_period_days'] = $trialDays;
+        }
+        $session = [
+            'mode' => 'subscription',
+            'customer' => $this->customerId($workspace, $by),
+            'line_items' => [['price' => $workspace->approved_stripe_price_id ?? $plan->stripePriceId, 'quantity' => 1]],
+            'success_url' => $successUrl,
+            'cancel_url' => $cancelUrl,
+            'billing_address_collection' => 'required',
+            'tax_id_collection' => ['enabled' => true],
+            'customer_update' => ['name' => 'auto', 'address' => 'auto'],
+            // An old tab must not start a second subscription days later.
+            'expires_at' => now()->addMinutes(31)->getTimestamp(),
+        ];
+        if ($this->plans->taxMode() === 'stripe_tax') {
+            $session['automatic_tax'] = ['enabled' => true];
+        } elseif ($this->plans->taxMode() === 'vat_rate') {
+            $data['default_tax_rates'] = [$this->vat->id(FeeTerms::number('vat_percent'))];
+        }
+
+        $url = $this->stripe()->checkout->sessions->create([...$session, 'subscription_data' => $data])->url;
+
+        return $url ?? throw new \RuntimeException('Stripe returned a checkout without an address.');
+    }
+
+    #[\Override]
+    public function preview(WorkspaceSubscription $subscription, Plan $plan): PlanChangePreview
+    {
+        $current = $this->subscription($subscription);
+        $at = now()->getTimestamp();
+        $invoice = $this->stripe()->invoices->createPreview([
+            'customer' => $this->id($current->customer),
+            'subscription' => $current->id,
+            'subscription_details' => [
+                'items' => [['id' => $current->items->data[0]->id, 'price' => $plan->stripePriceId]],
+                'proration_behavior' => 'always_invoice',
+                'proration_date' => $at,
+            ],
+        ]);
+
+        return new PlanChangePreview(max(0, (int) $invoice->amount_due), (int) ($invoice->tax ?? 0), strtoupper((string) $invoice->currency), $at);
+    }
+
+    #[\Override]
+    public function changeNow(WorkspaceSubscription $subscription, Plan $plan, int $prorationDate): StripeSubscriptionState
+    {
+        $current = $this->subscription($subscription);
+
+        // error_if_incomplete: a declined card leaves the old plan as it was instead of half way between the two.
+        return $this->state($this->stripe()->subscriptions->update($current->id, [
+            'items' => [['id' => $current->items->data[0]->id, 'price' => $plan->stripePriceId]],
+            'proration_behavior' => 'always_invoice',
+            'proration_date' => $prorationDate,
+            'payment_behavior' => 'error_if_incomplete',
+            'expand' => ['default_payment_method'],
+        ]));
+    }
+
+    #[\Override]
+    public function changeAtRenewal(WorkspaceSubscription $subscription, string $stripePriceId): StripeSubscriptionState
+    {
+        $current = $this->subscription($subscription);
+
+        return $this->state($this->stripe()->subscriptions->update($current->id, [
+            'items' => [['id' => $current->items->data[0]->id, 'price' => $stripePriceId]],
+            'proration_behavior' => 'none',
+            'expand' => ['default_payment_method'],
+        ]));
+    }
+
+    #[\Override]
+    public function cancelAtPeriodEnd(WorkspaceSubscription $subscription): StripeSubscriptionState
+    {
+        return $this->state($this->stripe()->subscriptions->update((string) $subscription->stripe_subscription_id, ['cancel_at_period_end' => true, 'expand' => ['default_payment_method']]));
+    }
+
+    #[\Override]
+    public function resume(WorkspaceSubscription $subscription): StripeSubscriptionState
+    {
+        return $this->state($this->stripe()->subscriptions->update((string) $subscription->stripe_subscription_id, ['cancel_at_period_end' => false, 'expand' => ['default_payment_method']]));
+    }
+
+    #[\Override]
+    public function retrieve(string $subscriptionId): StripeSubscriptionState
+    {
+        return $this->state($this->stripe()->subscriptions->retrieve($subscriptionId, ['expand' => ['default_payment_method']]));
+    }
+
+    #[\Override]
+    public function portalUrl(Workspace $workspace, string $returnUrl): string
+    {
+        if ($workspace->stripe_id === null) {
+            throw new WorkspaceBillingException('Choose a plan first. You add your card and billing details on the way.');
+        }
+
+        return $this->stripe()->billingPortal->sessions->create(['customer' => $workspace->stripe_id, 'return_url' => $returnUrl])->url;
+    }
+
+    private function customerId(Workspace $workspace, User $by): string
+    {
+        if ($workspace->stripe_id !== null) {
+            return $workspace->stripe_id;
+        }
+        // The key makes two people starting at once share one customer.
+        $customer = $this->stripe()->customers->create([
+            'email' => $by->email,
+            'name' => $workspace->name(),
+            'metadata' => ['lifna_workspace_id' => (string) $workspace->id],
+        ], ['idempotency_key' => "lifna-workspace-{$workspace->id}-by-{$by->id}"]);
+        $workspace->update(['stripe_id' => $customer->id]);
+
+        return $customer->id;
+    }
+
+    private function subscription(WorkspaceSubscription $subscription): Subscription
+    {
+        return $this->stripe()->subscriptions->retrieve((string) $subscription->stripe_subscription_id);
+    }
+
+    private function state(Subscription $stripe): StripeSubscriptionState
+    {
+        $price = $stripe->items->data[0]->price;
+        $card = $stripe->default_payment_method instanceof PaymentMethod ? $stripe->default_payment_method->card?->toArray() ?? [] : [];
+
+        return new StripeSubscriptionState(
+            id: $stripe->id,
+            customerId: $this->id($stripe->customer),
+            status: $stripe->status,
+            priceId: $price->id,
+            pricePence: (int) $price->unit_amount,
+            currency: strtoupper($price->currency),
+            trialEndsAt: $this->time($stripe->trial_end),
+            periodEndsAt: $this->time($stripe->current_period_end),
+            cancelsAt: $stripe->cancel_at_period_end ? $this->time($stripe->current_period_end) : $this->time($stripe->cancel_at),
+            endedAt: $this->time($stripe->ended_at),
+            cardBrand: is_string($card['brand'] ?? null) ? $card['brand'] : null,
+            cardLastFour: is_string($card['last4'] ?? null) ? $card['last4'] : null,
+        );
+    }
+
+    private function id(mixed $value): string
+    {
+        return is_string($value) ? $value : (is_object($value) && isset($value->id) && is_string($value->id) ? $value->id : '');
+    }
+
+    private function time(?int $timestamp): ?Carbon
+    {
+        return $timestamp === null ? null : Carbon::createFromTimestamp($timestamp);
+    }
+
+    private function stripe(): StripeClient
+    {
+        return app()->bound(StripeClient::class) ? app(StripeClient::class) : Cashier::stripe();
+    }
+}

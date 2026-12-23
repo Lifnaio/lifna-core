@@ -1,0 +1,123 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Models;
+
+use App\Enums\TeamRole;
+use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+
+/**
+ * What Lifna bills: a person's own space, or a team. It holds the servers and one subscription for all of them.
+ *
+ * @property int $id
+ * @property int|null $user_id
+ * @property int|null $team_id
+ * @property string|null $stripe_id
+ * @property string|null $pm_type
+ * @property string|null $pm_last_four
+ * @property int|null $approved_servers
+ * @property string|null $approved_stripe_price_id
+ * @property int|null $approved_price_pence
+ * @property string|null $approval_reason
+ * @property int|null $approved_by_id
+ * @property-read User|null $user
+ * @property-read Team|null $team
+ */
+class Workspace extends Model
+{
+    protected $fillable = [
+        'user_id', 'team_id', 'stripe_id', 'pm_type', 'pm_last_four',
+        'approved_servers', 'approved_stripe_price_id', 'approved_price_pence', 'approval_reason', 'approved_by_id',
+    ];
+
+    #[\Override]
+    protected function casts(): array
+    {
+        return ['approved_servers' => 'integer', 'approved_price_pence' => 'integer'];
+    }
+
+    public static function forUser(User $user): self
+    {
+        return self::firstOrCreate(['user_id' => $user->id]);
+    }
+
+    public static function forTeam(Team $team): self
+    {
+        return self::firstOrCreate(['team_id' => $team->id]);
+    }
+
+    public static function forSite(Site $site): ?self
+    {
+        if ($site->team_id !== null) {
+            return self::firstOrCreate(['team_id' => $site->team_id]);
+        }
+
+        return $site->user_id !== null ? self::firstOrCreate(['user_id' => $site->user_id]) : null;
+    }
+
+    public function name(): string
+    {
+        return $this->team->name ?? $this->user->name ?? 'Workspace';
+    }
+
+    /** @return BelongsTo<User, $this> */
+    public function user(): BelongsTo
+    {
+        return $this->belongsTo(User::class)->withTrashed();
+    }
+
+    /** @return BelongsTo<Team, $this> */
+    public function team(): BelongsTo
+    {
+        return $this->belongsTo(Team::class)->withTrashed();
+    }
+
+    /** @return HasMany<WorkspaceSubscription, $this> */
+    public function subscriptions(): HasMany
+    {
+        return $this->hasMany(WorkspaceSubscription::class);
+    }
+
+    /** @return HasMany<Server, $this> */
+    public function servers(): HasMany
+    {
+        return $this->hasMany(Server::class);
+    }
+
+    /** @return HasMany<WorkspaceBillingEvent, $this> */
+    public function billingEvents(): HasMany
+    {
+        return $this->hasMany(WorkspaceBillingEvent::class);
+    }
+
+    /** The one that is running, or else the last one that ended. A checkout nobody finished doesn't count. */
+    public function subscription(): ?WorkspaceSubscription
+    {
+        $all = $this->subscriptions()->whereNotIn('status', ['incomplete', 'incomplete_expired'])->latest('id')->get();
+
+        return $all->first(fn (WorkspaceSubscription $subscription): bool => ! $subscription->hasEnded()) ?? $all->first();
+    }
+
+    public function roleOf(User $user): ?TeamRole
+    {
+        if ($this->team_id !== null) {
+            return $this->team?->roleOf($user);
+        }
+
+        return $this->user_id === $user->id ? TeamRole::Owner : null;
+    }
+
+    /** @return Collection<int, User> the people told about payments and trials */
+    public function billingContacts(): Collection
+    {
+        if ($this->team_id === null) {
+            return User::whereKey($this->user_id)->get();
+        }
+
+        return $this->team?->members()->wherePivotIn('role', [TeamRole::Owner->value, TeamRole::Admin->value])->get() ?? new Collection;
+    }
+}

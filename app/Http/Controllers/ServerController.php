@@ -115,9 +115,9 @@ class ServerController extends Controller
 
         if (DemoMode::enabled()) {
             // No enrolment token in a demo: a real machine must never join it. The agent's arrival is simulated.
-            $server = app(PodEnrolmentService::class)->register($data['name'], $data['pool'] ?? 'shared', $agencyId);
+            $server = app(PodEnrolmentService::class)->register($data['name'], $data['pool'] ?? 'shared', $agencyId, userId: $agencyId === null ? $user->id : null);
             $server->forceFill([
-                'user_id' => $agencyId === null ? $user->id : null, 'status' => 'active', 'pod_version' => 'demo', 'last_heartbeat_at' => now(),
+                'status' => 'active', 'pod_version' => 'demo', 'last_heartbeat_at' => now(),
                 'public_ipv4' => '203.0.113.' . random_int(30, 250), 'capabilities' => DemoSeeder::CAPABILITIES,
                 'capacity' => ['cpu_cores' => 2, 'memory_bytes' => 4 * 1024 ** 3, 'memory_used_bytes' => 1024 ** 3, 'disk_bytes' => 80 * 1024 ** 3, 'disk_used_bytes' => 9 * 1024 ** 3],
             ])->save();

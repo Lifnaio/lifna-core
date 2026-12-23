@@ -10,6 +10,8 @@ use Stripe\StripeClient;
 
 class ServerInvoiceSender
 {
+    public function __construct(private readonly StripeVatRate $vat) {}
+
     /**
      * Raises the invoice in Stripe, one item per server cost, fee and cover, with VAT as Stripe's own tax
      * line, and charges the customer's saved card. Returns false while the customer has no Stripe account.
@@ -30,7 +32,7 @@ class ServerInvoiceSender
             'customer' => $customerId,
             'collection_method' => 'charge_automatically',
             'pending_invoice_items_behavior' => 'exclude',
-            'default_tax_rates' => [$this->vatRateId((float) $invoice->vat_percent)],
+            'default_tax_rates' => [$this->vat->id((float) $invoice->vat_percent)],
             'description' => "Dedicated servers, {$month}",
             'metadata' => ['lifna_server_invoice_id' => (string) $invoice->id],
         ]);
@@ -66,24 +68,6 @@ class ServerInvoiceSender
         $invoice->update(['stripe_invoice_id' => $stripeInvoiceId, 'status' => 'sent']);
 
         return true;
-    }
-
-    private function vatRateId(float $percent): string
-    {
-        $stripe = $this->stripe();
-        foreach ($stripe->taxRates->all(['active' => true, 'limit' => 100])->data as $rate) {
-            if ($rate->display_name === 'VAT' && ! $rate->inclusive && abs((float) $rate->percentage - $percent) < 0.001) {
-                return $rate->id;
-            }
-        }
-
-        return $stripe->taxRates->create([
-            'display_name' => 'VAT',
-            'percentage' => $percent,
-            'inclusive' => false,
-            'country' => 'GB',
-            'jurisdiction' => 'GB',
-        ])->id;
     }
 
     private function stripe(): StripeClient

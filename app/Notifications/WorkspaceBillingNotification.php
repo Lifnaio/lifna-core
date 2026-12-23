@@ -1,0 +1,70 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Notifications;
+
+use App\Models\User;
+use App\Models\Workspace;
+use Illuminate\Bus\Queueable;
+use Illuminate\Contracts\Queue\ShouldQueue;
+use Illuminate\Notifications\Messages\MailMessage;
+use Illuminate\Notifications\Notification;
+use Illuminate\Support\Carbon;
+
+class WorkspaceBillingNotification extends Notification implements ShouldQueue
+{
+    use Queueable;
+
+    /** @param  list<string>  $lines */
+    public function __construct(public string $subject, public array $lines, public string $button) {}
+
+    public static function paymentFailed(Workspace $workspace): self
+    {
+        return new self("Payment for {$workspace->name()} didn't go through", [
+            "We couldn't take the payment for {$workspace->name()}'s Lifna plan. Your sites, backups and security checks carry on as normal.",
+            'Update your card, or pay the invoice from the Billing page.',
+        ], 'Update your card');
+    }
+
+    public static function pausing(Workspace $workspace, Carbon $on): self
+    {
+        return new self("{$workspace->name()}: changes pause on {$on->format('j F')}", [
+            "{$workspace->name()}'s Lifna plan is unpaid or has ended.",
+            "From {$on->format('j F')} you can't add servers, sites or environments, and pushes no longer deploy by themselves.",
+            'Your sites, scheduled jobs, backups, security checks and certificates keep running. Lifna does not delete anything.',
+        ], 'Open billing');
+    }
+
+    public static function paused(Workspace $workspace): self
+    {
+        return new self("{$workspace->name()}: changes are paused", [
+            "You can't add servers, sites or environments in {$workspace->name()}, and pushes no longer deploy by themselves.",
+            'Your sites keep running, and you can still deploy them yourself, download backups and export your data. Pay for a plan to carry on as before.',
+        ], 'Open billing');
+    }
+
+    public static function trialEnding(Workspace $workspace, Carbon $on, bool $charged): self
+    {
+        return new self("Your Lifna trial ends on {$on->format('j F')}", [
+            "The trial for {$workspace->name()} ends on {$on->format('j F Y')}.",
+            $charged ? 'Your card is charged for the first month that day. Cancel before then if you do not want to carry on.' : 'Nothing is charged unless you choose a plan.',
+        ], $charged ? 'Review your plan' : 'Choose a plan');
+    }
+
+    /** @return list<string> */
+    public function via(object $notifiable): array
+    {
+        return ['mail'];
+    }
+
+    public function toMail(object $notifiable): MailMessage
+    {
+        $message = (new MailMessage)->subject($this->subject)->greeting('Hi ' . ($notifiable instanceof User ? $notifiable->name : 'there') . ',');
+        foreach ($this->lines as $line) {
+            $message->line($line);
+        }
+
+        return $message->action($this->button, route('workspace.billing'));
+    }
+}
