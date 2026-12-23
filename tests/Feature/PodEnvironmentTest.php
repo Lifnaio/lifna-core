@@ -288,6 +288,19 @@ test('deleting a site removes its sidecars from the pods that hosted it', functi
         ->and($this->runner->calls[1]['params'])->toBe(['site' => 'acme', 'containers' => ['lifna-acme-redis', 'lifna-acme-db'], 'volumes' => []]);
 });
 
+test('a deletion finishes on an install without docker that uses the real driver', function (): void {
+    config(['lifna.docker.enabled' => false]);
+    app()->bind(SiteProvisioningService::class, fn (): SiteProvisioningService => RoutingSiteProvisioningService::wrap(new RealSiteProvisioningService));
+    $env = podHostedEnvironment(envAttributes: ['server_path' => 'lifna-acme-main-1-data']);
+    $site = $env->site;
+    $request = app(App\Services\DeletionService::class)->requestSiteDeletion($site->user, $site, 'No longer needed');
+
+    app(App\Services\DeletionService::class)->processSiteDeletion($request);
+
+    expect($request->fresh()->status)->toBe('completed', (string) $request->fresh()->processing_log)
+        ->and(Site::withTrashed()->find($site->id))->toBeNull();
+});
+
 test('operations pods do not support yet stop instead of running on core docker', function (): void {
     $env = podHostedEnvironment();
 
