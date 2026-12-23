@@ -181,8 +181,8 @@ test('site settings page exposes runtime email and access controls', function ()
         ->assertSee('data-services-list', false)
         ->assertSee('Redis cache')
         ->assertSee('Outgoing email')
-        ->assertSee('Lifna relay')
-        ->assertSee('data-email-custom-details class="rounded-card border border-line p-4 space-y-4 hidden"', false)
+        ->assertSee('Lifna (recommended)')
+        ->assertSeeInOrder(['data-email-platform-details class="space-y-4"', 'data-email-custom-details class="hidden"'], false)
         ->assertSee('Hide this site from search engines')
         ->assertSee('Allowed viewer IPs')
         ->assertDontSee('Solr');
@@ -220,7 +220,8 @@ test('site settings page shows custom smtp details when custom smtp is selected'
     $this->actingAs($user)
         ->get(route('sites.settings', $site->slug))
         ->assertOk()
-        ->assertSee('data-email-custom-details class="rounded-card border border-line p-4 space-y-4 "', false)
+        ->assertSee('data-email-platform-details class="space-y-4 hidden"', false)
+        ->assertDontSee('data-email-custom-details class="hidden"', false)
         ->assertSee('Custom SMTP details');
 });
 

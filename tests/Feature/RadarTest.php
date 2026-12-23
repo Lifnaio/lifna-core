@@ -67,7 +67,7 @@ test('radar shows each environment with its open issues and response times', fun
         ->get(route('sites.radar', [$site->slug, 'view' => 'performance']))
         ->assertOk()
         ->assertSee('data-radar-requests', false)
-        ->assertSee('data-radar-fast', false)
+        ->assertSee('Peak memory')
         ->assertSee(route('environments.drupal-logs', [$site->slug, 'main']), false)
         ->assertDontSee('Deadlock found');
 });

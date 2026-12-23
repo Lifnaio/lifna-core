@@ -14,11 +14,36 @@
     ];
     $eolAttention = $runtimes->flatMap(fn($runtime) => $runtime['checks'])->whereIn('state', ['end_of_life', 'ending_soon']);
     $eolCount = $eolAttention->where('state', 'end_of_life')->count();
+    $eolSummary = match (true) {
+        $eolCount > 0 => $eolCount . ' past end of life',
+        $eolAttention->isNotEmpty() => $eolAttention->count() . ' ending soon',
+        $runtimes->isEmpty() => 'No running environments to check',
+        default => 'Nothing ending soon',
+    };
+    $jsSummary = match (true) {
+        !$javascriptAudit => 'Not checked yet',
+        !is_array($jsResult) => 'The last audit failed',
+        $jsLockfiles === [] => 'No lockfiles found',
+        $jsAdvisories->isEmpty() => 'No known vulnerabilities',
+        default => $jsAdvisories->count() .
+            ' ' .
+            Str::plural('vulnerability', $jsAdvisories->count()) .
+            ' in ' .
+            count($jsLockfiles) .
+            ' ' .
+            Str::plural('lockfile', count($jsLockfiles)),
+    };
 @endphp
 
-<div class="grid gap-4 md:grid-cols-2">
-    <x-lifna::card title="Supported versions" :level="2" data-end-of-life
-        subtitle="Versions stop getting security fixes on their end-of-life date. Lifna warns {{ config('lifna.dependency_checks.eol_warning_days') }} days ahead.">
+<x-lifna::disclosure title="Supported versions" :level="2" :summary="$eolAttention->isEmpty() ? $eolSummary : null" data-end-of-life>
+    @if ($eolAttention->isNotEmpty())
+        <x-slot:aside>
+            <x-lifna::badge :tone="$eolCount > 0 ? 'danger' : 'warning'">{{ $eolSummary }}</x-lifna::badge>
+        </x-slot:aside>
+    @endif
+    <div class="p-4 sm:px-5">
+        <p class="mb-3 text-xs text-fg-muted">Versions stop getting security fixes on their end-of-life date. Lifna warns
+            {{ config('lifna.dependency_checks.eol_warning_days') }} days ahead.</p>
         @if ($eolAttention->isNotEmpty())
             <x-lifna::alert :tone="$eolCount > 0 ? 'danger' : 'warning'" :live="false" class="mb-3" data-end-of-life-attention>
                 @if ($eolCount > 0)
@@ -76,10 +101,12 @@
                 <p class="mt-3 text-xs text-fg-muted">* Configured version. The next audit reads what is installed.</p>
             @endif
         @endif
-    </x-lifna::card>
+    </div>
+</x-lifna::disclosure>
 
-    <x-lifna::card title="JavaScript packages" :level="2" data-javascript-audit
-        subtitle="npm and Yarn lockfiles in production, checked against the npm advisory database.">
+<x-lifna::disclosure title="JavaScript audit" :level="2" :open="$javascriptAudit && !is_array($jsResult)" :summary="$jsSummary" data-javascript-audit>
+    <div class="p-4 sm:px-5">
+        <p class="mb-3 text-xs text-fg-muted">npm and Yarn lockfiles in production, checked against the npm advisory database.</p>
         @if (!$javascriptAudit)
             <p class="text-fg-muted">Not checked yet. The next audit also checks the site's theme and module JavaScript.</p>
         @elseif (!is_array($jsResult))
@@ -122,7 +149,7 @@
                 @endforeach
             </ul>
             <p class="mt-2 text-fg-muted">Lifna updates these within the version ranges in package.json and opens a pull request with the new lockfiles. When
-                only a new major version fixes one, the run asks you to upgrade by hand.</p>
+                only a new major version fixes one, the run asks you to upgrade it yourself.</p>
         @endif
         @if (is_array($jsResult) && $jsLockfiles !== [])
             <ul class="mt-3 space-y-0.5">
@@ -134,5 +161,5 @@
         @if ($jsCheckedAt && is_array($jsResult))
             <p class="mt-3 text-xs text-fg-muted">Checked {{ $jsCheckedAt->diffForHumans() }}.</p>
         @endif
-    </x-lifna::card>
-</div>
+    </div>
+</x-lifna::disclosure>

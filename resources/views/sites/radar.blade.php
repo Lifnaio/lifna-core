@@ -308,14 +308,15 @@
                 $requestSeries = [
                     [
                         'label' => 'Successful',
-                        'tone' => 'accent',
+                        'tone' => 'ink',
                         'values' => $counted(array_map(fn(array $p): int => max(0, $p['requests'] - $p['client_errors'] - $p['server_errors']), $series)),
                     ],
-                    ['label' => '4xx', 'tone' => 'warning', 'values' => $counted(array_column($series, 'client_errors'))],
+                    // Mostly bots asking for pages that don't exist, so grey: red is kept for the site's own failures.
+                    ['label' => '4xx', 'tone' => 'faint', 'values' => $counted(array_column($series, 'client_errors'))],
                     ['label' => '5xx', 'tone' => 'danger', 'values' => $counted(array_column($series, 'server_errors'))],
                 ];
                 $responseSeries = [
-                    ['label' => 'p95', 'tone' => 'accent', 'values' => array_column($series, 'p95_ms')],
+                    ['label' => 'p95', 'tone' => 'ink', 'values' => array_column($series, 'p95_ms')],
                     ['label' => 'Median', 'tone' => 'grey', 'values' => array_column($series, 'p50_ms')],
                 ];
             @endphp
@@ -340,50 +341,32 @@
 
             <div class="grid gap-4 lg:grid-cols-3">
                 @if ($performance['requests'] === 0)
-                    <x-lifna::card title="Requests" :level="2" class="lg:col-span-2" data-radar-requests>
+                    <x-lifna::card title="Requests" :level="2" class="lg:col-span-3" data-radar-requests>
                         <p class="text-fg-muted">No requests recorded yet. Traffic appears about a minute after {{ $envLabel }} serves its first pages.
                         </p>
                     </x-lifna::card>
                 @else
-                    <x-lifna::chart type="bar" title="Requests per hour" :level="2" class="lg:col-span-2" height="h-48" :axis="true"
+                    <x-lifna::chart type="bar" title="Requests per hour" :level="2" class="lg:col-span-3" height="h-40" :axis="true"
                         :totals="true" missing="Not measured" :value="number_format($performance['requests'])" :labels="$hourLabels" :series="$requestSeries"
                         description="Successful requests, 4xx and 5xx responses for each hour." data-radar-requests />
                 @endif
 
-                <x-lifna::card title="Fast responses" :level="2" data-radar-fast>
-                    <div class="relative mx-auto mt-2 h-36 w-36">
-                        <svg viewBox="0 0 36 36" class="h-full w-full -rotate-90" aria-hidden="true">
-                            <circle cx="18" cy="18" r="15.915" fill="none" class="stroke-line" stroke-width="3" />
-                            @if ($fastShare !== null)
-                                <circle cx="18" cy="18" r="15.915" fill="none" stroke-width="3" stroke-linecap="round"
-                                    stroke-dasharray="{{ round($fastShare * 100, 1) }} 100" @class([
-                                        'stroke-success' => $fastShare >= 0.8,
-                                        'stroke-warning' => $fastShare >= 0.5 && $fastShare < 0.8,
-                                        'stroke-danger' => $fastShare < 0.5,
-                                    ]) />
-                            @endif
-                        </svg>
-                        <div class="absolute inset-0 flex flex-col items-center justify-center">
-                            <span class="text-3xl font-semibold tabular-nums text-fg">{{ $fastShare === null ? '–' : round($fastShare * 100) . '%' }}</span>
-                            <span class="text-xs text-fg-muted">under {{ \App\Services\PerformanceService::FAST_MS }} ms</span>
-                        </div>
-                    </div>
-                    <dl class="mt-4 grid grid-cols-3 gap-2 border-t border-line pt-3 text-center">
-                        @foreach ([['Median', $fmt($performance['p50_ms'])], ['p95', $fmt($performance['p95_ms'])], ['Memory', ($performance['max_memory_mb'] ?? '–') . ' MB']] as [$label, $value])
-                            <div>
-                                <dt class="text-xs text-fg-muted">{{ $label }}</dt>
-                                <dd class="font-medium tabular-nums text-fg">{{ $value }}</dd>
-                            </div>
-                        @endforeach
-                    </dl>
-                </x-lifna::card>
-
                 <x-lifna::chart title="Response time per hour" :level="2" class="lg:col-span-2" height="h-32" :axis="true"
-                    missing="No requests" :labels="$hourLabels" :series="$responseSeries" :format="fn($ms) => $fmt((int) $ms)"
+                    missing="No requests" :labels="$hourLabels" :series="$responseSeries" :format="fn($ms) => $fmt((int) $ms)" :stats="array_values(
+                        array_filter([
+                            $fastShare === null
+                                ? null
+                                : [
+                                    'label' => 'Under ' . \App\Services\PerformanceService::FAST_MS . ' ms',
+                                    'value' => round($fastShare * 100) . '%',
+                                ],
+                            $performance['max_memory_mb'] === null ? null : ['label' => 'Peak memory', 'value' => $performance['max_memory_mb'] . ' MB'],
+                        ]),
+                    )"
                     description="Median and 95th percentile. Hours with no requests are left as gaps." data-radar-response-time />
 
-                <x-lifna::chart type="bar" title="Errors per hour" :level="2" height="h-32" :axis="true" missing="Not measured"
-                    :value="number_format(array_sum($errorSeries)) . ' ' . Str::plural('exception', array_sum($errorSeries))" :stats="[['label' => '5xx rate', 'value' => $pct($performance['error_rate'])]]" :labels="$hourLabels" :series="[['label' => 'Exceptions', 'tone' => 'danger', 'values' => $counted($errorSeries)]]" data-radar-errors />
+                <x-lifna::chart type="bar" title="Errors per hour" :level="2" height="h-32" empty="No exceptions" :axis="true"
+                    missing="Not measured" :value="number_format(array_sum($errorSeries)) . ' ' . Str::plural('exception', array_sum($errorSeries))" :stats="[['label' => '5xx rate', 'value' => $pct($performance['error_rate'])]]" :labels="$hourLabels" :series="[['label' => 'Exceptions', 'tone' => 'danger', 'values' => $counted($errorSeries)]]" data-radar-errors />
             </div>
 
             <div class="mt-4 grid gap-4 lg:grid-cols-2">

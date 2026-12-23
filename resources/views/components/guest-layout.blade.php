@@ -13,6 +13,7 @@
     @vite('resources/css/app.css')
     <script src="https://code.iconify.design/iconify-icon/2.1.0/iconify-icon.min.js" defer></script>
     <x-lifna::theme-script />
+    <x-app-notifications />
 </head>
 
 {{-- Signed-out pages on Lifna UI's auth-shell: the product mark, one heading, the form in a card. --}}

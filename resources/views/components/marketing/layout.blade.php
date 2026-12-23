@@ -56,6 +56,9 @@
         <script type="application/ld+json">{!! json_encode(['@context' => 'https://schema.org', ...$schema], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) !!}</script>
     @endif
     @stack('marketing-schema')
+    @guest
+        <x-app-notifications />
+    @endguest
 </head>
 
 <body class="min-h-screen bg-canvas font-sans text-fg antialiased">

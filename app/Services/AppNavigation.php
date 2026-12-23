@@ -228,6 +228,7 @@ class AppNavigation
         ], [
             ['profile', 'Profile', 'lucide:user-round'],
             ['security', 'Sign-in and security', 'lucide:lock-keyhole'],
+            ['notifications', 'Notifications', 'lucide:bell'],
             ['connected', 'Connected apps', 'lucide:plug'],
             ['privacy', 'Privacy and data', 'lucide:shield'],
         ]);
