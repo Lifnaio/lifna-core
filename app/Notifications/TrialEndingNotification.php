@@ -24,7 +24,7 @@ class TrialEndingNotification extends Notification
             ->subject("[Lifna] Free period ends in {$this->daysLeft} days — {$this->site->name}")
             ->greeting("Hi {$notifiable->name},")
             ->line("Your free development period for **{$this->site->name}** ends in {$this->daysLeft} day(s).")
-            ->line('Add a custom domain to activate billing (£25/month) and keep your site running.')
-            ->action('Manage site', url("/sites/{$this->site->slug}"));
+            ->line('This site is on the earlier per-site plan. Activate its Live plan (£' . number_format(config()->integer('lifna.base_price_pence') / 100, 0) . ' a month) to keep it running.')
+            ->action('See the plan', route('sites.settings', $this->site->slug) . '#plan');
     }
 }

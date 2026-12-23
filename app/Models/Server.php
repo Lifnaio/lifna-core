@@ -181,9 +181,9 @@ class Server extends Model
     {
         return match (true) {
             $this->canHostNewSites() => null,
-            $this->isAwaitingApproval() => 'Lifna is confirming your order. You can pick it once it shows Active.',
+            $this->isAwaitingApproval() => 'Lifna is confirming your order. You can pick it once it shows Online.',
             $this->isResizing() => 'Being resized. It takes new sites again once that finishes.',
-            $this->status === 'pending' => 'Being set up. It can take new sites once it shows Active, usually within a few minutes.',
+            $this->status === 'pending' => 'Being set up. It can take new sites once it shows Online, usually within a few minutes.',
             $this->status === 'active' => 'Updating its Pod agent. It can take new sites once the update finishes.',
             default => 'Not reachable right now, so it can\'t take new sites.',
         };
@@ -205,8 +205,15 @@ class Server extends Model
             $this->isAwaitingApproval() => 'Ordered',
             $this->isResizing() => 'Resizing',
             $this->status === 'pending' => $this->provider === 'manual' ? 'Waiting for install' : 'Creating',
+            $this->status === 'active' => 'Online',
             default => ucfirst($this->status),
         };
+    }
+
+    /** Installed updates are waiting for a restart. Separate from the status: the server is still online and takes new sites. */
+    public function needsRestart(): bool
+    {
+        return $this->reboot_required && $this->status === 'active' && ! $this->isResizing() && ! $this->isAwaitingApproval();
     }
 
     public function statusTone(): string

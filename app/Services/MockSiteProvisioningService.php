@@ -5,7 +5,10 @@ declare(strict_types=1);
 namespace App\Services;
 
 use App\Models\Environment;
+use App\Models\EnvironmentWorker;
 use App\Models\Site;
+use App\Services\Demo\DemoLogs;
+use App\Services\Demo\DemoMode;
 use Illuminate\Support\Facades\Log;
 
 /**
@@ -31,6 +34,11 @@ class MockSiteProvisioningService extends SiteProvisioningService
     public function createEnvironment(Site $site, Environment $env): bool
     {
         Log::info("[MOCK] Creating environment: {$env->name} for {$site->slug}");
+
+        // A demo shows the journey a customer gets: the site lands on the server they picked, then waits for the Drupal installer.
+        if (DemoMode::enabled() && $env->server_id === null && $site->server_id !== null) {
+            $env->update(['server_id' => $site->server_id]);
+        }
 
         $path = config('lifna.sites_path') . '/' . $site->slug . '/' . $env->slug;
         @mkdir($path, 0755, true);
@@ -91,6 +99,12 @@ class MockSiteProvisioningService extends SiteProvisioningService
     public function runDrushCommand(Environment $env, string $command): array
     {
         Log::info("[MOCK] drush {$command} on {$env->name}");
+        if (DemoMode::enabled() && str_starts_with($command, 'watchdog:show')) {
+            return ['success' => true, 'output' => DemoLogs::watchdog($env), 'exit_code' => 0];
+        }
+        if (DemoMode::enabled()) {
+            return DemoLogs::command("drush {$command}");
+        }
 
         return [
             'success' => true,
@@ -102,6 +116,9 @@ class MockSiteProvisioningService extends SiteProvisioningService
     public function runComposerInstall(Environment $env): array
     {
         Log::info("[MOCK] composer install on {$env->name}");
+        if (DemoMode::enabled()) {
+            return DemoLogs::command('composer install');
+        }
 
         return [
             'success' => true,
@@ -179,6 +196,9 @@ class MockSiteProvisioningService extends SiteProvisioningService
     public function runBuildCommand(Environment $env, string $command): array
     {
         Log::info("[MOCK] build command on {$env->name}: {$command}");
+        if (DemoMode::enabled()) {
+            return DemoLogs::command($command);
+        }
 
         return [
             'success' => true,
@@ -190,6 +210,9 @@ class MockSiteProvisioningService extends SiteProvisioningService
     public function runDeployCommand(Environment $env, string $command): array
     {
         Log::info("[MOCK] deploy command on {$env->name}: {$command}");
+        if (DemoMode::enabled()) {
+            return DemoLogs::command($command);
+        }
 
         return [
             'success' => true,
@@ -200,7 +223,7 @@ class MockSiteProvisioningService extends SiteProvisioningService
 
     public function runUsageCommand(Environment $env, array $argv): array
     {
-        return ['success' => true, 'output' => '', 'exit_code' => 0];
+        return ['success' => true, 'output' => DemoMode::enabled() ? DemoLogs::webServer($env, $argv) : '', 'exit_code' => 0];
     }
 
     public function syncWorkers(Environment $env, bool $restart = false): array
@@ -214,6 +237,27 @@ class MockSiteProvisioningService extends SiteProvisioningService
     public function removeWorkers(Environment $env): array
     {
         return ['success' => true, 'output' => '[MOCK] workers removed', 'exit_code' => 0];
+    }
+
+    public function supportsWorkers(Environment $env): bool
+    {
+        return true;
+    }
+
+    public function workerLogs(Environment $env, EnvironmentWorker $worker, int $lines = 200): array
+    {
+        if (! $worker->enabled || $env->status === 'paused') {
+            return ['success' => true, 'output' => ''];
+        }
+        $start = now()->subMinutes(3);
+        $output = ['[MOCK] Simulated output.'];
+        foreach (range(0, 5) as $i) {
+            $at = $start->copy()->addSeconds($i * 30)->format('H:i:s');
+            $output[] = "{$at} > {$worker->commandLine()}";
+            $output[] = "{$at} [notice] Processed " . (($i * 7) % 5 + 1) . ' items.';
+        }
+
+        return ['success' => true, 'output' => implode("\n", array_slice($output, -$lines))];
     }
 
     public function workerStatuses(Environment $env): array
@@ -280,7 +324,7 @@ class MockSiteProvisioningService extends SiteProvisioningService
 
     public function browserInstallPending(Environment $env): bool
     {
-        return false;
+        return DemoMode::enabled() && $env->isProduction() && $env->status === 'active' && $env->drupal_installed_at === null && $env->last_deploy_at === null;
     }
 
     public function clearInstallPendingMarker(Environment $env): void
@@ -381,6 +425,10 @@ class MockSiteProvisioningService extends SiteProvisioningService
     public function runGitCommand(Environment $env, array $args): array
     {
         Log::info('[MOCK] git ' . implode(' ', $args));
+
+        if (DemoMode::enabled() && ($output = DemoLogs::git($env, $args)) !== null) {
+            return ['success' => true, 'output' => $output, 'exit_code' => 0];
+        }
 
         if ($args === ['branch', '--show-current']) {
             return ['success' => true, 'output' => $env->branch, 'exit_code' => 0];

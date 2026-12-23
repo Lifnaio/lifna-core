@@ -6,7 +6,7 @@ use App\Models\SecurityFinding;
 use App\Models\Site;
 use App\Models\User;
 
-test('site navigation exposes the active page in the customer sidebar', function (): void {
+test('site navigation exposes the active page in the header and the site sidebar', function (): void {
     $user = User::factory()->create();
     $site = Site::factory()->for($user)->create([
         'name' => 'Jane',
@@ -19,13 +19,16 @@ test('site navigation exposes the active page in the customer sidebar', function
 
     $html = $response->getContent();
 
-    // Two in the sidebar, plus lifna-ui v0.2's breadcrumb, which marks its last crumb as the current page.
-    expect(substr_count((string) $html, 'aria-current="page"'))->toBe(3)
+    // Security in the site sidebar and the breadcrumb's last crumb; the header carries no section links.
+    expect(preg_match_all('/\saria-current="page"/', (string) $html))->toBe(2)
         ->and($html)->toMatch('/aria-label="Breadcrumb".*aria-current="page"\s*>Security</s')
         ->and($html)->not->toContain('Lifna Pilot')
-        ->and($html)->toContain('<span class="truncate">Security</span>')
-        ->and($html)->toContain('Primary navigation')
-        ->and($html)->toContain('Close navigation')
+        ->and($html)->toContain('<span data-sidebar-label class="min-w-0 flex-1 truncate">Security</span>')
+        ->and($html)->toContain('aria-label="Site"')
+        ->and($html)->toContain('aria-label="Open site navigation"')
+        ->and($html)->toContain('Close site navigation')
+        ->and($html)->toContain('data-all-sites')
+        ->and($html)->not->toContain('Primary navigation')
         ->and($html)->not->toContain('Project navigation');
 });
 
@@ -48,24 +51,25 @@ test('site sidebar stays scoped to the current site on site pages', function ():
 
     expect((string) $html)
         ->not->toContain('aria-label="Site view"')
-        ->toContain('data-project-switcher')
+        ->toContain('data-site-switcher')
         ->toContain('Jane')
         ->toContain('jane')
         ->toContain('href="' . route('sites.show', $site->slug) . '"')
         ->toContain('href="' . route('sites.settings', $site->slug) . '"')
         ->not->toContain('href="' . route('sites.env-vars', $site->slug) . '"')
-        ->toContain('Environments')
-        ->toContain('Settings');
+        ->toContain('<span data-sidebar-label class="min-w-0 flex-1 truncate">Overview</span>')
+        ->toContain('<span data-sidebar-label class="min-w-0 flex-1 truncate">Settings</span>');
 });
 
-test('site export navigation links to the current site and marks the export page active', function (): void {
+test('export lives under settings, so the sidebar marks Settings active on the export page', function (): void {
     $user = User::factory()->create();
     $site = Site::factory()->for($user)->create();
 
-    $html = $this->actingAs($user)->get(route('exports.create', $site->slug))->assertOk()->getContent();
+    $html = (string) $this->actingAs($user)->get(route('exports.create', $site->slug))->assertOk()->getContent();
 
-    $href = preg_quote(route('exports.create', $site->slug), '/');
-    expect(preg_match_all('/href="' . $href . '"\s+aria-current="page"/', (string) $html))->toBe(2);
+    $settings = preg_quote(route('sites.settings', $site->slug), '/');
+    expect(preg_match_all('/href="' . $settings . '"\s+data-nav-item\s+aria-current="page"/', $html))->toBe(1)
+        ->and($html)->not->toMatch('/href="' . preg_quote(route('exports.create', $site->slug), '/') . '"\s+data-nav-item/');
 });
 
 test('project variables page sits under settings now that variables left the sidebar', function (): void {
@@ -82,8 +86,8 @@ test('project variables page sits under settings now that variables left the sid
 
     $settingsHref = preg_quote(route('sites.settings', $site->slug), '/');
 
-    expect(preg_match_all('/href="' . $settingsHref . '"\s+aria-current="page"/', (string) $html))->toBeGreaterThanOrEqual(1)
-        ->and($html)->toContain('Project variables');
+    expect(preg_match_all('/href="' . $settingsHref . '"\s+data-nav-item\s+aria-current="page"/', (string) $html))->toBe(1)
+        ->and($html)->toContain('Variables and secrets');
 });
 
 test('site navigation shows the security update count when updates are found', function (): void {
@@ -102,14 +106,13 @@ test('site navigation shows the security update count when updates are found', f
         ->assertOk()
         ->getContent();
 
-    expect(substr_count((string) $html, 'aria-label="1 security update pending"'))->toBe(2)
-        ->and($html)->toContain('<span class="truncate">Security</span>')
-        ->and($html)->not->toContain('<span class="truncate">Security updates</span>')
-        ->and($html)->toContain('data-severity="unrated"')
-        ->and($html)->toContain('bg-purple-600 text-white');
+    expect((string) $html)
+        ->toContain('<span data-sidebar-label class="min-w-0 flex-1 truncate">Security</span>')
+        ->not->toContain('<span data-sidebar-label class="min-w-0 flex-1 truncate">Security updates</span>')
+        ->toContain('<span class="sr-only">, 1 security update pending</span>');
 });
 
-test('site navigation colours the security badge by the most severe pending advisory', function (): void {
+test('site navigation names the most severe pending advisory beside the security count', function (): void {
     $user = User::factory()->create();
     $site = Site::factory()->for($user)->create(['slug' => 'jane']);
     $audit = $site->securityAudits()->create(['status' => 'findings_detected', 'started_at' => now(), 'completed_at' => now()]);
@@ -120,35 +123,36 @@ test('site navigation colours the security badge by the most severe pending advi
 
     $html = (string) $this->actingAs($user)->get(route('sites.show', $site->slug))->assertOk()->getContent();
 
-    expect(substr_count($html, 'aria-label="2 security updates pending, critical severity"'))->toBe(2)
-        ->and($html)->toContain('data-severity="critical"')
-        ->and($html)->toContain('bg-red-600 text-white')
-        ->and($html)->toContain('title="Security: 2 security updates pending, critical severity"');
+    expect($html)->toContain('<span class="sr-only">, 2 security updates pending, critical severity</span>');
 });
 
-test('site navigation shows medium severity security updates in amber', function (): void {
-    $user = User::factory()->create();
-    $site = Site::factory()->for($user)->create(['slug' => 'jane']);
-    $audit = $site->securityAudits()->create(['status' => 'findings_detected', 'started_at' => now(), 'completed_at' => now()]);
-    $finding = SecurityFinding::create(['site_id' => $site->id, 'security_audit_id' => $audit->id, 'package' => 'drupal/webform', 'advisory_id' => 'SA-3', 'title' => 'Webform - Moderately critical - Access bypass', 'status' => 'actionable', 'detected_at' => now()]);
-    PilotTask::create(['site_id' => $site->id, 'type' => 'security_update', 'security_finding_id' => $finding->id]);
-
-    $html = (string) $this->actingAs($user)->get(route('sites.show', $site->slug))->assertOk()->getContent();
-
-    expect($html)->toContain('data-severity="medium"')
-        ->and($html)->toContain('bg-amber-500 text-white')
-        ->and($html)->toContain('aria-label="1 security update pending"');
-});
-
-test('account options button sits beside the account details instead of overlapping the email', function (): void {
+test('the account menu holds the account links and signs out with a form', function (): void {
     $user = User::factory()->create(['email' => 'a-very-long-email-address@example.com']);
 
-    $html = (string) $this->actingAs($user)
-        ->get(route('account.show'))
-        ->assertOk()
-        ->getContent();
+    $html = (string) $this->actingAs($user)->get(route('account.show'))->assertOk()->getContent();
 
-    expect($html)->toMatch('/data-account-row class="flex items-center[^"]*">\s*<a href="[^"]*" data-account-toggle\s+class="[^"]*min-w-0 flex-1/')
-        ->and($html)->toMatch('/<button type="button" data-account-options[^>]*class="flex h-8 w-8 flex-shrink-0/')
-        ->and($html)->not->toMatch('/data-account-options[^>]*class="absolute/');
+    expect($html)
+        ->toContain('id="account-menu-button"')
+        ->toContain('a-very-long-email-address@example.com')
+        ->toContain('data-submit-form="sign-out"')
+        ->toMatch('/<form id="sign-out" method="POST" action="' . preg_quote(route('logout'), '/') . '"/');
+});
+
+test('switching site keeps the section when its address only needs the site', function (): void {
+    $user = User::factory()->create();
+    $site = Site::factory()->for($user)->create(['name' => 'Jane', 'slug' => 'jane']);
+    $other = Site::factory()->for($user)->create(['name' => 'Other', 'slug' => 'other']);
+
+    $html = (string) $this->actingAs($user)->get(route('deployments.index', $site->slug))->assertOk()->getContent();
+
+    expect($html)->toContain('href="' . route('deployments.index', $other->slug) . '"');
+});
+
+test('workspace pages show no site switcher or site sidebar', function (): void {
+    $user = User::factory()->create();
+    Site::factory()->for($user)->create(['name' => 'Jane', 'slug' => 'jane']);
+
+    $html = (string) $this->actingAs($user)->get(route('sites.index'))->assertOk()->getContent();
+
+    expect($html)->not->toContain('data-site-switcher')->not->toContain('id="site-nav"');
 });

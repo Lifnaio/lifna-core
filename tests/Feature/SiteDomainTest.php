@@ -626,3 +626,41 @@ test('scheduled domain verification retries bunny activation for verified pendin
     expect($domain->fresh()->ssl_status)->toBe('active')
         ->and($site->fresh()->ssl_status)->toBe('active');
 });
+
+test('domains page says when a connected domain still has no live site behind it', function (): void {
+    $user = User::factory()->create(['account_type' => 'customer']);
+    $site = Site::factory()->for($user)->create(['billing_status' => 'exempt', 'status' => 'active']);
+    Environment::factory()->for($site)->create(['type' => 'production', 'slug' => 'main', 'drupal_installed_at' => null, 'last_health_check_at' => null]);
+    SiteDomain::create(['site_id' => $site->id, 'domain' => 'www.example.com', 'is_primary' => true, 'verified' => true, 'domain_status' => 'verified', 'ssl_status' => 'active']);
+
+    $this->actingAs($user)
+        ->get(route('sites.domains', $site->slug))
+        ->assertOk()
+        ->assertSee('data-domains-reachability', false)
+        ->assertSee('Production is not live yet');
+});
+
+test('domains page separates connected dns from a site that is not responding', function (): void {
+    $user = User::factory()->create(['account_type' => 'customer']);
+    $site = Site::factory()->for($user)->create(['billing_status' => 'exempt', 'status' => 'active']);
+    Environment::factory()->for($site)->create(['type' => 'production', 'slug' => 'main', 'drupal_installed_at' => now(), 'last_health_check_at' => now(), 'health_ok' => false, 'health_message' => 'HTTP 502 from the site.']);
+    SiteDomain::create(['site_id' => $site->id, 'domain' => 'www.example.com', 'is_primary' => true, 'verified' => true, 'domain_status' => 'verified', 'ssl_status' => 'active']);
+
+    $this->actingAs($user)
+        ->get(route('sites.domains', $site->slug))
+        ->assertOk()
+        ->assertSee('Production is not responding')
+        ->assertSee('HTTP 502 from the site.')
+        ->assertSee('Connected');
+});
+
+test('domains page adds no note when production answers its health checks', function (): void {
+    $user = User::factory()->create(['account_type' => 'customer']);
+    $site = Site::factory()->for($user)->create(['billing_status' => 'exempt', 'status' => 'active']);
+    Environment::factory()->for($site)->create(['type' => 'production', 'slug' => 'main', 'drupal_installed_at' => now(), 'last_health_check_at' => now(), 'health_ok' => true]);
+
+    $this->actingAs($user)
+        ->get(route('sites.domains', $site->slug))
+        ->assertOk()
+        ->assertDontSee('data-domains-reachability', false);
+});

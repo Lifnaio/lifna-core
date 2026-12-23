@@ -127,6 +127,9 @@ test('the performance tab and overview card show the numbers', function (): void
     ]));
 
     $this->actingAs($user)->get(route('environments.performance', [$site->slug, $env->slug]))
+        ->assertRedirect(route('sites.radar', [$site->slug, 'env' => $env->slug, 'view' => 'performance']));
+
+    $this->actingAs($user)->get(route('sites.radar', [$site->slug, 'env' => $env->slug, 'view' => 'performance']))
         ->assertOk()
         ->assertSee('Slowest pages')
         ->assertSee('/blog')

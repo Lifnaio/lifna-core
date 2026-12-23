@@ -208,7 +208,7 @@ test('account page lists CLI sign-ins and lets the user revoke them', function (
     $token = LocalAccessToken::sole();
 
     $this->actingAs($this->user)
-        ->get(route('account.show'))
+        ->get(route('account.show', ['tab' => 'connected']))
         ->assertOk()
         ->assertSee('Lifna CLI on test');
 

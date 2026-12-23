@@ -6,11 +6,41 @@ return [
     'domain' => env('LIFNA_DOMAIN', 'lifna.io'),
     'test_site_domain' => env('LIFNA_TEST_SITE_DOMAIN', 'lifna.site'),
     'marketing_domain' => env('LIFNA_MARKETING_DOMAIN', 'lifna.io'),
+    // The one origin search engines should index. Not APP_URL: previews and staging copy APP_URL's
+    // shape but must never claim to be the real site, so they fall back to this production default.
+    'canonical_url' => env('LIFNA_CANONICAL_URL', 'https://cloud.lifna.io'),
     'base_price_pence' => (int) env('LIFNA_BASE_PRICE_PENCE', 2500),
     // Recurring monthly Stripe price for the Live plan. The owner's "default" subscription carries one unit per paid site.
     'live_plan_stripe_price_id' => env('LIFNA_LIVE_PLAN_STRIPE_PRICE_ID'),
     'agency_seat_price_pence' => (int) env('LIFNA_AGENCY_SEAT_PRICE_PENCE', 500),
     'agency_seat_stripe_price_id' => env('LIFNA_AGENCY_SEAT_STRIPE_PRICE_ID'),
+    // Workspace plans: a flat monthly Lifna fee by number of production sites. Servers are paid
+    // separately, at the provider's price. Prices are not final: while prices_confirmed is false,
+    // every screen shows them as "to be confirmed" and nothing can be bought on these plans.
+    'plans' => [
+        'prices_confirmed' => (bool) env('LIFNA_PLAN_PRICES_CONFIRMED', false),
+        'currency' => 'GBP',
+        'tiers' => [
+            'starter' => [
+                'label' => 'Starter',
+                'production_sites' => 1,
+                'price_pence' => (int) env('LIFNA_PLAN_STARTER_PRICE_PENCE', 900),
+                'stripe_price_id' => env('LIFNA_PLAN_STARTER_STRIPE_PRICE_ID'),
+            ],
+            'team' => [
+                'label' => 'Team',
+                'production_sites' => 5,
+                'price_pence' => (int) env('LIFNA_PLAN_TEAM_PRICE_PENCE', 1900),
+                'stripe_price_id' => env('LIFNA_PLAN_TEAM_STRIPE_PRICE_ID'),
+            ],
+            'agency' => [
+                'label' => 'Agency',
+                'production_sites' => 20,
+                'price_pence' => (int) env('LIFNA_PLAN_AGENCY_PRICE_PENCE', 4900),
+                'stripe_price_id' => env('LIFNA_PLAN_AGENCY_STRIPE_PRICE_ID'),
+            ],
+        ],
+    ],
     'free_trial_days' => (int) env('LIFNA_FREE_TRIAL_DAYS', 60),
     'max_preview_environments' => (int) env('LIFNA_MAX_PREVIEW_ENVIRONMENTS', 5),
     'default_php_version' => env('LIFNA_DEFAULT_PHP_VERSION', '8.4'),
@@ -473,5 +503,18 @@ return [
         'url' => rtrim((string) env('LIFNA_PILOT_URL', ''), '/'),
         // Pull requests opened by these GitHub logins get a preview on sites connected to Pilot.
         'github_logins' => array_values(array_filter(array_map(trim(...), explode(',', (string) env('LIFNA_PILOT_GITHUB_LOGINS', 'lifna-pilot[bot]'))))),
+    ],
+
+    // Demonstration data and mock integrations for preview installs (Laravel Cloud PR previews).
+    // Never active when APP_ENV is production, whatever these say.
+    'demo' => [
+        'enabled' => (bool) env('LIFNA_DEMO_ENABLED', false),
+        // Shared password for the demo accounts (16+ characters). Blank: each account gets a random one, printed once by lifna:demo:seed.
+        'password' => env('LIFNA_DEMO_PASSWORD'),
+        'email_domain' => env('LIFNA_DEMO_EMAIL_DOMAIN', 'demo.lifna.test'),
+        // Public sign-up stays closed on a demo install unless this is on, for testing the sign-up journey itself.
+        'registration' => (bool) env('LIFNA_DEMO_REGISTRATION', false),
+        // Testers switch between accounts all day, so the authenticator requirement is off on a demo install unless this is on.
+        'two_factor' => (bool) env('LIFNA_DEMO_TWO_FACTOR', false),
     ],
 ];

@@ -1,31 +1,18 @@
 {{-- Inner content shared by /db-console page (full) and the env-show modal. --}}
 <div class="space-y-4">
     @if ($env->isProduction())
-        <div role="alert" class="rounded-xl border-2 border-red-300 bg-red-50 p-4 shadow-sm">
-            <div class="flex items-start gap-3">
-                <div class="w-10 h-10 rounded-full bg-red-100 text-red-700 flex items-center justify-center flex-shrink-0">
-                    <iconify-icon icon="lucide:alert-octagon" class="text-2xl"></iconify-icon>
-                </div>
-                <div class="flex-1">
-                    <p class="font-bold text-red-900 uppercase tracking-wide text-sm">You are on the live production database</p>
-                    <p class="text-sm text-red-800 mt-1">
-                        <code class="bg-red-100 px-1 rounded font-mono">UPDATE</code> /
-                        <code class="bg-red-100 px-1 rounded font-mono">DELETE</code> /
-                        <code class="bg-red-100 px-1 rounded font-mono">DROP</code> /
-                        <code class="bg-red-100 px-1 rounded font-mono">TRUNCATE</code> here affect real users immediately. Take a backup first if in doubt.
-                    </p>
-                </div>
-            </div>
-        </div>
+        <x-lifna::alert tone="danger" title="You are on the live Production database">
+            UPDATE, DELETE, DROP and TRUNCATE here affect real visitors straight away. Take a backup first if in doubt.
+        </x-lifna::alert>
     @endif
 
     {{-- Query editor --}}
     <div class="space-y-3">
         <div class="flex flex-wrap items-center justify-between gap-2">
             <div class="flex items-center gap-2">
-                <label for="sql-template" class="text-xs font-medium text-slate-500">Common queries:</label>
-                <select id="sql-template" class="rounded-lg border-slate-300 py-1.5 text-xs shadow-sm focus:border-purple-700 focus:ring-purple-700">
-                    <option value="">— pick a template —</option>
+                <label for="sql-template" class="text-xs font-medium text-fg-muted">Common queries:</label>
+                <select id="sql-template" class="rounded-lg border-line-control py-1.5 text-xs shadow-sm focus:border-accent focus:ring-accent">
+                    <option value="">Pick a query</option>
                     <option value="SHOW TABLES;">List tables</option>
                     <option value="SELECT COUNT(*) AS users FROM users_field_data WHERE uid > 0;">Count active users</option>
                     <option value="SELECT nid, type, title, FROM_UNIXTIME(created) AS created FROM node_field_data ORDER BY created DESC LIMIT 20;">Recent 20
@@ -37,56 +24,44 @@
                     </option>
                 </select>
             </div>
-            <kbd class="rounded border border-slate-200 bg-white px-1.5 py-0.5 font-mono text-[10px] text-slate-500 shadow-sm">⌘ / Ctrl + ↵ to run</kbd>
+            <kbd class="rounded border border-line bg-surface px-1.5 py-0.5 font-mono text-[10px] text-fg-muted shadow-sm">⌘ / Ctrl + ↵ to run</kbd>
         </div>
 
         <div
-            class="relative overflow-hidden rounded-xl bg-slate-900 font-mono text-sm leading-6 ring-1 ring-slate-800 focus-within:ring-2 focus-within:ring-purple-500">
-            <div class="pointer-events-none absolute inset-y-0 left-0 w-12 bg-slate-800/70" aria-hidden="true"></div>
+            class="relative overflow-hidden rounded-card bg-terminal font-mono text-sm leading-6 ring-1 ring-terminal-line focus-within:ring-2 focus-within:ring-accent">
+            <div class="pointer-events-none absolute inset-y-0 left-0 w-12 bg-terminal-header" aria-hidden="true"></div>
             <div class="relative flex">
                 <div id="sql-gutter" aria-hidden="true"
-                    class="pointer-events-none absolute inset-y-0 left-0 w-12 select-none overflow-hidden py-3 pr-4 text-right text-slate-500">
+                    class="pointer-events-none absolute inset-y-0 left-0 w-12 select-none overflow-hidden py-3 pr-4 text-right text-terminal-muted">
                     <div>1</div>
                 </div>
                 <textarea id="sql-input" aria-label="SQL query" spellcheck="false" autocomplete="off" placeholder="SELECT * FROM users_field_data LIMIT 10;"
-                    class="block h-40 w-full resize-y border-0 bg-transparent py-3 pl-16 pr-4 font-mono text-sm leading-6 text-slate-100 caret-white selection:bg-purple-500/40 placeholder:text-slate-600 focus:outline-none focus:ring-0"></textarea>
+                    class="block h-40 w-full resize-y border-0 bg-transparent py-3 pl-16 pr-4 font-mono text-sm leading-6 text-terminal-fg caret-terminal-fg selection:bg-accent-solid/40 placeholder:text-terminal-muted focus:outline-none focus:ring-0"></textarea>
             </div>
         </div>
 
         <div class="flex items-center justify-between gap-2">
-            <div id="sql-warning" class="hidden text-xs text-amber-700 flex items-center gap-1.5">
+            <div id="sql-warning" class="hidden text-xs text-warning-fg flex items-center gap-1.5">
                 <iconify-icon icon="lucide:alert-triangle" class="text-base"></iconify-icon>
                 <span id="sql-warning-text"></span>
             </div>
             <div class="ml-auto flex items-center gap-2">
-                <span id="sql-status" class="text-xs text-slate-500 tabular-nums"></span>
+                <span id="sql-status" role="status" aria-live="polite" class="text-xs text-fg-muted tabular-nums"></span>
                 <x-button id="sql-run" variant="primary" size="sm" icon="lucide:play" type="button">Run query</x-button>
             </div>
         </div>
     </div>
 
-    {{-- Result --}}
-    <div class="overflow-hidden rounded-xl bg-slate-900 ring-1 ring-slate-800">
-        <div class="flex items-center justify-between border-b border-slate-800 px-4 py-2 text-xs text-slate-400">
-            <span class="inline-flex items-center gap-1.5"><iconify-icon icon="lucide:table-2" class="text-sm"></iconify-icon>Result</span>
-            <span id="sql-result-meta" class="font-mono tabular-nums"></span>
-        </div>
-        <pre id="sql-result" role="status" aria-live="polite" class="max-h-[50vh] overflow-auto whitespace-pre px-4 py-3 font-mono text-xs leading-5 text-slate-100">No query run yet.</pre>
-    </div>
+    <x-lifna::log-viewer id="sql-result" :log="null" source="Result" filename="query-result.txt" maxHeight="max-h-[50vh]" emptyMessage="No query run yet."
+        highlight="none" :wrap="false" />
 
-    {{-- Destructive-confirm overlay (z above feature-modal) --}}
-    <div id="sql-confirm" class="hidden fixed inset-0 z-[60] bg-black/70 flex items-center justify-center">
-        <div class="bg-white rounded-xl shadow-2xl max-w-md w-full mx-4 p-6">
-            <h3 class="text-base font-semibold text-slate-900">This looks destructive</h3>
-            <p class="text-sm text-slate-600 mt-2" id="sql-confirm-text"></p>
-            <div class="mt-5 flex justify-end gap-2">
-                <button type="button" id="sql-confirm-cancel"
-                    class="px-4 py-2 bg-purple-600 text-white text-sm font-semibold rounded-lg hover:bg-purple-700">Cancel — let me edit</button>
-                <button type="button" id="sql-confirm-go" class="px-4 py-2 border border-slate-300 text-slate-700 text-sm rounded-lg hover:bg-slate-50">Run
-                    anyway</button>
-            </div>
-        </div>
-    </div>
+    <x-lifna::dialog id="sql-confirm" title="This looks destructive" size="sm">
+        <p class="text-fg-muted" id="sql-confirm-text"></p>
+        <x-slot:footer>
+            <x-lifna::button variant="secondary" type="button" id="sql-confirm-cancel" data-lifna-initial-focus>Cancel, let me edit</x-lifna::button>
+            <x-lifna::button variant="danger" type="button" id="sql-confirm-go">Run anyway</x-lifna::button>
+        </x-slot:footer>
+    </x-lifna::dialog>
 </div>
 
 <script>
@@ -95,8 +70,7 @@
         const tpl = document.getElementById('sql-template');
         const runBtn = document.getElementById('sql-run');
         const status = document.getElementById('sql-status');
-        const result = document.getElementById('sql-result');
-        const resultMeta = document.getElementById('sql-result-meta');
+        const show = (text, state) => window.lifnaLog.set('sql-result', text, state);
         const warning = document.getElementById('sql-warning');
         const warningText = document.getElementById('sql-warning-text');
         const confirmModal = document.getElementById('sql-confirm');
@@ -139,7 +113,7 @@
             const reason = destructiveReason(input.value);
             if (reason) {
                 warning.classList.remove('hidden');
-                warningText.textContent = reason + ' detected — you will be asked to confirm';
+                warningText.textContent = reason + '. You will be asked to confirm.';
             } else {
                 warning.classList.add('hidden');
             }
@@ -149,15 +123,14 @@
             if (!sql) return;
             const reason = destructiveReason(sql);
             if (reason && !confirmModal._approved) {
-                confirmText.textContent = (isProd ? 'PRODUCTION database. ' : '') + reason + ' — are you sure?';
-                confirmModal.classList.remove('hidden');
+                confirmText.textContent = (isProd ? 'This is the Production database. ' : '') + reason + '. Are you sure?';
+                window.lifnaOpenDialog('sql-confirm', runBtn);
                 return;
             }
             confirmModal._approved = false;
             runBtn.disabled = true;
-            status.textContent = 'running…';
-            result.textContent = '';
-            resultMeta.textContent = '';
+            status.textContent = 'Running…';
+            show('Running…', 'streaming');
             try {
                 const resp = await fetch(runUrl, {
                     method: 'POST',
@@ -171,12 +144,12 @@
                     }),
                 });
                 const data = await resp.json();
-                result.textContent = data.output || '(no output)';
-                resultMeta.textContent = (data.success ? '✓' : '✗') + ' ' + data.duration_ms + 'ms' + (data.truncated ? ' · output truncated' : '');
-                status.textContent = data.success ? 'ok' : 'failed';
+                show(data.output || '(no output)', 'ready');
+                status.textContent = (data.success ? 'Finished in ' : 'Failed after ') + data.duration_ms + ' ms' + (data.truncated ?
+                    ', output cut short' : '');
             } catch (e) {
-                result.textContent = 'Request failed: ' + e.message;
-                status.textContent = 'error';
+                show('Request failed: ' + e.message, 'ready');
+                status.textContent = 'Failed';
             } finally {
                 runBtn.disabled = false;
             }
@@ -199,12 +172,12 @@
             }
         });
         confirmCancel.addEventListener('click', () => {
-            confirmModal.classList.add('hidden');
+            confirmModal.close();
             input.focus();
         });
         confirmGo.addEventListener('click', () => {
             confirmModal._approved = true;
-            confirmModal.classList.add('hidden');
+            confirmModal.close();
             runQuery();
         });
     })();

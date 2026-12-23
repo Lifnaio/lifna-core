@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Environment;
 use App\Models\Site;
 use App\Models\User;
+use App\Services\Demo\DemoMode;
 use App\Services\DrupalWatchdogLogParser;
 use App\Services\EnvFileParser;
 use App\Services\EnvironmentCacheService;
@@ -134,6 +135,12 @@ class EnvironmentController extends Controller
 
         $source = $logService->normaliseSource($request->query('log'));
         $lines = $logService->normaliseLines($request->query('lines'));
+
+        // The environment picker submits ?env=; the environment lives in the path, so move there.
+        $picked = $request->string('env')->toString();
+        if ($picked !== '' && $picked !== $env->slug && $site->environments()->where('slug', $picked)->exists()) {
+            return redirect()->route('environments.drupal-logs', array_filter([$site->slug, $picked, 'log' => $source === 'drupal' ? null : $source]));
+        }
         $data = ['site' => $site, 'env' => $env, 'source' => $source, 'lines' => $lines];
 
         if ($source !== 'drupal') {
@@ -168,7 +175,7 @@ class EnvironmentController extends Controller
         ]);
     }
 
-    public function revealEnvVar(string $slug, string $envSlug, string $key)
+    public function revealEnvVar(string $slug, string $envSlug, string $key): JsonResponse
     {
         $site = $this->getSiteForUser($slug);
         $this->authorize('update', $site);
@@ -179,59 +186,35 @@ class EnvironmentController extends Controller
             abort(404);
         }
 
-        return response()->json(['key' => $key, 'value' => $vars[$key]]);
+        return $this->secretResponse(['key' => $key, 'value' => $vars[$key]]);
     }
 
-    public function envVars(string $slug, string $envSlug, EnvVariableOverview $overview, EnvVariableBulkEditor $editor)
+    /** Variables live in the site's Settings now, with this environment picked. */
+    public function envVars(string $slug, string $envSlug): RedirectResponse
     {
         $site = $this->getSiteForUser($slug);
         $this->authorize('update', $site);
         $env = Environment::query()->whereBelongsTo($site)->where('slug', $envSlug)->firstOrFail();
 
-        return view('env-vars.index', [
-            'site' => $site,
-            'env' => $env,
-            'scopes' => $overview->scopes($site, $env),
-            'lockedLines' => $overview->lockedLines($this->bulkBaseline($env)),
-            'inheritedRows' => $overview->environmentRows($site, $env)['inherited'],
-            'inheritedFrom' => $editor->inheritedSources($site, $env),
-            'overriddenIn' => $overview->overriddenIn($site, $env),
-            'inheritors' => $overview->inheritors($site, $env)->pluck('name')->all(),
-        ]);
+        return redirect()->route('sites.settings', [$site->slug, 'tab' => 'variables', 'env' => $env->slug]);
     }
 
-    public function settings(Request $request, string $slug, string $envSlug): \Illuminate\Contracts\View\View
-    {
-        $site = $this->getSiteForUser($slug);
-        $env = Environment::query()->whereBelongsTo($site)->where('slug', $envSlug)->firstOrFail();
-        $canEdit = $request->user()?->can('update', $site) ?? false;
-
-        return view('environments.settings', [
-            'site' => $site,
-            'env' => $env,
-            'canEdit' => $canEdit,
-            'parentOptions' => $env->isProduction() ? collect() : Environment::query()
-                ->whereBelongsTo($site)
-                ->whereKeyNot($env->id)
-                ->orderBy('name')
-                ->get()
-                ->reject(fn (Environment $candidate): bool => $this->wouldCreateParentCycle($env, $candidate))
-                ->values(),
-            'phpVersions' => $env->phpVersionChoices(),
-        ]);
-    }
-
-    public function commands(Request $request, string $slug, string $envSlug): \Illuminate\Contracts\View\View
+    /** The environment's own settings are a section of its page now. */
+    public function settings(string $slug, string $envSlug): RedirectResponse
     {
         $site = $this->getSiteForUser($slug);
         $env = Environment::query()->whereBelongsTo($site)->where('slug', $envSlug)->firstOrFail();
 
-        return view('environments.commands', [
-            'site' => $site,
-            'env' => $env,
-            'canEdit' => $request->user()?->can('update', $site) ?? false,
-            'siteBuildSteps' => EnvironmentCommandService::lines($site->buildStepsFor($env->type)),
-        ]);
+        return redirect()->to(route('environments.show', [$site->slug, $env->slug]) . '#settings');
+    }
+
+    /** Build and deploy commands live in the site's Settings now, with this environment picked. */
+    public function commands(string $slug, string $envSlug): RedirectResponse
+    {
+        $site = $this->getSiteForUser($slug);
+        $env = Environment::query()->whereBelongsTo($site)->where('slug', $envSlug)->firstOrFail();
+
+        return redirect()->route('sites.settings', [$site->slug, 'tab' => 'build', 'env' => $env->slug]);
     }
 
     public function updateCommands(Request $request, string $slug, string $envSlug, EnvironmentCommandService $commands): RedirectResponse
@@ -245,7 +228,12 @@ class EnvironmentController extends Controller
             'build_commands' => ['present', 'nullable', ...$script],
             'deploy_commands' => ['present', 'nullable', ...$script],
             'inherit_commands' => ['nullable', 'boolean'],
+            'inherit_build_commands' => ['nullable', 'boolean'],
+            'inherit_deploy_commands' => ['nullable', 'boolean'],
         ]);
+
+        // The old single switch still works for older clients: it sets both.
+        $both = $request->has('inherit_commands') ? $request->boolean('inherit_commands') : null;
 
         // An emptied editor arrives as null; it means "run nothing", not "use the defaults".
         $changed = $commands->update(
@@ -253,10 +241,11 @@ class EnvironmentController extends Controller
             $request->user(),
             $request->string('build_commands')->toString(),
             $request->string('deploy_commands')->toString(),
-            $request->has('inherit_commands') ? $request->boolean('inherit_commands') : null,
+            $request->has('inherit_build_commands') ? $request->boolean('inherit_build_commands') : $both,
+            $request->has('inherit_deploy_commands') ? $request->boolean('inherit_deploy_commands') : $both,
         );
 
-        return redirect()->route('environments.commands', [$site->slug, $env->slug])
+        return redirect()->route('sites.settings', [$site->slug, 'tab' => 'build', 'env' => $env->slug])
             ->with('success', $changed ? "Saved. The new commands run on the next deploy to {$env->name}." : 'Nothing changed.');
     }
 
@@ -320,7 +309,9 @@ class EnvironmentController extends Controller
         $this->authorize('update', $site);
         $env = Environment::query()->whereBelongsTo($site)->where('slug', $envSlug)->firstOrFail();
 
-        return response()->json(['text' => $parser->serialize($this->bulkBaseline($env))]);
+        $values = $this->bulkBaseline($env);
+
+        return $this->secretResponse(['text' => $parser->serialize($values), 'values' => (object) $values]);
     }
 
     public function previewBulkEnvVars(Request $request, string $slug, string $envSlug, EnvVariableBulkEditor $editor): JsonResponse
@@ -352,18 +343,21 @@ class EnvironmentController extends Controller
         $env = Environment::query()->whereBelongsTo($site)->where('slug', $envSlug)->firstOrFail();
 
         // Built by hand rather than $request->validate() so a failure never flashes pasted secrets into the session.
-        $validator = validator($request->only('env_text', 'replace', 'env_vars_inheritable'), [
+        $validator = validator($request->only('env_text', 'replace', 'env_vars_inheritable', 'share_env_vars_with_previews', 'confirm_removals'), [
             'env_text' => ['nullable', 'string', 'max:200000'],
             'replace' => ['nullable', 'boolean'],
             'env_vars_inheritable' => ['nullable', 'boolean'],
+            'share_env_vars_with_previews' => ['nullable', 'boolean'],
+            'confirm_removals' => ['nullable', 'boolean'],
         ]);
         if ($validator->fails()) {
             return back()->withErrors($validator, 'bulk');
         }
 
         $sharingChanged = $request->has('env_vars_inheritable') && $request->boolean('env_vars_inheritable') !== $env->env_vars_inheritable;
+        $previewSharingChanged = $request->has('share_env_vars_with_previews') && $request->boolean('share_env_vars_with_previews') !== $env->share_env_vars_with_previews;
         $text = $request->string('env_text')->toString();
-        if (trim($text) === '' && ! $request->boolean('replace') && ! $sharingChanged) {
+        if (trim($text) === '' && ! $request->boolean('replace') && ! $sharingChanged && ! $previewSharingChanged) {
             return back()->withErrors(['env_text' => 'Add at least one KEY=value line.'], 'bulk');
         }
 
@@ -372,18 +366,27 @@ class EnvironmentController extends Controller
         if ($plan['errors'] !== []) {
             return back()->withErrors(array_map(fn (array $e): string => "Line {$e['line']}: {$e['message']}", $plan['errors']), 'bulk');
         }
+        if ($plan['removed'] !== [] && ! $request->boolean('confirm_removals')) {
+            return back()->withErrors(['confirm_removals' => 'Confirm removing ' . implode(', ', array_column($plan['removed'], 'key')) . ' before saving.'], 'bulk');
+        }
 
         $sharingNote = '';
+        if ($previewSharingChanged) {
+            $env->update(['share_env_vars_with_previews' => $request->boolean('share_env_vars_with_previews')]);
+            $sharingNote .= $env->share_env_vars_with_previews
+                ? " Previews now get {$env->name}'s variables from their next restart."
+                : " Previews stop getting {$env->name}'s variables from their next restart.";
+        }
         if ($sharingChanged) {
             // Only inheriting environments see this, and like project variables they pick it up on their next restart.
             $env->update(['env_vars_inheritable' => $request->boolean('env_vars_inheritable')]);
-            $sharingNote = $env->env_vars_inheritable
+            $sharingNote .= $env->env_vars_inheritable
                 ? " Other environments now inherit {$env->name}'s variables from their next restart."
                 : " Other environments stop inheriting {$env->name}'s variables from their next restart.";
         }
 
         if ($editor->changeCount($plan) === 0) {
-            return back()->with('success', $sharingChanged ? ltrim($sharingNote) : "Nothing to change on {$env->name}. Every value matches what is already set.");
+            return back()->with('success', $sharingNote !== '' ? ltrim($sharingNote) : "Nothing to change on {$env->name}. Every value matches what is already set.");
         }
 
         $summary = $editor->summary($plan);
@@ -536,7 +539,7 @@ class EnvironmentController extends Controller
     public function show(string $slug, string $envSlug)
     {
         $site = $this->getSiteForUser($slug);
-        $env = $site->environments()->where('slug', $envSlug)->firstOrFail();
+        $env = Environment::query()->whereBelongsTo($site)->where('slug', $envSlug)->firstOrFail();
 
         $env->load([
             'deployments' => fn ($q) => $q->latest()->take(10),
@@ -548,14 +551,37 @@ class EnvironmentController extends Controller
         return view('environments.show', [
             'site' => $site,
             'env' => $env,
+            'environments' => app(EnvVariableOverview::class)->environments($site)->reject(fn (Environment $other): bool => $other->type === 'update')->values(),
             'performance' => $performance->enabled() && $env instanceof Environment ? $performance->summary($env) : null,
+            'canEdit' => request()->user()?->can('update', $site) ?? false,
+            'parentOptions' => $env->isProduction() ? collect() : Environment::query()
+                ->whereBelongsTo($site)
+                ->whereKeyNot($env->id)
+                ->orderBy('name')
+                ->get()
+                ->reject(fn (Environment $candidate): bool => $this->wouldCreateParentCycle($env, $candidate))
+                ->values(),
+            'phpVersions' => $env->phpVersionChoices(),
         ]);
     }
 
-    public function open(string $slug, string $envSlug)
+    public function open(Request $request, string $slug, string $envSlug)
     {
         $site = $this->getSiteForUser($slug);
         $env = $site->environments()->where('slug', $envSlug)->firstOrFail();
+
+        if (DemoMode::enabled() && $env instanceof Environment) {
+            // Nothing runs behind the example data, so opening the installer finishes it and the journey can go on.
+            if ($this->provisioner->browserInstallPending($env) && $request->user()?->can('update', $site)) {
+                $env->update(['drupal_installed_at' => now()]);
+
+                return redirect()->route('sites.show', $site->slug)
+                    ->with('success', 'On a real site the Drupal installer opens here. This demo has finished it for you.');
+            }
+
+            return redirect()->route('environments.show', [$site->slug, $env->slug])
+                ->with('info', 'This is example data, so there is no website to visit. On a real site this opens ' . $env->label() . '.');
+        }
 
         $hasVerifiedProductionDomain = $env->isProduction()
             && ($site->custom_domain_verified || $site->domains()->where('verified', true)->exists());
@@ -699,7 +725,7 @@ class EnvironmentController extends Controller
     {
         $site = $this->getSiteForUser($slug);
         $this->authorize('update', $site);
-        $env = $site->environments()->where('slug', $envSlug)->firstOrFail();
+        $env = Environment::query()->whereBelongsTo($site)->where('slug', $envSlug)->firstOrFail();
 
         if ($env->isProduction()) {
             return back()->withErrors(['source' => 'Production is the root environment.']);
@@ -787,7 +813,7 @@ class EnvironmentController extends Controller
     {
         $site = $this->getSiteForUser($slug);
         $this->authorize('update', $site);
-        $env = $site->environments()->where('slug', $envSlug)->firstOrFail();
+        $env = Environment::query()->whereBelongsTo($site)->where('slug', $envSlug)->firstOrFail();
 
         if ($env->isProduction()) {
             return back()->withErrors(['error' => 'Production domain is managed at the site level, not the env level.']);
@@ -815,10 +841,10 @@ class EnvironmentController extends Controller
     {
         $site = $this->getSiteForUser($slug);
         $this->authorize('update', $site);
-        $env = $site->environments()->where('slug', $envSlug)->firstOrFail();
+        $env = Environment::query()->whereBelongsTo($site)->where('slug', $envSlug)->firstOrFail();
 
         $result = app(\App\Services\DomainVerifier::class)->verifyEnvironment($env);
-        if ($env->fresh()->custom_domain_verified) {
+        if ($env->fresh()?->custom_domain_verified) {
             app(\App\Services\TraefikRouter::class)->regenerate();
             \App\Jobs\EnsureTenantCertificatesJob::dispatch($env->id)->onQueue('default');
         }
@@ -848,6 +874,7 @@ class EnvironmentController extends Controller
     public function destroy(string $slug, string $envSlug)
     {
         $site = $this->getSiteForUser($slug);
+        $this->authorize('update', $site);
         $env = $site->environments()->where('slug', $envSlug)->firstOrFail();
         if (! $env instanceof Environment) {
             abort(404);

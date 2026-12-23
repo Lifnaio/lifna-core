@@ -6,188 +6,133 @@
         is_array($jsResult) && is_string($jsResult['checked_at'] ?? null)
             ? \Carbon\CarbonImmutable::parse($jsResult['checked_at'])
             : $javascriptAudit?->completed_at;
-    $jsSeverityTones = ['critical' => 'danger', 'high' => 'danger', 'medium' => 'warning', 'low' => 'info', 'unrated' => 'neutral'];
     $eolStates = [
-        'end_of_life' => ['tone' => 'danger', 'label' => 'End of life', 'icon' => 'lucide:octagon-alert', 'color' => 'text-red-600'],
-        'ending_soon' => ['tone' => 'warning', 'label' => 'Ending soon', 'icon' => 'lucide:clock-alert', 'color' => 'text-amber-600'],
-        'supported' => ['tone' => 'success', 'label' => 'Supported', 'icon' => 'lucide:circle-check', 'color' => 'text-emerald-600'],
-        'unknown' => ['tone' => 'neutral', 'label' => 'Unknown', 'icon' => 'lucide:circle-help', 'color' => 'text-slate-400'],
+        'end_of_life' => ['tone' => 'danger', 'label' => 'End of life'],
+        'ending_soon' => ['tone' => 'warning', 'label' => 'Ending soon'],
+        'supported' => ['tone' => 'success', 'label' => 'Supported'],
+        'unknown' => ['tone' => 'neutral', 'label' => 'Unknown'],
     ];
     $eolAttention = $runtimes->flatMap(fn($runtime) => $runtime['checks'])->whereIn('state', ['end_of_life', 'ending_soon']);
+    $eolCount = $eolAttention->where('state', 'end_of_life')->count();
 @endphp
 
-<div class="mt-6 space-y-6">
-    <x-card title="JavaScript packages"
-        subtitle="npm and Yarn packages in production's package-lock.json and yarn.lock files, checked against the npm advisory database." data-javascript-audit>
-        @if (!$javascriptAudit)
-            <div class="flex items-center gap-3 rounded-lg bg-slate-50 p-4 text-sm text-slate-600">
-                <iconify-icon class="text-lg text-slate-400" icon="lucide:package-search"></iconify-icon>
-                Not checked yet. The next audit also checks the site's theme and module JavaScript.
-            </div>
-        @elseif (!is_array($jsResult))
-            <div class="flex items-start gap-3 rounded-lg bg-red-50 p-4 text-sm text-red-800" data-javascript-audit-failed>
-                <iconify-icon class="mt-0.5 text-lg text-red-500" icon="lucide:circle-alert"></iconify-icon>
-                <div class="min-w-0">
-                    <p class="font-medium">The last JavaScript audit failed.</p>
-                    <p class="mt-1 break-words text-red-700">{{ Str::limit((string) $javascriptAudit->javascript_failure, 300) }}</p>
-                </div>
-            </div>
-        @elseif ($jsLockfiles === [])
-            <div class="flex items-center gap-3 rounded-lg bg-slate-50 p-4 text-sm text-slate-600">
-                <iconify-icon class="text-lg text-slate-400" icon="lucide:package"></iconify-icon>
-                No package-lock.json or yarn.lock found in the project root or custom themes, modules and profiles.
-            </div>
-        @elseif ($jsAdvisories->isEmpty())
-            <div class="flex items-center gap-3 rounded-lg bg-emerald-50 p-4 text-sm text-emerald-800" data-javascript-secure>
-                <iconify-icon class="text-lg text-emerald-600" icon="lucide:shield-check"></iconify-icon>
-                No known vulnerabilities in {{ $jsResult['packages'] ?? 0 }} {{ Str::plural('package', $jsResult['packages'] ?? 0) }} across
-                {{ count($jsLockfiles) }} {{ Str::plural('lockfile', count($jsLockfiles)) }}.
-            </div>
-        @else
-            <div class="-mx-5 overflow-x-auto">
-                <table class="w-full min-w-[760px] text-left text-sm">
-                    <thead class="border-y border-slate-100 bg-slate-50/60 text-xs uppercase tracking-wide text-slate-500">
-                        <tr>
-                            <th class="px-5 py-2 font-medium">Package</th>
-                            <th class="px-3 py-2 font-medium">Advisory</th>
-                            <th class="px-3 py-2 font-medium">Severity</th>
-                            <th class="px-3 py-2 font-medium">Found in</th>
-                            <th class="px-5 py-2 font-medium">Fix</th>
-                        </tr>
-                    </thead>
-                    <tbody class="divide-y divide-slate-100">
-                        @foreach ($jsAdvisories as $advisory)
-                            <tr class="align-top" data-javascript-advisory="{{ $advisory['package'] }}">
-                                <td class="px-5 py-3">
-                                    <p class="font-mono text-[13px] font-medium text-slate-900">{{ $advisory['package'] }}</p>
-                                    <p class="text-xs text-slate-500">{{ $advisory['version'] }} installed · affects {{ $advisory['vulnerable_versions'] }}</p>
-                                </td>
-                                <td class="px-3 py-3 text-slate-700">
-                                    @if ($advisory['url'])
-                                        <a class="font-medium text-purple-700 hover:text-purple-900" href="{{ $advisory['url'] }}" target="_blank"
-                                            rel="noopener noreferrer">{{ $advisory['title'] }}</a>
-                                    @else
-                                        {{ $advisory['title'] }}
-                                    @endif
-                                </td>
-                                <td class="px-3 py-3"><x-badge :tone="$jsSeverityTones[$advisory['severity']] ?? 'neutral'">{{ $advisory['severity'] }}</x-badge></td>
-                                <td class="px-3 py-3">
-                                    @foreach ($advisory['lockfiles'] as $lockfile)
-                                        <p class="whitespace-nowrap font-mono text-xs text-slate-500">{{ $lockfile }}</p>
-                                    @endforeach
-                                </td>
-                                <td class="px-5 py-3">
-                                    @php $jsRun = $javascriptRuns->get($advisory['package'] . '|npm-' . $advisory['advisory_id'] . '|' . $advisory['version']); @endphp
-                                    @if ($jsRun)
-                                        <a class="inline-flex items-center gap-1.5 whitespace-nowrap"
-                                            href="{{ route('security-updates.show', [$site->slug, $jsRun]) }}" data-javascript-run="{{ $jsRun->id }}">
-                                            <x-badge :tone="$jsRun->state->tone()" :pulse="$jsRun->isInProgress()">{{ $jsRun->state->label() }}</x-badge>
-                                            <span class="text-xs font-medium text-purple-700">Run #{{ $jsRun->id }}</span>
-                                        </a>
-                                    @else
-                                        <span class="text-xs text-slate-400">{{ $site->pilot_security_updates_enabled ? 'Next audit' : 'Updates off' }}</span>
-                                    @endif
-                                </td>
-                            </tr>
-                        @endforeach
-                    </tbody>
-                </table>
-            </div>
-            <p class="mt-4 text-xs text-slate-500">
-                Lifna updates these packages within the version ranges in package.json, tests the site and opens a pull request with the new lockfiles.
-                When only a new major version fixes an advisory, the run asks you to upgrade by hand.
-            </p>
-        @endif
-        @if ($jsCheckedAt && is_array($jsResult))
-            <p class="mt-3 text-xs text-slate-400">Checked {{ $jsCheckedAt->diffForHumans() }}.</p>
-        @endif
-    </x-card>
-
-    <x-card title="End of life"
-        subtitle="Versions stop getting security fixes on their end-of-life date. Lifna warns {{ config('lifna.dependency_checks.eol_warning_days') }} days ahead."
-        data-end-of-life>
+<div class="grid gap-4 md:grid-cols-2">
+    <x-lifna::card title="Supported versions" :level="2" data-end-of-life
+        subtitle="Versions stop getting security fixes on their end-of-life date. Lifna warns {{ config('lifna.dependency_checks.eol_warning_days') }} days ahead.">
         @if ($eolAttention->isNotEmpty())
-            @php $eolCount = $eolAttention->where('state', 'end_of_life')->count(); @endphp
-            <div class="mb-4 flex items-start gap-3 rounded-lg p-4 text-sm {{ $eolCount > 0 ? 'bg-red-50 text-red-800' : 'bg-amber-50 text-amber-800' }}"
-                data-end-of-life-attention>
-                <iconify-icon class="mt-0.5 text-lg {{ $eolCount > 0 ? 'text-red-500' : 'text-amber-500' }}"
-                    icon="{{ $eolCount > 0 ? 'lucide:octagon-alert' : 'lucide:clock-alert' }}"></iconify-icon>
-                <p>
-                    @if ($eolCount > 0)
-                        {{ $eolCount }} {{ Str::plural('version', $eolCount) }} no longer {{ $eolCount === 1 ? 'gets' : 'get' }} security fixes. Upgrade
-                        {{ $eolCount === 1 ? 'it' : 'them' }} as soon as you can.
-                    @else
-                        {{ $eolAttention->count() }} {{ Str::plural('version', $eolAttention->count()) }}
-                        {{ $eolAttention->count() === 1 ? 'reaches' : 'reach' }} end of life soon. Plan the upgrade now.
-                    @endif
-                </p>
-            </div>
+            <x-lifna::alert :tone="$eolCount > 0 ? 'danger' : 'warning'" :live="false" class="mb-3" data-end-of-life-attention>
+                @if ($eolCount > 0)
+                    {{ $eolCount }} {{ Str::plural('version', $eolCount) }} no longer {{ $eolCount === 1 ? 'gets' : 'get' }} security fixes. Upgrade
+                    {{ $eolCount === 1 ? 'it' : 'them' }} as soon as you can.
+                @else
+                    {{ $eolAttention->count() }} {{ Str::plural('version', $eolAttention->count()) }}
+                    {{ $eolAttention->count() === 1 ? 'reaches' : 'reach' }} end of life soon. Plan the upgrade now.
+                @endif
+            </x-lifna::alert>
         @endif
-
         @if ($runtimes->isEmpty())
-            <p class="text-sm text-slate-500">No running environments to check.</p>
+            <p class="text-fg-muted">No running environments to check.</p>
         @else
-            <div class="-mx-5 overflow-x-auto">
-                <table class="w-full min-w-[720px] text-left text-sm">
-                    <thead class="border-y border-slate-100 bg-slate-50/60 text-xs uppercase tracking-wide text-slate-500">
-                        <tr>
-                            <th class="px-5 py-2 font-medium">Environment</th>
-                            <th class="px-3 py-2 font-medium">PHP</th>
-                            <th class="px-3 py-2 font-medium">Drupal core</th>
-                            <th class="px-3 py-2 font-medium">Database</th>
-                            <th class="px-5 py-2 font-medium">Node.js</th>
-                        </tr>
-                    </thead>
-                    <tbody class="divide-y divide-slate-100">
-                        @foreach ($runtimes as $runtime)
-                            <tr class="align-top" data-end-of-life-environment="{{ $runtime['environment']->slug }}">
-                                <td class="px-5 py-3">
-                                    <p class="font-medium text-slate-900">{{ $runtime['environment']->name }}</p>
-                                    <p class="text-xs text-slate-400">
-                                        {{ $runtime['environment']->runtime_versions_checked_at ? 'Checked ' . $runtime['environment']->runtime_versions_checked_at->diffForHumans() : 'Configured versions, not checked yet' }}
-                                    </p>
-                                </td>
-                                @foreach ($runtime['checks'] as $check)
-                                    @php $state = $eolStates[$check['state']]; @endphp
-                                    <td class="{{ $loop->last ? 'px-5' : 'px-3' }} py-3" data-end-of-life-check="{{ $check['key'] }}:{{ $check['state'] }}">
+            <div class="space-y-4">
+                @foreach ($runtimes as $runtime)
+                    <div data-end-of-life-environment="{{ $runtime['environment']->slug }}">
+                        <h3 class="flex flex-wrap items-baseline justify-between gap-x-3 text-xs text-fg-muted">
+                            @if ($runtimes->count() > 1)
+                                <span class="font-medium">{{ app(\App\Services\SiteOverview::class)->environmentLabel($runtime['environment']) }}</span>
+                            @endif
+                            <span>{{ $runtime['environment']->runtime_versions_checked_at ? 'Checked ' . $runtime['environment']->runtime_versions_checked_at->diffForHumans() : 'Configured versions, not checked yet' }}</span>
+                        </h3>
+                        <dl class="divide-y divide-line">
+                            @foreach ($runtime['checks'] as $check)
+                                @php $state = $eolStates[$check['state']]; @endphp
+                                <div class="flex flex-wrap items-baseline justify-between gap-x-4 py-2"
+                                    data-end-of-life-check="{{ $check['key'] }}:{{ $check['state'] }}">
+                                    <dt class="font-medium text-fg">
+                                        {{ ['php' => 'PHP', 'drupal' => 'Drupal core', 'database' => 'Database', 'node' => 'Node.js'][$check['key']] ?? $check['label'] }}
+                                    </dt>
+                                    <dd class="flex items-center gap-1.5 text-fg-muted">
                                         @if ($check['version'])
-                                            <div class="flex items-center gap-1.5">
-                                                <iconify-icon class="flex-shrink-0 text-base {{ $state['color'] }}" icon="{{ $state['icon'] }}"
-                                                    title="{{ $state['label'] }}"></iconify-icon>
-                                                <span class="font-medium text-slate-800">
-                                                    @if ($check['key'] === 'database')
-                                                        {{ $check['label'] }}
-                                                    @endif
-                                                    {{ $check['version'] }}
-                                                </span>
-                                                @unless ($check['detected'])
-                                                    <span class="text-xs text-slate-400"
-                                                        title="Configured by Lifna; the next audit reads the installed version.">*</span>
-                                                @endunless
-                                            </div>
-                                            <p
-                                                class="mt-0.5 text-xs {{ in_array($check['state'], ['end_of_life', 'ending_soon'], true) ? $state['color'] . ' font-medium' : 'text-slate-500' }}">
-                                                @if ($check['eol'])
-                                                    {{ $check['state'] === 'end_of_life' ? 'Ended' : 'Supported until' }} {{ $check['eol']->format('j M Y') }}
-                                                @elseif ($check['state'] === 'supported')
-                                                    No end date yet
-                                                @else
-                                                    No end-of-life data for {{ $check['cycle'] ?? $check['version'] }}
-                                                @endif
-                                            </p>
+                                            <x-lifna::status-dot :tone="$state['tone']" :label="$state['label']" />
+                                            {{ $check['key'] === 'database' ? $check['label'] . ' ' : '' }}{{ $check['version'] }}{{ $check['detected'] ? '' : '*' }}
+                                            ·
+                                            @if ($check['eol'])
+                                                {{ $check['state'] === 'end_of_life' ? 'Ended' : 'Supported until' }} {{ $check['eol']->format('j M Y') }}
+                                            @elseif ($check['state'] === 'supported')
+                                                No end date yet
+                                            @else
+                                                No end-of-life data for {{ $check['cycle'] ?? $check['version'] }}
+                                            @endif
                                         @else
-                                            <p class="text-sm text-slate-400">Not checked yet</p>
+                                            Not checked yet
                                         @endif
-                                    </td>
-                                @endforeach
-                            </tr>
-                        @endforeach
-                    </tbody>
-                </table>
+                                    </dd>
+                                </div>
+                            @endforeach
+                        </dl>
+                    </div>
+                @endforeach
             </div>
             @if ($runtimes->contains(fn($runtime) => collect($runtime['checks'])->contains('detected', false)))
-                <p class="mt-3 text-xs text-slate-400">* Configured version. The next audit reads what is installed.</p>
+                <p class="mt-3 text-xs text-fg-muted">* Configured version. The next audit reads what is installed.</p>
             @endif
         @endif
-    </x-card>
+    </x-lifna::card>
+
+    <x-lifna::card title="JavaScript packages" :level="2" data-javascript-audit
+        subtitle="npm and Yarn lockfiles in production, checked against the npm advisory database.">
+        @if (!$javascriptAudit)
+            <p class="text-fg-muted">Not checked yet. The next audit also checks the site's theme and module JavaScript.</p>
+        @elseif (!is_array($jsResult))
+            <div data-javascript-audit-failed>
+                <p class="flex items-center gap-1.5 font-medium text-fg"><x-lifna::status-dot tone="danger" label="Failed" />The last JavaScript audit failed.
+                </p>
+                <p class="mt-1 break-words text-fg-muted">{{ Str::limit((string) $javascriptAudit->javascript_failure, 300) }}</p>
+            </div>
+        @elseif ($jsLockfiles === [])
+            <p class="text-fg-muted">No package-lock.json or yarn.lock found in the project root or custom themes, modules and profiles.</p>
+        @elseif ($jsAdvisories->isEmpty())
+            <p class="flex items-center gap-1.5 text-fg" data-javascript-secure>
+                <x-lifna::status-dot tone="success" label="No known vulnerabilities" />
+                No known vulnerabilities in {{ $jsResult['packages'] ?? 0 }} {{ Str::plural('package', $jsResult['packages'] ?? 0) }} across
+                {{ count($jsLockfiles) }} {{ Str::plural('lockfile', count($jsLockfiles)) }}.
+            </p>
+        @else
+            <p class="flex items-center gap-1.5 text-fg">
+                <x-lifna::status-dot tone="warning" label="Vulnerabilities found" />
+                {{ $jsAdvisories->count() }} {{ Str::plural('vulnerability', $jsAdvisories->count()) }} in {{ count($jsLockfiles) }}
+                {{ Str::plural('lockfile', count($jsLockfiles)) }}.
+            </p>
+            <ul class="mt-3 divide-y divide-line border-y border-line">
+                @foreach ($jsAdvisories as $advisory)
+                    <li class="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 py-2" data-javascript-advisory="{{ $advisory['package'] }}">
+                        <span class="min-w-0">
+                            <span class="font-mono text-xs font-medium text-fg">{{ $advisory['package'] }} {{ $advisory['version'] }}</span>
+                            <span class="block text-xs text-fg-muted">
+                                @if ($advisory['url'])
+                                    <x-lifna::link :href="$advisory['url']" :external="true" :subtle="true">{{ $advisory['title'] }}</x-lifna::link>
+                                @else
+                                    {{ $advisory['title'] }}
+                                @endif
+                            </span>
+                        </span>
+                        <x-lifna::badge
+                            :tone="['critical' => 'danger', 'high' => 'danger', 'medium' => 'warning', 'moderate' => 'warning'][$advisory['severity']] ??
+                                'neutral'">{{ ucfirst($advisory['severity'] === 'medium' ? 'moderate' : $advisory['severity']) }}</x-lifna::badge>
+                    </li>
+                @endforeach
+            </ul>
+            <p class="mt-2 text-fg-muted">Lifna updates these within the version ranges in package.json and opens a pull request with the new lockfiles. When
+                only a new major version fixes one, the run asks you to upgrade by hand.</p>
+        @endif
+        @if (is_array($jsResult) && $jsLockfiles !== [])
+            <ul class="mt-3 space-y-0.5">
+                @foreach ($jsLockfiles as $lockfile)
+                    <li class="break-all font-mono text-xs text-fg-muted">{{ $lockfile }}</li>
+                @endforeach
+            </ul>
+        @endif
+        @if ($jsCheckedAt && is_array($jsResult))
+            <p class="mt-3 text-xs text-fg-muted">Checked {{ $jsCheckedAt->diffForHumans() }}.</p>
+        @endif
+    </x-lifna::card>
 </div>

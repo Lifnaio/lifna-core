@@ -15,23 +15,49 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class DeploymentController extends Controller
 {
-    public function index(string $slug)
+    public function index(Request $request, string $slug): View
     {
         $site = $this->getSiteForUser($slug);
-        $deployments = $site->deployments()->with(['environment', 'triggeredBy'])->paginate(20);
+        $environments = $site->selectableEnvironments();
+        // Deployments open on Production, like every other page with the picker; "all" lists every environment.
+        $env = $request->query('env') === 'all'
+            ? null
+            : ($environments->firstWhere('slug', $request->query('env')) ?? $environments->firstWhere('type', 'production'));
+        $query = Deployment::query()->where('site_id', $site->id)->latest();
+        if ($env instanceof Environment) {
+            $query->where('environment_id', $env->id);
+        }
+        $deployments = $query
+            ->with(['environment', 'triggeredBy'])
+            ->paginate(20)
+            ->withQueryString();
 
-        return view('deployments.index', ['site' => $site, 'deployments' => $deployments]);
+        return view('deployments.index', ['site' => $site, 'deployments' => $deployments, 'environments' => $environments, 'env' => $env]);
     }
 
     public function show(string $slug, Deployment $deployment)
     {
         $site = $this->getSiteForUser($slug);
+        abort_unless($deployment->site_id === $site->id, 404);
         $deployment->load(['environment', 'triggeredBy']);
 
         return view('deployments.show', ['site' => $site, 'deployment' => $deployment]);
+    }
+
+    public function log(string $slug, Deployment $deployment): StreamedResponse
+    {
+        $site = $this->getSiteForUser($slug);
+        abort_unless($deployment->site_id === $site->id && filled($deployment->log), 404);
+
+        return response()->streamDownload(
+            fn (): int => print ($deployment->log),
+            "{$site->slug}-deployment-{$deployment->id}.log",
+            ['Content-Type' => 'text/plain; charset=UTF-8'],
+        );
     }
 
     public function deploy(Request $request, string $slug, string $envSlug, DeploymentService $deploymentService)

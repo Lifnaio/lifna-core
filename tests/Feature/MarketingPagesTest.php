@@ -18,46 +18,68 @@ test('proxy https requests keep generated redirects secure', function (): void {
 test('marketing homepage renders Lifna positioning and interest CTA', function (): void {
     $this->get(route('welcome'))
         ->assertOk()
-        ->assertSee('Simple Drupal hosting that')
-        ->assertSee('keeps itself up to date.')
+        ->assertSee('Managed Drupal hosting that keeps itself up to date.')
         ->assertSee('Register interest')
-        ->assertSee('Live and test environments')
-        ->assertSee('£25');
+        ->assertSee('Preview environments')
+        ->assertSee('£25 a site a month', false);
 });
 
-test('marketing homepage lists New Relic and Blackfire on the roadmap', function (): void {
+test('marketing homepage lists New Relic and Blackfire as planned', function (): void {
     $this->get(route('welcome'))
         ->assertOk()
         ->assertSee('id="roadmap"', false)
-        ->assertSee('On the roadmap')
-        ->assertSeeInOrder(['Coming next for performance.', 'New Relic', 'Blackfire']);
+        ->assertSee('data-status="planned"', false)
+        ->assertSeeInOrder(['Coming next for performance', 'New Relic', 'Blackfire']);
 });
 
-test('marketing homepage shows product screenshots and links to sign in', function (): void {
-    $response = $this->get(route('welcome'))->assertOk();
-
-    foreach (['dashboard', 'site-overview', 'environment', 'workers', 'error-tracking', 'variables', 'backups'] as $image) {
-        $response->assertSee("images/marketing/{$image}.webp", false);
-        expect(file_exists(public_path("images/marketing/{$image}.webp")))->toBeTrue();
-    }
-
-    $response->assertSee('href="' . route('login') . '"', false)
+test('marketing homepage links to sign in, the migration guide and the rest of Lifna', function (): void {
+    $this->get(route('welcome'))
+        ->assertOk()
+        ->assertSee('href="' . route('login') . '"', false)
+        ->assertSee('href="' . route('migrate') . '"', false)
+        ->assertSee('href="' . route('pricing') . '"', false)
+        ->assertSee('href="https://lifna.io/security-updates/"', false)
+        ->assertSee('href="https://pilot.lifna.io"', false)
         ->assertSee('Workers and scheduled jobs')
-        ->assertSee('Error tracking')
         ->assertSee('brew install lifnaio/tap/lifna');
 });
 
-test('logged in users visiting marketing homepage are sent to dashboard', function (): void {
+// The security walkthrough must describe what PreparePilotSecurityUpdateJob does today, not the planned default.
+test('marketing homepage is honest about automatic security merges', function (): void {
+    $this->get(route('welcome'))
+        ->assertOk()
+        ->assertSee('Today it merges on GitHub only when checks pass')
+        ->assertSee('In development');
+});
+
+test('logged in users visiting marketing homepage are sent to their sites', function (): void {
     $user = User::factory()->create();
 
     $this->actingAs($user)
         ->get(route('welcome'))
-        ->assertRedirect(route('dashboard'));
+        ->assertRedirect(route('sites.index'));
 });
 
-test('pricing route points to pricing section on homepage', function (): void {
+test('pricing page shows the prices billing uses', function (): void {
+    config()->set('lifna.base_price_pence', 3000);
+    config()->set('lifna.meilisearch.price_pence', 1200);
+
     $this->get(route('pricing'))
-        ->assertRedirect('/#pricing');
+        ->assertOk()
+        ->assertSee('£30')
+        ->assertSee('£12 / site / month')
+        ->assertSee(config('lifna.free_trial_days') . '-day free trial')
+        ->assertSee('Self-hosted Lifna Core')
+        ->assertSee('planned');
+});
+
+test('migration page walks through moving a site', function (): void {
+    $this->get(route('migrate'))
+        ->assertOk()
+        ->assertSee('Move your Drupal site in four steps.')
+        ->assertSee('ddev push lifna')
+        ->assertSee('href="' . route('docs.setting-up-a-site') . '"', false)
+        ->assertSee('Register interest');
 });
 
 test('legal marketing pages render', function (string $route, string $expectedText): void {
@@ -143,7 +165,7 @@ test('the logo names the product in purple after Lifna', function (): void {
 
     expect($html)->toContain('Lifna')
         ->toContain('data-logo-product')
-        ->toContain('text-purple-700')
+        ->toContain('text-accent-fg')
         ->toContain('Cloud');
 
     expect(Blade::render('<x-logo product="" />'))->not->toContain('data-logo-product');

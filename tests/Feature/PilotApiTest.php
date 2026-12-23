@@ -351,7 +351,7 @@ test('the Performance and Drupal logs pages offer Analyse with Pilot', function 
     config()->set('lifna.pilot.url', 'https://pilot.example');
     config()->set('lifna.performance.enabled', true);
 
-    $this->actingAs($this->user)->get(route('environments.performance', ['acme', 'main']))
+    $this->actingAs($this->user)->get(route('sites.radar', ['acme', 'env' => 'main', 'view' => 'performance']))
         ->assertOk()
         ->assertSee('Analyse with Pilot')
         ->assertSee('intent=analyse_performance', false);

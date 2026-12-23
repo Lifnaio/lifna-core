@@ -45,14 +45,14 @@ function emailCustomer(): User
 function relaySite(User $user, array $attributes = []): Site
 {
     $site = Site::factory()->for($user)->create([
-        'slug' => 'pinfold',
-        'name' => 'Pinfold Pottery',
+        'slug' => 'kestrel',
+        'name' => 'Kestrel Ceramics',
         'billing_status' => 'active',
         'email_sending_enabled' => true,
         'email_use_platform_relay' => true,
         ...$attributes,
     ]);
-    Environment::factory()->for($site)->create(['slug' => 'main', 'server_path' => 'pinfold-main-data']);
+    Environment::factory()->for($site)->create(['slug' => 'main', 'server_path' => 'kestrel-main-data']);
 
     return $site;
 }
@@ -61,7 +61,7 @@ function resendDomainResponse(string $status, string $recordStatus): array
 {
     return [
         'id' => 'dom_123',
-        'name' => 'notifications.pinfold.test',
+        'name' => 'notifications.kestrel.test',
         'status' => $status,
         'region' => 'eu-west-1',
         'records' => [
@@ -80,12 +80,12 @@ test('adding a sending domain registers it with Resend in the chosen region and 
     ]);
 
     $this->actingAs($user)
-        ->post(route('sites.email.domains.store', $site->slug), ['domain' => ' Notifications.Pinfold.test ', 'region' => 'us-east-1'])
+        ->post(route('sites.email.domains.store', $site->slug), ['domain' => ' Notifications.Kestrel.test ', 'region' => 'us-east-1'])
         ->assertRedirect()
         ->assertSessionHas('success');
 
     $domain = $site->sendingDomains()->firstOrFail();
-    expect($domain->domain)->toBe('notifications.pinfold.test')
+    expect($domain->domain)->toBe('notifications.kestrel.test')
         ->and($domain->resend_domain_id)->toBe('dom_123')
         ->and($domain->status)->toBe('not_started')
         ->and($domain->statusLabel())->toBe('Not verified')
@@ -94,7 +94,7 @@ test('adding a sending domain registers it with Resend in the chosen region and 
 
     Http::assertSent(fn (Request $request): bool => $request->method() === 'POST'
         && $request->url() === 'https://api.resend.test/domains'
-        && $request['name'] === 'notifications.pinfold.test'
+        && $request['name'] === 'notifications.kestrel.test'
         && $request['region'] === 'us-east-1');
     Http::assertNotSent(fn (Request $request): bool => $request->method() === 'GET');
 });
@@ -155,13 +155,13 @@ test('a site cannot verify or remove another site\'s sending domain', function (
 test('verifying records asks Resend to check, then gives the site a key limited to its domain', function (): void {
     $user = emailCustomer();
     $site = relaySite($user, [
-        'relay_from_address' => 'hello@notifications.pinfold.test',
+        'relay_from_address' => 'hello@notifications.kestrel.test',
         'resend_api_key_id' => 'key_platform',
         'resend_api_key' => 're_platform_limited',
         'resend_api_key_domain_id' => 'dom_lifna',
     ]);
     $domain = SiteSendingDomain::factory()->for($site)->create([
-        'domain' => 'notifications.pinfold.test',
+        'domain' => 'notifications.kestrel.test',
         'resend_domain_id' => 'dom_123',
         'status' => 'not_started',
     ]);
@@ -176,7 +176,7 @@ test('verifying records asks Resend to check, then gives the site a key limited 
     $this->actingAs($user)
         ->post(route('sites.email.domains.verify', [$site->slug, $domain->id]))
         ->assertRedirect()
-        ->assertSessionHas('success', 'notifications.pinfold.test is verified.');
+        ->assertSessionHas('success', 'notifications.kestrel.test is verified.');
 
     $site->refresh();
     expect($domain->fresh())
@@ -187,7 +187,7 @@ test('verifying records asks Resend to check, then gives the site a key limited 
         ->and($site->resend_api_key_domain_id)->toBe('dom_123')
         ->and($site->getResendApiKeyDecrypted())->toBe('re_site_limited')
         ->and($site->getAttributes()['resend_api_key'])->not->toContain('re_site_limited')
-        ->and($site->relayFromAddress())->toBe('hello@notifications.pinfold.test')
+        ->and($site->relayFromAddress())->toBe('hello@notifications.kestrel.test')
         ->and($this->provisioner->restarted)->toBe(['main']);
 
     Http::assertSent(fn (Request $request): bool => $request->url() === 'https://api.resend.test/domains/dom_123/verify'
@@ -196,7 +196,7 @@ test('verifying records asks Resend to check, then gives the site a key limited 
         && $request->url() === 'https://api.resend.test/api-keys'
         && $request['permission'] === 'sending_access'
         && $request['domain_id'] === 'dom_123'
-        && $request['name'] === 'lifna-pinfold');
+        && $request['name'] === 'lifna-kestrel');
     Http::assertSent(fn (Request $request): bool => $request->method() === 'DELETE'
         && $request->url() === 'https://api.resend.test/api-keys/key_platform');
 });
@@ -204,7 +204,7 @@ test('verifying records asks Resend to check, then gives the site a key limited 
 test('a failed check names the records that did not pass', function (): void {
     $user = emailCustomer();
     $site = relaySite($user);
-    $domain = SiteSendingDomain::factory()->for($site)->create(['domain' => 'notifications.pinfold.test', 'resend_domain_id' => 'dom_123']);
+    $domain = SiteSendingDomain::factory()->for($site)->create(['domain' => 'notifications.kestrel.test', 'resend_domain_id' => 'dom_123']);
     $site->update(['sending_domain_id' => $domain->id]);
     Http::fake([
         'https://api.resend.test/domains/dom_123/verify' => Http::response(['object' => 'domain', 'id' => 'dom_123']),
@@ -228,7 +228,7 @@ test('a failed check names the records that did not pass', function (): void {
 test('saving the sender builds the address on the chosen domain and mints a Lifna-only key until it verifies', function (): void {
     $user = emailCustomer();
     $site = relaySite($user);
-    $domain = SiteSendingDomain::factory()->for($site)->create(['domain' => 'notifications.pinfold.test', 'status' => 'pending']);
+    $domain = SiteSendingDomain::factory()->for($site)->create(['domain' => 'notifications.kestrel.test', 'status' => 'pending']);
     Http::fake([
         'https://api.resend.test/domains?limit=100' => Http::response(['data' => [['id' => 'dom_lifna', 'name' => 'lifna.io']]]),
         'https://api.resend.test/api-keys' => Http::response(['id' => 'key_platform', 'token' => 're_platform_limited'], 201),
@@ -239,12 +239,12 @@ test('saving the sender builds the address on the chosen domain and mints a Lifn
         'mode' => 'platform',
         'sending_domain_id' => $domain->id,
         'relay_from_local' => 'Orders',
-        'relay_from_name' => 'Pinfold orders',
+        'relay_from_name' => 'Kestrel orders',
     ])->assertRedirect()->assertSessionHas('warning');
 
     $site->refresh();
-    expect($site->relay_from_address)->toBe('orders@notifications.pinfold.test')
-        ->and($site->relay_from_name)->toBe('Pinfold orders')
+    expect($site->relay_from_address)->toBe('orders@notifications.kestrel.test')
+        ->and($site->relay_from_name)->toBe('Kestrel orders')
         ->and($site->sending_domain_id)->toBe($domain->id)
         ->and($site->relayFromAddress())->toBe('noreply@lifna.io')
         ->and($site->resend_api_key_domain_id)->toBe('dom_lifna')
@@ -304,9 +304,9 @@ test('turning email off or switching to custom SMTP revokes the site\'s key', fu
 
 test('removing the sending domain deletes it from Resend and falls back to the Lifna sender', function (): void {
     $user = emailCustomer();
-    $site = relaySite($user, ['relay_from_address' => 'hello@notifications.pinfold.test']);
+    $site = relaySite($user, ['relay_from_address' => 'hello@notifications.kestrel.test']);
     $domain = SiteSendingDomain::factory()->verified()->for($site)->create([
-        'domain' => 'notifications.pinfold.test',
+        'domain' => 'notifications.kestrel.test',
         'resend_domain_id' => 'dom_123',
     ]);
     $site->update(['sending_domain_id' => $domain->id]);
@@ -335,9 +335,9 @@ test('removing the sending domain deletes it from Resend and falls back to the L
 
 test('the email card shows each record with copy buttons, the status and who Drupal sends as', function (): void {
     $user = emailCustomer();
-    $site = relaySite($user, ['relay_from_address' => 'hello@notifications.pinfold.test', 'relay_from_name' => 'Pinfold']);
+    $site = relaySite($user, ['relay_from_address' => 'hello@notifications.kestrel.test', 'relay_from_name' => 'Kestrel']);
     $domain = SiteSendingDomain::factory()->for($site)->create([
-        'domain' => 'notifications.pinfold.test',
+        'domain' => 'notifications.kestrel.test',
         'status' => 'pending',
         'dns_records' => resendDomainResponse('pending', 'pending')['records'],
         'last_checked_at' => now()->subMinutes(3),
@@ -347,29 +347,29 @@ test('the email card shows each record with copy buttons, the status and who Dru
     $this->actingAs($user)
         ->get(route('sites.settings', $site->slug))
         ->assertOk()
-        ->assertSeeInOrder(['Outgoing email', 'Sending as Pinfold &lt;noreply@lifna.io&gt;', 'Sending domain', 'notifications.pinfold.test', 'Verifying', 'Verify records'], false)
+        ->assertSeeInOrder(['Outgoing email', 'Sending as Kestrel &lt;noreply@lifna.io&gt;', 'Sending domain', 'notifications.kestrel.test', 'Verifying', 'Verify records'], false)
         ->assertSee('EU West (Ireland)')
         ->assertSee('Checked 3 minutes ago')
         ->assertSee('send.notifications')
         ->assertSee('feedback-smtp.eu-west-1.amazonses.com')
         ->assertSee('resend._domainkey.notifications')
         ->assertSee('data-copy-value="p=MIGfMA0GCSqGSIb3DQEB"', false)
-        ->assertSee('_dmarc.notifications.pinfold.test')
-        ->assertSee('@notifications.pinfold.test')
-        ->assertSee('Pinfold &lt;noreply@lifna.io&gt;', false)
-        ->assertSee('Drupal keeps sending from noreply@lifna.io until notifications.pinfold.test is verified.')
+        ->assertSee('_dmarc.notifications.kestrel.test')
+        ->assertSee('@notifications.kestrel.test')
+        ->assertSee('Kestrel &lt;noreply@lifna.io&gt;', false)
+        ->assertSee('Drupal keeps sending from noreply@lifna.io until notifications.kestrel.test is verified.')
         ->assertSee('Created for this site when you save')
         ->assertDontSee('re_lifna_full_access');
 });
 
 test('the email card suggests a notifications subdomain when there is no sending domain yet', function (): void {
     $user = emailCustomer();
-    $site = relaySite($user, ['custom_domain' => 'www.pinfoldpottery.co.uk']);
+    $site = relaySite($user, ['custom_domain' => 'www.kestrelceramics.example']);
 
     $this->actingAs($user)
         ->get(route('sites.settings', $site->slug))
         ->assertOk()
-        ->assertSee('placeholder="notifications.pinfoldpottery.co.uk"', false)
+        ->assertSee('placeholder="notifications.kestrelceramics.example"', false)
         ->assertSee('Add a sending domain to send as your own address.')
         ->assertSee('US East (N. Virginia)');
 });
@@ -436,19 +436,19 @@ test('a site cannot replace another site\'s sending domain', function (): void {
 
 test('the runtime gives drupal the site\'s own key and sender like Laravel Cloud does', function (): void {
     $site = relaySite(emailCustomer(), [
-        'relay_from_address' => 'hello@notifications.pinfold.test',
-        'relay_from_name' => 'Pinfold',
+        'relay_from_address' => 'hello@notifications.kestrel.test',
+        'relay_from_name' => 'Kestrel',
         'resend_api_key' => 're_site_limited',
     ]);
-    $domain = SiteSendingDomain::factory()->verified()->for($site)->create(['domain' => 'notifications.pinfold.test']);
+    $domain = SiteSendingDomain::factory()->verified()->for($site)->create(['domain' => 'notifications.kestrel.test']);
     $site->update(['sending_domain_id' => $domain->id]);
     $env = $site->environments()->firstOrFail();
 
     $spec = (new RealSiteProvisioningService)->runtimeSpec($site->fresh(), $env);
     expect($spec['env'])
         ->RESEND_API_KEY->toBe('re_site_limited')
-        ->MAIL_FROM_ADDRESS->toBe('hello@notifications.pinfold.test')
-        ->MAIL_FROM_NAME->toBe('Pinfold');
+        ->MAIL_FROM_ADDRESS->toBe('hello@notifications.kestrel.test')
+        ->MAIL_FROM_NAME->toBe('Kestrel');
 
     $site->update(['email_sending_enabled' => false]);
     $spec = (new RealSiteProvisioningService)->runtimeSpec($site->fresh(), $env);
@@ -458,9 +458,9 @@ test('the runtime gives drupal the site\'s own key and sender like Laravel Cloud
 
 test('the scheduled check picks up domains Resend has verified and keys sites that have none', function (): void {
     $user = emailCustomer();
-    $site = relaySite($user, ['relay_from_address' => 'hello@notifications.pinfold.test']);
+    $site = relaySite($user, ['relay_from_address' => 'hello@notifications.kestrel.test']);
     $domain = SiteSendingDomain::factory()->for($site)->create([
-        'domain' => 'notifications.pinfold.test',
+        'domain' => 'notifications.kestrel.test',
         'resend_domain_id' => 'dom_123',
         'status' => 'pending',
     ]);

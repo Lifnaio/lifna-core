@@ -5,9 +5,11 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\Action;
 use App\Models\Agency;
+use App\Models\AgencyDiscountApplication;
 use App\Models\Backup;
 use App\Models\Deployment;
 use App\Models\PlatformBackup;
+use App\Models\Server;
 use App\Models\Site;
 use App\Models\SupportTicket;
 use App\Models\User;
@@ -47,7 +49,10 @@ class AdminDashboardController extends Controller
         $recentBackups = Backup::with(['site', 'environment'])
             ->latest('id')->take(10)->get();
         $controlPlaneBackup = PlatformBackup::latest('id')->first();
+        $waitingTickets = SupportTicket::with(['user', 'site'])->whereIn('status', SupportTicket::QUEUES['lifna'])->oldest()->get();
+        $serverOrders = Server::awaitingApproval()->with('user')->oldest()->get();
+        $pendingDiscounts = AgencyDiscountApplication::with('agency')->where('status', 'pending')->oldest()->get();
 
-        return view('admin.dashboard', ['stats' => $stats, 'recentSites' => $recentSites, 'openTickets' => $openTickets, 'recentUsers' => $recentUsers, 'failedDeploys' => $failedDeploys, 'recentBackups' => $recentBackups, 'controlPlaneBackup' => $controlPlaneBackup]);
+        return view('admin.dashboard', ['stats' => $stats, 'recentSites' => $recentSites, 'openTickets' => $openTickets, 'recentUsers' => $recentUsers, 'failedDeploys' => $failedDeploys, 'recentBackups' => $recentBackups, 'controlPlaneBackup' => $controlPlaneBackup, 'waitingTickets' => $waitingTickets, 'serverOrders' => $serverOrders, 'pendingDiscounts' => $pendingDiscounts]);
     }
 }

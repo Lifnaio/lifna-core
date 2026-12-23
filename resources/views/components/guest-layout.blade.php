@@ -1,6 +1,6 @@
-@props(['title' => '', 'subtitle' => null])
+@props(['title' => '', 'subtitle' => null, 'footer' => null])
 <!DOCTYPE html>
-<html data-theme="light" lang="{{ str_replace('_', '-', app()->getLocale()) }}" class="h-full bg-slate-50">
+<html lang="{{ str_replace('_', '-', app()->getLocale()) }}" class="h-full">
 
 <head>
     <meta charset="utf-8">
@@ -12,54 +12,50 @@
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
     @vite('resources/css/app.css')
     <script src="https://code.iconify.design/iconify-icon/2.1.0/iconify-icon.min.js" defer></script>
-    <style>
-        body {
-            font-family: 'Inter', sans-serif;
-            background: #F8FAFC;
-        }
-    </style>
+    <x-lifna::theme-script />
 </head>
 
-<body class="h-full">
-    <div class="min-h-full flex flex-col justify-center py-12 sm:px-6 lg:px-8">
-        <div class="sm:mx-auto sm:w-full sm:max-w-md">
-            <a href="{{ route('welcome') }}" class="flex justify-center items-center gap-2 mb-6">
-                <x-application-logo markClass="w-11 h-11 rounded-lg" textClass="text-2xl font-semibold text-slate-950" />
-            </a>
-            <h2 class="text-center text-2xl font-bold tracking-tight text-slate-900">{{ $title }}</h2>
-            @if ($subtitle)
-                <p class="mt-2 text-center text-sm text-slate-600">{{ $subtitle }}</p>
-            @endif
-        </div>
+{{-- Signed-out pages on Lifna UI's auth-shell: the product mark, one heading, the form in a card. --}}
 
-        <div class="mt-8 sm:mx-auto sm:w-full sm:max-w-md">
-            <div class="bg-white py-8 px-6 shadow-sm shadow-slate-200/70 rounded-2xl border border-slate-200">
-                @if ($errors->any())
-                    <div class="mb-6 p-4 bg-red-50 border border-red-200 rounded-xl text-red-800 text-sm">
-                        <ul class="list-disc list-inside space-y-1">
-                            @foreach ($errors->all() as $error)
-                                <li>{{ $error }}</li>
-                            @endforeach
-                        </ul>
-                    </div>
-                @endif
+<body class="h-full text-sm text-fg antialiased">
+    <a href="#main"
+        class="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-control focus:bg-surface focus:px-3 focus:py-2 focus:text-fg focus:shadow-surface">Skip
+        to content</a>
+    <x-lifna::auth-shell :title="$title" :subtitle="$subtitle" :home="route('welcome')" label="Lifna Cloud home">
+        <x-slot:mark><x-lifna-brand::logo product="cloud" /></x-slot:mark>
+        @isset($notice)
+            <x-slot:notice>{{ $notice }}</x-slot:notice>
+        @endisset
 
-                @if (session('success'))
-                    <div class="mb-6 p-4 bg-emerald-50 border border-emerald-200 rounded-xl text-emerald-800 text-sm">
-                        {{ session('success') }}
-                    </div>
-                @endif
+        @if ($errors->any())
+            <x-lifna::alert tone="danger" class="mb-4">
+                <ul class="list-inside list-disc space-y-1">
+                    @foreach ($errors->all() as $error)
+                        <li>{{ $error }}</li>
+                    @endforeach
+                </ul>
+            </x-lifna::alert>
+        @endif
 
-                @if (session('error'))
-                    <div class="mb-6 p-4 bg-red-50 border border-red-200 rounded-xl text-red-800 text-sm">
-                        {{ session('error') }}
-                    </div>
-                @endif
+        @if (session('success'))
+            <x-lifna::alert tone="success" class="mb-4">{{ session('success') }}</x-lifna::alert>
+        @endif
 
-                {{ $slot }}
-            </div>
-        </div>
-    </div>
+        @if (session('error'))
+            <x-lifna::alert tone="danger" class="mb-4">{{ session('error') }}</x-lifna::alert>
+        @endif
+
+        {{ $slot }}
+
+        @if ($footer)
+            <x-slot:after>{{ $footer }}</x-slot:after>
+        @endif
+        <x-slot:footer>
+            <x-lifna::link :href="route('terms')" :subtle="true">Terms</x-lifna::link>
+            ·
+            <x-lifna::link :href="route('privacy')" :subtle="true">Privacy</x-lifna::link>
+        </x-slot:footer>
+    </x-lifna::auth-shell>
 </body>
 
 </html>

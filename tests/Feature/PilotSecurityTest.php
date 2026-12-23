@@ -1068,7 +1068,7 @@ test('long activity messages are truncated with expandable details and a run lin
     $feed = substr((string) $html, strpos((string) $html, 'data-pilot-event="task_state_changed"'));
 
     expect(substr_count($feed, 'END-OF-OUTPUT'))->toBe(1)
-        ->and($feed)->toContain('<pre')
+        ->and($feed)->toContain('data-lifna-log')
         ->and($feed)->toContain(route('security-updates.show', [$site->slug, $task->id]));
 });
 
@@ -1425,4 +1425,32 @@ test('covered advisory events are reworded so a run does not point at itself', f
     $migration->down();
 
     expect($own->refresh()->message)->toBe("23 advisories found by this audit are already being handled by run #{$task->id}.");
+});
+
+test('the daytime retry audits again only the sites whose latest audit failed in the last day', function (): void {
+    Queue::fake();
+    $failed = Site::factory()->create(['slug' => 'failed-site', 'status' => 'active', 'billing_status' => 'active']);
+    $failed->securityAudits()->create(['status' => 'failed', 'failure' => 'Pod offline', 'started_at' => now(), 'completed_at' => now()]);
+    $recovered = Site::factory()->create(['slug' => 'recovered-site', 'status' => 'active', 'billing_status' => 'active']);
+    $recovered->securityAudits()->create(['status' => 'failed', 'failure' => 'Pod offline', 'started_at' => now(), 'completed_at' => now()]);
+    $recovered->securityAudits()->create(['status' => 'secure', 'started_at' => now(), 'completed_at' => now()]);
+    $old = Site::factory()->create(['slug' => 'old-failure', 'status' => 'active', 'billing_status' => 'active']);
+    $audit = $old->securityAudits()->create(['status' => 'failed', 'failure' => 'Pod offline', 'started_at' => now(), 'completed_at' => now()]);
+    $audit->forceFill(['created_at' => now()->subDays(2)])->save();
+
+    $this->artisan('lifna:security-updates', ['--failed-only' => true])->assertSuccessful();
+
+    Queue::assertPushed(SecurityUpdateCheckJob::class, 1);
+    Queue::assertPushed(SecurityUpdateCheckJob::class, fn (SecurityUpdateCheckJob $job): bool => $job->uniqueId() === "pilot-security-audit:{$failed->id}");
+});
+
+test('an audit job that crashes still leaves a failed audit the customer can see', function (): void {
+    $site = Site::factory()->create();
+
+    (new SecurityUpdateCheckJob($site))->failed(new RuntimeException('Pod job timed out after 300 seconds.'));
+
+    $audit = $site->securityAudits()->latest('id')->firstOrFail();
+    expect($audit->status)->toBe('failed')
+        ->and($audit->failure)->toContain('Pod job timed out')
+        ->and($site->pilotEvents()->where('type', 'audit_failed')->exists())->toBeTrue();
 });

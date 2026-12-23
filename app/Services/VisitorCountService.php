@@ -68,7 +68,8 @@ class VisitorCountService
     public function syncOriginDays(Site $site): void
     {
         $env = $site->productionEnvironment()->first();
-        if (! $env instanceof Environment || blank($env->server_path)) {
+        // Before Production has gone live the only requests are the setup page's, not the site's traffic.
+        if (! $env instanceof Environment || blank($env->server_path) || ! $env->hasGoneLive()) {
             return;
         }
 
@@ -127,6 +128,41 @@ class VisitorCountService
             'page_views' => (int) $days->clone()->sum('page_views'),
             'bandwidth_bytes' => (int) $days->clone()->sum('bandwidth_bytes'),
         ];
+    }
+
+    /**
+     * This month's traffic for many sites from the same daily counts the site usage page adds up, so the
+     * workspace and the site always agree. A site with no counted day is left out: that is not zero.
+     *
+     * @param  list<int>  $siteIds
+     * @return array<int, array{visitors: int, page_views: int, measured_days: int}>
+     */
+    public function monthToDate(array $siteIds): array
+    {
+        $totals = [];
+        SiteVisitorDay::query()
+            ->whereIn('site_id', $siteIds)
+            ->whereDate('date', '>=', now()->startOfMonth()->toDateString())
+            ->whereDate('date', '<=', now()->toDateString())
+            ->get(['site_id', 'unique_visitors', 'page_views'])
+            ->groupBy('site_id')
+            ->each(function (\Illuminate\Support\Collection $days, int|string $siteId) use (&$totals): void {
+                $totals[(int) $siteId] = [
+                    'visitors' => $this->total($days, 'unique_visitors'),
+                    'page_views' => $this->total($days, 'page_views'),
+                    'measured_days' => $days->count(),
+                ];
+            });
+
+        return $totals;
+    }
+
+    /** @param \Illuminate\Support\Collection<int, SiteVisitorDay> $days */
+    private function total(\Illuminate\Support\Collection $days, string $column): int
+    {
+        $sum = $days->sum($column);
+
+        return is_numeric($sum) ? (int) $sum : 0;
     }
 
     /** @param array<mixed> $counts */

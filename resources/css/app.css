@@ -1,5 +1,12 @@
-@import '@lifnaio/ui/css/tokens.css';
+@import '@lifnaio/ui/css/lifna-ui.css';
 
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+
+/* A display utility such as flex outranks the browser's own rule, so without this a hidden row still shows. */
+@layer utilities {
+    [hidden]:not([hidden='until-found']) {
+        display: none !important;
+    }
+}

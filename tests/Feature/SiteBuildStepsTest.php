@@ -26,19 +26,35 @@ function saveBuildSteps(User $user, Site $site, array $scripts): Illuminate\Test
     return test()->actingAs($user)->put(route('sites.build-steps.update', $site->slug), ['build_steps' => $scripts]);
 }
 
-test('site settings show a code editor per environment type with the saved build steps', function (): void {
+test('build settings show the site-wide build steps for the picked environment\'s type', function (): void {
     [$user, $site] = buildStepsSite();
     $site->update(['build_steps' => ['preview' => "# Theme\ncd web/themes/custom/settle && npm run css"]]);
+    Environment::factory()->for($site)->create(['type' => 'preview', 'slug' => 'pr-3', 'name' => 'pr-3', 'source_environment_id' => $site->environments()->first()->id]);
 
     $this->actingAs($user)
-        ->get(route('sites.settings', $site->slug))
+        ->get(route('sites.settings', [$site->slug, 'tab' => 'build', 'env' => 'pr-3']))
         ->assertOk()
         ->assertSee('Site-wide build steps')
-        ->assertSee('data-command-editor="build_steps_production"', false)
-        ->assertSee('data-command-editor="build_steps_development"', false)
-        ->assertSee('name="build_steps[preview]"', false)
+        ->assertSee('Shared by every preview.')
+        ->assertSee('data-command-editor="site_build_steps"', false)
+        ->assertSee('name="build_steps"', false)
         ->assertSee('cd web/themes/custom/settle &amp;&amp; npm run css', false)
         ->assertDontSee('Add build command');
+});
+
+test('saving build settings stores the environment\'s commands and its type\'s steps together', function (): void {
+    [$user, $site, $env] = buildStepsSite();
+
+    $this->actingAs($user)->put(route('sites.build-settings.update', $site->slug), [
+        'env' => $env->slug,
+        'build_commands' => Environment::DEFAULT_BUILD_COMMANDS,
+        'deploy_commands' => "drush deploy -y\n",
+        'build_steps' => "npm ci\nnpm run css\n",
+    ])->assertRedirect(route('sites.settings', [$site->slug, 'tab' => 'build', 'env' => $env->slug]))
+        ->assertSessionHas('success');
+
+    expect($env->fresh()->deploy_commands)->toBe('drush deploy -y')
+        ->and($site->fresh()->ownBuildStepsFor('production'))->toBe("npm ci\nnpm run css");
 });
 
 test('saving build steps stores one script per environment type and records the change', function (): void {
@@ -107,14 +123,15 @@ test('people who cannot manage the site cannot change its build steps', function
         ->and($site->fresh()->build_steps)->toBeNull();
 });
 
-test('an environment\'s commands page says how many site-wide steps follow its build commands', function (): void {
+test('build settings list build commands, then site-wide steps, then deploy commands', function (): void {
     [$user, $site, $env] = buildStepsSite();
     $site->update(['build_steps' => ['production' => "# Theme\nnpm ci\nnpm run css", 'preview' => 'npm run preview']]);
 
     $this->actingAs($user)
-        ->get(route('environments.commands', [$site->slug, $env->slug]))
+        ->get(route('sites.settings', [$site->slug, 'tab' => 'build', 'env' => $env->slug]))
         ->assertOk()
-        ->assertSeeTextInOrder(['Then 2 site-wide steps for', 'production', 'environments from']);
+        ->assertSeeTextInOrder(['Build commands', 'Site-wide build steps', 'npm run css', 'Deploy commands'])
+        ->assertDontSee('npm run preview');
 });
 
 test('the migration turns old build step rows into one script per environment type', function (): void {
@@ -149,11 +166,15 @@ test('development and preview follow Production until they are given their own s
         ->and($site->inheritsProductionBuildSteps('preview'))->toBeTrue()
         ->and($site->inheritsProductionBuildSteps('production'))->toBeFalse();
 
-    $this->actingAs($user)
-        ->get(route('sites.settings', $site->slug))
+    $test = Environment::factory()->for($site)->create(['type' => 'development', 'slug' => 'develop', 'name' => 'develop', 'source_environment_id' => $site->environments()->first()->id]);
+
+    $html = (string) $this->actingAs($user)
+        ->get(route('sites.settings', [$site->slug, 'tab' => 'build', 'env' => $test->slug]))
         ->assertOk()
-        ->assertSee('Use the Production build steps')
-        ->assertSee('data-command-inherit="development" checked', false);
+        ->assertSee('name="build_steps_inherit"', false)
+        ->getContent();
+
+    expect($html)->toMatch('/<input[^>]*name="build_steps_inherit"[^>]*value="1"[^>]*checked/s');
 
     $this->actingAs($user)->put(route('sites.build-steps.update', $site->slug), [
         'build_steps' => ['production' => 'npm run css', 'development' => 'npm run dev', 'preview' => 'npm run preview'],

@@ -4,6 +4,8 @@ A Laravel 11 SaaS MVP for hosting small Drupal CMS sites with automatic security
 
 **EU-hosted · GDPR-aware · Drupal-first**
 
+To run Lifna on your own servers, see [docs/SELF-HOSTING.md](docs/SELF-HOSTING.md).
+
 ---
 
 ## Tech Stack
@@ -672,3 +674,7 @@ This is an MVP codebase. Key areas for extension:
 ---
 
 *Lifna — Simple Drupal hosting that keeps itself up to date.*
+
+## Licence
+
+Apache License 2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE). The licence doesn't grant use of the Lifna name or logo.

@@ -113,7 +113,7 @@ test('admin users screen shows the agency a user owns or belongs to', function (
         ->assertSeeInOrder(['Owned Studio', 'Owner']);
 });
 
-test('admin sidebar links to the users page for admins only', function (): void {
+test('the account menu links to Lifna admin for admins only, and admin pages get their own navigation', function (): void {
     $admin = adminUser();
     $customer = User::factory()->create();
     $customer->assignRole('customer');
@@ -121,12 +121,43 @@ test('admin sidebar links to the users page for admins only', function (): void 
     $this->actingAs($admin)
         ->get(route('dashboard'))
         ->assertOk()
-        ->assertSee('href="' . route('admin.users') . '"', false);
+        ->assertSee('data-admin-link', false)
+        ->assertSee('href="' . route('admin.dashboard') . '"', false)
+        ->assertDontSee('data-admin-badge', false);
+
+    $this->actingAs($admin)
+        ->get(route('admin.dashboard'))
+        ->assertOk()
+        ->assertSee('data-admin-badge', false)
+        ->assertSee('Lifna admin navigation')
+        ->assertSeeInOrder(['Overview', 'Accounts', 'Sites', 'Servers', 'Support', 'Billing'])
+        ->assertSee('href="' . route('admin.users') . '"', false)
+        ->assertSee('Back to');
 
     $this->actingAs($customer)
         ->get(route('dashboard'))
         ->assertOk()
+        ->assertDontSee('data-admin-link', false)
         ->assertDontSee('href="' . route('admin.users') . '"', false);
+});
+
+test('admins can search accounts and filter them by status', function (): void {
+    $admin = adminUser();
+    User::factory()->create(['name' => 'Findable Person', 'email' => 'findable@example.com']);
+    User::factory()->create(['name' => 'Blocked Person', 'email' => 'blocked@example.com', 'blocked_at' => now()]);
+
+    $this->actingAs($admin)->get(route('admin.users', ['q' => 'findable']))
+        ->assertOk()
+        ->assertSee('findable@example.com')
+        ->assertDontSee('blocked@example.com');
+
+    $this->actingAs($admin)->get(route('admin.users', ['status' => 'blocked']))
+        ->assertOk()
+        ->assertSee('blocked@example.com')
+        ->assertDontSee('findable@example.com');
+
+    $this->actingAs($admin)->get(route('admin.users', ['add' => 1]))
+        ->assertSee('data-open-on-load="true"', false);
 });
 
 test('admin user creation form shows a strength indicator', function (): void {
@@ -136,10 +167,10 @@ test('admin user creation form shows a strength indicator', function (): void {
         ->get(route('admin.users'))
         ->assertOk()
         ->assertSee('data-password-strength', false)
-        ->assertSee('12+ characters')
+        ->assertSee('12 or more characters')
         ->assertSee('Upper and lower case')
-        ->assertSee('Number')
-        ->assertSee('Symbol');
+        ->assertSee('A number')
+        ->assertSee('A symbol');
 });
 
 test('admin supplied user password must be strong', function (): void {
