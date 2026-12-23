@@ -481,3 +481,17 @@ test('the scheduled check picks up domains Resend has verified and keys sites th
         ->and($this->provisioner->restarted)->toBe(['main']);
     Http::assertNotSent(fn (Request $request): bool => str_contains($request->url(), (string) $abandoned->resend_domain_id));
 });
+
+test('the email card shows only the records still needed and folds the verified ones', function (): void {
+    $user = emailCustomer();
+    $site = relaySite($user);
+    $records = resendDomainResponse('pending', 'verified')['records'];
+    $records[0]['status'] = 'pending';
+    $domain = SiteSendingDomain::factory()->for($site)->create(['domain' => 'notifications.kestrel.test', 'status' => 'pending', 'dns_records' => $records]);
+    $site->update(['sending_domain_id' => $domain->id]);
+
+    $this->actingAs($user)
+        ->get(route('sites.settings', [$site->slug, 'tab' => 'email']))
+        ->assertOk()
+        ->assertSeeInOrder(['1. Choose who delivers your email', '2. Sending domain', '2 of 3 records verified, still needed:', 'data-copy-value="' . $records[0]['value'] . '"', 'Verified records', 'data-copy-value="' . $records[1]['value'] . '"', '3. Sender', 'People will see:'], false);
+});
