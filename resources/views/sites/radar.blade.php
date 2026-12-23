@@ -154,7 +154,7 @@
                                         'failed' => ['danger', 'Failed'],
                                         'running' => ['running', 'Deploying'],
                                         'pending' => ['running', 'Deploying'],
-                                        'cancelled' => ['neutral', 'Replaced by a newer deploy'],
+                                        'cancelled' => ['neutral', $deployment->replacedById() === null ? 'Cancelled' : 'Replaced by a newer deploy'],
                                         'queued' => ['neutral', 'Waiting'],
                                     ][$deployment->status] ?? ['neutral', ucfirst($deployment->status)];
                                 @endphp

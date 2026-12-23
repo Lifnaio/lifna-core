@@ -83,8 +83,8 @@ class Deployment extends Model
     }
 
     /**
-     * The deploy that ran in place of this one. Only a waiting push is ever cancelled, and always because a newer
-     * deploy of the same branch covered it; which one is written in its log.
+     * The deploy that ran in place of this waiting push. The status alone cannot tell this from a deploy someone
+     * stopped; the log names the deploy that covered it.
      */
     public function replacedById(): ?int
     {

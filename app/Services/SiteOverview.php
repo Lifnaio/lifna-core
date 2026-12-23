@@ -38,7 +38,8 @@ class SiteOverview
             'success', 'deployed' => ['success', 'Succeeded'],
             'failed' => ['danger', 'Failed'],
             'running', 'pending', 'deploying' => ['info', 'Deploying'],
-            'superseded', 'cancelled' => ['neutral', 'Replaced'],
+            'cancelled' => ['neutral', $deployment->replacedById() === null ? 'Cancelled' : 'Replaced'],
+            'superseded' => ['neutral', 'Replaced'],
             default => ['neutral', ucfirst((string) $deployment->status)],
         };
         $environment = $deployment->environment;

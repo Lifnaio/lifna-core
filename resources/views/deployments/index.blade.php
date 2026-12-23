@@ -93,7 +93,7 @@
                             'failed' => ['danger', 'Failed'],
                             'running', 'pending' => ['info', 'Deploying'],
                             'queued' => ['neutral', 'Waiting'],
-                            'cancelled' => ['neutral', 'Replaced'],
+                            'cancelled' => ['neutral', $d->replacedById() === null ? 'Cancelled' : 'Replaced'],
                             default => ['neutral', ucfirst((string) $d->status)],
                         };
                         $change = \Illuminate\Support\Str::limit(strtok((string) ($d->commit_message ?: 'Deploy of ' . $d->branch), "\n"), 80);
@@ -104,7 +104,7 @@
                             $who !== null => ($d->environment?->isProduction() ? 'Released by ' : 'Started by ') . $who,
                             default => 'Lifna',
                         };
-                        $ran = !in_array($d->status, ['queued', 'cancelled'], true);
+                        $ran = $d->status !== 'queued' && $d->replacedById() === null;
                         $replacement = $replacements->get($d->replacedById());
                         $liveAction = $d->isInProgress() ? $liveActions->firstWhere('environment_id', $d->environment_id) : null;
                     @endphp
@@ -134,7 +134,7 @@
                                 <x-lifna::button variant="secondary" size="sm" icon="lucide:scroll-text" :href="route('deployments.show', [$site->slug, $d->id])"
                                     aria-label="View log for {{ $change }} on {{ $envName }}">View log</x-lifna::button>
                             @else
-                                <span class="text-xs text-fg-muted">{{ $d->status === 'cancelled' ? 'Did not run' : 'No log until it runs' }}</span>
+                                <span class="text-xs text-fg-muted">{{ $d->replacedById() !== null ? 'Did not run' : 'No log until it runs' }}</span>
                             @endif
                         </td>
                     </tr>

@@ -12,7 +12,7 @@
             'running' => 'Deploying',
             'queued' => 'Waiting for release',
             'pending' => 'Deploying',
-            'cancelled' => 'Replaced',
+            'cancelled' => $deployment->replacedById() === null ? 'Cancelled' : 'Replaced',
         ][$deployment->status] ?? ucfirst($deployment->status);
     $title = $deployment->commit_message ? str($deployment->commit_message)->before("\n")->limit(80) : 'Deployment #' . $deployment->id;
     $stepStatus = ['ok' => 'done', 'failed' => 'failed', 'skipped' => 'skipped', 'running' => 'current'];
@@ -86,7 +86,7 @@
         </x-alert>
     @endif
 
-    @if ($deployment->status === 'cancelled')
+    @if ($deployment->replacedById() !== null)
         <x-lifna::alert tone="info" :live="false" class="mb-6" :title="$replacement ? 'Replaced by ' . $replacement->shortCommit() : 'Replaced by a newer deploy'" data-deploy-replaced>
             This push was waiting for release and never ran. A newer deploy of {{ $deployment->branch }} went out instead, so nothing failed.
             @if ($replacement)

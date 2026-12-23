@@ -138,6 +138,21 @@ test('a push that a newer release replaced says so and links to the deploy that 
         ->assertSee(route('deployments.show', [$site->slug, $newer->id]));
 });
 
+test('a deploy someone cancelled is not called replaced', function (): void {
+    $user = User::factory()->create();
+    $site = Site::factory()->for($user)->create(['slug' => 'jane']);
+    $deployment = loggedDeployment($site, ['status' => 'cancelled', 'log' => 'Cancelled by user.']);
+
+    $this->actingAs($user)->get(route('deployments.index', $site->slug))
+        ->assertOk()
+        ->assertSee('Cancelled')
+        ->assertDontSee('Replaced');
+    $this->actingAs($user)->get(route('deployments.show', [$site->slug, $deployment->id]))
+        ->assertOk()
+        ->assertSee('Cancelled')
+        ->assertDontSee('data-deploy-replaced', false);
+});
+
 function liveDeploy(Site $site): array
 {
     $deployment = loggedDeployment($site, ['status' => 'pending', 'steps' => [], 'log' => 'Creating pre-deploy backup...', 'started_at' => now()]);
