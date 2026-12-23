@@ -23,7 +23,7 @@ class MarketingOffer
         'person_approves_security_updates' => 'development',
         'previews_without_production_secrets' => 'development',
         'uptime_checks' => 'development',
-        // Lifna Core has no licence file on main until PR 108 merges.
+        // Licensed and documented (docs/SELF-HOSTING.md), but with no tagged releases or simple installer yet.
         'self_hosted_core' => 'development',
         'browser_import' => 'planned',
         'other_git_hosts' => 'planned',

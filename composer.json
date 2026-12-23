@@ -3,7 +3,7 @@
     "type": "project",
     "description": "Lifna - Simple Drupal hosting platform",
     "keywords": ["laravel", "drupal", "hosting"],
-    "license": "proprietary",
+    "license": "Apache-2.0",
     "require": {
         "php": "^8.3",
         "bacon/bacon-qr-code": "^3.0",

@@ -109,10 +109,12 @@ test('provider options that do not exist yet are labelled', function (): void {
         ->assertSeeInOrder(['Your own Hetzner or DigitalOcean account', 'In development', 'Amazon Web Services', 'Planned']);
 });
 
-test('Lifna Core is not called open source before it has a licence', function (): void {
+test('the licence named for Lifna Core is the one in the repository', function (): void {
+    expect((string) file_get_contents(base_path('LICENSE')))->toContain('Apache License')->toContain('Version 2.0');
+
     $this->get(route('marketing.self-hosted'))->assertOk()
-        ->assertSee('Public code, licence on its way')
-        ->assertSee('have an open-source licence yet');
+        ->assertSee('open source under Apache 2.0')
+        ->assertSee('no tagged releases or one-command installer');
 });
 
 test('marketing pages do not promise uptime, savings or a data location', function (string $route): void {

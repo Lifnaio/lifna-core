@@ -1,5 +1,6 @@
 {
     "private": true,
+    "license": "Apache-2.0",
     "type": "module",
     "scripts": {
         "test:shell": "node --test tests/js/shell-modal.test.cjs",

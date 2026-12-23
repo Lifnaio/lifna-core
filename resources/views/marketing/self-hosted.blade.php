@@ -16,13 +16,13 @@
         ['cells' => ['Lifna Pod', 'The agent on each server', 'MIT'], 'status' => 'available'],
         ['cells' => ['Lifna CLI', 'Shell, Drush and data from your terminal', 'MIT'], 'status' => 'available'],
         ['cells' => ['DDEV add-on', 'ddev pull lifna and ddev push lifna', 'MIT'], 'status' => 'available'],
-        ['cells' => ['Lifna Core', 'The dashboard, API and scheduler', 'Public code, licence on its way'], 'status' => $offer->status('self_hosted_core')],
+        ['cells' => ['Lifna Core', 'The dashboard, API and scheduler', 'Apache 2.0'], 'status' => 'available'],
     ];
 
     $faq = [
         [
             'Can I run the whole of Lifna myself?',
-            'That is the aim. The code for Lifna Core is public, but it doesn’t have an open-source licence yet, so please don’t rely on it until it does. We plan to use Apache 2.0, and a self-hosting guide is being written.',
+            'You can, if you’re comfortable running a Laravel app. Lifna Core is open source under Apache 2.0, and its repository has a self-hosting guide that says what works today and what doesn’t yet. There are no tagged releases or one-command installer so far. The licence doesn’t cover the Lifna name or logo.',
         ],
         [
             'Would a self-hosted copy have limits?',

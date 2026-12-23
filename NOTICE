@@ -1,0 +1,16 @@
+Lifna Core
+Copyright 2026 Lifna
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+Lifna Core installs third-party packages through Composer and npm. They are
+not copied into this repository and keep their own licences, listed in
+composer.lock and package-lock.json.
+
+The helpers in docker/drupal-runner/ (error reporter, log shipper,
+performance recorder, traffic counter) run inside tenant Drupal sites.
+Drupal is licensed GPL-2.0-or-later, which is compatible with Apache-2.0
+through GPL version 3.
+
+The Apache License does not grant permission to use the Lifna name or logo
+(section 6). If you run your own copy as a service, give it your own name.
