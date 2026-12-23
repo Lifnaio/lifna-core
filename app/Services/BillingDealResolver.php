@@ -23,8 +23,32 @@ class BillingDealResolver
      */
     public function effectiveFor(Site $site): ?BillingDeal
     {
-        $deals = $this->activeDealsFor($site);
+        return $this->mostSpecific($site, $this->activeDealsFor([$site]));
+    }
 
+    /**
+     * The same answer for a whole list of sites, reading the deals once.
+     *
+     * @param  iterable<int, Site>  $sites
+     * @return array<int, BillingDeal|null> keyed by site id
+     */
+    public function effectiveForMany(iterable $sites): array
+    {
+        $sites = collect($sites);
+        $deals = $this->activeDealsFor($sites);
+        $effective = [];
+        foreach ($sites as $site) {
+            $effective[$site->id] = $this->mostSpecific($site, $deals);
+        }
+
+        return $effective;
+    }
+
+    /**
+     * @param  Collection<int, BillingDeal>  $deals
+     */
+    private function mostSpecific(Site $site, Collection $deals): ?BillingDeal
+    {
         foreach ([Site::class => $site->id, Team::class => $site->team_id, User::class => $site->user_id] as $class => $id) {
             if ($id === null) {
                 continue;
@@ -79,21 +103,26 @@ class BillingDealResolver
     }
 
     /**
+     * @param  iterable<int, Site>  $sites
      * @return Collection<int, BillingDeal>
      */
-    private function activeDealsFor(Site $site): Collection
+    private function activeDealsFor(iterable $sites): Collection
     {
+        $sites = collect($sites);
         $targets = array_filter([
-            (new Site)->getMorphClass() => $site->id,
-            (new Team)->getMorphClass() => $site->team_id,
-            (new User)->getMorphClass() => $site->user_id,
+            (new Site)->getMorphClass() => $sites->pluck('id')->filter()->unique()->all(),
+            (new Team)->getMorphClass() => $sites->pluck('team_id')->filter()->unique()->all(),
+            (new User)->getMorphClass() => $sites->pluck('user_id')->filter()->unique()->all(),
         ]);
+        if ($targets === []) {
+            return collect();
+        }
 
         return BillingDeal::query()
             ->active()
             ->where(function ($query) use ($targets): void {
-                foreach ($targets as $type => $id) {
-                    $query->orWhere(fn ($inner) => $inner->where('dealable_type', $type)->where('dealable_id', $id));
+                foreach ($targets as $type => $ids) {
+                    $query->orWhere(fn ($inner) => $inner->where('dealable_type', $type)->whereIn('dealable_id', $ids));
                 }
             })
             ->latest('id')

@@ -104,6 +104,7 @@
                                     <x-lifna::dropdown-item icon="lucide:shield-off" onclick="openConfirmModal('user-reset-2fa-{{ $user->id }}')">Reset
                                         two-factor…</x-lifna::dropdown-item>
                                 @endif
+                                <x-lifna::dropdown-item :href="route('admin.billing-deals', ['target_type' => 'customer', 'target' => $user->email, 'kind' => 'percent'])" icon="lucide:badge-percent">Add discount…</x-lifna::dropdown-item>
                                 @unless ($isSelf)
                                     <x-lifna::dropdown-separator />
                                     @if ($user->isBlocked())

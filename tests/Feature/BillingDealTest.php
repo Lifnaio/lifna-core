@@ -408,3 +408,80 @@ test('existing free sites get a free deal so they stay free', function (): void 
         ->and(BillingDeal::sole()->dealable->is($free))->toBeTrue()
         ->and(app(BillingDealResolver::class)->effectiveFor($paid))->toBeNull();
 });
+
+test('the sites list links to a discount form filled in for the site', function (): void {
+    $admin = dealAdmin();
+    Site::factory()->create(['slug' => 'pottery', 'billing_status' => 'free']);
+    $url = route('admin.billing-deals', ['target_type' => 'site', 'target' => 'pottery', 'kind' => 'percent']);
+
+    $this->actingAs($admin)->get(route('admin.sites'))->assertOk()->assertSee($url)->assertSee('Add discount…');
+
+    $html = $this->actingAs($admin)->get($url)->assertOk()->getContent();
+    expect($html)->toContain('value="pottery"')
+        ->toMatch('/name="target_type" value="site"\s+checked/')
+        ->toMatch('/name="kind" value="percent"\s+checked/');
+});
+
+test('the deals form ignores prefill values it does not know', function (): void {
+    $html = $this->actingAs(dealAdmin())
+        ->get(route('admin.billing-deals', ['target_type' => 'planet', 'kind' => 'x']))
+        ->assertOk()->getContent();
+
+    expect($html)->toMatch('/name="target_type" value="customer"\s+checked/')
+        ->toMatch('/name="kind" value="free"\s+checked/');
+});
+
+test('the sites list shows each discount and where it comes from', function (): void {
+    $admin = dealAdmin();
+    $owner = User::factory()->create();
+    Site::factory()->for($owner)->create(['billing_status' => 'active']);
+    $own = Site::factory()->for($owner)->create(['billing_status' => 'active']);
+    giveDeal($owner, ['kind' => 'percent', 'percent_off' => 20], $admin);
+    giveDeal($own, ['kind' => 'fixed', 'amount_off_pence' => 500, 'ends_at' => now()->addMonths(3)], $admin);
+
+    $this->actingAs($admin)->get(route('admin.sites'))
+        ->assertOk()
+        ->assertSeeInOrder(['20% off', 'Given to the customer'])
+        ->assertSee('£5.00 off per site each month')
+        ->assertSee('Until ' . now()->addMonths(3)->format('j M Y'))
+        ->assertSee('Change discount…');
+});
+
+test('the sites list offers no discount on free or server-billed sites', function (string $status): void {
+    $admin = dealAdmin();
+    $owner = User::factory()->create();
+    Site::factory()->for($owner)->create(['billing_status' => $status]);
+    giveDeal($owner, ['kind' => 'percent', 'percent_off' => 20], $admin);
+    Site::query()->update(['billing_status' => $status]);
+
+    $this->actingAs($admin)->get(route('admin.sites'))
+        ->assertOk()
+        ->assertDontSee('Add discount…')
+        ->when($status === 'server', fn ($response) => $response->assertDontSee('20% off'));
+})->with(['exempt', 'server']);
+
+test('reading deals for a list of sites matches reading them one by one', function (): void {
+    $owner = User::factory()->create();
+    $team = Team::factory()->create();
+    $agency = Agency::factory()->create(['discount_status' => 'approved', 'discount_percent' => 10]);
+    $sites = collect([
+        Site::factory()->for($owner)->create(),
+        Site::factory()->for($owner)->create(['team_id' => $team->id]),
+        Site::factory()->create(['agency_id' => $agency->id]),
+        Site::factory()->create(),
+    ]);
+    giveDeal($owner, ['kind' => 'percent', 'percent_off' => 15]);
+    giveDeal($team, ['kind' => 'percent', 'percent_off' => 30]);
+
+    $labels = array_map(fn (?BillingDeal $deal): ?string => $deal?->label(), app(BillingDealResolver::class)->effectiveForMany($sites));
+
+    expect(array_values($labels))->toBe(['15% off', '30% off', '10% off', null]);
+});
+
+test('the accounts list links to a discount form filled in for the customer', function (): void {
+    User::factory()->create(['email' => 'charity@example.com']);
+
+    $this->actingAs(dealAdmin())->get(route('admin.users'))
+        ->assertOk()
+        ->assertSee(route('admin.billing-deals', ['target_type' => 'customer', 'target' => 'charity@example.com', 'kind' => 'percent']));
+});

@@ -6,8 +6,8 @@
         'team' => 'lucide:users',
         default => 'lucide:user',
     };
-    $targetType = old('target_type', $prefill['target_type'] ?? 'customer');
-    $kind = old('kind', 'free');
+    $targetType = old('target_type', $prefill['target_type']);
+    $kind = old('kind', $prefill['kind']);
     $duration = old('duration', 'forever');
 @endphp
 <x-app-layout title="Billing deals (Admin)">
@@ -38,7 +38,7 @@
                         <span data-deal-field="team">Team slug</span>
                         <span data-deal-field="site">Site slug</span>
                     </x-label>
-                    <x-input id="deal-target" name="target" :value="old('target', $prefill['target'] ?? '')" required autocomplete="off" list="deal-{{ $targetType }}s" data-deal-target
+                    <x-input id="deal-target" name="target" :value="old('target', $prefill['target'])" required autocomplete="off" list="deal-{{ $targetType }}s" data-deal-target
                         :invalid="$errors->has('target')" />
                     <x-field-error :messages="$errors->get('target')" />
                     <datalist id="deal-customers">
@@ -90,6 +90,8 @@
                         <p class="mt-1 text-xs text-fg-muted">Never takes a site below £0.</p>
                         <x-field-error :messages="$errors->get('amount_off')" />
                     </div>
+                    <p class="mt-2 text-xs text-fg-muted">Discounts come off the per-site Live plan only, not server bills, add-ons or overage. A site
+                        that isn't paying yet gets its discount when its Live plan starts.</p>
                 </fieldset>
 
                 <div>

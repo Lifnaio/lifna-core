@@ -66,6 +66,9 @@
                             default => 'neutral',
                         };
                         $healthTone = $site->unhealthy_environments_count > 0 ? 'danger' : ($site->healthy_environments_count > 0 ? 'success' : 'neutral');
+                        $deal = $deals[$site->id] ?? null;
+                        $discount = $site->isServerBilled() || $deal?->isFree() ? null : $deal;
+                        $hasOwnDiscount = $discount?->targetType() === 'site';
                         $billingTone = match ($site->billing_status) {
                             'active' => 'success',
                             'exempt' => 'success',
@@ -151,6 +154,15 @@
                             <div class="min-w-0">
                                 <x-badge
                                     :tone="$billingTone">{{ $site->isBillingExempt() ? 'No billing' : ($site->isServerBilled() ? 'Server plan' : ucfirst(str_replace('_', ' ', $site->billing_status))) }}</x-badge>
+                                @if ($discount)
+                                    <span class="mt-1 block text-xs text-fg" data-site-discount>{{ $discount->label() }}</span>
+                                    <span class="block text-xs text-fg-muted">
+                                        {{ $discount->durationLabel() }}
+                                        @unless ($hasOwnDiscount)
+                                            · {{ $discount->exists ? 'Given to the ' . $discount->targetType() : 'Agency discount' }}
+                                        @endunless
+                                    </span>
+                                @endif
                                 <span class="block text-xs text-fg-muted">Created {{ $site->created_at->format('j M Y') }}</span>
                             </div>
 
@@ -158,6 +170,10 @@
                         <td data-actions class="px-4 py-3 sm:text-right max-sm:absolute max-sm:right-2 max-sm:top-2 max-sm:!w-auto">
                             <x-lifna::dropdown :id="'site-menu-' . $site->id" icon="lucide:ellipsis" :ariaLabel="'Actions for ' . $site->name" align="right" size="sm" variant="ghost">
                                 <x-lifna::dropdown-item :href="route('sites.show', $site->slug)" icon="lucide:eye">Open site</x-lifna::dropdown-item>
+                                @unless ($site->isBillingExempt() || $site->isServerBilled())
+                                    <x-lifna::dropdown-item :href="route('admin.billing-deals', ['target_type' => 'site', 'target' => $site->slug, 'kind' => 'percent'])"
+                                        icon="lucide:badge-percent">{{ $hasOwnDiscount ? 'Change discount…' : 'Add discount…' }}</x-lifna::dropdown-item>
+                                @endunless
                                 <x-lifna::dropdown-item :icon="$site->isBillingExempt() ? 'lucide:credit-card' : 'lucide:badge-pound-sterling'"
                                     data-submit-form="site-billing-{{ $site->id }}">{{ $site->isBillingExempt() ? 'Charge normally' : 'Make free' }}</x-lifna::dropdown-item>
                                 <x-lifna::dropdown-separator />

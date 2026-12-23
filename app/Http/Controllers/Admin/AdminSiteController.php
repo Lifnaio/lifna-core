@@ -19,7 +19,7 @@ use Illuminate\View\View;
 
 class AdminSiteController extends Controller
 {
-    public function index(Request $request): View
+    public function index(Request $request, BillingDealResolver $resolver): View
     {
         $search = mb_substr(trim($request->string('q')->toString()), 0, 100);
         $health = $request->string('health')->toString();
@@ -67,7 +67,13 @@ class AdminSiteController extends Controller
                 ->sum(DB::raw('db_size_bytes + files_size_bytes')),
         ];
 
-        return view('admin.sites.index', ['sites' => $sites, 'stats' => $stats, 'search' => $search, 'health' => $health]);
+        return view('admin.sites.index', [
+            'sites' => $sites,
+            'deals' => $resolver->effectiveForMany($sites->items()),
+            'stats' => $stats,
+            'search' => $search,
+            'health' => $health,
+        ]);
     }
 
     public function updateBillingExemption(Request $request, Site $site, BillingDealService $deals, BillingDealResolver $resolver): RedirectResponse

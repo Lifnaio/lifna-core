@@ -22,6 +22,8 @@ class AdminBillingDealController extends Controller
     public function index(Request $request): View
     {
         $with = ['dealable', 'createdBy', 'endedBy'];
+        $targetType = $request->string('target_type')->toString();
+        $kind = $request->string('kind')->toString();
 
         return view('admin.billing-deals.index', [
             'active' => BillingDeal::query()->active()->with($with)->latest('id')->get(),
@@ -31,7 +33,11 @@ class AdminBillingDealController extends Controller
             'customers' => User::query()->orderBy('email')->limit(500)->pluck('email'),
             'teams' => Team::query()->orderBy('slug')->limit(500)->pluck('slug'),
             'sites' => Site::query()->orderBy('slug')->limit(500)->pluck('slug'),
-            'prefill' => $request->only(['target_type', 'target']),
+            'prefill' => [
+                'target_type' => in_array($targetType, ['customer', 'team', 'site'], true) ? $targetType : 'customer',
+                'target' => $request->string('target')->toString(),
+                'kind' => in_array($kind, BillingDeal::KINDS, true) ? $kind : BillingDeal::KIND_FREE,
+            ],
         ]);
     }
 
