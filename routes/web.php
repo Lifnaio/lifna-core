@@ -91,7 +91,7 @@ Route::get('/.well-known/security.txt', function () {
     ]), 200, ['Content-Type' => 'text/plain; charset=UTF-8']);
 })->name('security.txt');
 Route::get('/robots.txt', function (MarketingPages $pages) {
-    $lines = $pages->isCanonicalHost(request()->getHost()) && ! App\Services\Demo\DemoMode::enabled()
+    $lines = $pages->isCanonicalHost(request()->getHost())
         ? ['User-agent: *', 'Disallow: /api/', 'Disallow: /webhooks/', '', 'Sitemap: ' . $pages->canonical('sitemap.xml')]
         : ['User-agent: *', 'Disallow: /'];
 

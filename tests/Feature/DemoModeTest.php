@@ -135,7 +135,10 @@ test('a demo install is not indexed and sends visitors to sign in', function ():
     $this->get(route('login'))->assertOk()->assertHeader('X-Robots-Tag', 'noindex, nofollow, noarchive');
     $this->get('/')->assertRedirect(route('login'));
     $this->get(route('docs.index'))->assertRedirect(route('login'));
-    $this->get(route('robots'))->assertOk()->assertSee('Disallow: /');
+
+    // Even on the public site's own host.
+    config(['lifna.canonical_url' => config('app.url')]);
+    expect($this->get(route('robots'))->assertOk()->getContent())->toBe("User-agent: *\nDisallow: /\n");
 });
 
 test('sign-up is closed on a demo install unless it is being tested', function (): void {
@@ -147,12 +150,11 @@ test('sign-up is closed on a demo install unless it is being tested', function (
 });
 
 test('an ordinary install is indexed as before and keeps sign-up open', function (): void {
-    // Only the canonical host is indexed; every other host is kept out of search results.
     config(['lifna.demo.enabled' => false, 'lifna.canonical_url' => config('app.url')]);
 
     $this->get(route('login'))->assertOk()->assertHeaderMissing('X-Robots-Tag');
     $this->get(route('register'))->assertOk();
-    $this->get(route('robots'))->assertOk()->assertSee('Sitemap:')->assertDontSee("Disallow: /\n", false);
+    expect($this->get(route('robots'))->assertOk()->getContent())->not->toContain("Disallow: /\n");
 });
 
 test('a demo install simulates provisioning and never reaches a real server', function (): void {

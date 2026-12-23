@@ -12,14 +12,14 @@ beforeEach(function (): void {
             'src' => 'resources/css/app.css',
             'isEntry' => true,
         ],
-        'resources/js/marketing.js' => [
-            'file' => 'assets/marketing-test.js',
-            'src' => 'resources/js/marketing.js',
-            'isEntry' => true,
-        ],
         'resources/js/confirm.js' => [
             'file' => 'assets/confirm-test.js',
             'src' => 'resources/js/confirm.js',
+            'isEntry' => true,
+        ],
+        'resources/js/marketing.js' => [
+            'file' => 'assets/marketing-test.js',
+            'src' => 'resources/js/marketing.js',
             'isEntry' => true,
         ],
     ];
