@@ -67,6 +67,15 @@ Route::withoutMiddleware('web')->group(function (): void {
 });
 Route::get('/pricing', fn () => view('marketing.pricing'))->name('pricing');
 Route::get('/migrate', fn () => view('marketing.migrate'))->name('migrate');
+Route::get('/how-it-works', fn () => view('marketing.how-it-works'))->name('marketing.how-it-works');
+Route::get('/drupal-cms-hosting', fn () => view('marketing.drupal-cms'))->name('marketing.drupal-cms');
+Route::get('/drupal-cloud-hosting', fn () => view('marketing.cloud'))->name('marketing.cloud');
+Route::get('/affordable-drupal-hosting', fn () => view('marketing.affordable'))->name('marketing.affordable');
+Route::get('/drupal-hosting-for-agencies', fn () => view('marketing.agencies'))->name('marketing.agencies');
+Route::get('/drupal-hosting-providers', fn () => view('marketing.providers'))->name('marketing.providers');
+Route::get('/self-hosted-drupal', fn () => view('marketing.self-hosted'))->name('marketing.self-hosted');
+Route::get('/drupal-preview-environments', fn () => view('marketing.previews'))->name('marketing.previews');
+Route::get('/drupal-security-updates', fn () => view('marketing.security'))->name('marketing.security');
 Route::get('/privacy', fn () => view('marketing.privacy'))->name('privacy');
 Route::get('/terms', fn () => view('marketing.terms'))->name('terms');
 Route::get('/dpa', fn () => view('marketing.dpa'))->name('dpa');

@@ -1,4 +1,4 @@
-@props(['cols', 'rows', 'sources' => []])
+@props(['cols', 'rows', 'sources' => [], 'logos' => []])
 @php
     // A cell is text, or [text, source number] when a competitor figure needs its source. Every competitor claim carries one,
     // so a reader can check it and the comparison stays fair.
@@ -28,7 +28,7 @@
         <thead>
             <tr class="text-left text-[13px] text-fg-subtle">
                 @foreach ($cols as $k => $col)
-                    <th scope="col" @class(['py-2.5 font-medium', 'pr-4' => $k === 0, 'px-4' => $k > 0])>{{ $col }}</th>
+                    <th scope="col" @class(['py-2.5 font-medium', 'pr-4' => $k === 0, 'px-4' => $k > 0])><x-marketing.logos :brands="array_filter([$logos[$k] ?? null])">{{ $col }}</x-marketing.logos></th>
                 @endforeach
             </tr>
         </thead>

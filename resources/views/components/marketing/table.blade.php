@@ -7,7 +7,7 @@
                 <span @class([
                     'font-semibold',
                     'font-mono text-sm font-medium' => in_array(0, $mono),
-                ])>{{ $row['cells'][0] }}</span>
+                ])><x-marketing.logos :brands="$row['logos'] ?? []">{{ $row['cells'][0] }}</x-marketing.logos></span>
                 @isset($row['status'])
                     <x-marketing.status :status="$row['status']" class="mt-0.5" />
                 @endisset
@@ -43,7 +43,7 @@
                             <th scope="row" @class([
                                 'py-4 pr-4 text-left font-semibold',
                                 'font-mono text-sm font-medium' => in_array(0, $mono),
-                            ])>{{ $cell }}</th>
+                            ])><x-marketing.logos :brands="$row['logos'] ?? []">{{ $cell }}</x-marketing.logos></th>
                         @else
                             <td @class([
                                 'px-4 py-4',
