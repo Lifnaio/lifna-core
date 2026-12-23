@@ -50,7 +50,7 @@
 
         @if ($servers->isEmpty())
             <x-lifna::empty-state :level="2" icon="lucide:server" title="No servers yet"
-                description="Your sites run on a Lifna-managed server. Add a server of your own to run several sites on one machine you control.">
+                description="Your sites run on servers. Add one and put as many sites on it as it has room for.">
                 <x-slot:action>
                     <x-lifna::button :href="route('servers.create')" icon="lucide:plus" variant="secondary">Add a server</x-lifna::button>
                 </x-slot:action>

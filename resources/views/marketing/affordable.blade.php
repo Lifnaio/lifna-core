@@ -36,7 +36,7 @@
 
     $options = [
         ['Who owns the server', 'You choose it; it runs only your sites', 'You', 'The host'],
-        ['What you usually pay for', 'The server, plus a subscription by number of sites', 'The server', 'Each site, often by visits or storage'],
+        ['What you usually pay for', 'The server, plus a subscription by number of servers', 'The server', 'Each site, often by visits or storage'],
         ['Several sites on one server', 'Yes', 'Yes, if you set it up', 'Usually a separate plan each'],
         ['Server updates and backups', 'Set up and run for you', 'Your job', 'The host’s job'],
         ['Previews and Git deploys', 'Included', 'Build your own', 'Often on higher plans'],
@@ -77,6 +77,7 @@
     <x-marketing.section :n="1" id="costs" title="Where the money goes"
         intro="The last row is the one most comparisons leave out, and often the largest.">
         <x-marketing.table :cols="['Cost', 'Who you pay', 'What changes it']" :rows="$costs" />
+        <x-marketing.cost-link />
     </x-marketing.section>
 
     <x-marketing.section :n="2" id="spend-less" title="Six ways to spend less" alt>

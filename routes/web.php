@@ -76,6 +76,14 @@ Route::get('/drupal-cms-hosting', fn () => view('marketing.drupal-cms'))->name('
 Route::get('/drupal-cloud-hosting', fn () => view('marketing.cloud'))->name('marketing.cloud');
 Route::get('/affordable-drupal-hosting', fn () => view('marketing.affordable'))->name('marketing.affordable');
 Route::get('/drupal-hosting-for-agencies', fn () => view('marketing.agencies'))->name('marketing.agencies');
+Route::get('/drupal-commerce-hosting', fn () => view('marketing.commerce'))->name('marketing.commerce');
+Route::get('/drupal-hosting-for-freelancers', fn () => view('marketing.freelancers'))->name('marketing.freelancers');
+Route::get('/bring-your-own-server', fn () => view('marketing.own-server'))->name('marketing.own-server');
+Route::permanentRedirect('/drupal-hosting-for-developers', '/drupal-hosting-for-freelancers');
+Route::permanentRedirect('/drupal-hosting', '/');
+// The public plan facts for other Lifna sites. No session, and no price until prices are published.
+Route::withoutMiddleware('web')->get('/plans.json', fn (App\Services\Billing\PlanCatalogue $plans) => response()
+    ->json($plans->publicFeed())->setPublic()->setMaxAge(300)->header('Access-Control-Allow-Origin', '*'))->name('plans.feed');
 Route::get('/drupal-hosting-providers', fn () => view('marketing.providers'))->name('marketing.providers');
 Route::get('/self-hosted-drupal', fn () => view('marketing.self-hosted'))->name('marketing.self-hosted');
 Route::get('/drupal-preview-environments', fn () => view('marketing.previews'))->name('marketing.previews');

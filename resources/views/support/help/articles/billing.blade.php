@@ -1,42 +1,58 @@
-<p>What you pay has two parts: the server your sites run on, and a Lifna plan. Sites that started on the earlier per-site plan keep it.</p>
-
-<h2>Servers</h2>
-<p>Every new site runs on a server of your own. A server Lifna creates at Hetzner or DigitalOcean is billed through Lifna at the provider's price plus a
-    management fee, shown before you create it. A server you connect yourself is billed to you by its provider; Lifna doesn't charge for the server.
-    Several sites can share one server.</p>
+@php
+    $plans = app(\App\Services\Billing\PlanCatalogue::class);
+    $selling = $plans->billingEnabled();
+    $trialDays = $plans->trialDays();
+    $graceDays = $plans->graceDays();
+@endphp
+<p>What you pay has two parts: the servers your sites run on, and one Lifna plan for the workspace. Sites that started on the earlier per-site plan keep it.</p>
 
 <h2>Workspace plans</h2>
-<p>Lifna is moving to one plan per workspace, sized by how many servers Lifna manages, however many sites run on them. Servers are paid separately. The plans are shown on the Billing
-    page. @if (app(\App\Services\Billing\PlanCatalogue::class)->pricesConfirmed())
-        You can't buy one there yet, and nothing changes on your current subscription until you choose a new plan.
-    @else
-        Prices are still being confirmed, so none of them can be bought yet, and nothing changes on your current subscription until you choose a new plan.
-    @endif
+<p>A plan belongs to your personal space or to a team, and everyone in the team shares it. It is sized by how many servers Lifna manages:</p>
+<ul>
+    @foreach ($plans->onSale() as $plan)
+        <li><strong>{{ $plan->label }}</strong>: {{ lcfirst($plan->serversLabel()) }}{{ $plan->price() ? ', ' . $plan->price() . ' a month' : '' }}.</li>
+    @endforeach
+</ul>
+<p>Websites, environments and people are not charged for. {{ $plans->pricesConfirmed() ? $plans->taxNote() : 'Prices are still being confirmed.' }}
+    @unless ($selling)
+        Plans can't be bought yet, and nothing changes on your current subscription until you choose one.
+    @endunless
 </p>
+<p>A server counts from the moment you add it, including while it is being created or is offline. Removing it frees its place. When every place is taken you can still
+    deploy, and add sites and environments to the servers you have.</p>
+
+<h2>Servers</h2>
+<p>Several sites can share one server. A server you connect yourself is billed to you by its provider, and Lifna doesn't charge for it. A server Lifna creates at Hetzner or
+    DigitalOcean is billed through Lifna, on a separate monthly invoice. You see its price before you create it.</p>
+<p>Extra backup storage, email in volume, domains and other outside services are paid to whoever provides them.</p>
+
+@if ($selling)
+    <h2>The trial</h2>
+    @if ($trialDays > 0)
+        <p>A new workspace can try the smallest plan for {{ $trialDays }} days{{ $plans->trialNeedsCard() ? '' : ', without a card' }}. One trial for each person and workspace. Servers are still
+            paid for during it. {{ $plans->trialNeedsCard() ? '' : 'It ends by itself: nothing is charged unless you choose a plan.' }}</p>
+    @endif
+
+    <h2>Changing plan</h2>
+    <p>Owners and admins can change the plan under <a href="{{ route('workspace.subscription') }}">Usage and billing</a>. Moving up happens straight away, and you see what is due today before you
+        confirm. Moving down happens at your next renewal, and only once your servers fit the smaller plan. Lifna never removes a server for you.</p>
+
+    <h2>If a payment fails, or you cancel</h2>
+    <p>Only an owner can cancel. The plan then runs to the end of the time you have paid for. After a cancellation, a trial that ends or a failed payment, everything carries on for
+        {{ $graceDays }} more days. Lifna emails you before anything changes.</p>
+    <p>After that you can't add servers, sites or preview environments, and pushes stop deploying by themselves. Your websites, workers, cron, backups, security checks, certificates,
+        exports and manual deploys carry on. Paying brings everything back at once. Lifna never deletes a website, a backup or a server because a plan ended.</p>
+    <p>A server billed through Lifna is separate from the plan. It is charged until you remove it.</p>
+@endif
 
 <h2>The earlier per-site plan</h2>
 <p>Older sites are paid for one by one: a free trial, then the Live plan for that site. They keep it and are billed as before. Lifna emails you 7 days and 1 day
     before such a trial ends, and you can <a href="{{ route('support.create', ['type' => 'extend_free_period']) }}">ask for more time</a>. Lifna no longer sells
-    extra visitors, bandwidth or storage. Add-ons you already have stay
-    on your invoice until you remove them on the site's <strong>Usage</strong> page.</p>
-<p>Open <strong>Usage</strong> in the site sidebar to see visitors, bandwidth, storage and deployments over the last 7 to 90 days, and how full the server
-    is.</p>
+    extra visitors, bandwidth or storage. Add-ons you already have stay on your invoice until you remove them on the site's <strong>Usage</strong> page. These sites are billed to the
+    person who created them, whichever team they're in.</p>
+<p>If a payment for the per-site plan fails, the site keeps running while you update your card. After 7 days, deploys and domain changes are paused. After 14 days, the site is
+    suspended.</p>
 
-<h2>Payment method and invoices</h2>
-@if (Route::has('workspace.billing'))
-    <p>Open <a href="{{ route('workspace.billing') }}">Billing</a> in the workspace section of the sidebar. It shows:</p>
-@else
-    <p>Open <strong>Billing</strong> in the workspace section of the sidebar. It shows:</p>
-@endif
-<ul>
-    <li><strong>Plan</strong>: your current plan, how many of your sites are live, and the workspace plans that are coming.</li>
-    <li><strong>Payment method</strong>: the card your sites are charged to. Choose <strong>Add payment method</strong> or <strong>Manage payment
-            method</strong> to open Stripe's secure billing page, then come back to Lifna when you're done.</li>
-    <li><strong>Invoices</strong>: your last 12 invoices, each with a link to view or download it.</li>
-</ul>
-<p>Sites are billed to the person who created them, whichever team they're in, so the Billing page lists every site billed to you.</p>
-
-<h2>If a payment fails</h2>
-<p>Lifna lets you know and keeps the site running while you update your card on the Billing page. After 7 days, deploys and domain changes are paused. After 14
-    days, the site is suspended. If anything on an invoice looks wrong, <a href="{{ route('support.create', ['type' => 'billing_issue']) }}">open a billing
-        ticket</a>.</p>
+<h2>Card and invoices</h2>
+<p>Open <a href="{{ route('workspace.billing') }}">Usage and billing</a> in the sidebar for your card, your bill so far and your invoices, each with a link to view or download it.
+    Changing a card opens Stripe's secure page. If anything on an invoice looks wrong, <a href="{{ route('support.create', ['type' => 'billing_issue']) }}">open a billing ticket</a>.</p>

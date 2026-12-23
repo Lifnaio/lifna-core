@@ -10,11 +10,14 @@
     <dt>Redis cache</dt>
     <dd>Free. Speeds up Drupal's cache.</dd>
     <dt>Meilisearch</dt>
-    <dd>£{{ number_format(config('lifna.meilisearch.price_pence') / 100, 2) }} a month on the Live plan. A fast search server for Drupal's Search API.</dd>
+    <dd>A fast search server for Drupal's Search API.</dd>
     <dt>RabbitMQ</dt>
-    <dd>£{{ number_format(config('lifna.rabbitmq.price_pence') / 100, 2) }} a month on the Live plan. A message broker for Drupal queues and background jobs.
+    <dd>A message broker for Drupal queues and background jobs.
     </dd>
 </dl>
+<p>On your own server these cost nothing extra and use the server's memory. On the earlier per-site plan, Meilisearch is
+    £{{ number_format(config('lifna.meilisearch.price_pence') / 100, 2) }} a month and RabbitMQ
+    £{{ number_format(config('lifna.rabbitmq.price_pence') / 100, 2) }}.</p>
 <p>Choose <strong>Turn on</strong> or <strong>Turn off</strong> beside a service. Changing one restarts every environment. Turning Meilisearch off deletes its
     search indexes, and turning RabbitMQ off
     deletes any messages still queued.</p>

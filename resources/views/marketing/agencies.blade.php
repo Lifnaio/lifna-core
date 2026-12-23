@@ -42,6 +42,7 @@
     <x-marketing.section :n="1" id="servers" title="How to divide your servers"
         intro="A server can run many sites, so the first decision is which clients share one.">
         <x-marketing.compare-table :cols="['Arrangement', 'What you gain', 'What to watch']" :rows="$arrange" />
+        <x-marketing.cost-link />
         <x-marketing.prose class="mt-8" :paragraphs="[
             'Whichever you choose, every site keeps its own containers, database and private network. Client sites on one server can’t reach each other’s data.',
         ]" />

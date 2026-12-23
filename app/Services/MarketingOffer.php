@@ -31,7 +31,15 @@ class MarketingOffer
         'other_git_hosts' => 'planned',
     ];
 
+    /** Companies whose terms ask for permission before their logo appears in marketing. Remove one here once it is given. */
+    private const array NAME_ONLY = ['digitalocean', 'aws', 'google-cloud'];
+
     public function __construct(private readonly PlanCatalogue $catalogue) {}
+
+    public function mayShowLogo(?string $brand): bool
+    {
+        return $brand !== null && ! in_array($brand, self::NAME_ONLY, true);
+    }
 
     public function status(string $capability): string
     {

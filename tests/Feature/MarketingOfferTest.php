@@ -10,6 +10,7 @@ use App\Services\MarketingPages;
 dataset('cloud pages', [
     'welcome', 'pricing', 'migrate', 'marketing.how-it-works', 'marketing.drupal-cms', 'marketing.cloud', 'marketing.affordable',
     'marketing.agencies', 'marketing.providers', 'marketing.self-hosted', 'marketing.previews', 'marketing.security',
+    'marketing.commerce', 'marketing.freelancers', 'marketing.own-server',
 ]);
 
 /** @return array{title: string, description: string} */
@@ -41,11 +42,12 @@ test('every page has one heading, a social card and valid structured data', func
 
 test('no two pages share a title or a description', function (): void {
     $heads = collect(['welcome', 'pricing', 'migrate', 'marketing.how-it-works', 'marketing.drupal-cms', 'marketing.cloud', 'marketing.affordable',
-        'marketing.agencies', 'marketing.providers', 'marketing.self-hosted', 'marketing.previews', 'marketing.security'])
+        'marketing.agencies', 'marketing.providers', 'marketing.self-hosted', 'marketing.previews', 'marketing.security',
+        'marketing.commerce', 'marketing.freelancers', 'marketing.own-server'])
         ->map(fn (string $route): array => marketingHead((string) $this->get(route($route))->getContent()));
 
-    expect($heads->pluck('title')->unique())->toHaveCount(12)
-        ->and($heads->pluck('description')->unique())->toHaveCount(12);
+    expect($heads->pluck('title')->unique())->toHaveCount(15)
+        ->and($heads->pluck('description')->unique())->toHaveCount(15);
 });
 
 test('every page is in the sitemap and the footer', function (string $route): void {
@@ -146,4 +148,48 @@ test('GitLab’s logo stays off the pages until Lifna Cloud connects to GitLab',
     expect(app(MarketingOffer::class)->status('other_git_hosts'))->not->toBe('available');
 
     $this->get(route($route))->assertOk()->assertDontSee('data-brand-logo="gitlab"', false);
+})->with('cloud pages');
+
+test('the plans feed gives other sites the catalogue, with no price until prices are published', function (): void {
+    config()->set('lifna.plans.prices_confirmed', false);
+    $this->getJson('/plans.json')->assertOk()->assertJsonPath('plans.0.servers', 1)->assertJsonPath('plans.0.price_pence', null)
+        ->assertJsonMissing(['stripe_price_id'])->assertCookieMissing(config('session.cookie'));
+
+    config()->set('lifna.plans.prices_confirmed', true);
+    $this->getJson('/plans.json')->assertJsonPath('plans.0.price_pence', 1000)->assertJsonPath('plans.2.servers', 15);
+});
+
+test('the worked examples follow the plan prices', function (): void {
+    config()->set('lifna.plans.prices_confirmed', true);
+    config()->set('lifna.plans.tiers.starter.price_pence', 1100);
+
+    $this->get(route('pricing', ['provider' => 'hetzner']))->assertOk()->assertSee('Starter, £11')->assertSee('£16')->assertSee('Agency, £50')->assertSee('£110');
+    $this->get(route('pricing', ['provider' => ['x']]))->assertOk();
+});
+
+test('nobody is offered client logins or per-site hosting', function (string $route): void {
+    $text = strip_tags((string) $this->get(route($route))->getContent());
+
+    expect($text)->not->toMatch('/clients? (can )?(sign|log) in|client (access|portal)|invite (them|clients) as|by number of sites|visitor (limit|allowance)/i');
+})->with('cloud pages');
+
+test('replaced addresses lead to the page that covers them', function (): void {
+    $this->get('/drupal-hosting-for-developers')->assertStatus(301)->assertRedirect(route('marketing.freelancers'));
+    $this->get('/drupal-hosting')->assertStatus(301);
+});
+
+test('every link between marketing pages works', function (string $route): void {
+    preg_match_all('#href="(' . preg_quote(url('/'), '#') . '[^"\\#]*)#', (string) $this->get(route($route))->getContent(), $links);
+    foreach (array_unique($links[1]) as $link) {
+        $path = (string) parse_url(html_entity_decode($link), PHP_URL_PATH);
+        if (! preg_match('#^/(build|images|storage|favicon|manifest|apple)#', $path) && ! str_contains($path, '.')) {
+            expect($this->get(html_entity_decode($link))->getStatusCode())->toBeIn([200, 301, 302], $link);
+        }
+    }
+})->with('cloud pages');
+
+test('only names are used for companies that have not allowed their logo in marketing', function (string $route): void {
+    config()->set('lifna.plans.prices_confirmed', true);
+
+    expect((string) $this->get(route($route))->getContent())->not->toMatch('/data-brand-logo="(digitalocean|aws|google-cloud)"/');
 })->with('cloud pages');

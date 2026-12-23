@@ -6,6 +6,8 @@
     $largest = $catalogue->largest()?->servers ?? 0;
     $previewEnvs = config('lifna.max_preview_environments');
     $cta = $trialDays > 0 ? "Start a {$trialDays}-day trial" : 'Create an account';
+    $provider = request()->query('provider');
+    $provider = is_string($provider) ? $provider : 'own';
     $noUnits = 'No charge per website, team member or visit';
 
     $tiers = array_map(
@@ -57,6 +59,8 @@
         ['What happens when I need more servers?', $largest > 0 ? "Move up a plan at any time. The largest covers {$largest} servers; if you need more, talk to us." : 'Move up a plan at any time.'],
         ['What happens when a server is full?', 'Lifna warns you as memory or disk runs low. You can move to a bigger server, remove environments you have finished with, or put a busy site on a server of its own.'],
         ['What happens to my websites if I cancel?', 'They keep running. They are on servers you control, and Lifna never deletes a website, a backup or your server because a subscription ended.'],
+        ['Can I move an existing Drupal site, or start a new one?', 'Both. Import a Composer-based site from GitHub and send its database and files with DDEV, or start from Drupal CMS, Commerce Kickstart or plain Drupal.'],
+        ['Are backups included?', 'Taking, checking and restoring them is. Long-term or extra storage with another company is billed by that company.'],
         ['Can I run Lifna myself instead?', 'Yes. Lifna Core is open source under Apache 2.0. Running it yourself means looking after Lifna as well as your sites, and there is no simple installer yet.'],
         ['Is Lifna Pilot included?', 'Pilot is a separate product for AI-assisted development and maintenance. It works with Cloud, and Cloud works without it.'],
         ['I already pay Lifna for a site. What changes?', 'Nothing, until you choose to move. Your current price and subscription stay as they are.'],
@@ -79,7 +83,8 @@
 
     @if ($confirmed)
         <x-marketing.section id="calculator" title="What will your hosting cost?" intro="Your infrastructure. One Lifna subscription. No per-site fees." alt>
-            <x-marketing.calculator />
+            <x-marketing.calculator :provider="$provider" />
+            <x-marketing.cost-examples />
         </x-marketing.section>
     @endif
 

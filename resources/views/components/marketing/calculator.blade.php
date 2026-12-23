@@ -52,7 +52,7 @@
                         class="flex min-h-11 cursor-pointer items-center gap-2.5 rounded-control border border-line-control px-3 text-sm transition-colors hover:border-fg-subtle has-[:checked]:border-fg has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-accent">
                         <input type="radio" data-input="provider" name="calc-provider" value="{{ $key }}" @checked($key === $chosen)
                             class="h-4 w-4 border-line-control text-accent-fg focus:ring-0 focus:ring-offset-0">
-                        @if ($option['brand'])
+                        @if (app(\App\Services\MarketingOffer::class)->mayShowLogo($option['brand']))
                             <x-lifna::brand-logo :brand="$option['brand']" size="sm" />
                         @endif
                         {{ $option['label'] }}
