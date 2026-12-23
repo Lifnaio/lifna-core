@@ -9,7 +9,9 @@ use App\Models\Environment;
 use App\Models\Server;
 use App\Models\Site;
 use App\Models\SiteVisitorDay;
+use App\Models\UsageRecord;
 use App\Models\UsageSnapshot;
+use App\Services\Demo\DemoMode;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Carbon;
 
@@ -24,6 +26,11 @@ use Illuminate\Support\Carbon;
 class SiteUsageReport
 {
     public const array RANGES = [7, 30, 60, 90];
+
+    // Usage is measured hourly; a few missed runs are normal, a whole morning of them is not.
+    private const int STOPPED_AFTER_HOURS = 6;
+
+    public function __construct(private readonly BunnyCdnService $bunnyCdn) {}
 
     public static function range(mixed $days): int
     {
@@ -41,6 +48,7 @@ class SiteUsageReport
      *     storage: array{series: list<array{date: string, db_bytes: int, files_bytes: int}>, db_bytes: int|null, files_bytes: int|null, total_bytes: int|null, measured_at: CarbonImmutable|null},
      *     deployments: array{series: list<DeployDay>, total: int, success: int, failed: int, other: int, success_rate: int|null, average_seconds: int|null},
      *     server: Server|null,
+     *     problem: array{state: string, title: string, message: string}|null,
      * }
      */
     public function build(Site $site, int $days): array
@@ -61,7 +69,60 @@ class SiteUsageReport
             'storage' => $this->storage($site, $dates, $from),
             'deployments' => $this->deployments($site, $dates, $from),
             'server' => $this->server($site),
+            'problem' => $this->problem($site),
         ];
+    }
+
+    /**
+     * Why the figures are missing or out of date, so a gap is never mistaken for a quiet site.
+     *
+     * @return array{state: string, title: string, message: string}|null
+     */
+    private function problem(Site $site): ?array
+    {
+        $production = $site->productionEnvironment()->first();
+        // A demo measures nothing, and before Production is live there is nothing to measure.
+        if (DemoMode::enabled() || ! $production instanceof Environment || ! $production->hasGoneLive()) {
+            return null;
+        }
+
+        if ($site->hasBunnyCdn() && ! $this->bunnyCdn->configured()) {
+            return [
+                'state' => 'cdn-not-connected',
+                'title' => 'Traffic is not being counted',
+                'message' => "Visitors reach {$site->name} through Bunny CDN, but Lifna is not connected to Bunny, so it cannot count visitors or bandwidth. Missing figures here do not mean zero.",
+            ];
+        }
+
+        $staleBefore = now()->subHours(self::STOPPED_AFTER_HOURS);
+        $measuredAt = UsageRecord::where('site_id', $site->id)->max('recorded_at');
+        if (! is_string($measuredAt)) {
+            return [
+                'state' => 'not-started',
+                'title' => 'Usage has not been measured yet',
+                'message' => 'Lifna measures every site once an hour, but has no measurement for this one yet. Missing figures here do not mean zero.',
+            ];
+        }
+        if (Carbon::parse($measuredAt)->lt($staleBefore)) {
+            return [
+                'state' => 'stopped',
+                'title' => 'Usage measurement has stopped',
+                'message' => 'Last measured on ' . Carbon::parse($measuredAt)->format('j M Y \\a\\t H:i') . ' UTC. Lifna normally measures every hour, so anything since then is missing, not zero.',
+            ];
+        }
+
+        $countedAt = SiteVisitorDay::where('site_id', $site->id)->max('synced_at');
+        if ($site->hasBunnyCdn() && (! is_string($countedAt) || Carbon::parse($countedAt)->lt($staleBefore))) {
+            return [
+                'state' => 'cdn-failing',
+                'title' => 'Traffic is not being counted',
+                'message' => 'Lifna could not read this site\'s traffic from Bunny CDN. '
+                    . (is_string($countedAt) ? 'Visitors were last counted on ' . Carbon::parse($countedAt)->format('j M Y \\a\\t H:i') . ' UTC. ' : '')
+                    . 'Missing figures here do not mean zero.',
+            ];
+        }
+
+        return null;
     }
 
     /**
@@ -125,6 +186,8 @@ class SiteUsageReport
             ->where('recorded_at', '>=', $from->subDay())
             ->where('recorded_at', '<', $to->addDay())
             ->orderBy('recorded_at')
+            // A snapshot with no requests at all was taken while Bunny could not be read.
+            ->where(fn ($query) => $query->where('bandwidth_bytes', '>', 0)->orWhere('visits', '>', 0))
             ->get(['recorded_at', 'bandwidth_bytes']);
 
         $daily = [];
@@ -149,6 +212,8 @@ class SiteUsageReport
     {
         $snapshots = UsageSnapshot::where('site_id', $site->id)
             ->where('recorded_at', '>=', $from)
+            // A Drupal site is never 0 bytes: such a snapshot means the size could not be read.
+            ->where(fn ($query) => $query->where('db_size_bytes', '>', 0)->orWhere('files_size_bytes', '>', 0))
             ->orderBy('recorded_at')
             ->get(['recorded_at', 'db_size_bytes', 'files_size_bytes'])
             ->keyBy(fn (UsageSnapshot $snapshot): string => Carbon::parse($snapshot->recorded_at)->format('Y-m-d'));

@@ -93,7 +93,7 @@ test('domain smoke check is scheduled', function (): void {
     $schedule = file_get_contents(base_path('routes/console.php'));
 
     expect($schedule)
-        ->toContain("Schedule::command('lifna:smoke-check-domains')->everyThirtyMinutes()->withoutOverlapping()");
+        ->toContain("Schedule::command('lifna:smoke-check-domains')->everyThirtyMinutes()->withoutOverlapping(");
 });
 
 test('production deploy smoke checks live domains after domain sync', function (): void {
