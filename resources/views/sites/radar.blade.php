@@ -237,8 +237,8 @@
                         description="Successful requests, 4xx and 5xx responses for each hour." data-radar-requests />
                 @endif
 
-                <x-lifna::chart title="Response time per hour" :level="2" class="lg:col-span-2" height="h-32" :axis="true" missing="No requests"
-                    :labels="$hourLabels" :series="$responseSeries" :format="fn($ms) => $fmt((int) $ms)" :stats="array_values(
+                <x-lifna::chart title="Response time per hour" :level="2" class="lg:col-span-2" height="h-32" :axis="true"
+                    missing="No requests" :labels="$hourLabels" :series="$responseSeries" :format="fn($ms) => $fmt((int) $ms)" :stats="array_values(
                         array_filter([
                             $fastShare === null
                                 ? null
