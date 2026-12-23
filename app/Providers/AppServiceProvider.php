@@ -2,13 +2,17 @@
 
 namespace App\Providers;
 
+use App\Models\Server;
 use App\Models\User;
 use App\Services\Notifications\PushDeviceService;
 use Illuminate\Auth\Events\Login;
 use Illuminate\Auth\Events\Logout;
+use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 use Lifnaio\LifnaUi\LifnaUiServiceProvider;
 
@@ -50,6 +54,13 @@ class AppServiceProvider extends ServiceProvider
         if (\App\Services\Demo\DemoMode::enabled()) {
             \App\Services\Demo\DemoIsolation::apply();
         }
+
+        // Plain throttle:N,1 counts every route from one address together, so Pods sharing an address, or
+        // one Pod polling for jobs, used up the limit for check-ins and enrolment.
+        $podId = fn (Request $request): string => ($pod = $request->attributes->get('pod_server')) instanceof Server ? (string) $pod->id : (string) $request->ip();
+        RateLimiter::for('pod-enrol', fn (Request $request): Limit => Limit::perMinute(10)->by((string) $request->ip()));
+        RateLimiter::for('pod-heartbeat', fn (Request $request): Limit => Limit::perMinute(30)->by($podId($request)));
+        RateLimiter::for('pod-jobs', fn (Request $request): Limit => Limit::perMinute(240)->by($podId($request)));
 
         Gate::define('admin', fn (User $user): bool => $user->hasRole('admin'));
 
