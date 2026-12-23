@@ -48,6 +48,7 @@ use App\Http\Controllers\SupportTicketController;
 use App\Http\Controllers\Teams;
 use App\Http\Controllers\TwoFactorController;
 use App\Http\Controllers\WorkspaceController;
+use App\Services\MarketingPages;
 use Illuminate\Support\Facades\Route;
 
 // Marketing site — logged-in users go straight to their dashboard
@@ -58,7 +59,8 @@ Route::get('/', function () {
 
     return view('marketing.welcome');
 })->name('welcome');
-Route::redirect('/pricing', '/#pricing')->name('pricing');
+Route::get('/pricing', fn () => view('marketing.pricing'))->name('pricing');
+Route::get('/migrate', fn () => view('marketing.migrate'))->name('migrate');
 Route::get('/privacy', fn () => view('marketing.privacy'))->name('privacy');
 Route::get('/terms', fn () => view('marketing.terms'))->name('terms');
 Route::get('/dpa', fn () => view('marketing.dpa'))->name('dpa');
@@ -79,6 +81,19 @@ Route::get('/.well-known/security.txt', function () {
         '',
     ]), 200, ['Content-Type' => 'text/plain; charset=UTF-8']);
 })->name('security.txt');
+Route::get('/robots.txt', function (MarketingPages $pages) {
+    $lines = $pages->isCanonicalHost(request()->getHost())
+        ? ['User-agent: *', 'Disallow: /api/', 'Disallow: /webhooks/', '', 'Sitemap: ' . $pages->canonical('sitemap.xml')]
+        : ['User-agent: *', 'Disallow: /'];
+
+    return response(implode("\n", $lines) . "\n", 200, ['Content-Type' => 'text/plain; charset=UTF-8']);
+})->name('robots');
+// Trimmed because an XML declaration after any whitespace makes the whole sitemap invalid.
+Route::get('/sitemap.xml', fn (MarketingPages $pages) => response(
+    trim(view('marketing.sitemap', ['urls' => $pages->sitemapUrls()])->render()),
+    200,
+    ['Content-Type' => 'application/xml; charset=UTF-8'],
+))->name('sitemap');
 Route::get('/interest', [InterestRegistrationController::class, 'create'])->name('interest.create');
 Route::post('/interest', [InterestRegistrationController::class, 'store'])->middleware('throttle:10,1')->name('interest.store');
 Route::get('/interest/thanks', [InterestRegistrationController::class, 'thanks'])->name('interest.thanks');

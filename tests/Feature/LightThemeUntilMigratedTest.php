@@ -9,6 +9,8 @@ test('every full-page layout pins the light theme until Core moves onto the lifn
     $unpinned = collect(File::allFiles(resource_path('views')))
         ->filter(fn (SplFileInfo $file): bool => str_contains($file->getContents(), '<html'))
         ->reject(fn (SplFileInfo $file): bool => str_contains($file->getPathname(), 'vendor/mail'))
+        // The marketing layout is built only from lifna-ui tokens, so it follows the visitor's theme.
+        ->reject(fn (SplFileInfo $file): bool => str_ends_with($file->getPathname(), 'components/marketing/layout.blade.php'))
         ->reject(fn (SplFileInfo $file): bool => preg_match('/<html[^>]*data-theme="light"/', $file->getContents()) === 1)
         ->map(fn (SplFileInfo $file): string => $file->getRelativePathname())
         ->values()
@@ -17,7 +19,7 @@ test('every full-page layout pins the light theme until Core moves onto the lifn
     expect($unpinned)->toBe([]);
 });
 
-test('the marketing home renders with the light theme pinned', function (): void {
+test('the marketing pages follow the visitor\'s theme', function (string $route): void {
     $this->withoutVite();
-    $this->get('/')->assertOk()->assertSee('<html data-theme="light"', false);
-});
+    $this->get(route($route))->assertOk()->assertDontSee('data-theme="light"', false);
+})->with(['welcome', 'pricing', 'migrate']);
