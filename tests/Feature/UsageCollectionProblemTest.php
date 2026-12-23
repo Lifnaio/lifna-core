@@ -151,3 +151,42 @@ test('opening the usage page queues one measurement when the last is stale', fun
     $page();
     Queue::assertPushed(CollectUsageJob::class, 1);
 });
+
+test('a live install left on the mock driver never invents usage figures', function (): void {
+    config(['lifna.bunny.api_key' => null]);
+    app()->detectEnvironment(fn (): string => 'production');
+    $site = liveCdnSite(['bunny_cdn_enabled' => false]);
+
+    $record = app(UsageService::class)->collectUsage($site);
+
+    expect($record->visits)->toBe(0)
+        ->and($record->unique_visitors)->toBeNull()
+        ->and($record->bandwidth_bytes)->toBe(0)
+        ->and($record->files_size_bytes)->toBe(0);
+});
+
+test('a site on a Pod is measured for real whatever the local driver is', function (): void {
+    $site = liveCdnSite();
+    $site->environments()->update(['server_id' => App\Models\Server::factory()->create()->id]);
+    bindUsageProvisioner(['main' => 2097152]);
+    fakeBunnyTraffic();
+
+    $record = app(UsageService::class)->collectUsage($site->refresh());
+
+    expect($site->runsOnPods())->toBeTrue()
+        ->and($record->files_size_bytes)->toBe(2097152)
+        ->and($record->visits)->toBe(500);
+});
+
+test('made-up traffic left by the mock driver is cleared at the next real measurement', function (): void {
+    config(['lifna.bunny.api_key' => null]);
+    app()->detectEnvironment(fn (): string => 'production');
+    $site = liveCdnSite(['bunny_cdn_enabled' => false]);
+    UsageRecord::create(['site_id' => $site->id, 'period' => now()->format('Y-m'), 'visits' => 3747, 'unique_visitors' => 14368, 'bandwidth_bytes' => 1048576, 'recorded_at' => now()]);
+
+    $record = app(UsageService::class)->collectUsage($site);
+
+    expect($record->visits)->toBe(0)
+        ->and($record->unique_visitors)->toBeNull()
+        ->and($record->bandwidth_bytes)->toBe(0);
+});

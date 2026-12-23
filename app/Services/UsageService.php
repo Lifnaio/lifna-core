@@ -36,11 +36,7 @@ class UsageService
     {
         $period = now()->format('Y-m');
 
-        // Real provisioning → measure inside each environment's container, on whichever host runs it.
-        // Mock provisioning (tests) → fall back to deterministic mock numbers.
-        $usage = config('lifna.provisioning_driver') === 'real'
-            ? $this->measureRealUsage($site)
-            : $this->getMockUsage($site);
+        $usage = $this->isSimulated($site) ? $this->getMockUsage($site) : $this->measureRealUsage($site);
 
         // Plans are sold on visitors, never CDN requests: one page view pulls
         // dozens of assets, so requests would put every site over its allowance.
@@ -116,6 +112,19 @@ class UsageService
         );
 
         return $record;
+    }
+
+    /**
+     * Made-up numbers are for tests, demos and local work only. A live install left on the mock driver, or
+     * one whose sites run on Pods, measures for real: invented visitors must never reach a customer or a bill.
+     */
+    private function isSimulated(Site $site): bool
+    {
+        if (DemoMode::enabled()) {
+            return true;
+        }
+
+        return config('lifna.provisioning_driver') !== 'real' && ! app()->isProduction() && ! $site->runsOnPods();
     }
 
     public function isWithoutAllowances(Site $site): bool
@@ -286,6 +295,11 @@ class UsageService
         $current = $site->usageRecords()
             ->where('period', now()->format('Y-m'))
             ->first();
+        // Visitors are always added up from counted days, so a figure with no day behind it was made up while
+        // the install ran on the mock driver, and the visits and bandwidth beside it were too.
+        if ($current?->unique_visitors !== null && $this->visitorCounts->monthlyVisitors($site) === null) {
+            $current = null;
+        }
         $visits = (int) ($current?->visits ?? 0);
 
         return [
@@ -407,7 +421,7 @@ class UsageService
     /** Queues a new measurement when the last is over an hour old, so a page view keeps figures moving even if the hourly task doesn't run. */
     public function refreshIfStale(Site $site): void
     {
-        if (config('lifna.provisioning_driver') !== 'real' || DemoMode::enabled()) {
+        if ($this->isSimulated($site)) {
             return;
         }
 
@@ -433,9 +447,10 @@ class UsageService
         //   - Record > 1 hr  → queue an async refresh so this page render isn't
         //                       blocked. Next view (or the hourly cron, whichever
         //                       fires first) picks up the fresher number.
-        if (config('lifna.provisioning_driver') === 'real') {
+        if (! $this->isSimulated($site)) {
             $record = $site->currentUsage;
-            if (! $record) {
+            // A Pod answers through a job queue, which is too slow to hold a page for.
+            if (! $record && ! $site->runsOnPods()) {
                 try {
                     $this->collectUsage($site);
                     $site->load('currentUsage');
