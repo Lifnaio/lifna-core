@@ -111,12 +111,30 @@
         @if ($view === 'uptime')
             <section aria-labelledby="uptime-h" data-radar-uptime>
                 <h2 id="uptime-h" class="sr-only">Uptime</h2>
-                <x-lifna::stats class="mb-4" :items="[
-                                    ['label' => 'Status', 'value' => $uptimeValue, 'hint' => $uptimeStatus === 'up' && $uptimeSince ? 'for ' . $uptimeSince->diffForHumans(now(), \Carbon\CarbonInterface::DIFF_ABSOLUTE) : $uptimeHint],
-                                    ['label' => 'Availability', 'value' => $uptimeKnown ? rtrim(rtrim(number_format($availability['availability'], 2), '0'), '.') . '%' : 'Unknown', 'hint' => $rangeLabel],
-                                    ['label' => 'Downtime', 'value' => $uptimeKnown ? ($uptimeDowntime === 0 ? 'None' : $duration($uptimeDowntime)) : '–', 'hint' => $rangeLabel],
-                                    ['label' => 'Incidents', 'value' => (string) ($availability['incidents'] ?? '–'), 'hint' => $rangeLabel],
-                                ]" data-radar-uptime-status />
+                @php
+                    $uptimeStats = [
+                        [
+                            'label' => 'Status',
+                            'value' => $uptimeValue,
+                            'hint' =>
+                                $uptimeStatus === 'up' && $uptimeSince
+                                    ? 'for ' . $uptimeSince->diffForHumans(now(), \Carbon\CarbonInterface::DIFF_ABSOLUTE)
+                                    : $uptimeHint,
+                        ],
+                        [
+                            'label' => 'Availability',
+                            'value' => $uptimeKnown ? rtrim(rtrim(number_format($availability['availability'], 2), '0'), '.') . '%' : 'Unknown',
+                            'hint' => $rangeLabel,
+                        ],
+                        [
+                            'label' => 'Downtime',
+                            'value' => $uptimeKnown ? ($uptimeDowntime === 0 ? 'None' : $duration($uptimeDowntime)) : '–',
+                            'hint' => $rangeLabel,
+                        ],
+                        ['label' => 'Incidents', 'value' => (string) ($availability['incidents'] ?? '–'), 'hint' => $rangeLabel],
+                    ];
+                @endphp
+                <x-lifna::stats class="mb-4" :items="$uptimeStats" data-radar-uptime-status />
                 <p class="text-fg-muted">Checked every minute from outside the server. We email you if the site stops answering.</p>
                 @if ($uptimeKnown && $uptimeUnknown > 0)
                     <p class="mt-2 text-fg-muted" data-radar-uptime-coverage>
