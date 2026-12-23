@@ -16,7 +16,7 @@
                     <x-lifna::button size="sm" :variant="$isManualDeploy ? 'secondary' : 'primary'" type="submit" name="deploy_mode" value="auto"
                         aria-pressed="{{ $isManualDeploy ? 'false' : 'true' }}" :disabled="$autoButtonDisabled">On every push</x-lifna::button>
                     <x-lifna::button size="sm" :variant="$isManualDeploy ? 'primary' : 'secondary'" type="submit" name="deploy_mode" value="manual"
-                        aria-pressed="{{ $isManualDeploy ? 'true' : 'false' }}" :disabled="$manualButtonDisabled">By hand</x-lifna::button>
+                        aria-pressed="{{ $isManualDeploy ? 'true' : 'false' }}" :disabled="$manualButtonDisabled">Manual</x-lifna::button>
                 </form>
             </div>
 

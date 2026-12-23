@@ -174,7 +174,7 @@
                 @foreach ($settingsEnvironments as $listed)
                     <div class="flex items-center justify-between gap-3 py-2">
                         <dt class="min-w-0 truncate text-fg-muted">{{ $listed->label() }}</dt>
-                        <dd class="shrink-0"><x-lifna::badge :tone="$listed->isProduction() && $listed->isManualDeploy() ? 'warning' : 'neutral'">{{ $listed->isManualDeploy() ? 'By hand' : 'On every push' }}</x-lifna::badge>
+                        <dd class="shrink-0"><x-lifna::badge :tone="$listed->isProduction() && $listed->isManualDeploy() ? 'warning' : 'neutral'">{{ $listed->isManualDeploy() ? 'Manual' : 'On every push' }}</x-lifna::badge>
                         </dd>
                     </div>
                 @endforeach

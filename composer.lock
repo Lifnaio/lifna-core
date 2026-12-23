@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "a31569866eccdac33b8889b2d87f863c",
+    "content-hash": "704d378471b8a0a1925afb1d8422f0f8",
     "packages": [
         {
             "name": "aws/aws-crt-php",
@@ -2485,11 +2485,11 @@
         },
         {
             "name": "lifnaio/lifna-ui",
-            "version": "v0.4.0",
+            "version": "v0.4.2",
             "source": {
                 "type": "git",
                 "url": "https://github.com/Lifnaio/lifna-ui.git",
-                "reference": "232ef0108b5f768a97826442dc88640879695014"
+                "reference": "b62498508c691f12c4f8df69bb9530351b2efb90"
             },
             "require": {
                 "illuminate/support": "^11.0|^12.0|^13.0",
@@ -2531,7 +2531,7 @@
                 "MIT"
             ],
             "description": "Lifna's shared Blade components",
-            "time": "2026-12-23T11:53:15+00:00"
+            "time": "2026-12-23T16:25:44+00:00"
         },
         {
             "name": "minishlink/web-push",

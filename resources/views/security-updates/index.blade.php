@@ -6,11 +6,6 @@
         $shouldPoll = $auditPending || $openTasks->contains(fn($task) => $task->isInProgress());
         $canUpdate = auth()->user()?->can('update', $site) ?? false;
         $isFirstVisit = $openTasks->isEmpty() && $history->total() === 0 && $events->isEmpty();
-        $severityMix = $findings
-            ->groupBy(fn($row) => $row['finding']->normalisedSeverity())
-            ->sortByDesc(fn($rows) => $rows->first()['finding']->severityRank())
-            ->map(fn($rows, $severity) => $rows->count() . ' ' . strtolower($severityWords[$severity] ?? $severity))
-            ->implode(' · ');
         $reviewTasks = $openTasks->filter(
             fn($task) => in_array($task->state, [\App\Enums\PilotTaskState::ReadyForReview, \App\Enums\PilotTaskState::NeedsReview], true),
         );
@@ -81,7 +76,7 @@
             [
                 'label' => 'Outstanding vulnerabilities',
                 'value' => (string) $summary['advisories'],
-                'hint' => $severityMix !== '' ? $severityMix : 'found by the last audits',
+                'hint' => $packages === [] ? 'found by the last audits' : 'in ' . count($packages) . ' ' . Str::plural('package', count($packages)),
             ],
             ['label' => 'Fixes waiting for you', 'value' => (string) $summary['waiting'], 'hint' => 'tested and ready to review'],
             ['label' => 'Updates in progress', 'value' => (string) $summary['running'], 'hint' => 'being prepared and tested'],
@@ -92,81 +87,7 @@
             ],
         ];
     @endphp
-    <x-lifna::stats class="mb-6" data-security-summary :items="$securityStats" />
-
-    @if ($latestAudit || $findings->isNotEmpty())
-        <section aria-labelledby="vuln-h" class="mb-8">
-            <h2 id="vuln-h" class="mb-3 text-sm font-semibold text-fg">Outstanding vulnerabilities</h2>
-            @if ($findings->isEmpty())
-                <p class="rounded-card border border-line bg-surface p-4 text-fg-muted" data-no-findings>
-                    No known vulnerabilities in Composer or JavaScript packages at the last audit.
-                </p>
-            @else
-                <x-lifna::table caption="Outstanding vulnerabilities, most severe first" data-findings-table>
-                    <thead class="border-b border-line text-left text-xs text-fg-muted">
-                        <tr>
-                            <th scope="col" class="px-4 py-2.5 font-medium">Package</th>
-                            <th scope="col" class="px-4 py-2.5 font-medium">Severity</th>
-                            <th scope="col" class="px-4 py-2.5 font-medium">Fix</th>
-                            <th scope="col" class="px-4 py-2.5 font-medium">Progress</th>
-                            <th scope="col" class="px-4 py-2.5 font-medium"><span class="sr-only">Next step</span></th>
-                        </tr>
-                    </thead>
-                    <tbody class="divide-y divide-line">
-                        @foreach ($findings as ['finding' => $finding, 'task' => $task])
-                            @php
-                                $severity = $finding->normalisedSeverity();
-                                $needsYou =
-                                    $task && in_array($task->state, [\App\Enums\PilotTaskState::ReadyForReview, \App\Enums\PilotTaskState::NeedsReview], true);
-                                [$progressTone, $progressLabel] = match (true) {
-                                    $task === null => [
-                                        'neutral',
-                                        $site->pilot_security_updates_enabled ? 'A fix starts after the next audit' : 'Security updates are off',
-                                    ],
-                                    $task->state === \App\Enums\PilotTaskState::NeedsReview => ['danger', 'Stopped, needs someone to look'],
-                                    $task->state === \App\Enums\PilotTaskState::ReadyForReview => ['warning', 'Fix tested, waiting for your review'],
-                                    default => ['running', 'Fix being prepared: ' . strtolower($task->state->label())],
-                                };
-                            @endphp
-                            <tr class="max-sm:relative" data-finding="{{ $finding->id }}">
-                                <td data-primary class="px-4 py-3">
-                                    <span class="font-mono text-xs font-medium text-fg">{{ $finding->package }}@if ($finding->isJavaScript())
-                                            <span class="font-sans font-normal text-fg-muted">(JavaScript)</span>
-                                        @endif
-                                    </span>
-                                    <span class="mt-0.5 block text-xs text-fg-muted">
-                                        @if ($finding->advisory_url)
-                                            <x-lifna::link :href="$finding->advisory_url" :external="true" :subtle="true">{{ $finding->shortTitle() }}</x-lifna::link>
-                                        @else
-                                            {{ $finding->shortTitle() }}
-                                        @endif
-                                    </span>
-                                </td>
-                                <td data-label="Severity" class="px-4 py-3"><x-lifna::badge
-                                        :tone="$severityTones[$severity] ?? 'neutral'">{{ $severityWords[$severity] ?? ucfirst($severity) }}</x-lifna::badge></td>
-                                <td data-label="Fix" class="px-4 py-3 font-mono text-xs">
-                                    <span>{{ $finding->installed_version }}@if ($finding->fixed_version)
-                                            to {{ $finding->fixed_version }}@else<span class="font-sans text-sm text-fg-muted"> · none yet</span>
-                                        @endif
-                                    </span>
-                                </td>
-                                <td data-label="Progress" class="px-4 py-3">
-                                    <span class="flex items-center gap-1.5 text-fg-muted"><x-lifna::status-dot :tone="$progressTone"
-                                            :label="$progressLabel" />{{ $progressLabel }}</span>
-                                </td>
-                                <td class="px-4 py-3 sm:text-right">
-                                    @if ($task)
-                                        <x-lifna::button size="sm" :variant="$needsYou ? 'primary' : 'ghost'"
-                                            :href="route('security-updates.show', [$site->slug, $task])">{{ $needsYou ? 'Review' : 'View run' }}</x-lifna::button>
-                                    @endif
-                                </td>
-                            </tr>
-                        @endforeach
-                    </tbody>
-                </x-lifna::table>
-            @endif
-        </section>
-    @endif
+    <x-lifna::stats class="mb-8" data-security-summary :items="$securityStats" />
 
     @unless ($isFirstVisit)
         <section aria-labelledby="runs-h" class="mb-8">
@@ -174,89 +95,92 @@
             @if ($openTasks->isEmpty())
                 <p class="rounded-card border border-line bg-surface p-4 text-fg-muted">No updates in progress. Lifna starts a run when an audit finds an advisory.
                 </p>
-            @endif
-            <div class="space-y-3">
-                @foreach ($reviewTasks as $task)
-                    @php
-                        $stages = $task->progress();
-                        $doneCount = collect($stages)->where('status', 'done')->count();
-                        $highest = $task->highestSeverity();
-                        $testCopy = $task->environment?->status === 'active' && $task->environment->url ? $task->environment : null;
-                        $reviewUrl = $task->pull_request_url ?: $task->githubCompareUrl();
-                    @endphp
-                    <div class="rounded-card border border-line bg-surface p-4" data-pilot-open-run="{{ $task->id }}">
-                        <div class="flex flex-wrap items-start justify-between gap-3">
-                            <div class="min-w-0">
-                                <p class="font-medium text-fg">{{ $task->packageSummary() }}
-                                    @if ($highest)
-                                        <x-lifna::badge :tone="$severityTones[$highest] ?? 'neutral'">{{ $severityWords[$highest] ?? ucfirst($highest) }}</x-lifna::badge>
-                                    @endif
+            @else
+                <ul class="divide-y divide-line overflow-hidden rounded-card border border-line bg-surface shadow-surface">
+                    {{-- What waits for a person comes first. --}}
+                    @foreach ($reviewTasks->concat($runningTasks) as $task)
+                        @php
+                            $needsYou = $reviewTasks->contains($task);
+                            $reviewUrl =
+                                $task->state === \App\Enums\PilotTaskState::ReadyForReview ? ($task->pull_request_url ?: $task->githubCompareUrl()) : null;
+                            $stages = collect($task->progress());
+                            $at = $stages->search(fn($stage) => in_array($stage['status'], ['current', 'stopped'], true));
+                            $step = $at === false ? null : 'Step ' . ($at + 1) . ' of ' . $stages->count() . ': ' . lcfirst($stages[$at]['label']);
+                            [$tone, $words] = match ($task->state) {
+                                \App\Enums\PilotTaskState::ReadyForReview => ['success', 'Tested and ready for you to review'],
+                                \App\Enums\PilotTaskState::NeedsReview => ['danger', 'Stopped and needs you to look at it'],
+                                \App\Enums\PilotTaskState::Failed => ['warning', 'Last attempt failed, Lifna will try again'],
+                                default => ['running', $step ?? $task->state->label()],
+                            };
+                            $count = $task->advisoryFindings()->count();
+                        @endphp
+                        <li class="flex flex-wrap items-center justify-between gap-3 p-4" data-pilot-open-run="{{ $task->id }}">
+                            <div class="min-w-0 flex-1 basis-72">
+                                <p class="break-words font-medium text-fg">{{ $task->packageSummary() }}</p>
+                                <p class="mt-1 flex items-start gap-2 text-fg-muted" data-pilot-progress>
+                                    <x-lifna::status-dot class="mt-1.5" :tone="$tone" :label="$task->state->label()" />
+                                    <span class="min-w-0">{{ $words }}</span>
                                 </p>
-                                <p class="mt-1 text-fg-muted">
-                                    Run #{{ $task->id }} · {{ $task->advisoryFindings()->count() }}
-                                    {{ Str::plural('advisory', $task->advisoryFindings()->count()) }} · prepared {{ $task->created_at?->diffForHumans() }}.
-                                    @if ($task->state === \App\Enums\PilotTaskState::NeedsReview && $task->needsReviewReason())
-                                        {{ $task->needsReviewReason() }}
-                                    @endif
-                                </p>
+                                @if ($task->state === \App\Enums\PilotTaskState::NeedsReview && $task->needsReviewReason())
+                                    <p class="mt-1 line-clamp-2 break-words text-xs text-fg-muted">{{ $task->needsReviewReason() }}</p>
+                                @endif
+                                <p class="mt-1 text-xs text-fg-muted">Fixes {{ $count . ' ' . Str::plural('vulnerability', $count) }} · started
+                                    {{ $task->created_at?->diffForHumans() }}</p>
                             </div>
-                            <div class="flex flex-wrap gap-2">
+                            <div class="flex flex-wrap items-center gap-2">
+                                <x-pilot.run-actions :site="$site" :task="$task" rerunVariant="secondary" />
+                                <x-lifna::button size="sm" :variant="$reviewUrl === null && $needsYou ? 'primary' : 'secondary'" :href="route('security-updates.show', [$site->slug, $task])">{{ 'View run #' . $task->id }}</x-lifna::button>
                                 @if ($reviewUrl)
-                                    <x-lifna::button :icon="$task->pull_request_url ? 'lucide:git-pull-request' : 'lucide:git-compare'" :href="$reviewUrl" target="_blank"
+                                    <x-lifna::button size="sm" :href="$reviewUrl" :icon="$task->pull_request_url ? 'lucide:git-pull-request' : 'lucide:git-compare'" target="_blank"
                                         rel="noopener">{{ $task->pull_request_url ? 'Review pull request' : 'Compare changes' }}</x-lifna::button>
                                 @endif
-                                @if ($testCopy)
-                                    <x-lifna::button variant="secondary" icon="lucide:external-link" :href="$testCopy->url" target="_blank" rel="noopener">Open the test
-                                        copy</x-lifna::button>
-                                @endif
-                                <x-lifna::button variant="secondary" :href="route('security-updates.show', [$site->slug, $task])">View run #{{ $task->id }}</x-lifna::button>
                             </div>
-                        </div>
-                        <div class="mt-4 border-t border-line pt-4" data-pilot-progress>
-                            <x-lifna::progress :label="$doneCount . ' of ' . count($stages) . ' steps done'" :value="$doneCount" :max="count($stages)" :showValue="false" class="mb-4" />
-                            <x-lifna::timeline label="What Lifna did">
-                                @foreach ($stages as $stage)
-                                    <x-lifna::timeline-item :title="$stage['label']" :status="['done' => 'done', 'current' => 'current', 'stopped' => 'failed'][$stage['status']] ?? 'pending'" :time="$stage['at']?->diffForHumans()" :last="$loop->last" />
-                                @endforeach
-                            </x-lifna::timeline>
-                        </div>
-                        <x-pilot.run-actions class="mt-4 border-t border-line pt-4" :site="$site" :task="$task" />
-                    </div>
-                @endforeach
-                @foreach ($runningTasks as $task)
-                    @php
-                        $stages = collect($task->progress());
-                        $current = $stages->search(fn($stage) => in_array($stage['status'], ['current', 'stopped'], true));
-                        $currentStage = $current === false ? null : $stages[$current];
-                    @endphp
-                    <div class="flex flex-wrap items-center justify-between gap-3 rounded-card border border-line bg-surface p-4"
-                        data-pilot-open-run="{{ $task->id }}">
-                        <div class="min-w-0">
-                            <p class="font-medium text-fg">{{ $task->packageSummary() }}
-                                @if ($task->highestSeverity())
-                                    <x-lifna::badge
-                                        :tone="$severityTones[$task->highestSeverity()] ?? 'neutral'">{{ $severityWords[$task->highestSeverity()] ?? ucfirst($task->highestSeverity()) }}</x-lifna::badge>
-                                @endif
-                            </p>
-                            <p class="mt-1 flex items-center gap-1.5 text-fg-muted" data-pilot-progress>
-                                <x-lifna::status-dot :tone="$task->isInProgress() ? 'running' : 'neutral'" :label="$task->state->label()" />
-                                @if ($currentStage)
-                                    Step {{ $current + 1 }} of {{ $stages->count() }}: {{ $currentStage['label'] }}.
-                                @else
-                                    {{ $task->state->label() }}.
-                                @endif
-                                Started {{ $task->created_at?->diffForHumans() }}.
-                            </p>
-                        </div>
-                        <div class="flex flex-wrap items-center gap-2">
-                            <x-pilot.run-actions :site="$site" :task="$task" />
-                            <x-lifna::button size="sm" variant="ghost" :href="route('security-updates.show', [$site->slug, $task])">View run #{{ $task->id }}</x-lifna::button>
-                        </div>
-                    </div>
-                @endforeach
-            </div>
+                        </li>
+                    @endforeach
+                </ul>
+            @endif
         </section>
     @endunless
+
+    @if ($latestAudit || $findings->isNotEmpty())
+        @php
+            $tasksByFinding = $findings->mapWithKeys(fn($row) => [$row['finding']->id => $row['task']]);
+            $packageStatus = function (array $row) use ($tasksByFinding, $site): array {
+                $task = $tasksByFinding[$row['findings']->first()->id] ?? null;
+                if ($task === null) {
+                    return match (true) {
+                        !$site->pilot_security_updates_enabled => ['neutral', 'Security updates are off', null],
+                        $row['fixed'] === null => ['neutral', 'Waiting for a fix to be published', null],
+                        default => ['neutral', 'A fix starts after the next audit', null],
+                    };
+                }
+                [$tone, $words] = match ($task->state) {
+                    \App\Enums\PilotTaskState::NeedsReview => ['danger', 'Stopped, needs you'],
+                    \App\Enums\PilotTaskState::ReadyForReview => ['warning', 'Ready to review'],
+                    \App\Enums\PilotTaskState::Failed => ['warning', 'Trying again'],
+                    default => ['running', 'Fix being prepared'],
+                };
+
+                return [$tone, $words . ' in run #' . $task->id, route('security-updates.show', [$site->slug, $task])];
+            };
+        @endphp
+        <section aria-labelledby="vuln-h" class="mb-8">
+            <div class="mb-3 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+                <h2 id="vuln-h" class="text-sm font-semibold text-fg">Packages to update</h2>
+                @if ($severityMix !== '')
+                    <p class="text-xs text-fg-muted">{{ $severityMix }}</p>
+                @endif
+            </div>
+            @if ($packages === [])
+                <p class="rounded-card border border-line bg-surface p-4 text-fg-muted" data-no-findings>
+                    No known vulnerabilities in Composer or JavaScript packages at the last audit.
+                </p>
+            @else
+                <x-security.packages :rows="$packages" :status="$packageStatus" caption="Packages with known vulnerabilities, most severe first"
+                    data-findings-table />
+            @endif
+        </section>
+    @endif
 
     @if ($isFirstVisit)
         <section aria-labelledby="how-h" class="mb-8" data-pilot-how-it-works>
@@ -270,103 +194,107 @@
                 @endforeach
             </ol>
         </section>
-    @else
-        <section aria-labelledby="hist-h" class="mb-8">
-            <h2 id="hist-h" class="mb-3 text-sm font-semibold text-fg">Security history</h2>
-            @if ($historyEvents->isEmpty())
-                <p class="rounded-card border border-line bg-surface p-4 text-fg-muted">No security update activity yet.</p>
-            @else
-                <x-lifna::table caption="Audits, update runs and setting changes, newest first" data-security-history>
-                    <thead class="border-b border-line text-left text-xs text-fg-muted">
-                        <tr>
-                            <th scope="col" class="px-4 py-2.5 font-medium">What happened</th>
-                            <th scope="col" class="px-4 py-2.5 font-medium">Result</th>
-                            <th scope="col" class="px-4 py-2.5 font-medium">When</th>
-                            <th scope="col" class="px-4 py-2.5 font-medium">Run</th>
-                        </tr>
-                    </thead>
-                    <tbody class="divide-y divide-line">
-                        @foreach ($historyEvents as $event)
-                            @php
-                                $tone = match (true) {
-                                    $event->type === 'audit_failed', in_array($event->status, ['failed', 'needs_review'], true) => 'danger',
-                                    in_array($event->type, ['audit_completed', 'javascript_audit_completed'], true) && $event->status === 'secure' => 'success',
-                                    in_array($event->type, ['audit_completed', 'javascript_audit_completed', 'advisory_detected'], true) => 'warning',
-                                    in_array($event->status, ['ready_for_review', 'resolved'], true) => 'success',
-                                    in_array($event->type, ['audit_queued', 'audit_started'], true) => 'running',
-                                    default => 'neutral',
-                                };
-                                $result = $event->status ? str($event->status)->replace('_', ' ')->ucfirst()->toString() : 'Recorded';
-                                $firstLine = trim(strtok($event->message, "\n") ?: $event->message);
-                                $headline = Str::limit($firstLine, 120);
-                                $reason = is_array($event->metadata) && is_string($event->metadata['reason'] ?? null) ? $event->metadata['reason'] : null;
-                                $details = $headline !== trim($event->message) ? $event->message : $reason;
-                            @endphp
-                            <tr data-pilot-event="{{ $event->type }}">
-                                <td data-primary class="px-4 py-3 text-fg">
-                                    <span class="break-words">{{ $headline }}</span>
-                                    @if ($details)
-                                        <details class="group mt-1">
-                                            <summary class="cursor-pointer list-none text-xs font-medium text-accent-fg [&::-webkit-details-marker]:hidden">
-                                                <span class="group-open:hidden">Show details</span><span class="hidden group-open:inline">Hide details</span>
-                                            </summary>
-                                            <x-lifna::log-viewer :log="(string) $details" source="Details" filename="security-run.log" max-height="max-h-64"
-                                                :expandable="false" class="mt-2" />
-                                        </details>
-                                    @endif
-                                </td>
-                                <td data-label="Result" class="px-4 py-3"><span class="flex items-center gap-1.5 text-fg-muted"><x-lifna::status-dot
-                                            :tone="$tone" :label="$result" />{{ $result }}</span></td>
-                                <td data-label="When" class="whitespace-nowrap px-4 py-3 text-fg-muted">{{ $event->created_at->diffForHumans() }}</td>
-                                <td data-label="Run" class="px-4 py-3">
-                                    @if ($event->pilot_task_id)
-                                        <x-lifna::link :href="route('security-updates.show', [$site->slug, $event->pilot_task_id])">#{{ $event->pilot_task_id }}</x-lifna::link>
-                                    @else
-                                        <span class="text-fg-muted">None</span>
-                                    @endif
-                                </td>
-                            </tr>
-                        @endforeach
-                    </tbody>
-                </x-lifna::table>
-            @endif
-        </section>
-
-        @if ($history->total() > 0)
-            <section aria-labelledby="done-h" class="mb-8" id="history" data-pilot-history>
-                <h2 id="done-h" class="mb-3 text-sm font-semibold text-fg">Finished update runs</h2>
-                <x-lifna::table caption="{{ $history->total() . ' merged, cancelled or superseded ' . Str::plural('run', $history->total()) }}">
-                    <thead class="border-b border-line text-left text-xs text-fg-muted">
-                        <tr>
-                            <th scope="col" class="px-4 py-2.5 font-medium">Update</th>
-                            <th scope="col" class="px-4 py-2.5 font-medium">Result</th>
-                            <th scope="col" class="px-4 py-2.5 font-medium">When</th>
-                        </tr>
-                    </thead>
-                    <tbody class="divide-y divide-line">
-                        @foreach ($history as $task)
-                            <tr>
-                                <td data-primary class="px-4 py-3">
-                                    <a class="font-medium text-fg hover:underline"
-                                        href="{{ route('security-updates.show', [$site->slug, $task]) }}">{{ $task->packageSummary() }}</a>
-                                    <span class="mt-0.5 block text-xs text-fg-muted">Run #{{ $task->id }} · {{ $task->advisoryFindings()->count() }}
-                                        {{ Str::plural('advisory', $task->advisoryFindings()->count()) }}</span>
-                                </td>
-                                <td data-label="Result" class="px-4 py-3"><x-lifna::badge :tone="$task->state->tone()">{{ $task->state->label() }}</x-lifna::badge>
-                                </td>
-                                <td data-label="When" class="px-4 py-3 text-fg-muted">{{ $task->updated_at?->format('j M Y') }}</td>
-                            </tr>
-                        @endforeach
-                    </tbody>
-                </x-lifna::table>
-                @if ($history->hasPages())
-                    <div class="mt-3">{{ $history->fragment('history')->links() }}</div>
-                @endif
-            </section>
-        @endif
     @endif
 
-    @include('security-updates._dependency-checks')
+    <div class="space-y-3">
+        @include('security-updates._dependency-checks')
+
+        @unless ($isFirstVisit)
+            <x-lifna::disclosure title="Security history" :level="2" :summary="$historyEvents->isEmpty() ? 'Nothing yet' : 'Last activity ' . $historyEvents->first()->created_at->diffForHumans()">
+                @if ($historyEvents->isEmpty())
+                    <p class="p-4 text-fg-muted">No security update activity yet.</p>
+                @else
+                    <x-lifna::table caption="Audits, update runs and setting changes, newest first" class="!rounded-none !border-0 !shadow-none"
+                        data-security-history>
+                        <thead class="border-b border-line text-left text-xs text-fg-muted">
+                            <tr>
+                                <th scope="col" class="px-4 py-2.5 font-medium">What happened</th>
+                                <th scope="col" class="px-4 py-2.5 font-medium">Result</th>
+                                <th scope="col" class="px-4 py-2.5 font-medium">When</th>
+                                <th scope="col" class="px-4 py-2.5 font-medium">Run</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-line">
+                            @foreach ($historyEvents as $event)
+                                @php
+                                    $tone = match (true) {
+                                        $event->type === 'audit_failed', in_array($event->status, ['failed', 'needs_review'], true) => 'danger',
+                                        in_array($event->type, ['audit_completed', 'javascript_audit_completed'], true) && $event->status === 'secure'
+                                            => 'success',
+                                        in_array($event->type, ['audit_completed', 'javascript_audit_completed', 'advisory_detected'], true) => 'warning',
+                                        in_array($event->status, ['ready_for_review', 'resolved'], true) => 'success',
+                                        in_array($event->type, ['audit_queued', 'audit_started'], true) => 'running',
+                                        default => 'neutral',
+                                    };
+                                    $result = $event->status ? str($event->status)->replace('_', ' ')->ucfirst()->toString() : 'Recorded';
+                                    $firstLine = trim(strtok($event->message, "\n") ?: $event->message);
+                                    $headline = Str::limit($firstLine, 120);
+                                    $reason = is_array($event->metadata) && is_string($event->metadata['reason'] ?? null) ? $event->metadata['reason'] : null;
+                                    $details = $headline !== trim($event->message) ? $event->message : $reason;
+                                @endphp
+                                <tr data-pilot-event="{{ $event->type }}">
+                                    <td data-primary class="px-4 py-3 text-fg">
+                                        <span class="break-words">{{ $headline }}</span>
+                                        @if ($details)
+                                            <details class="group mt-1">
+                                                <summary class="cursor-pointer list-none text-xs font-medium text-accent-fg [&::-webkit-details-marker]:hidden">
+                                                    <span class="group-open:hidden">Show details</span><span class="hidden group-open:inline">Hide details</span>
+                                                </summary>
+                                                <x-lifna::log-viewer :log="(string) $details" source="Details" filename="security-run.log" max-height="max-h-64"
+                                                    :expandable="false" class="mt-2" />
+                                            </details>
+                                        @endif
+                                    </td>
+                                    <td data-label="Result" class="px-4 py-3"><span class="flex items-center gap-1.5 text-fg-muted"><x-lifna::status-dot
+                                                :tone="$tone" :label="$result" />{{ $result }}</span></td>
+                                    <td data-label="When" class="whitespace-nowrap px-4 py-3 text-fg-muted">{{ $event->created_at->diffForHumans() }}</td>
+                                    <td data-label="Run" class="px-4 py-3">
+                                        @if ($event->pilot_task_id)
+                                            <x-lifna::link :href="route('security-updates.show', [$site->slug, $event->pilot_task_id])">#{{ $event->pilot_task_id }}</x-lifna::link>
+                                        @else
+                                            <span class="text-fg-muted">None</span>
+                                        @endif
+                                    </td>
+                                </tr>
+                            @endforeach
+                        </tbody>
+                    </x-lifna::table>
+                @endif
+            </x-lifna::disclosure>
+
+            @if ($history->total() > 0)
+                <x-lifna::disclosure title="Finished update runs" :level="2" id="history" :open="request()->has('history')" data-pilot-history :summary="$history->total() . ' merged, cancelled or superseded ' . Str::plural('run', $history->total())">
+                    <x-lifna::table caption="Finished update runs, newest first" class="!rounded-none !border-0 !shadow-none">
+                        <thead class="border-b border-line text-left text-xs text-fg-muted">
+                            <tr>
+                                <th scope="col" class="px-4 py-2.5 font-medium">Update</th>
+                                <th scope="col" class="px-4 py-2.5 font-medium">Result</th>
+                                <th scope="col" class="px-4 py-2.5 font-medium">When</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-line">
+                            @foreach ($history as $task)
+                                <tr>
+                                    <td data-primary class="px-4 py-3">
+                                        <a class="font-medium text-fg hover:underline"
+                                            href="{{ route('security-updates.show', [$site->slug, $task]) }}">{{ $task->packageSummary() }}</a>
+                                        <span class="mt-0.5 block text-xs text-fg-muted">Run #{{ $task->id }} · {{ $task->advisoryFindings()->count() }}
+                                            {{ Str::plural('advisory', $task->advisoryFindings()->count()) }}</span>
+                                    </td>
+                                    <td data-label="Result" class="px-4 py-3"><x-lifna::badge :tone="$task->state->tone()">{{ $task->state->label() }}</x-lifna::badge>
+                                    </td>
+                                    <td data-label="When" class="px-4 py-3 text-fg-muted">{{ $task->updated_at?->format('j M Y') }}</td>
+                                </tr>
+                            @endforeach
+                        </tbody>
+                    </x-lifna::table>
+                    @if ($history->hasPages())
+                        <div class="border-t border-line p-4">{{ $history->fragment('history')->links() }}</div>
+                    @endif
+                </x-lifna::disclosure>
+            @endif
+        @endunless
+    </div>
 
     @if ($canUpdate)
         <p class="mt-6 text-fg-muted">Security updates are part of Lifna Cloud and need nothing else. <x-lifna::link :href="route('sites.settings', $site->slug) . '#security-updates'">Change how updates are
