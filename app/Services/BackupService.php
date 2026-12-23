@@ -79,7 +79,7 @@ class BackupService
         $action?->progress(10, "Creating {$backup->type} backup for {$env->name}...");
 
         try {
-            $this->performBackup($backup, $site, $env);
+            app(OperationHeartbeat::class)->during($backup, fn () => $this->performBackup($backup, $site, $env));
             $action?->succeed("Backup #{$backup->id} completed.");
         } catch (\Throwable $e) {
             $backup->update([
@@ -210,6 +210,20 @@ class BackupService
             return;
         }
         $backup->update(['status' => 'failed', 'notes' => Str::limit($reason, 250), 'failure_reason' => $reason]);
+    }
+
+    /** Closes a backup whose worker is gone. Backups only read the site, so nothing on it needs checking. */
+    public function recordInterruption(Backup $backup): void
+    {
+        $reason = 'The backup was interrupted, most likely because Lifna itself was being updated. Nothing on the site was changed. Take the backup again.';
+        $this->markAbandoned($backup, $reason);
+        $backup->update(['heartbeat_at' => null]);
+
+        Action::where('type', 'backup')->where('environment_id', $backup->environment_id)
+            ->where('metadata->backup_id', $backup->id)
+            ->whereIn('status', ['pending', 'running'])
+            ->get()
+            ->each(fn (Action $action) => $action->fail($reason));
     }
 
     public function failureReason(\Throwable $e): string

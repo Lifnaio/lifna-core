@@ -3,11 +3,15 @@
 namespace App\Console\Commands;
 
 use App\Models\Action;
+use App\Models\Backup;
 use App\Models\Deployment;
 use App\Models\Environment;
+use App\Models\PilotTask;
 use App\Models\ShellSession;
-use App\Services\DeployHeartbeat;
+use App\Services\BackupService;
 use App\Services\DeploymentService;
+use App\Services\OperationHeartbeat;
+use App\Services\PilotSecurityService;
 use App\Services\ShellSessionLifecycleService;
 use Illuminate\Console\Command;
 
@@ -22,7 +26,7 @@ class SweepStaleActionsCommand extends Command
 
     protected $description = 'Mark stuck pending/running actions as failed and unblock their environments';
 
-    public function handle(ShellSessionLifecycleService $shellSessions, DeploymentService $deployments): int
+    public function handle(ShellSessionLifecycleService $shellSessions, DeploymentService $deployments, BackupService $backups, PilotSecurityService $pilot): int
     {
         $minutes = (int) $this->option('minutes');
         $expiredShells = $shellSessions->expireUnconnected();
@@ -31,11 +35,28 @@ class SweepStaleActionsCommand extends Command
         }
 
         $interrupted = Action::where('type', 'deploy')->where('status', 'running')
-            ->where('heartbeat_at', '<', now()->subSeconds(DeployHeartbeat::STALE_AFTER_SECONDS))
+            ->where('heartbeat_at', '<', now()->subSeconds(OperationHeartbeat::STALE_AFTER_SECONDS))
             ->get();
         foreach ($interrupted as $action) {
             $deployments->recordInterruption($action, 'The deploy was interrupted, most likely because Lifna itself was being updated.');
             $this->line("  closed interrupted deploy #{$action->id}");
+        }
+
+        $staleHeartbeat = now()->subSeconds(OperationHeartbeat::STALE_AFTER_SECONDS);
+        // A backup away from a Pod has no heartbeat, so it gets the longer wait.
+        $abandoned = Backup::where('status', 'running')
+            ->where(fn ($query) => $query->where('heartbeat_at', '<', $staleHeartbeat)
+                ->orWhere(fn ($query) => $query->whereNull('heartbeat_at')->where('updated_at', '<', now()->subMinutes($minutes))))
+            ->get();
+        foreach ($abandoned as $backup) {
+            $backups->recordInterruption($backup);
+            $this->line("  closed interrupted backup #{$backup->id}");
+        }
+
+        foreach (PilotTask::where('heartbeat_at', '<', $staleHeartbeat)->get() as $task) {
+            if ($pilot->resumeInterrupted($task)) {
+                $this->line("  resumed security update run #{$task->id}");
+            }
         }
 
         // Rows whose deploy was closed without them would say "Deploying" for good.
