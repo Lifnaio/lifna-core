@@ -13,6 +13,7 @@ use App\Services\EndOfLifeService;
 use App\Services\PilotEnvironmentService;
 use App\Services\PilotSecurityService;
 use App\Services\PilotSecurityStatus;
+use App\Services\SecurityPackageSummary;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -20,7 +21,7 @@ use Illuminate\View\View;
 
 class SecurityUpdateController extends Controller
 {
-    public function index(Request $request, string $slug, PilotSecurityStatus $statuses, EndOfLifeService $endOfLife, PilotSecurityService $pilot): View|JsonResponse
+    public function index(Request $request, string $slug, PilotSecurityStatus $statuses, EndOfLifeService $endOfLife, PilotSecurityService $pilot, SecurityPackageSummary $packages): View|JsonResponse
     {
         $site = $this->site($slug);
         $closed = [PilotTaskState::Cancelled, PilotTaskState::Superseded, PilotTaskState::Resolved];
@@ -56,6 +57,11 @@ class SecurityUpdateController extends Controller
             'events' => $events,
             'javascriptAudit' => $javascriptAudit,
             'findings' => $findings,
+            'packages' => $packages->rows(
+                $findings->pluck('finding'),
+                $findings->mapWithKeys(fn (array $row): array => [$row['finding']->id => $row['task']?->id])->all(),
+            ),
+            'severityMix' => $packages->mix($findings->pluck('finding')),
             'runtimes' => $runtimes,
             'summary' => [
                 'advisories' => $site->securityFindings()->where('status', 'actionable')->count(),
@@ -66,7 +72,7 @@ class SecurityUpdateController extends Controller
         ]);
     }
 
-    public function show(Request $request, string $slug, PilotTask $task): View|JsonResponse
+    public function show(Request $request, SecurityPackageSummary $packages, string $slug, PilotTask $task): View|JsonResponse
     {
         $site = $this->site($slug);
         abort_unless($task->site_id === $site->id, 404);
@@ -81,7 +87,14 @@ class SecurityUpdateController extends Controller
             ]);
         }
 
-        return view('security-updates.show', ['site' => $site, 'task' => $task->load(['finding', 'findings', 'environment', 'validations', 'events'])]);
+        $task->load(['finding', 'findings', 'environment', 'validations', 'events']);
+
+        return view('security-updates.show', [
+            'site' => $site,
+            'task' => $task,
+            'packages' => $packages->rows($task->advisoryFindings()),
+            'severityMix' => $packages->mix($task->advisoryFindings()),
+        ]);
     }
 
     public function checkNow(string $slug): RedirectResponse

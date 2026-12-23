@@ -1406,8 +1406,8 @@ test('run page leads with review actions and groups advisories by package', func
         ->and(strpos($html, 'data-pilot-package="twig/twig"'))->toBeLessThan(strpos($html, 'data-pilot-package="drupal/core"'))
         ->and($html)->toContain('3 advisories in 2 packages')
         ->and($html)->toContain('1 of 1 passed')
-        ->and($html)->toMatch('/<details class="group" data-pilot-code-changes>/')
-        ->and($html)->toMatch('/data-pilot-config-changes\s+open/');
+        ->and($html)->toMatch('/<details(?![^>]*\sopen\b)[^>]*data-pilot-code-changes/')
+        ->and($html)->toMatch('/<details[^>]*\sopen\b[^>]*data-pilot-config-changes/');
 });
 
 test('covered advisory events are reworded so a run does not point at itself', function (): void {
@@ -1453,4 +1453,48 @@ test('an audit job that crashes still leaves a failed audit the customer can see
     expect($audit->status)->toBe('failed')
         ->and($audit->failure)->toContain('Pod job timed out')
         ->and($site->pilotEvents()->where('type', 'audit_failed')->exists())->toBeTrue();
+});
+
+test('a failed attempt says why and that Lifna will try again, and nothing on the page still looks busy', function (): void {
+    [$user, $site] = pilotSecurityOwner();
+    $task = pilotSecurityTask($site);
+    $task->transitionTo(PilotTaskState::Planning, 'Planning.');
+    $task->transitionTo(PilotTaskState::BranchCreated, 'Branch created.');
+    $task->transitionTo(PilotTaskState::UpdateApplied, 'Update started.');
+    $task->forceFill(['repair_attempts' => 1])->save();
+    $task->transitionTo(PilotTaskState::Failed, 'Production data sync failed: no database yet.');
+
+    expect(collect($task->refresh()->progress())->pluck('status', 'key')->all())
+        ->toBe(['queued' => 'done', 'branch' => 'done', 'preview' => 'stopped', 'validation' => 'pending', 'ci' => 'pending', 'done' => 'pending']);
+
+    $this->actingAs($user)->get(route('security-updates.show', [$site->slug, $task]))
+        ->assertOk()
+        ->assertSeeInOrder(['The last attempt failed', 'Lifna will try again by itself. 1 of ' . PilotTask::MAX_REPAIR_ATTEMPTS . ' attempts used.', 'Stopped at step 3 of 6', 'Why it stopped', 'Production data sync failed: no database yet.'])
+        ->assertSee('data-pilot-stage="stopped"', false)
+        ->assertDontSee('data-state="current"', false);
+
+    $this->actingAs($user)->get(route('security-updates.index', $site->slug))
+        ->assertOk()
+        ->assertSee('Last attempt failed, Lifna will try again');
+});
+
+test('the security page lists each package once with its vulnerabilities folded inside', function (): void {
+    [$user, $site] = pilotSecurityOwner();
+    $task = pilotSecurityTask($site);
+    foreach (['GHSA-1' => 'medium', 'GHSA-2' => 'critical', 'GHSA-3' => 'high'] as $advisory => $severity) {
+        SecurityFinding::create([
+            'site_id' => $site->id, 'security_audit_id' => $task->finding->security_audit_id, 'package' => 'twig/twig', 'advisory_id' => $advisory,
+            'severity' => $severity, 'installed_version' => '3.0.0', 'fixed_version' => '3.0.1', 'status' => 'actionable', 'detected_at' => now(),
+        ]);
+    }
+
+    $html = (string) $this->actingAs($user)->get(route('security-updates.index', $site->slug))->assertOk()
+        ->assertSee('in 2 packages')
+        ->assertSee('Fix being prepared in run #' . $task->id)
+        ->assertSee('A fix starts after the next audit')
+        ->getContent();
+
+    expect(substr_count($html, 'data-pilot-package="twig/twig"'))->toBe(1)
+        ->and($html)->toContain('3 vulnerabilities: 1 critical · 1 high · 1 moderate')
+        ->and(strpos($html, 'data-pilot-package="twig/twig"'))->toBeLessThan(strpos($html, 'data-pilot-package="drupal/core"'));
 });

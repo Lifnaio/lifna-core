@@ -115,7 +115,7 @@ class PilotTask extends Model
         };
 
         $reached = $stageOf($this->state->value);
-        $stopped = $reached === null && $this->state !== PilotTaskState::Failed;
+        $stopped = $reached === null;
         if ($reached === null) {
             $reached = 0;
             foreach ($changes as $change) {
