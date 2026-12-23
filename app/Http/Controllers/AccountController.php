@@ -3,9 +3,11 @@
 namespace App\Http\Controllers;
 
 use App\Models\McpGrant;
+use App\Models\PushDevice;
 use App\Models\User;
 use App\Services\DeletionService;
 use App\Services\Mcp\McpOAuthService;
+use App\Services\Notifications\NotificationPreferences;
 use App\Services\PasswordPolicy;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -34,9 +36,12 @@ class AccountController extends Controller
         $mcpGrants = $user->mcpGrants()->active()->with('client')->latest('last_used_at')->get();
 
         $tab = $request->query('tab');
-        $tab = in_array($tab, ['profile', 'security', 'connected', 'privacy'], true) ? $tab : 'profile';
+        $tab = in_array($tab, ['profile', 'security', 'notifications', 'connected', 'privacy'], true) ? $tab : 'profile';
 
-        return view('account.index', ['user' => $user, 'cliTokens' => $cliTokens, 'mcpGrants' => $mcpGrants, 'tab' => $tab]);
+        return view('account.index', [
+            'user' => $user, 'cliTokens' => $cliTokens, 'mcpGrants' => $mcpGrants, 'tab' => $tab,
+            'notifications' => $tab === 'notifications' ? app(NotificationPreferences::class)->page($request, $user) : null,
+        ]);
     }
 
     public function revokeMcpGrant(Request $request, McpGrant $grant, McpOAuthService $oauth): RedirectResponse
@@ -85,6 +90,7 @@ class AccountController extends Controller
         ]);
 
         $deletionRequest = $deletionService->requestAccountDeletion($request->user(), $validated['reason'] ?? null);
+        PushDevice::query()->where('user_id', $request->user()?->getKey())->delete();
         Auth::logout();
         $request->session()->invalidate();
         $request->session()->regenerateToken();
