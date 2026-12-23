@@ -23,7 +23,9 @@ class AdminSiteController extends Controller
     {
         $search = mb_substr(trim($request->string('q')->toString()), 0, 100);
         $health = $request->string('health')->toString();
-        $problem = fn ($query) => $query->where(fn ($inner) => $inner->where('status', 'failed')->orWhere('health_ok', false));
+        // A paused environment is switched off on purpose, so not answering is not a fault.
+        $problem = fn ($query) => $query->where('status', '!=', 'paused')
+            ->where(fn ($inner) => $inner->where('status', 'failed')->orWhere('health_ok', false));
 
         $sites = Site::with(['user', 'agency'])
             ->when($search !== '', fn ($query) => $query->where(fn ($inner) => $inner
@@ -43,10 +45,8 @@ class AdminSiteController extends Controller
                 'environments as healthy_environments_count' => fn ($query) => $query
                     ->where('status', 'active')
                     ->where('health_ok', true),
-                'environments as unhealthy_environments_count' => fn ($query) => $query
-                    ->where(fn ($inner) => $inner
-                        ->where('status', 'failed')
-                        ->orWhere('health_ok', false)),
+                'environments as running_environments_count' => fn ($query) => $query->where('status', '!=', 'paused'),
+                'environments as unhealthy_environments_count' => $problem,
             ])
             ->latest()
             ->paginate(25)
@@ -56,10 +56,7 @@ class AdminSiteController extends Controller
         $stats = [
             'total_sites' => Site::count(),
             'active_sites' => Site::where('status', 'active')->count(),
-            'unhealthy_environments' => Environment::where(fn ($query) => $query
-                ->where('status', 'failed')
-                ->orWhere('health_ok', false))
-                ->count(),
+            'unhealthy_environments' => $problem(Environment::query())->count(),
             'over_limit_sites' => UsageRecord::where('period', $period)
                 ->where('over_limit', true)
                 ->count(),

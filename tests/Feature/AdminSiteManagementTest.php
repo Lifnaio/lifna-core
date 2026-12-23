@@ -219,3 +219,14 @@ test('non admins cannot make a site free', function (): void {
 
     expect($site->fresh()->billing_status)->toBe('active');
 });
+
+test('a paused preview does not make a site look unhealthy, and bunny requests are not called page views', function (): void {
+    $site = Site::factory()->create(['bunny_cdn_enabled' => true, 'bunny_pull_zone_id' => 5]);
+    Environment::factory()->for($site)->create(['type' => 'production', 'status' => 'active', 'health_ok' => true, 'last_deploy_at' => now()]);
+    Environment::factory()->for($site)->create(['type' => 'update', 'slug' => 'security-10', 'status' => 'paused', 'health_ok' => false, 'health_message' => 'Inactive. Start manually to preview this update.']);
+    App\Models\UsageRecord::create(['site_id' => $site->id, 'period' => now()->format('Y-m'), 'visits' => 900, 'unique_visitors' => 40, 'recorded_at' => now()->subMinutes(20)]);
+
+    $this->actingAs(adminSiteManager())->get(route('admin.sites', ['health' => 'healthy']))->assertOk()
+        ->assertSee('1/1 healthy')->assertDontSee('Inactive. Start manually')
+        ->assertSee('900 CDN requests')->assertSee('Measured 20 minutes ago');
+});

@@ -56,7 +56,11 @@
                         $usage = $site->currentUsage;
                         $storageBytes = (int) (($usage?->db_size_bytes ?? 0) + ($usage?->files_size_bytes ?? 0));
                         $latestHealthCheck = $site->environments->pluck('last_health_check_at')->filter()->sortDesc()->first();
-                        $problemEnv = $site->environments->first(fn($env) => $env->status === 'failed' || $env->health_ok === false);
+                        $problemEnv = $site->environments->first(
+                            fn($env) => $env->status !== 'paused' && ($env->status === 'failed' || $env->health_ok === false),
+                        );
+                        $healthLabel = $site->healthy_environments_count . '/' . $site->running_environments_count . ' healthy';
+                        $trafficLabel = number_format((int) $usage?->visits) . ($site->hasBunnyCdn() ? ' CDN requests' : ' page views');
                         $goneLive = $site->environments->contains(fn($env) => $env->type === 'production' && $env->hasGoneLive());
                         $siteTone = match ($site->status) {
                             'active' => 'success',
@@ -99,8 +103,10 @@
                         </td>
                         <td data-label="Health" class="px-4 py-3">
                             <div class="min-w-0">
-                                @if ($goneLive)
-                                    <x-badge :tone="$healthTone">{{ $site->healthy_environments_count }}/{{ $site->environments_count }} healthy</x-badge>
+                                @if ($goneLive && $site->running_environments_count === 0)
+                                    <x-badge>Paused</x-badge>
+                                @elseif ($goneLive)
+                                    <x-badge :tone="$healthTone">{{ $healthLabel }}</x-badge>
                                 @else
                                     <x-badge>Not live yet</x-badge>
                                 @endif
@@ -136,14 +142,16 @@
                                 @if ($goneLive && $usage)
                                     <span
                                         class="text-xs">{{ $usage->unique_visitors === null ? 'Visitors not counted' : number_format($usage->unique_visitors) . ' visitors' }}</span>
-                                    <span class="block text-xs text-fg-muted">{{ number_format($usage->visits) }} page views ·
+                                    <span class="block text-xs text-fg-muted">{{ $trafficLabel }} ·
                                         {{ $formatBytes($usage->bandwidth_bytes) }}</span>
                                 @else
                                     <span class="text-xs">Not counted</span>
                                     <span
                                         class="block text-xs text-fg-muted">{{ $goneLive ? 'Awaiting usage collection' : 'Starts when Production is live' }}</span>
                                 @endif
-                                <span class="block text-xs text-fg-muted">Updated {{ $site->updated_at->diffForHumans() }}</span>
+                                @if ($usage?->recorded_at)
+                                    <span class="block text-xs text-fg-muted">Measured {{ $usage->recorded_at->diffForHumans() }}</span>
+                                @endif
                             </div>
 
                         </td>

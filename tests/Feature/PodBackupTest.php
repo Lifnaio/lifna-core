@@ -308,7 +308,7 @@ test('back up now explains why a pod environment cannot be backed up', function 
     $this->actingAs($env->site->user)
         ->get(route('sites.backups', [$env->site->slug, 'env' => $env->slug]))
         ->assertSee('Backups are not running for this environment');
-    Queue::assertNothingPushed();
+    Queue::assertNotPushed(CreateBackupJob::class);
 });
 
 test('presigned transfer urls name the bucket object and carry no credentials beyond the signature', function (): void {

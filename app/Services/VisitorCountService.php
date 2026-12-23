@@ -26,12 +26,17 @@ class VisitorCountService
      * Pull visitor counts for every day Bunny still has logs for. A day is
      * re-read until a sync lands after it has fully ended (plus a margin for
      * Bunny's log delivery delay), after which it's treated as final.
+     *
+     * @return string|null why a day could not be counted, or null when every day was
      */
-    public function syncRecentDays(Site $site): void
+    public function syncRecentDays(Site $site): ?string
     {
         if (! $site->hasBunnyCdn() || ! $this->bunnyCdn->configured()) {
-            return;
+            return null;
         }
+
+        $error = null;
+        $loggingChecked = false;
 
         $today = now()->utc()->startOfDay();
 
@@ -47,7 +52,14 @@ class VisitorCountService
 
             try {
                 $counts = $this->bunnyCdn->dailyVisitors($site, $date);
+                if ($counts['page_views'] === 0 && ! $loggingChecked) {
+                    if (! $this->bunnyCdn->loggingEnabled($site)) {
+                        return 'Visitors cannot be counted: logging is turned off on the Bunny pull zone.';
+                    }
+                    $loggingChecked = true;
+                }
             } catch (\Throwable $e) {
+                $error = 'Visitors could not be counted: ' . $e->getMessage();
                 Log::info('Bunny visitor log sync failed', ['site' => $site->slug, 'date' => $date->toDateString(), 'error' => $e->getMessage()]);
 
                 continue;
@@ -58,6 +70,8 @@ class VisitorCountService
                 [...$counts, 'synced_at' => now()],
             );
         }
+
+        return $error;
     }
 
     /**

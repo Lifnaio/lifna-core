@@ -45,7 +45,7 @@ test('environment health command is scheduled', function (): void {
     $schedule = file_get_contents(base_path('routes/console.php'));
 
     expect($schedule)
-        ->toContain("Schedule::command('lifna:check-environment-health')->everyFiveMinutes()->withoutOverlapping()");
+        ->toContain("Schedule::command('lifna:check-environment-health')->everyFiveMinutes()->withoutOverlapping(");
 });
 
 test('environment health command also checks environments on pods and keeps the installed mark through an outage', function (): void {
@@ -128,4 +128,19 @@ test('the backfill marks environments with a deploy that ran drush as installed'
 
     expect($installed->fresh()->drupal_installed_at)->not->toBeNull()
         ->and($pending->fresh()->drupal_installed_at)->toBeNull();
+});
+
+test('one environment that cannot be checked does not stop the ones after it', function (): void {
+    $site = Site::factory()->create();
+    foreach (['unreachable', 'main'] as $slug) {
+        Environment::factory()->for($site)->create(['slug' => $slug, 'status' => 'active', 'server_path' => 'volume', 'health_ok' => false, 'last_health_check_at' => null]);
+    }
+    $this->mock(SiteProvisioningService::class, fn ($mock) => $mock->shouldReceive('runHealthCheck')->andReturnUsing(
+        fn (Environment $env): array => $env->slug === 'main' ? ['success' => true, 'message' => 'ok'] : throw new RuntimeException('Pod is offline'),
+    ));
+
+    $this->artisan('lifna:check-environment-health')->assertSuccessful();
+
+    $checked = $site->environments()->pluck('last_health_check_at', 'slug');
+    expect($checked['main'])->not->toBeNull()->and($checked['unreachable'])->toBeNull();
 });

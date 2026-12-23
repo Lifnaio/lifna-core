@@ -36,7 +36,14 @@ class CheckEnvironmentHealthCommand extends Command
                 continue;
             }
 
-            $health = $provisioner->runHealthCheck($env);
+            // An unreachable Pod says nothing about the site, and must not stop the sites after it being checked.
+            try {
+                $health = $provisioner->runHealthCheck($env);
+            } catch (\Throwable $e) {
+                $this->warn("{$site->slug}/{$env->slug}: could not be checked: {$e->getMessage()}");
+
+                continue;
+            }
             $env->recordHealth($health);
 
             $checked++;
