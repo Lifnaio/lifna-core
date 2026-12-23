@@ -18,7 +18,7 @@ class Backup extends Model
     protected $fillable = [
         'site_id', 'environment_id', 'created_by', 'type', 'status',
         'retention_tier', 'storage_disk', 'offsite_status', 'offsite_paths', 'db_path', 'files_path', 'private_files_path',
-        'size_bytes', 'checksum', 'archive_checksums', 'integrity_checksum', 'notes', 'failure_reason', 'expires_at', 'deleted_at_storage', 'verified_at', 'restore_tested_at',
+        'size_bytes', 'checksum', 'archive_checksums', 'integrity_checksum', 'notes', 'failure_reason', 'expires_at', 'deleted_at_storage', 'verified_at', 'restore_tested_at', 'heartbeat_at',
     ];
 
     #[\Override]
@@ -29,6 +29,7 @@ class Backup extends Model
             'deleted_at_storage' => 'datetime',
             'verified_at' => 'datetime',
             'restore_tested_at' => 'datetime',
+            'heartbeat_at' => 'datetime',
             'offsite_paths' => 'array',
             'archive_checksums' => 'array',
         ];

@@ -8,10 +8,13 @@ use App\Jobs\PreparePilotSecurityUpdateJob;
 use App\Jobs\SecurityUpdateCheckJob;
 use App\Models\PilotEvent;
 use App\Models\PilotTask;
+use App\Models\PodJob;
 use App\Models\SecurityAudit;
 use App\Models\SecurityFinding;
 use App\Models\Site;
 use App\Models\User;
+use Illuminate\Bus\UniqueLock;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
@@ -250,6 +253,40 @@ class PilotSecurityService
         $this->discardEnvironment($task->refresh(), "Temporary security environment deleted; run #{$replacement->id} builds a fresh one.");
 
         return $replacement;
+    }
+
+    /**
+     * Carries on a run whose worker is gone. The run records each stage, so the job picks up from the
+     * last one. Returns false while the Pod is still busy with the run's last step.
+     */
+    public function resumeInterrupted(PilotTask $task): bool
+    {
+        if ($task->environment_id !== null) {
+            $jobs = PodJob::where('environment_id', $task->environment_id);
+            if ((clone $jobs)->whereIn('status', PodJob::ACTIVE)->exists()) {
+                return false;
+            }
+            $jobs->where('status', 'queued')->get()->each(fn (PodJob $job) => app(PodJobService::class)->cancel($job));
+        }
+
+        // Only one clean-up may claim the run, and not if its worker turned out to be alive.
+        $claimed = PilotTask::whereKey($task->id)->where('heartbeat_at', $task->getRawOriginal('heartbeat_at'))->update(['heartbeat_at' => null]);
+        if ($claimed !== 1 || ! $task->state->isWorking()) {
+            return false;
+        }
+        $site = Site::find($task->site_id);
+        if (! $site instanceof Site) {
+            return false;
+        }
+
+        // The dead worker still holds both locks; without this the run would wait about half an hour.
+        $job = new PreparePilotSecurityUpdateJob($task->id);
+        Cache::lock(PreparePilotSecurityUpdateJob::lockName($task->id))->forceRelease();
+        Cache::lock(UniqueLock::getKey($job))->forceRelease();
+        $this->event($site, $task, 'task_resumed', $task->state->value, 'The run was interrupted, most likely because Lifna itself was being updated, and is carrying on.');
+        dispatch($job)->onQueue('security-updates');
+
+        return true;
     }
 
     private function discardEnvironment(PilotTask $task, string $message): void

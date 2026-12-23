@@ -33,7 +33,7 @@ class PilotTask extends Model
     protected $fillable = [
         'site_id', 'type', 'security_finding_id', 'state', 'provider', 'repository', 'branch', 'commit_sha',
         'environment_id', 'pull_request_number', 'pull_request_url', 'ci_status', 'repair_attempts',
-        'notified_at', 'expires_at', 'security_audit_id',
+        'notified_at', 'expires_at', 'security_audit_id', 'heartbeat_at',
     ];
 
     #[\Override]
@@ -43,6 +43,7 @@ class PilotTask extends Model
             'repair_attempts' => 'integer',
             'notified_at' => 'datetime',
             'expires_at' => 'datetime',
+            'heartbeat_at' => 'datetime',
         ];
     }
 

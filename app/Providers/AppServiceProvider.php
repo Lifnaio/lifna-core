@@ -23,8 +23,8 @@ class AppServiceProvider extends ServiceProvider
     {
         // One per process, so the digests a rollout freezes are the ones every environment gets.
         $this->app->singleton(\App\Services\RunnerImageResolver::class);
-        // One per process, so the Pod runner beats for the deploy this worker is running.
-        $this->app->singleton(\App\Services\DeployHeartbeat::class);
+        // One per process, so the Pod runner beats for whatever this worker is running.
+        $this->app->singleton(\App\Services\OperationHeartbeat::class);
         $this->app->bind(
             \App\Services\SiteProvisioningService::class,
             function (): \App\Services\SiteProvisioningService {

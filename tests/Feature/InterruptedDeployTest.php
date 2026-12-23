@@ -10,9 +10,9 @@ use App\Models\Server;
 use App\Models\Site;
 use App\Models\User;
 use App\Services\ActionRecorder;
-use App\Services\DeployHeartbeat;
 use App\Services\DeploymentService;
 use App\Services\MockSiteProvisioningService;
+use App\Services\OperationHeartbeat;
 use App\Services\PodJobRunner;
 use App\Services\PodJobService;
 use App\Services\SiteProvisioningService;
@@ -120,9 +120,8 @@ test('waiting on a Pod beats for the running deploy and rests afterwards', funct
         $seen = $action->fresh()->heartbeat_at;
         PodJob::query()->update(['status' => 'succeeded']);
     });
-    app(DeployHeartbeat::class)->watch($action);
 
-    app(PodJobRunner::class)->run($pod, 'git.fetch', [], $env->fresh());
+    app(OperationHeartbeat::class)->during($action, fn () => app(PodJobRunner::class)->run($pod, 'git.fetch', [], $env->fresh()));
 
     expect($seen)->not->toBeNull()->and($action->fresh()->heartbeat_at)->toBeNull();
 });
