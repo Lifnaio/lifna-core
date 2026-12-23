@@ -40,7 +40,7 @@ class CompromisedPasswordController extends Controller
 
         $fallback = $request->user()->isAdmin()
             ? route('admin.dashboard')
-            : route('dashboard');
+            : route('sites.index');
 
         return redirect()->intended($fallback)->with('success', 'Password updated.');
     }

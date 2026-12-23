@@ -1,5 +1,6 @@
 @php
     $money = fn(int $pence): string => '£' . number_format($pence / 100, 2);
+    $workspaceName = $team?->name ?? 'your personal space';
     $planPrice = config()->integer('lifna.base_price_pence');
     $hasCard = filled($user->pm_last_four);
     $invoiceTone = fn(string $status): string => match ($status) {
@@ -8,146 +9,209 @@
         'uncollectible' => 'danger',
         default => 'neutral',
     };
+    $planLine = $billableSites . ' × ' . $money($planPrice);
+    $planHint =
+        'The earlier plan, billed monthly for each Live site. Estimated ' .
+        $money($summary['total_pence']) .
+        ' this month. It stays as it is until you choose to change it.';
+    // The per-site plan only means something to accounts that still have a site on it.
+    $onPerSitePlan = $billableSites > 0 || $subscribed;
 @endphp
-<x-app-layout title="Billing">
-    <x-page-header title="Billing" icon="lucide:credit-card"
-        subtitle="Your plan, payment method and invoices. Sites you create are billed to you, whichever team they are in." />
+<x-app-layout title="Invoices and payment">
+    @include('workspace._billing_header', ['current' => 'billing'])
 
-    <div class="space-y-5">
-        @if (session('error'))
-            <x-alert tone="danger">{{ session('error') }}</x-alert>
-        @endif
+    <div class="mt-6 space-y-6">
+        <p class="text-sm text-fg-muted">Sites you create are billed to you, whichever team they are in.</p>
 
-        <div class="grid gap-5 lg:grid-cols-2">
-            <x-card title="Plan" subtitle="Live plan, billed monthly per live site." data-billing-plan>
-                <div class="flex items-end justify-between gap-4">
+        <div class="divide-y divide-line rounded-card border border-line bg-surface shadow-surface">
+            <div class="flex flex-wrap items-center justify-between gap-3 p-4" data-billing-plan>
+                <div class="flex min-w-0 items-start gap-3">
+                    <iconify-icon icon="lucide:layers" class="mt-0.5 text-base text-fg-muted" aria-hidden="true"></iconify-icon>
                     <div>
-                        <p class="text-3xl font-bold tabular-nums text-slate-900">{{ $money($summary['total_pence']) }}</p>
-                        <p class="mt-1 text-sm text-slate-500">estimated this month</p>
-                    </div>
-                    @if ($subscribed)
-                        <x-badge tone="success" icon="lucide:check">Subscribed</x-badge>
-                    @elseif ($billableSites > 0)
-                        <x-badge tone="warning" icon="lucide:alert-triangle">Not subscribed yet</x-badge>
-                    @else
-                        <x-badge tone="neutral">No live sites</x-badge>
-                    @endif
-                </div>
-                <dl class="mt-5 grid grid-cols-2 gap-3 text-sm">
-                    <div class="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3">
-                        <dt class="text-xs font-medium text-slate-500">Live sites</dt>
-                        <dd class="mt-1 font-semibold text-slate-900">{{ $billableSites }} × {{ $money($planPrice) }}</dd>
-                        @if ($summary['discount_pence'] > 0)
-                            <dd class="mt-0.5 text-xs font-medium text-purple-700">− {{ $money($summary['discount_pence']) }} discount</dd>
+                        @if ($onPerSitePlan)
+                            <p class="font-medium text-fg">Current plan: Live, per site <span
+                                    class="ml-1 font-mono text-xs font-normal">{{ $planLine }}</span></p>
+                            <p class="text-sm text-fg-muted">{{ $planHint }}</p>
+                            @if ($summary['discount_pence'] > 0)
+                                <p class="text-sm text-fg-muted">− {{ $money($summary['discount_pence']) }} discount</p>
+                            @endif
+                        @else
+                            <p class="font-medium text-fg">No Lifna plan charge</p>
+                            <p class="text-sm text-fg-muted">Workspace plan prices are not confirmed yet, so you are not paying for one. Servers are billed
+                                separately.</p>
                         @endif
                     </div>
-                    <div class="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3">
-                        <dt class="text-xs font-medium text-slate-500">Add-ons and overage</dt>
-                        <dd class="mt-1 font-semibold text-slate-900">{{ $money($summary['addons_pence'] + $summary['overage_pence']) }}</dd>
-                    </div>
-                </dl>
-                <a href="{{ route('workspace.usage') }}" class="mt-4 inline-flex items-center gap-1 text-sm font-medium text-purple-700 hover:text-purple-900">
-                    See usage and spend by site <iconify-icon icon="lucide:arrow-right"></iconify-icon>
-                </a>
-            </x-card>
+                </div>
+                @if ($subscribed)
+                    <x-lifna::badge tone="success">Subscribed</x-lifna::badge>
+                @elseif ($billableSites > 0)
+                    <x-lifna::badge tone="warning">Not subscribed yet</x-lifna::badge>
+                @endif
+            </div>
 
-            <x-card title="Payment method" subtitle="The card your Live plan and add-ons are charged to." data-billing-payment-method>
-                <div class="flex items-center gap-4">
-                    <div
-                        class="flex h-12 w-16 flex-shrink-0 items-center justify-center rounded-lg {{ $hasCard ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-400' }}">
-                        <iconify-icon icon="lucide:credit-card" class="text-2xl"></iconify-icon>
-                    </div>
-                    <div class="min-w-0">
+            <div class="flex flex-wrap items-center justify-between gap-3 p-4" data-billing-payment-method>
+                <div class="flex min-w-0 items-start gap-3">
+                    <iconify-icon icon="lucide:credit-card" class="mt-0.5 text-base text-fg-muted" aria-hidden="true"></iconify-icon>
+                    <div>
                         @if ($hasCard)
-                            <p class="font-semibold text-slate-900">{{ ucfirst($user->pm_type ?? 'Card') }} ending {{ $user->pm_last_four }}</p>
-                            <p class="text-sm text-slate-500">Used for every site you own.</p>
+                            <p class="font-medium text-fg">{{ ucfirst($user->pm_type ?? 'Card') }} ending {{ $user->pm_last_four }}</p>
+                            <p class="text-sm text-fg-muted">What Lifna bills you is charged to this card.</p>
                         @else
-                            <p class="font-semibold text-slate-900">No card on file</p>
-                            <p class="text-sm text-slate-500">Add one to take a site live or connect a custom domain.</p>
+                            <p class="font-medium text-fg">No card on file</p>
+                            <p class="text-sm text-fg-muted">Add one before Lifna bills you for a server or a plan.</p>
                         @endif
                     </div>
                 </div>
                 @if ($portalAvailable)
-                    <form method="POST" action="{{ route('workspace.billing.portal') }}" class="mt-5">
+                    <form method="POST" action="{{ route('workspace.billing.portal') }}">
+                        <x-lifna::button :variant="$hasCard ? 'secondary' : 'primary'" size="sm">{{ $hasCard ? 'Manage payment method' : 'Add payment method' }}</x-lifna::button>
                         @csrf
-                        <x-button :variant="$hasCard ? 'secondary' : 'primary'" icon="lucide:external-link">
-                            {{ $hasCard ? 'Manage payment method' : 'Add payment method' }}
-                        </x-button>
                     </form>
-                    <p class="mt-2 text-xs text-slate-500">Opens Stripe's secure billing page. You come back here when you're done.</p>
                 @else
-                    <p class="mt-5 text-sm text-slate-500">Card payments are not set up on this Lifna install.</p>
+                    <span class="text-sm text-fg-muted">Card payments are not set up on this Lifna install.</span>
                 @endif
-            </x-card>
+            </div>
+
+            @if ($portalAvailable)
+                <div class="flex flex-wrap items-center justify-between gap-3 p-4">
+                    <div class="flex min-w-0 items-start gap-3">
+                        <iconify-icon icon="lucide:receipt" class="mt-0.5 text-base text-fg-muted" aria-hidden="true"></iconify-icon>
+                        <div>
+                            <p class="font-medium text-fg">Billing details</p>
+                            <p class="text-sm text-fg-muted">Company name, address and tax details on your invoices.</p>
+                        </div>
+                    </div>
+                    <form method="POST" action="{{ route('workspace.billing.portal') }}">
+                        <x-lifna::button variant="secondary" size="sm">Edit in Stripe</x-lifna::button>
+                        @csrf
+                    </form>
+                </div>
+            @endif
         </div>
 
+        <section aria-labelledby="plans-h" data-workspace-plans>
+            <div class="mb-3 flex flex-wrap items-baseline justify-between gap-2">
+                <h2 id="plans-h" class="text-sm font-semibold text-fg">Workspace plans</h2>
+                <span class="text-xs text-fg-muted">One monthly Lifna fee by number of production sites. Servers are paid separately, at the provider's
+                    price.</span>
+            </div>
+            <ul class="grid gap-4 md:grid-cols-3">
+                @foreach ($plans as $plan)
+                    @php
+                        $recommended = $recommendedPlan !== null && $recommendedPlan['key'] === $plan['key'];
+                    @endphp
+                    <li class="flex flex-col rounded-card border border-line bg-surface p-4 shadow-surface" data-workspace-plan="{{ $plan['key'] }}">
+                        <div class="flex items-start justify-between gap-2">
+                            <h3 class="font-medium text-fg">{{ $plan['label'] }}</h3>
+                            @if ($recommended)
+                                <x-lifna::badge tone="info">Fits your {{ $planSites }} live {{ str('site')->plural($planSites) }}</x-lifna::badge>
+                            @endif
+                        </div>
+                        <p class="mt-1 text-sm text-fg-muted">Up to {{ $plan['production_sites'] }} production
+                            {{ str('site')->plural($plan['production_sites']) }}, with test and preview environments.</p>
+                        <p class="mt-3 font-mono text-sm text-fg">{{ $plan['price_label'] }}</p>
+                    </li>
+                @endforeach
+            </ul>
+            <p class="mt-2 text-xs text-fg-muted">
+                {{ $onPerSitePlan ? 'Nothing changes on your current subscription until you choose a new plan.' : 'None of these can be bought yet.' }}
+                Visitors, bandwidth and storage are not sold as extras on these plans.</p>
+        </section>
+
         @if ($deals->isNotEmpty())
-            <x-card title="Your deals" subtitle="Free plans and discounts Lifna has given you. Stripe shows the discount on each invoice." padding="p-0"
-                data-billing-deals>
-                <ul class="divide-y divide-slate-100">
-                    @foreach ($deals as $row)
-                        @php($deal = $row['deal'])
-                        <li class="flex flex-wrap items-center gap-4 px-5 py-4 text-sm" data-billing-deal>
-                            <div
-                                class="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-lg {{ $deal->isFree() ? 'bg-emerald-50 text-emerald-700' : 'bg-purple-50 text-purple-700' }}">
-                                <iconify-icon icon="{{ $deal->isFree() ? 'lucide:gift' : 'lucide:badge-percent' }}" class="text-xl"></iconify-icon>
-                            </div>
-                            <div class="min-w-0 flex-1">
-                                <p class="font-semibold text-slate-900">{{ $deal->label() }}</p>
-                                <p class="text-xs text-slate-500">
-                                    @if ($deal->targetType() === 'customer')
-                                        On every site you own
-                                    @elseif ($deal->targetType() === 'team')
-                                        On sites in {{ $deal->targetName() }}
-                                    @elseif ($deal->exists)
-                                        On {{ $deal->targetName() }}
-                                    @else
-                                        Agency volume discount
-                                    @endif
-                                    · {{ $row['sites']->count() }} {{ \Illuminate\Support\Str::plural('site', $row['sites']->count()) }}
-                                </p>
-                            </div>
-                            <x-badge :tone="$deal->ends_at ? 'warning' : 'neutral'" icon="lucide:calendar">
-                                {{ $deal->ends_at ? 'Ends ' . $deal->ends_at->format('j M Y') : 'No end date' }}
-                            </x-badge>
-                        </li>
-                    @endforeach
-                </ul>
-            </x-card>
+            <div data-billing-deals>
+                <div class="mb-3 flex flex-wrap items-baseline justify-between gap-2">
+                    <h2 id="deals-h" class="text-sm font-semibold text-fg">Your deals</h2>
+                    <span class="text-xs text-fg-muted">Free plans and discounts Lifna has given you. Stripe shows the discount on each invoice.</span>
+                </div>
+                <x-lifna::table caption="Your deals">
+                    <thead class="border-b border-line text-left text-xs text-fg-muted">
+                        <tr>
+                            <th scope="col" class="px-4 py-2.5 font-medium">Deal</th>
+                            <th scope="col" class="px-4 py-2.5 font-medium">Applies to</th>
+                            <th scope="col" class="px-4 py-2.5 font-medium">Ends</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-line">
+                        @foreach ($deals as $row)
+                            @php
+                                $deal = $row['deal'];
+                                $target = match (true) {
+                                    $deal->targetType() === 'customer' => 'On every site you own',
+                                    $deal->targetType() === 'team' => 'On sites in ' . $deal->targetName(),
+                                    $deal->exists => 'On ' . $deal->targetName(),
+                                    default => 'Agency volume discount',
+                                };
+                                $siteCount = $row['sites']->count() . ' ' . str('site')->plural($row['sites']->count());
+                            @endphp
+                            <tr data-billing-deal>
+                                <td data-primary class="px-4 py-3 font-medium text-fg">{{ $deal->label() }}</td>
+                                <td data-label="Applies to" class="px-4 py-3 text-fg-muted">{{ $target . ' · ' . $siteCount }}</td>
+                                <td data-label="Ends" class="px-4 py-3">
+                                    <x-lifna::badge
+                                        :tone="$deal->ends_at ? 'warning' : 'neutral'">{{ $deal->ends_at ? 'Ends ' . $deal->ends_at->format('j M Y') : 'No end date' }}</x-lifna::badge>
+                                </td>
+                            </tr>
+                        @endforeach
+                    </tbody>
+                </x-lifna::table>
+            </div>
         @endif
 
-        <x-card title="Invoices" subtitle="Your last 12 invoices from Stripe." padding="p-0" data-billing-invoices>
+        <section aria-labelledby="invoices-h" data-billing-invoices>
+            <div class="mb-3 flex flex-wrap items-baseline justify-between gap-2">
+                <h2 id="invoices-h" class="text-sm font-semibold text-fg">Invoices</h2>
+                <span class="text-xs text-fg-muted">Your last 12 invoices from Stripe.</span>
+            </div>
             @if ($invoices === null)
-                <div class="p-5">
-                    <x-alert tone="warning">We could not load your invoices from Stripe just now. Refresh the page to try again.</x-alert>
-                </div>
+                <x-lifna::alert tone="warning">We could not load your invoices from Stripe just now. Refresh the page to try again.</x-lifna::alert>
             @elseif (count($invoices) === 0)
-                <x-empty-state icon="lucide:receipt" title="No invoices yet" description="Your first invoice arrives when a site goes live on the Live plan." />
+                <div class="rounded-card border border-line bg-surface">
+                    <x-lifna::empty-state icon="lucide:receipt" title="No invoices yet"
+                        description="Your first invoice arrives after Lifna first bills you for a server or a plan." />
+                </div>
             @else
-                <ul class="divide-y divide-slate-100">
-                    @foreach ($invoices as $invoice)
-                        <li class="flex items-center gap-4 px-5 py-3 text-sm">
-                            <iconify-icon icon="lucide:receipt" class="flex-shrink-0 text-lg text-slate-400"></iconify-icon>
-                            <div class="min-w-0 flex-1">
-                                <p class="font-medium text-slate-900">{{ $invoice['number'] }}</p>
-                                <p class="text-xs text-slate-500">{{ $invoice['date']->format('j M Y') }}</p>
-                            </div>
-                            <x-badge :tone="$invoiceTone($invoice['status'])">{{ ucfirst($invoice['status']) }}</x-badge>
-                            <span class="w-24 text-right font-semibold tabular-nums text-slate-900">
-                                {{ $invoice['currency'] === 'GBP' ? $money($invoice['total_pence']) : number_format($invoice['total_pence'] / 100, 2) . ' ' . $invoice['currency'] }}
-                            </span>
-                            @if ($invoice['url'])
-                                <a href="{{ $invoice['url'] }}" target="_blank" rel="noopener" class="text-purple-700 hover:text-purple-900"
-                                    aria-label="Open invoice {{ $invoice['number'] }}"><iconify-icon icon="lucide:external-link"></iconify-icon></a>
-                            @endif
-                        </li>
-                    @endforeach
-                </ul>
+                <x-lifna::table caption="Invoices">
+                    <thead class="border-b border-line text-left text-xs text-fg-muted">
+                        <tr>
+                            <th scope="col" class="px-4 py-2.5 font-medium">Invoice</th>
+                            <th scope="col" class="px-4 py-2.5 font-medium">Date</th>
+                            <th scope="col" class="px-4 py-2.5 font-medium">Status</th>
+                            <th scope="col" class="px-4 py-2.5 text-right font-medium">Amount</th>
+                            <th scope="col" class="px-4 py-2.5"><span class="sr-only">Open</span></th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-line">
+                        @foreach ($invoices as $invoice)
+                            @php
+                                $amount =
+                                    $invoice['currency'] === 'GBP'
+                                        ? $money($invoice['total_pence'])
+                                        : number_format($invoice['total_pence'] / 100, 2) . ' ' . $invoice['currency'];
+                            @endphp
+                            <tr class="max-sm:relative">
+                                <td data-primary class="px-4 py-3 font-mono text-xs max-sm:!pr-16">{{ $invoice['number'] }}</td>
+                                <td data-label="Date" class="px-4 py-3 text-fg-muted">{{ $invoice['date']->format('j M Y') }}</td>
+                                <td data-label="Status" class="px-4 py-3"><x-lifna::badge
+                                        :tone="$invoiceTone($invoice['status'])">{{ ucfirst($invoice['status']) }}</x-lifna::badge>
+                                </td>
+                                <td data-label="Amount" class="px-4 py-3 font-mono text-xs sm:text-right">{{ $amount }}</td>
+                                <td data-actions class="px-4 py-3 sm:text-right max-sm:absolute max-sm:right-2 max-sm:top-2 max-sm:!w-auto">
+                                    @if ($invoice['url'])
+                                        <x-lifna::link :href="$invoice['url']" :external="true">Open<span class="sr-only"> invoice
+                                                {{ $invoice['number'] }}</span></x-lifna::link>
+                                    @endif
+                                </td>
+                            </tr>
+                        @endforeach
+                    </tbody>
+                </x-lifna::table>
             @endif
-        </x-card>
+        </section>
 
         @include('workspace._spend_table', [
             'title' => 'Sites billed to you',
+            'headingId' => 'billed-h',
             'subtitle' => 'Every site you created, across your personal space and teams.',
         ])
     </div>

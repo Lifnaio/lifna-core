@@ -17,34 +17,6 @@ class EnvVariableOverview
     }
 
     /**
-     * One tab per scope: the project, then each environment.
-     *
-     * @return list<array{key: string, label: string, url: string, count: int, active: bool}>
-     */
-    public function scopes(Site $site, ?Environment $current = null): array
-    {
-        $scopes = [[
-            'key' => 'project',
-            'label' => 'Project',
-            'url' => route('sites.settings', $site->slug) . '#variables',
-            'count' => count($site->getEnvVarsDecrypted()),
-            'active' => ! $current instanceof Environment,
-        ]];
-
-        foreach ($this->environments($site) as $env) {
-            $scopes[] = [
-                'key' => $env->slug,
-                'label' => $env->name,
-                'url' => route('environments.env-vars', [$site->slug, $env->slug]),
-                'count' => count($env->getEnvVarsDecrypted()),
-                'active' => $current?->is($env) ?? false,
-            ];
-        }
-
-        return $scopes;
-    }
-
-    /**
      * @return list<array{key: string, masked: string, reveal_url: string, editable: bool, note: ?string}>
      */
     public function projectRows(Site $site): array
@@ -84,7 +56,7 @@ class EnvVariableOverview
             foreach ($ancestor->getEnvVarsDecrypted() as $key => $value) {
                 $inherited[$key] = [
                     'value' => $value,
-                    'from' => $ancestor->name,
+                    'from' => $ancestor->label(),
                     'reveal_url' => route('environments.reveal-env-var', [$site->slug, $ancestor->slug, $key]),
                 ];
             }
@@ -145,7 +117,7 @@ class EnvVariableOverview
         $map = [];
         foreach ($inheritors as $env) {
             foreach (array_keys(array_intersect_key($env->getEnvVarsDecrypted(), $keys)) as $key) {
-                $map[$key][] = $env->name;
+                $map[$key][] = $env->label();
             }
         }
 

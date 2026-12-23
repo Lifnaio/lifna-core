@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\User;
+use App\Services\Demo\DemoMode;
 use BaconQrCode\Renderer\Image\SvgImageBackEnd;
 use BaconQrCode\Renderer\ImageRenderer;
 use BaconQrCode\Renderer\RendererStyle\RendererStyle;
@@ -111,6 +112,10 @@ class TwoFactorAuthentication
 
     public function isRequired(): bool
     {
+        if (DemoMode::enabled() && ! config('lifna.demo.two_factor')) {
+            return false;
+        }
+
         return (bool) config('lifna.two_factor.required');
     }
 

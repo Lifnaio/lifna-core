@@ -30,13 +30,13 @@ test('account password form shows a strength indicator', function (): void {
     $user = User::factory()->create();
 
     $this->actingAs($user)
-        ->get(route('account.show'))
+        ->get(route('account.show', ['tab' => 'security']))
         ->assertOk()
         ->assertSee('data-password-strength', false)
-        ->assertSee('12+ characters')
+        ->assertSee('12 or more characters')
         ->assertSee('Upper and lower case')
-        ->assertSee('Number')
-        ->assertSee('Symbol');
+        ->assertSee('A number')
+        ->assertSee('A symbol');
 });
 
 test('user email must be unique', function (): void {
@@ -249,4 +249,48 @@ test('user can disconnect GitHub', function (): void {
         ->and($user->github_username)->toBeNull()
         ->and($user->getGithubTokenDecrypted())->toBeNull()
         ->and($user->github_connected_at)->toBeNull();
+});
+
+test('the account page groups its settings into four tabs', function (): void {
+    $user = User::factory()->create(['name' => 'Tab Person']);
+
+    $this->actingAs($user)->get(route('account.show'))
+        ->assertOk()
+        ->assertSee('data-account-tab="profile"', false)
+        ->assertSee('Sign-in and security')
+        ->assertSee('Connected apps')
+        ->assertSee('Privacy and data')
+        ->assertSee('Tab Person');
+
+    $this->actingAs($user)->get(route('account.show', ['tab' => 'security']))
+        ->assertOk()
+        ->assertSee('data-lifna-open="change-password"', false)
+        ->assertSee('data-lifna-open="two-factor-codes"', false);
+
+    $this->actingAs($user)->get(route('account.show', ['tab' => 'connected']))
+        ->assertOk()
+        ->assertSee('data-connected-github', false)
+        ->assertSee('No computers are signed in.');
+
+    $this->actingAs($user)->get(route('account.show', ['tab' => 'privacy']))
+        ->assertOk()
+        ->assertSee('data-lifna-open="delete-account"', false)
+        ->assertSee('DELETE MY ACCOUNT');
+
+    $this->actingAs($user)->get(route('account.show', ['tab' => 'nonsense']))
+        ->assertOk()
+        ->assertSee('data-account-tab="profile"', false);
+});
+
+test('a failed password change reopens its dialog', function (): void {
+    $user = User::factory()->create();
+
+    $this->actingAs($user)
+        ->from(route('account.show', ['tab' => 'security']))
+        ->patch(route('account.password.update'), ['_form' => 'password', 'current_password' => 'wrong', 'password' => 'x', 'password_confirmation' => 'x'])
+        ->assertRedirect(route('account.show', ['tab' => 'security']));
+
+    $this->actingAs($user)->get(route('account.show', ['tab' => 'security']))
+        ->assertOk()
+        ->assertSee("getElementById('change-password')", false);
 });

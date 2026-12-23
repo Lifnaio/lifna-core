@@ -8,6 +8,7 @@ use App\Models\Backup;
 use App\Models\Environment;
 use App\Models\Server;
 use App\Models\Site;
+use App\Services\Demo\DemoMode;
 use Illuminate\Support\Facades\Storage;
 use RuntimeException;
 
@@ -33,6 +34,11 @@ class PodBackupService
 
     public function handles(Environment $env): bool
     {
+        // A demo has no real Pods to reach; its backups go through the mock provisioner like everything else.
+        if (DemoMode::enabled()) {
+            return false;
+        }
+
         $server = $env->server;
 
         return $server instanceof Server && ! $server->isLocal();

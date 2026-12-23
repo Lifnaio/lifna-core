@@ -32,6 +32,8 @@ test('admin sites screen shows system health and usage', function (): void {
         'site_id' => $site->id,
         'name' => 'Production',
         'slug' => 'main',
+        'type' => 'production',
+        'last_deploy_at' => now()->subHour(),
         'health_ok' => true,
         'last_health_check_at' => now()->subMinutes(15),
     ]);
@@ -46,6 +48,7 @@ test('admin sites screen shows system health and usage', function (): void {
     $site->usageRecords()->create([
         'period' => now()->format('Y-m'),
         'visits' => 1234,
+        'unique_visitors' => 567,
         'db_size_bytes' => 25 * 1024 * 1024,
         'files_size_bytes' => 75 * 1024 * 1024,
         'bandwidth_bytes' => 1024 * 1024 * 1024,
@@ -56,14 +59,28 @@ test('admin sites screen shows system health and usage', function (): void {
     $this->actingAs($admin)
         ->get(route('admin.sites'))
         ->assertOk()
-        ->assertSee('System-wide site inventory, health, and usage.')
+        ->assertSee('Every site on Lifna, whoever owns it.')
         ->assertSee('Ops Drupal')
         ->assertSee('ops@example.com')
         ->assertSee('1/2 healthy')
         ->assertSee('Container failed health check.')
         ->assertSee('100 MB')
-        ->assertSee('1,234 visits')
+        ->assertSee('567 visitors')
+        ->assertSee('1,234 page views')
         ->assertSee('Warning');
+});
+
+test('admin sites screen does not count traffic for a site that never went live', function (): void {
+    $site = Site::factory()->create(['name' => 'Waiting Drupal']);
+    Environment::factory()->for($site)->create(['type' => 'production', 'last_deploy_at' => null, 'drupal_installed_at' => null, 'health_ok' => false, 'health_message' => null]);
+    $site->usageRecords()->create(['period' => now()->format('Y-m'), 'visits' => 0, 'recorded_at' => now()]);
+
+    $this->actingAs(adminSiteManager())->get(route('admin.sites'))
+        ->assertOk()
+        ->assertSee('Not live yet')
+        ->assertSee('Not counted')
+        ->assertDontSee('0 page views')
+        ->assertDontSee('0/1 healthy');
 });
 
 test('admin can delete a site from the system view', function (): void {

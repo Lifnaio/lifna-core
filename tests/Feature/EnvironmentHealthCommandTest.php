@@ -81,11 +81,11 @@ test('the site page stops asking to finish the installer once drupal is installe
     $site = Site::factory()->create(['user_id' => $user->id, 'status' => 'active']);
     $env = Environment::factory()->for($site)->create(['type' => 'production', 'slug' => 'main', 'status' => 'active']);
 
-    $this->actingAs($user)->get(route('sites.show', $site->slug))->assertSee('Finish the Drupal installer first.');
+    $this->actingAs($user)->get(route('sites.show', $site->slug))->assertSee('Finish the Drupal installer');
 
     $env->update(['drupal_installed_at' => now()]);
 
-    $this->actingAs($user)->get(route('sites.show', $site->slug))->assertDontSee('Finish the Drupal installer first.');
+    $this->actingAs($user)->get(route('sites.show', $site->slug))->assertDontSee('Finish the Drupal installer');
 });
 
 test('opening the site page checks a pod site that has no installed mark yet', function (): void {

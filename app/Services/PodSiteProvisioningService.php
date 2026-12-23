@@ -7,6 +7,7 @@ namespace App\Services;
 use App\Exceptions\ServerExecutionUnavailableException;
 use App\Models\Backup;
 use App\Models\Environment;
+use App\Models\EnvironmentWorker;
 use App\Models\PodJob;
 use App\Models\Server;
 use App\Models\Site;
@@ -376,6 +377,16 @@ class PodSiteProvisioningService extends SiteProvisioningService
     public function workerStatuses(Environment $env): array
     {
         return [];
+    }
+
+    public function supportsWorkers(Environment $env): bool
+    {
+        return false;
+    }
+
+    public function workerLogs(Environment $env, EnvironmentWorker $worker, int $lines = 200): array
+    {
+        return ['success' => false, 'output' => 'Pods do not run workers yet.'];
     }
 
     public function updateComposerConstraints(Environment $env, array $packageVersions): array

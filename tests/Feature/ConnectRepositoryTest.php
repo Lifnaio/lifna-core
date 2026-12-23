@@ -133,7 +133,7 @@ test('connecting an empty GitHub repository pushes each environment and links th
 
     $this->actingAs($user)
         ->post(route('sites.repository.connect', $site->slug), ['github_repository' => 'acme/pottery'])
-        ->assertRedirect(route('sites.settings', $site->slug) . '#repository');
+        ->assertRedirect(route('sites.settings', [$site->slug, 'tab' => 'build']) . '#repository');
 
     $site->refresh();
     $action = Action::where('site_id', $site->id)->where('type', 'connect_repository')->sole();
@@ -192,7 +192,7 @@ test('a failed connection leaves the site without a repository and says why in s
         ->and(Action::where('site_id', $site->id)->where('type', 'connect_repository')->sole()->status)->toBe('failed')
         ->and($provisioner->finished)->toBe([['main', 'rollback']]);
 
-    $this->actingAs($user)->get(route('sites.settings', $site->slug))
+    $this->actingAs($user)->get(route('sites.settings', [$site->slug, 'tab' => 'build']))
         ->assertOk()
         ->assertSee('and the site is unchanged')
         ->assertSee('could not read from remote repository');
@@ -330,7 +330,7 @@ test('site settings offer the user\'s repositories for a site without one', func
     $user = repositoryConnectUser();
     [$site] = starterSite($user);
 
-    $this->actingAs($user)->get(route('sites.settings', $site->slug))
+    $this->actingAs($user)->get(route('sites.settings', [$site->slug, 'tab' => 'build']))
         ->assertOk()
         ->assertSee('id="repository"', false)
         ->assertSee(route('sites.repository.connect', $site->slug), false)
@@ -345,7 +345,7 @@ test('site settings ask people without GitHub to connect it and come back', func
     [$site] = starterSite($user);
 
     $connectUrl = route('github.connect', ['return_to' => 'sites.settings', 'site' => $site->slug]);
-    $this->actingAs($user)->get(route('sites.settings', $site->slug))
+    $this->actingAs($user)->get(route('sites.settings', [$site->slug, 'tab' => 'build']))
         ->assertOk()
         ->assertSee(e($connectUrl), false);
 
@@ -358,7 +358,7 @@ test('site settings show the repository a site deploys from', function (): void 
     $site = Site::factory()->for($user)->create(['type' => 'github', 'git_provider' => 'github', 'git_remote_url' => 'https://github.com/acme/pottery.git']);
     Environment::factory()->for($site)->create(['branch' => 'trunk']);
 
-    $this->actingAs($user)->get(route('sites.settings', $site->slug))
+    $this->actingAs($user)->get(route('sites.settings', [$site->slug, 'tab' => 'build']))
         ->assertOk()
         ->assertSee('https://github.com/acme/pottery', false)
         ->assertSee('trunk')

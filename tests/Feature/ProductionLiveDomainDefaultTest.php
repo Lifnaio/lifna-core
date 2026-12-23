@@ -69,6 +69,6 @@ test('production environment row shows the verified live domain by default', fun
     $this->actingAs($user)
         ->get(route('sites.show', $site->slug))
         ->assertOk()
-        ->assertSee('https://www.example.com')
+        ->assertSee('www.example.com')
         ->assertDontSee('https://display-live.lifna.site');
 });

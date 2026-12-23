@@ -5,49 +5,33 @@
     Logging: every session is recorded as an Action; bash history is dumped + redacted
     on close. The banner inside the modal makes this visible to the user.
 --}}
-<div id="shell-modal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm" role="dialog" aria-modal="true" aria-labelledby="shell-title"
+<div id="shell-modal" class="hidden fixed inset-0 z-50 bg-black/40 dark:bg-black/60" role="dialog" aria-modal="true" aria-labelledby="shell-title"
     aria-hidden="true">
-    <div class="absolute inset-4 md:inset-12 flex flex-col bg-white rounded-2xl shadow-2xl overflow-hidden">
-        <div class="flex items-center justify-between gap-4 px-5 py-3 border-b border-slate-200 bg-slate-50">
+    <div class="absolute inset-4 md:inset-12 flex flex-col bg-surface rounded-card border border-line shadow-overlay overflow-hidden">
+        <div class="flex items-center justify-between gap-4 px-5 py-3 border-b border-line bg-subtle">
             <div class="flex min-w-0 items-center gap-2">
-                <h2 id="shell-title" class="truncate text-base font-semibold text-slate-900">Console</h2>
-                <span id="shell-status" class="rounded-full bg-slate-200/70 px-2 text-[11px] leading-5 text-slate-600 empty:hidden"></span>
+                <h2 id="shell-title" class="truncate text-base font-semibold text-fg">Console</h2>
+                <span id="shell-status" class="rounded-full bg-subtle-active/70 px-2 text-[11px] leading-5 text-fg-muted empty:hidden"></span>
             </div>
-            <button type="button" id="shell-close"
-                class="text-slate-500 hover:text-slate-900 text-sm flex items-center gap-1.5 px-2 py-1 rounded focus:outline-none focus:ring-2 focus:ring-purple-500/30"
-                aria-label="Close console">
-                <iconify-icon icon="lucide:x" class="text-base"></iconify-icon>
-                Close
-            </button>
+            <x-lifna::button type="button" size="sm" variant="ghost" icon="lucide:x" id="shell-close" aria-label="Close console">Close</x-lifna::button>
         </div>
 
         <div class="flex min-h-0 flex-1 flex-col gap-4 px-6 py-5">
-            <div class="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-sm text-amber-900">
-                <iconify-icon icon="lucide:eye" class="mt-0.5 shrink-0 text-base text-amber-600"></iconify-icon>
+            <x-alert tone="neutral" icon="lucide:eye">
                 <p><strong class="font-semibold">This session is logged.</strong> Bash history is saved to the activity feed with secrets removed. Set secrets
                     as
                     environment variables rather than typing them here.</p>
-            </div>
+            </x-alert>
 
             <div class="flex flex-wrap items-center gap-2">
-                <span class="mr-1 text-xs font-medium text-slate-500">Quick commands:</span>
-                <button type="button" data-shell-cmd="drush cr"
-                    class="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1 font-mono text-xs text-slate-700 shadow-sm hover:border-purple-300 hover:text-purple-700 focus:outline-none focus:ring-2 focus:ring-purple-500/30">
-                    <iconify-icon icon="lucide:eraser" class="text-sm text-slate-400"></iconify-icon> drush cr
-                </button>
-                <button type="button" data-shell-cmd="drush status"
-                    class="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1 font-mono text-xs text-slate-700 shadow-sm hover:border-purple-300 hover:text-purple-700 focus:outline-none focus:ring-2 focus:ring-purple-500/30">
-                    <iconify-icon icon="lucide:info" class="text-sm text-slate-400"></iconify-icon> drush status
-                </button>
-                <button type="button" data-shell-cmd="drush updb -y"
-                    class="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1 font-mono text-xs text-slate-700 shadow-sm hover:border-purple-300 hover:text-purple-700 focus:outline-none focus:ring-2 focus:ring-purple-500/30">
-                    <iconify-icon icon="lucide:database" class="text-sm text-slate-400"></iconify-icon> drush updb
-                </button>
-                <button type="button" data-shell-cmd="composer install"
-                    class="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1 font-mono text-xs text-slate-700 shadow-sm hover:border-purple-300 hover:text-purple-700 focus:outline-none focus:ring-2 focus:ring-purple-500/30">
-                    <iconify-icon icon="lucide:package" class="text-sm text-slate-400"></iconify-icon> composer install
-                </button>
-                <span class="ml-auto text-xs text-slate-400">Inserts at the cursor without pressing Enter</span>
+                <span class="mr-1 text-xs font-medium text-fg-muted">Quick commands:</span>
+                <x-lifna::button type="button" size="sm" variant="secondary" class="font-mono" data-shell-cmd="drush cr">drush cr</x-lifna::button>
+                <x-lifna::button type="button" size="sm" variant="secondary" class="font-mono" data-shell-cmd="drush status">drush
+                    status</x-lifna::button>
+                <x-lifna::button type="button" size="sm" variant="secondary" class="font-mono" data-shell-cmd="drush updb -y">drush updb</x-lifna::button>
+                <x-lifna::button type="button" size="sm" variant="secondary" class="font-mono" data-shell-cmd="composer install">composer
+                    install</x-lifna::button>
+                <span class="ml-auto text-xs text-fg-subtle">Inserts at the cursor without pressing Enter</span>
             </div>
 
             {{-- Padding lives on the wrapper, not on the terminal host. xterm's
@@ -56,36 +40,27 @@
                  pushes the rendered terminal off the wheel area, killing scrollback
                  scroll. --}}
             <div
-                class="relative min-h-0 flex-1 overflow-hidden rounded-xl bg-slate-900 py-3 pl-4 pr-2 ring-1 ring-slate-800 [color-scheme:dark] focus-within:ring-2 focus-within:ring-purple-500">
+                class="relative min-h-0 flex-1 overflow-hidden rounded-card bg-terminal py-3 pl-4 pr-2 ring-1 ring-terminal-line [color-scheme:dark] focus-within:ring-2 focus-within:ring-accent">
                 <div id="shell-terminal" class="w-full h-full relative"></div>
             </div>
         </div>
 
         <div id="shell-secret-pill"
-            class="hidden absolute bottom-8 left-1/2 -translate-x-1/2 bg-amber-500 text-amber-950 text-xs font-medium px-3 py-1.5 rounded-full shadow-lg">
-            ⚠ Looks like a secret on this line — Ctrl+U clears it.
+            class="hidden absolute bottom-8 left-1/2 -translate-x-1/2 bg-warning-solid text-warning-on text-xs font-medium px-3 py-1.5 rounded-full shadow-overlay">
+            Looks like a secret on this line. Ctrl+U clears it.
         </div>
     </div>
 </div>
 
 {{-- Hard-confirm modal shown when the user presses Enter on a high-confidence secret match --}}
-<div id="shell-secret-confirm" class="hidden fixed inset-0 z-[60] bg-black/80 flex items-center justify-center">
-    <div class="bg-white rounded-xl shadow-2xl max-w-md w-full mx-4 p-6">
-        <h3 class="text-base font-semibold text-slate-900">Looks like a secret</h3>
-        <p class="text-sm text-slate-600 mt-2">
-            This command appears to contain a <span id="shell-secret-type" class="font-mono text-slate-900"></span>.
-            If you submit it, the command will be redacted in the activity log but will still be sent to the container.
-        </p>
-        <div class="mt-5 flex justify-end gap-2">
-            <button type="button" id="shell-secret-cancel" class="px-4 py-2 bg-purple-600 text-white text-sm font-semibold rounded-lg hover:bg-purple-700">
-                Cancel — let me edit
-            </button>
-            <button type="button" id="shell-secret-send" class="px-4 py-2 border border-slate-300 text-slate-700 text-sm rounded-lg hover:bg-slate-50">
-                Send anyway
-            </button>
-        </div>
-    </div>
-</div>
+<x-lifna::dialog id="shell-secret-confirm" title="Looks like a secret" size="sm">
+    <p class="text-fg-muted">This command appears to contain a <span id="shell-secret-type" class="font-mono text-fg"></span>. If you send it, it is
+        removed from the activity log but still reaches the server.</p>
+    <x-slot:footer>
+        <x-lifna::button variant="secondary" type="button" id="shell-secret-cancel" data-lifna-initial-focus>Cancel, let me edit</x-lifna::button>
+        <x-lifna::button variant="danger" type="button" id="shell-secret-send">Send anyway</x-lifna::button>
+    </x-slot:footer>
+</x-lifna::dialog>
 
 {{-- xterm.js from CDN to match the existing Tailwind-CDN-in-dev pattern --}}
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@xterm/xterm@5.5.0/css/xterm.min.css">
@@ -188,12 +163,15 @@
             }
         }
 
-        function openModal(btn) {
-            const isProd = btn.dataset.isProd === '1';
-            if (isProd && !window.confirm('You are opening a console in PRODUCTION. Commands you run here affect the live site. Continue?')) {
+        async function openModal(btn) {
+            if (btn.dataset.isProd === '1' && window.lifnaAsk && !(await window.lifnaAsk({
+                    title: 'Open a console on Production?',
+                    message: 'Commands you run there affect the live site.',
+                    label: 'Open console',
+                }))) {
                 return;
             }
-            titleEl.textContent = 'Console — ' + btn.dataset.envName;
+            titleEl.textContent = 'Console: ' + btn.dataset.envName;
             statusEl.textContent = 'connecting';
             quickButtons.forEach(button => button.disabled = true);
             opener = btn;
@@ -202,6 +180,7 @@
             modal.setAttribute('aria-hidden', 'false');
 
             if (!term) {
+                const surface = getComputedStyle(termHost.parentElement).backgroundColor;
                 term = new Terminal({
                     fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
                     fontSize: 13,
@@ -209,12 +188,11 @@
                     scrollback: 5000, // ~5k lines of scrollback
                     scrollOnUserInput: true, // typing snaps back to bottom
                     lineHeight: 1.4,
-                    // Matches the variables editor: slate-900 surface, amber keys, teal values.
                     theme: {
-                        background: '#0f172a',
+                        background: surface,
                         foreground: '#f1f5f9',
                         cursor: '#ffffff',
-                        cursorAccent: '#0f172a',
+                        cursorAccent: surface,
                         selectionBackground: 'rgba(168, 85, 247, 0.4)',
                         black: '#1e293b',
                         red: '#f87171',
@@ -276,7 +254,7 @@
         }
 
         function connect(payload) {
-            titleEl.textContent = 'Console — ' + payload.site_name + ' / ' + payload.env_name;
+            titleEl.textContent = 'Console: ' + payload.site_name + ' / ' + payload.env_name;
             statusEl.textContent = 'connecting';
             ws = new WebSocket(payload.ws_url + '/?token=' + encodeURIComponent(payload.token));
             const socket = ws;
@@ -335,7 +313,7 @@
                 if (hasEnter && highConfidenceMatch && !pendingEnter) {
                     pendingEnter = true;
                     confirmType.textContent = highConfidenceMatch.name;
-                    confirm.classList.remove('hidden');
+                    window.lifnaOpenDialog('shell-secret-confirm');
                     return;
                 }
                 updateLineBuffer(data);
@@ -358,8 +336,10 @@
             resizeObserver.observe(termHost);
         }
 
-        confirmCancel.addEventListener('click', () => {
-            confirm.classList.add('hidden');
+        // Escape and the close button count as cancelling too, so an unsent line is always cleared.
+        confirmCancel.addEventListener('click', () => confirm.close());
+        confirm.addEventListener('close', () => {
+            if (!pendingEnter) return;
             pendingEnter = false;
             // User chose to edit — clear the in-memory line buffer + send Ctrl+U to clear the
             // shell's line buffer too, so the secret never reaches the container.
@@ -369,8 +349,8 @@
             term.focus();
         });
         confirmSend.addEventListener('click', () => {
-            confirm.classList.add('hidden');
             pendingEnter = false;
+            confirm.close();
             if (ws && ws.readyState === 1) ws.send('\r');
             updateLineBuffer('\r');
             scanLineBuffer();
@@ -402,13 +382,13 @@
             opener?.focus();
             modal.setAttribute('aria-hidden', 'true');
             modal.classList.add('hidden');
-            confirm.classList.add('hidden');
             pendingEnter = false;
+            confirm.close();
             lineBuffer = '';
             scanLineBuffer();
         });
         document.addEventListener('keydown', (e) => {
-            if (e.key === 'Escape' && !modal.classList.contains('hidden') && confirm.classList.contains('hidden')) {
+            if (e.key === 'Escape' && !modal.classList.contains('hidden') && !confirm.open) {
                 closeBtn.click();
             }
         });

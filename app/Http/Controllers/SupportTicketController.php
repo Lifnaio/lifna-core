@@ -14,7 +14,7 @@ class SupportTicketController extends Controller
 
     public function index(Request $request)
     {
-        $tickets = $request->user()->supportTickets()->latest()->paginate(15);
+        $tickets = $request->user()->supportTickets()->with(['site:id,name', 'latestReply.user:id,name'])->latest()->paginate(15);
 
         return view('support.index', ['tickets' => $tickets, 'categories' => $this->articles->byCategory()]);
     }
@@ -73,7 +73,7 @@ class SupportTicketController extends Controller
     public function show(Request $request, SupportTicket $ticket)
     {
         $this->authorize('view', $ticket);
-        $ticket->load(['replies.user', 'site']);
+        $ticket->load(['replies.user', 'site', 'environment', 'user']);
 
         return view('support.show', ['ticket' => $ticket]);
     }

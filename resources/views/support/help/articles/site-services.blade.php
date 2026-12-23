@@ -1,9 +1,9 @@
 <p>These options are in the site's <strong>Settings</strong> and apply to every environment of the site.</p>
 
 <h2>PHP version</h2>
-<p>Under the runtime section, choose <strong>Change runtime</strong> and pick a PHP version. Tick <strong>Restart every provisioned environment</strong> to
-    apply it straight away, type the site's slug to confirm, and choose <strong>Save site runtime</strong>. Test the new version on a test environment first. <a
-        href="{{ route('docs.php') }}">PHP on Lifna</a> lists the supported versions.</p>
+<p>Under <strong>Services</strong>, choose <strong>Change runtime</strong> and pick a PHP version. Every environment restarts to use it, so tick
+    the box to confirm and choose <strong>Save site runtime</strong>. Test the new version on a test environment first. <a href="{{ route('docs.php') }}">PHP on
+        Lifna</a> lists the supported versions.</p>
 
 <h2>Redis, Meilisearch and RabbitMQ</h2>
 <dl>
@@ -14,11 +14,12 @@
     <dt>RabbitMQ</dt>
     <dd>£10 a month on the Live plan. A message broker for Drupal queues and background jobs.</dd>
 </dl>
-<p>Choose <strong>Save add-ons</strong>. Saving restarts every environment. Turning Meilisearch off deletes its search indexes, and turning RabbitMQ off
+<p>Choose <strong>Turn on</strong> or <strong>Turn off</strong> beside a service. Changing one restarts every environment. Turning Meilisearch off deletes its
+    search indexes, and turning RabbitMQ off
     deletes any messages still queued.</p>
 
 <h2>Who can see the site</h2>
-<p>Under <strong>Access and search visibility</strong>:</p>
+<p>Under <strong>Access</strong>:</p>
 <ul>
     <li><strong>Hide this site from search engines</strong> asks search engines not to index it. Useful before launch.</li>
     <li><strong>Allowed viewer IPs</strong> limits the site to the addresses you list, one per line. IPv4, IPv6 and ranges such as <code>203.0.113.0/24</code>

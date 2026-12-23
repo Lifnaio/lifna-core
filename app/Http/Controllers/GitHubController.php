@@ -118,10 +118,10 @@ class GitHubController extends Controller
 
     private function returnRoute(?string $route, ?User $user = null): string
     {
-        $fallback = $user instanceof User ? 'account.show' : 'dashboard';
+        $fallback = $user instanceof User ? 'account.show' : 'sites.index';
         $allowed = $user instanceof User
-            ? ['account.show', 'sites.create', 'dashboard']
-            : ['dashboard', 'sites.create', 'login', 'register'];
+            ? ['account.show', 'sites.create', 'sites.index', 'dashboard']
+            : ['sites.index', 'dashboard', 'sites.create', 'login', 'register'];
 
         if ($user instanceof User && is_string($route) && preg_match(self::SITE_SETTINGS_RETURN, $route) === 1) {
             return $route;
@@ -143,7 +143,7 @@ class GitHubController extends Controller
     private function redirectTo(string $returnTo): RedirectResponse
     {
         if (preg_match(self::SITE_SETTINGS_RETURN, $returnTo, $matches) === 1) {
-            return redirect()->to(route('sites.settings', $matches[1]) . '#repository');
+            return redirect()->to(route('sites.settings', [$matches[1], 'tab' => 'build']) . '#repository');
         }
 
         return redirect()->route($returnTo);

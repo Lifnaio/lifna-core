@@ -19,13 +19,23 @@ use Illuminate\View\View;
 
 class AdminSiteController extends Controller
 {
-    public function index(): View
+    public function index(Request $request): View
     {
+        $search = mb_substr(trim($request->string('q')->toString()), 0, 100);
+        $health = $request->string('health')->toString();
+        $problem = fn ($query) => $query->where(fn ($inner) => $inner->where('status', 'failed')->orWhere('health_ok', false));
+
         $sites = Site::with(['user', 'agency'])
+            ->when($search !== '', fn ($query) => $query->where(fn ($inner) => $inner
+                ->where('name', 'like', '%' . $search . '%')
+                ->orWhere('slug', 'like', '%' . $search . '%')
+                ->orWhereHas('user', fn ($owner) => $owner->where('email', 'like', '%' . $search . '%'))))
+            ->when($health === 'problem', fn ($query) => $query->whereHas('environments', $problem))
+            ->when($health === 'healthy', fn ($query) => $query->whereDoesntHave('environments', $problem))
             ->with([
                 'currentUsage',
                 'environments' => fn ($query) => $query
-                    ->select('id', 'site_id', 'name', 'slug', 'status', 'health_ok', 'health_message', 'last_health_check_at')
+                    ->select('id', 'site_id', 'name', 'slug', 'type', 'status', 'health_ok', 'health_message', 'last_health_check_at', 'last_deploy_at', 'drupal_installed_at')
                     ->latest('id'),
             ])
             ->withCount([
@@ -39,7 +49,8 @@ class AdminSiteController extends Controller
                         ->orWhere('health_ok', false)),
             ])
             ->latest()
-            ->paginate(25);
+            ->paginate(25)
+            ->withQueryString();
 
         $period = now()->format('Y-m');
         $stats = [
@@ -56,7 +67,7 @@ class AdminSiteController extends Controller
                 ->sum(DB::raw('db_size_bytes + files_size_bytes')),
         ];
 
-        return view('admin.sites.index', ['sites' => $sites, 'stats' => $stats]);
+        return view('admin.sites.index', ['sites' => $sites, 'stats' => $stats, 'search' => $search, 'health' => $health]);
     }
 
     public function updateBillingExemption(Request $request, Site $site, BillingDealService $deals, BillingDealResolver $resolver): RedirectResponse

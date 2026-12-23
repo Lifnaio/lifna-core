@@ -10,36 +10,31 @@ use App\Models\User;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 
-test('site overview keeps essentials focused and surfaces a trial-aware live plan', function (): void {
+test('the plan lives on the settings page and the overview only says what the site is on', function (): void {
     $user = User::factory()->create(['account_type' => 'customer']);
     $site = Site::factory()->for($user)->create();
 
     $this->actingAs($user)
-        ->get(route('sites.show', $site->slug))
+        ->get(route('sites.settings', $site->slug))
         ->assertOk()
+        ->assertSee('id="plan"', false)
         ->assertSee('Live trial')
         ->assertSee('£25/mo')
         ->assertSee('after trial')
         ->assertSee('Activate Live plan')
         ->assertSee('Add card and activate — £25/mo')
         ->assertSee(route('sites.billing.activate', $site->slug), false)
-        ->assertSee('Essentials')
-        ->assertSee('MariaDB')
-        ->assertSee('Redis')
-        ->assertSee('Custom domains')
-        ->assertSee('Available on Live')
-        ->assertSee('Settings')
-        ->assertSee('Variables')
-        ->assertSee(route('sites.settings', $site->slug), false)
-        ->assertSee(e(route('sites.settings', $site->slug) . '#variables'), false)
+        ->assertSee('data-site-delete', false);
+
+    $this->actingAs($user)
+        ->get(route('sites.show', $site->slug))
+        ->assertOk()
+        ->assertSee('Lifna-managed server · Per-site trial')
+        ->assertDontSee('data-plan-card', false)
+        ->assertDontSee('Essentials')
+        ->assertDontSee('Danger zone')
         ->assertDontSee('Site info')
-        ->assertDontSee('Quick links')
-        ->assertDontSee('Go live with the paid plan')
-        ->assertDontSee('View plan options')
-        ->assertDontSee('Launch')
-        ->assertDontSee('Custom domains are included on Live')
-        ->assertDontSee('Manage runtime')
-        ->assertDontSee('Save add-ons');
+        ->assertDontSee('Quick links');
 });
 
 test('live trial card shows days left, the trial end date and what live includes', function (): void {
@@ -51,7 +46,7 @@ test('live trial card shows days left, the trial end date and what live includes
     ]);
 
     $this->actingAs($user)
-        ->get(route('sites.show', $site->slug))
+        ->get(route('sites.settings', $site->slug))
         ->assertOk()
         ->assertSee('data-plan-card', false)
         ->assertSee('days left')
@@ -70,29 +65,27 @@ test('plan card says the trial has ended once it runs out', function (): void {
     ]);
 
     $this->actingAs($user)
-        ->get(route('sites.show', $site->slug))
+        ->get(route('sites.settings', $site->slug))
         ->assertOk()
         ->assertSee('Activate Live')
         ->assertSee('Trial ended')
         ->assertDontSee('days left')
         ->assertDontSee('after trial')
-        ->assertDontSee('role="progressbar"', false);
+        ->assertDontSee('aria-label="Trial used"', false);
 });
 
-test('site overview hides plan card when billing is disabled', function (): void {
+test('the settings page hides the plan card when billing is disabled', function (): void {
     $user = User::factory()->create(['account_type' => 'customer']);
     $site = Site::factory()->for($user)->create(['billing_status' => 'exempt']);
 
     $this->actingAs($user)
-        ->get(route('sites.show', $site->slug))
+        ->get(route('sites.settings', $site->slug))
         ->assertOk()
         ->assertDontSee('No billing plan')
         ->assertDontSee('Billing is disabled for this account.')
-        ->assertDontSee('No billing')
         ->assertDontSee('Live site plan')
         ->assertDontSee('billing active')
-        ->assertDontSee('Activate Live plan')
-        ->assertSee('Essentials');
+        ->assertDontSee('Activate Live plan');
 });
 
 test('github site overview links to the source repository', function (): void {
@@ -163,8 +156,16 @@ test('site overview shows pushed github commits that are waiting for manual depl
         'duration_seconds' => 0,
     ]);
 
+    // The overview's timeline names the push; the full detail sits on All activity, as designed.
     $this->actingAs($user)
         ->get(route('sites.show', $site->slug))
+        ->assertOk()
+        ->assertSee('Code pushed')
+        ->assertSee('feat: update homepage')
+        ->assertSee(route('actions.index', $site->slug), false);
+
+    $this->actingAs($user)
+        ->get(route('actions.index', $site->slug))
         ->assertOk()
         ->assertSee('Code pushed')
         ->assertSee('Code push')
@@ -214,7 +215,7 @@ test('github site overview configures missing push webhook for existing sites', 
     ]);
 
     $this->actingAs($user)
-        ->get(route('sites.show', $site->slug))
+        ->get(route('sites.environments', $site->slug))
         ->assertOk()
         ->assertSee('develop');
 
@@ -265,9 +266,7 @@ test('site overview links domain management to settings', function (): void {
         ->get(route('sites.show', $site->slug))
         ->assertOk()
         ->assertSee('Domains')
-        ->assertSee('Not configured')
-        ->assertSee('Manage')
-        ->assertSee(route('sites.settings', $site->slug) . '#domains', false)
+        ->assertSee(route('sites.domains', $site->slug), false)
         ->assertDontSee('Use a CNAME for www or another subdomain')
         ->assertDontSee('Add domain');
 });
@@ -276,8 +275,8 @@ test('site overview shows configured default domain while dns is pending', funct
     $user = User::factory()->create(['account_type' => 'customer']);
     $site = Site::factory()->for($user)->create([
         'billing_status' => 'active',
-        'slug' => 'james-pittam',
-        'custom_domain' => 'www.james-pittam.co.uk',
+        'slug' => 'juniper-lane',
+        'custom_domain' => 'www.juniper-lane.example',
         'custom_domain_verified' => false,
         'domain_status' => 'pending',
     ]);
@@ -286,11 +285,11 @@ test('site overview shows configured default domain while dns is pending', funct
         'slug' => 'main',
         'type' => 'production',
         'branch' => 'master',
-        'url' => 'https://james-pittam.lifna.site',
-        'server_path' => 'james-pittam-main-data',
+        'url' => 'https://juniper-lane.lifna.site',
+        'server_path' => 'juniper-lane-main-data',
     ]);
     SiteDomain::factory()->for($site)->create([
-        'domain' => 'www.james-pittam.co.uk',
+        'domain' => 'www.juniper-lane.example',
         'is_primary' => true,
         'verified' => false,
         'domain_status' => 'pending',
@@ -300,38 +299,33 @@ test('site overview shows configured default domain while dns is pending', funct
     $this->actingAs($user)
         ->get(route('sites.show', $site->slug))
         ->assertOk()
-        ->assertSee('https://www.james-pittam.co.uk')
-        ->assertDontSee('https://james-pittam.lifna.site');
+        ->assertSee('www.juniper-lane.example')
+        ->assertDontSee('https://juniper-lane.lifna.site');
 });
 
-test('site settings explains dns setup before adding a custom domain', function (): void {
+test('the domains page explains dns setup before adding a custom domain', function (): void {
     $user = User::factory()->create(['account_type' => 'customer']);
     $site = Site::factory()->for($user)->create([
         'billing_status' => 'active',
         'slug' => 'atlas',
         'email_use_platform_relay' => true,
-        'relay_from_address' => 'info@jamespittam.com',
+        'relay_from_address' => 'info@juniperlane.example',
     ]);
 
     $this->actingAs($user)
-        ->get(route('sites.settings', $site->slug))
+        ->get(route('sites.domains', $site->slug))
         ->assertOk()
-        ->assertSee('Domains')
-        ->assertSee('Point your DNS here')
+        ->assertSee('No domain connected yet')
+        ->assertSee('data-lifna-address', false)
+        ->assertSee('Lifna address, always available')
         ->assertSee('For a subdomain, create a CNAME')
-        ->assertSee('Host')
-        ->assertSee('Type')
-        ->assertSee('Value')
-        ->assertSee('The domain you add below')
-        ->assertDontSee('your-domain.com')
-        ->assertSee('CNAME')
         ->assertSee('atlas.' . config('lifna.domain'))
-        ->assertSee('For a root domain, use ALIAS, ANAME, or CNAME')
-        ->assertSee('flattening')
+        ->assertSee('For a root domain, use ALIAS, ANAME, or CNAME flattening')
+        ->assertDontSee('data-dns-waiting', false)
         ->assertSee('Add domain');
 });
 
-test('site settings shows pending custom domain dns target', function (): void {
+test('the domains page shows pending custom domain dns target', function (): void {
     $user = User::factory()->create(['account_type' => 'customer']);
     $site = Site::factory()->for($user)->create([
         'billing_status' => 'active',
@@ -347,19 +341,20 @@ test('site settings shows pending custom domain dns target', function (): void {
     ]);
 
     $this->actingAs($user)
-        ->get(route('sites.settings', $site->slug))
+        ->get(route('sites.domains', $site->slug))
         ->assertOk()
-        ->assertSee('www.customer.test')
-        ->assertSee('atlas.' . config('lifna.domain'))
-        ->assertSee('DNS Pending')
-        ->assertSee('SSL None')
+        ->assertSee('data-domain-row="www.customer.test"', false)
+        ->assertSee('Primary')
+        ->assertSee('Waiting for DNS')
+        ->assertSee('Issued once DNS is connected')
         ->assertSee('Could not resolve www.customer.test')
         ->assertSee('Last checked')
-        ->assertSee('Verify')
-        ->assertSee('Remove');
+        ->assertSee('Check again')
+        ->assertSee('www.customer.test   CNAME   atlas.' . config('lifna.domain'))
+        ->assertSee('Remove www.customer.test?');
 });
 
-test('site settings groups sections behind an in-page nav without a duplicate state panel', function (): void {
+test('site settings groups sections into the mockup tabs and keeps every section anchor', function (): void {
     $user = User::factory()->create(['account_type' => 'customer']);
     $site = Site::factory()->for($user)->create(['billing_status' => 'active']);
 
@@ -367,34 +362,34 @@ test('site settings groups sections behind an in-page nav without a duplicate st
         ->get(route('sites.settings', $site->slug))
         ->assertOk()
         ->assertSee('aria-label="Settings sections"', false)
-        ->assertSee('Domains and email')
-        ->assertSee('Build and runtime')
-        ->assertSee('Security and access')
-        ->assertSee('Runtime and database')
+        ->assertSeeInOrder(['Variables and secrets', 'Workers and jobs', 'Build and deploy', 'Services', 'Email', 'Access', 'Plan and details', 'Export and delete'])
         ->assertSee('Managed by Lifna')
         ->assertDontSee('Current state');
 
-    foreach (['site-details', 'domains', 'cdn', 'email', 'runtime', 'build-commands', 'add-ons', 'security-updates', 'access'] as $section) {
-        expect($response->getContent())
-            ->toContain('href="#' . $section . '"')
-            ->toContain('id="' . $section . '"');
+    foreach (['site-details', 'email', 'runtime', 'add-ons', 'security-updates', 'access', 'plan', 'export', 'delete'] as $section) {
+        expect($response->getContent())->toContain('id="' . $section . '"');
     }
+
+    $this->actingAs($user)
+        ->get(route('sites.settings', [$site->slug, 'tab' => 'access']))
+        ->assertOk()
+        ->assertSee('data-settings-panel="access" class="space-y-4"', false);
 });
 
-test('site settings points custom domains at the pod hostname for a site on a pod', function (): void {
+test('the domains page points custom domains at the pod hostname for a site on a pod', function (): void {
     config(['lifna.domain' => 'lifna.io', 'lifna.pod.domain' => 'lifna.site']);
     $user = User::factory()->create(['account_type' => 'customer']);
     $site = Site::factory()->for($user)->create(['billing_status' => 'active', 'slug' => 'atlas']);
     Environment::factory()->for($site)->create(['server_id' => Server::factory()->create()->id]);
 
     $this->actingAs($user)
-        ->get(route('sites.settings', $site->slug))
+        ->get(route('sites.domains', $site->slug))
         ->assertOk()
         ->assertSee('atlas.lifna.site')
         ->assertDontSee('atlas.lifna.io');
 });
 
-test('site settings asks for dns on unverified domains and collapses it once all are verified', function (): void {
+test('the domains page asks for dns on unverified domains and stops once all are verified', function (): void {
     $user = User::factory()->create(['account_type' => 'customer']);
     $site = Site::factory()->for($user)->create(['billing_status' => 'active', 'slug' => 'atlas']);
     $domain = SiteDomain::factory()->for($site)->create([
@@ -404,18 +399,69 @@ test('site settings asks for dns on unverified domains and collapses it once all
     ]);
 
     $this->actingAs($user)
-        ->get(route('sites.settings', $site->slug))
+        ->get(route('sites.domains', $site->slug))
         ->assertOk()
-        ->assertSee('1 domain needs DNS')
-        ->assertSeeInOrder(['Point your DNS here', 'Host', 'www.customer.test', 'CNAME']);
+        ->assertSee('www.customer.test is not pointing at Lifna yet')
+        ->assertSee('data-dns-waiting', false);
 
-    $domain->update(['domain_status' => 'verified', 'verified' => true]);
+    $domain->update(['domain_status' => 'verified', 'verified' => true, 'ssl_status' => 'active']);
+
+    $this->actingAs($user)
+        ->get(route('sites.domains', $site->slug))
+        ->assertOk()
+        ->assertSee('Connected')
+        ->assertDontSee('data-dns-waiting', false)
+        ->assertDontSee('No domain connected yet');
+});
+
+test('the domains page lets a verified secondary domain become primary and explains its redirect', function (): void {
+    $user = User::factory()->create(['account_type' => 'customer']);
+    $site = Site::factory()->for($user)->create(['billing_status' => 'active', 'slug' => 'atlas']);
+    SiteDomain::factory()->for($site)->create(['domain' => 'www.customer.test', 'is_primary' => true, 'domain_status' => 'verified', 'verified' => true]);
+    $other = SiteDomain::factory()->for($site)->create(['domain' => 'customer.test', 'is_primary' => false, 'domain_status' => 'verified', 'verified' => true]);
+
+    $this->actingAs($user)
+        ->get(route('sites.domains', $site->slug))
+        ->assertOk()
+        ->assertSee('Redirects to the primary domain')
+        ->assertSee('Make primary')
+        ->assertSee(route('sites.domains.primary', [$site->slug, $other->id]), false);
+});
+
+test('the cdn lives on the domains page and not in settings', function (): void {
+    config(['lifna.bunny.api_key' => null]);
+    $user = User::factory()->create(['account_type' => 'customer']);
+    $site = Site::factory()->for($user)->create([
+        'billing_status' => 'active',
+        'slug' => 'atlas',
+        'bunny_cdn_enabled' => true,
+        'bunny_pull_zone_id' => 123,
+        'bunny_cdn_hostname' => 'atlas.b-cdn.net',
+    ]);
+
+    $this->actingAs($user)
+        ->get(route('sites.domains', $site->slug))
+        ->assertOk()
+        ->assertSee('data-cdn-card', false)
+        ->assertSee('atlas.b-cdn.net')
+        ->assertSee('Clear the cache')
+        ->assertSee(route('sites.cdn.purge', $site->slug), false);
 
     $this->actingAs($user)
         ->get(route('sites.settings', $site->slug))
         ->assertOk()
-        ->assertSee('All verified')
-        ->assertSee('All domains already point to Lifna.');
+        ->assertDontSee(route('sites.cdn.purge', $site->slug), false);
+});
+
+test('a free site is asked to activate live before adding a domain', function (): void {
+    $user = User::factory()->create(['account_type' => 'customer']);
+    $site = Site::factory()->for($user)->create(['billing_status' => 'free', 'slug' => 'atlas']);
+
+    $this->actingAs($user)
+        ->get(route('sites.domains', $site->slug))
+        ->assertOk()
+        ->assertSee('Activate Live before adding production domains.')
+        ->assertDontSee('name="custom_domain"', false);
 });
 
 test('site settings shows allowed viewer ip examples as help text, not as field values', function (): void {
@@ -458,20 +504,18 @@ test('site overview renders environments as a parent tree', function (): void {
     ]);
 
     $this->actingAs($user)
-        ->get(route('sites.show', $site->slug))
+        ->get(route('sites.environments', $site->slug))
         ->assertOk()
-        ->assertSee('Environment tree')
-        ->assertSee('Production is the root')
-        ->assertSee('2/5 test slots')
-        ->assertSee('PROD')
-        ->assertSee('TEST')
-        ->assertSee('PREVIEW')
+        ->assertSee('data-environment-table', false)
+        ->assertSee('2 of 5 test and preview environments in use.')
+        ->assertSeeInOrder(['Production', 'Test', 'Preview: '])
         ->assertSee('main')
         ->assertSee('develop')
         ->assertSee('feature/tree')
+        ->assertSee('Copied from')
         ->assertSee('Add environment')
-        ->assertSee(route('environments.parent', [$site->slug, 'develop']), false)
-        ->assertSee(route('environments.parent', [$site->slug, 'feature-tree']), false)
+        ->assertSee(route('environments.show', [$site->slug, 'develop']) . '#settings', false)
+        ->assertSee(route('environments.show', [$site->slug, 'feature-tree']) . '#settings', false)
         ->assertDontSee('Promote to production')
         ->assertDontSee('Live environment');
 });
@@ -497,11 +541,11 @@ test('site overview shows temporary pilot update environments without consuming 
     ]);
 
     $this->actingAs($user)
-        ->get(route('sites.show', $site->slug))
+        ->get(route('sites.environments', $site->slug))
         ->assertOk()
-        ->assertSee('Environment tree')
-        ->assertSee('0/5 test slots')
-        ->assertSee('UPDATE')
+        ->assertSee('data-environment-table', false)
+        ->assertSee('0 of 5 test and preview environments in use.')
+        ->assertSee('Security update copy')
         ->assertSee('security-42')
         ->assertSee('pilot/security/drupal-entity-sa-contrib-2026-113')
         ->assertSee(route('environments.show', [$site->slug, 'security-42']), false);
@@ -542,15 +586,12 @@ test('github site overview renders inactive branches from github', function (): 
     ]);
 
     $this->actingAs($user)
-        ->get(route('sites.show', $site->slug))
+        ->get(route('sites.environments', $site->slug))
         ->assertOk()
-        ->assertSeeInOrder(['PROD', 'main', 'Inactive', 'develop', 'Inactive', 'feature/search'])
-        ->assertSee('develop')
-        ->assertSee('feature/search')
-        ->assertSee('GitHub branch not provisioned yet.')
-        ->assertDontSee('Inactive GitHub branches')
+        ->assertSeeInOrder(['Production', 'main', 'on GitHub without an environment', 'develop', 'feature/search'])
+        ->assertSee('data-inactive-branches', false)
         ->assertSee('name="branch" value="feature/search"', false)
-        ->assertSee('<select name="source"', false)
+        ->assertSee('name="source"', false)
         ->assertSee(route('environments.create-preview', $site->slug), false);
 
     Http::assertSent(fn ($request): bool => str_starts_with((string) $request->url(), 'https://api.github.com/repos/acme/settle-railway/branches'));
@@ -591,7 +632,7 @@ test('github site overview can read branches from the connected user token', fun
     ]);
 
     $this->actingAs($user)
-        ->get(route('sites.show', $site->slug))
+        ->get(route('sites.environments', $site->slug))
         ->assertOk()
         ->assertSee('develop')
         ->assertSee('feature/search')
@@ -689,4 +730,92 @@ test('site overview reloads itself when provisioning completes', function (): vo
         ->get(route('sites.show', $active->slug))
         ->assertOk()
         ->assertSee('const reloadWhenProvisioned = false;', false);
+});
+
+test('domains is a section of the site and no longer a settings card', function (): void {
+    $user = User::factory()->create(['account_type' => 'customer']);
+    $site = Site::factory()->for($user)->create(['billing_status' => 'active', 'slug' => 'atlas']);
+    SiteDomain::factory()->for($site)->create(['domain' => 'www.customer.test', 'is_primary' => true, 'domain_status' => 'pending']);
+
+    $this->actingAs($user)
+        ->get(route('sites.domains', $site->slug))
+        ->assertOk()
+        ->assertSee('data-default-address', false)
+        ->assertSee('www.customer.test is not pointing at Lifna yet')
+        ->assertSee('Add domain');
+
+    $this->actingAs($user)
+        ->get(route('sites.settings', $site->slug))
+        ->assertOk()
+        ->assertDontSee('Point your DNS here')
+        ->assertSee(route('sites.domains', $site->slug), false);
+});
+
+test('the domains page is closed to people who cannot change the site', function (): void {
+    $site = Site::factory()->create(['slug' => 'atlas']);
+
+    $this->actingAs(User::factory()->create())->get(route('sites.domains', $site->slug))->assertForbidden();
+});
+
+test('environments is a section of the site and the overview only summarises it', function (): void {
+    $user = User::factory()->create(['account_type' => 'customer']);
+    $site = Site::factory()->for($user)->create(['billing_status' => 'active', 'slug' => 'atlas']);
+    Environment::factory()->for($site)->create(['type' => 'production', 'slug' => 'main', 'name' => 'main']);
+    Environment::factory()->for($site)->create(['type' => 'development', 'slug' => 'develop', 'name' => 'develop']);
+
+    $this->actingAs($user)
+        ->get(route('sites.environments', $site->slug))
+        ->assertOk()
+        ->assertSee('data-environment-table', false)
+        ->assertSee('develop');
+
+    $this->actingAs($user)
+        ->get(route('sites.show', $site->slug))
+        ->assertOk()
+        ->assertSee('data-site-environments', false)
+        ->assertSee('Production')
+        ->assertSee(route('sites.environments', $site->slug), false)
+        ->assertDontSee('data-environment-table', false);
+});
+
+test('the environments page is closed to people outside the site', function (): void {
+    $site = Site::factory()->create(['slug' => 'atlas']);
+
+    $this->actingAs(User::factory()->create())->get(route('sites.environments', $site->slug))->assertForbidden();
+});
+
+test('the overview says how a site is hosted without server detail for shared sites', function (): void {
+    $user = User::factory()->create(['account_type' => 'customer']);
+    $site = Site::factory()->for($user)->create(['billing_status' => 'active', 'slug' => 'atlas']);
+
+    $this->actingAs($user)
+        ->get(route('sites.show', $site->slug))
+        ->assertOk()
+        ->assertSee('data-site-hosting', false)
+        ->assertSee('This site runs on a server Lifna runs and watches. There is nothing here to manage.')
+        ->assertDontSee('Figures are for the whole server');
+});
+
+test('a site that was never deployed offers no Visit site button', function (): void {
+    $user = User::factory()->create(['account_type' => 'customer']);
+    $site = Site::factory()->for($user)->create(['status' => 'active']);
+    Environment::factory()->for($site)->create(['type' => 'production', 'slug' => 'main', 'drupal_installed_at' => now()]);
+    App\Models\Deployment::create(['site_id' => $site->id, 'environment_id' => $site->productionEnvironment->id, 'branch' => 'main', 'status' => 'failed', 'trigger' => 'manual']);
+
+    $this->actingAs($user)->get(route('sites.show', $site->slug))->assertOk()
+        ->assertSee('Not live yet')
+        ->assertDontSee('Visit site');
+});
+
+test('a site on a pooled server handed to its owner is shown as on their server', function (): void {
+    $user = User::factory()->create(['account_type' => 'customer']);
+    $server = Server::factory()->create(['name' => 'pool-7', 'user_id' => $user->id, 'status' => 'active', 'pool' => 'shared']);
+    $site = Site::factory()->for($user)->create(['hosting' => 'shared']);
+    Environment::factory()->for($site)->create(['type' => 'production', 'slug' => 'main', 'server_id' => $server->id]);
+
+    expect($site->fresh()->ownServer()?->id)->toBe($server->id)
+        ->and($site->fresh()->storageHardBlocked())->toBeFalse();
+    $this->actingAs($user)->get(route('sites.show', $site->slug))->assertOk()
+        ->assertSee('Your server · pool-7')
+        ->assertSee('now in your account');
 });

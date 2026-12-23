@@ -48,6 +48,12 @@ class UsageService
         $storagePct = $this->percent($usage['db_mb'] + $usage['files_mb'], $this->storageQuotaMb($site));
         $bwPct = $this->percent($usage['bandwidth_mb'] * 1024 * 1024, $this->limits['bandwidth_mb'] * 1024 * 1024);
 
+        // The allowances belong to the earlier per-site plan. A site on its owner's server is limited by that
+        // server's capacity, which has its own checks.
+        if ($this->isWithoutAllowances($site)) {
+            $visitsPct = $storagePct = $bwPct = 0.0;
+        }
+
         $overLimit = $visitsPct >= $this->limitThreshold
             || $storagePct >= $this->limitThreshold
             || $bwPct >= $this->limitThreshold;
@@ -109,6 +115,19 @@ class UsageService
         return $record;
     }
 
+    public function isWithoutAllowances(Site $site): bool
+    {
+        if ($site->isServerBilled()) {
+            return true;
+        }
+
+        if ($site->isDedicated()) {
+            return true;
+        }
+
+        return $site->runsOnOwnServer();
+    }
+
     private function percent(float $used, float $limit): float
     {
         if ($limit <= 0) {
@@ -121,6 +140,9 @@ class UsageService
     public function notifyStorageThresholds(Site $site, UsageRecord $record): void
     {
         $site->loadMissing('user');
+        if ($this->isWithoutAllowances($site)) {
+            return;
+        }
 
         $quotaMb = $this->storageQuotaMb($site);
         if ($quotaMb <= 0) {

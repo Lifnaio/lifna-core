@@ -901,20 +901,14 @@ test('usage page labels bunny traffic as cdn requests', function (): void {
     $this->actingAs($user)
         ->get(route('sites.usage', $site->slug))
         ->assertOk()
-        ->assertSee('Bunny CDN')
-        ->assertSee('data-usage-group="usage-traffic"', false)
-        ->assertSee('Requests this month')
-        ->assertSee('250')
-        ->assertSee('Requests in range')
-        ->assertSee('150')
-        ->assertSee('Visitors this month')
-        ->assertSee('95')
-        ->assertSee('0% of 20,000 in plan')
-        ->assertSee('Visitors in range')
-        ->assertSee('peak 55 visitors on ' . now()->toDateString())
-        ->assertSee('Cache hit ratio')
-        ->assertSee('82.4%')
-        ->assertSee('lifna-cache-hit-chart', false);
+        ->assertSee('Counted daily from Bunny CDN logs.')
+        ->assertSee('data-usage-chart="visitors"', false)
+        // Visitors in range come from the daily log counts (40 + 55), not CDN requests.
+        ->assertSee('>95<', false)
+        ->assertSee('This month')
+        // Bunny bandwidth is a running monthly total: yesterday 5 MB, today 12 MB, so 7 MB today.
+        ->assertSee('<td>7.0 MB</td>', false)
+        ->assertDontSee('250 requests this month');
 });
 
 test('usage page shows cdn billing estimate for bunny sites', function (): void {
@@ -940,9 +934,7 @@ test('usage page shows cdn billing estimate for bunny sites', function (): void 
     $this->actingAs($user)
         ->get(route('sites.usage', $site->slug))
         ->assertOk()
-        ->assertSee('CDN billing')
-        ->assertSee('100 GB')
-        ->assertSee('26 GB')
-        ->assertSee('£0.05/GB')
-        ->assertSee('£1.30');
+        ->assertSee('Bunny CDN includes 100 GB a month')
+        ->assertSee('26 GB over at £0.05/GB')
+        ->assertSee('billed automatically: £1.30 so far');
 });

@@ -50,19 +50,26 @@ test('radar shows each environment with its open issues and response times', fun
     $html = (string) $this->actingAs($user)
         ->get(route('sites.radar', $site->slug))
         ->assertOk()
-        ->assertSee('Radar')
-        ->assertSee('data-radar-env="main"', false)
-        ->assertSee('data-radar-env="staging"', false)
-        ->assertSee('data-radar-requests', false)
-        ->assertSee('data-radar-fast', false)
+        ->assertSee('Monitoring')
+        ->assertSee('<option value="main" selected', false)
+        ->assertSee('<option value="staging"', false)
+        ->assertSee('data-radar-stats', false)
+        ->assertSee('Median response')
         ->assertSee('Deadlock found')
         ->assertDontSee('Old and fixed')
         ->assertSee(route('environments.issues', [$site->slug, 'main']), false)
-        ->assertSee(route('environments.performance', [$site->slug, 'main']), false)
         ->assertSee(route('environments.drupal-logs', [$site->slug, 'main']), false)
         ->getContent();
 
-    expect($html)->toContain('aria-current="true"');
+    expect($html)->toContain('aria-current="page"');
+
+    $this->actingAs($user)
+        ->get(route('sites.radar', [$site->slug, 'view' => 'performance']))
+        ->assertOk()
+        ->assertSee('data-radar-requests', false)
+        ->assertSee('data-radar-fast', false)
+        ->assertSee(route('environments.drupal-logs', [$site->slug, 'main']), false)
+        ->assertDontSee('Deadlock found');
 });
 
 test('radar switches to the environment picked in the query string', function (): void {
@@ -73,7 +80,7 @@ test('radar switches to the environment picked in the query string', function ()
     $this->actingAs($user)
         ->get(route('sites.radar', [$site->slug, 'env' => 'staging']))
         ->assertOk()
-        ->assertSee('Open issues on staging')
+        ->assertSee('Open errors on')
         ->assertSee('Only on staging')
         ->assertDontSee('Only on production');
 });
@@ -85,7 +92,7 @@ test('radar leaves out security update environments', function (): void {
     $this->actingAs($user)
         ->get(route('sites.radar', $site->slug))
         ->assertOk()
-        ->assertDontSee('data-radar-env="security-update"', false);
+        ->assertDontSee('<option value="security-update"', false);
 });
 
 test('radar is only visible to people who can view the site', function (): void {
@@ -96,13 +103,26 @@ test('radar is only visible to people who can view the site', function (): void 
         ->assertForbidden();
 });
 
-test('radar is off when neither error tracking nor performance is enabled', function (): void {
+test('monitoring still opens, with health and logs, when error tracking and performance are off', function (): void {
     config()->set('lifna.error_tracking.enabled', false);
     config()->set('lifna.performance.enabled', false);
     [$user, $site] = radarSite();
 
-    $this->actingAs($user)->get(route('sites.radar', $site->slug))->assertNotFound();
-    $this->actingAs($user)->get(route('sites.show', $site->slug))->assertDontSee(route('sites.radar', $site->slug), false);
+    $this->actingAs($user)->get(route('sites.radar', $site->slug))
+        ->assertOk()
+        ->assertSee('data-radar-off', false)
+        ->assertSee('Error tracking and performance are off')
+        ->assertSee('Health');
+    // The site sidebar keeps Monitoring, so the environment page's "Logs and errors" link never leads to a 404.
+    $this->actingAs($user)->get(route('sites.show', $site->slug))
+        ->assertSee('<span data-sidebar-label class="min-w-0 flex-1 truncate">Monitoring</span>', false);
+});
+
+test('monitoring keeps the chosen environment in the sidebar link', function (): void {
+    [$user, $site] = radarSite();
+
+    $this->actingAs($user)->get(route('sites.radar', [$site->slug, 'env' => 'main']))
+        ->assertSee('href="' . route('sites.radar', [$site->slug, 'env' => 'main']) . '"', false);
 });
 
 test('site sidebar links to radar with a badge for issues seen in the last day', function (): void {
@@ -118,7 +138,7 @@ test('site sidebar links to radar with a badge for issues seen in the last day',
         ->get(route('sites.usage', $site->slug))
         ->assertOk()
         ->assertSee('href="' . route('sites.radar', $site->slug) . '"', false)
-        ->assertSee('<span class="truncate">Radar</span>', false)
+        ->assertSee('<span data-sidebar-label class="min-w-0 flex-1 truncate">Monitoring</span>', false)
         ->assertSee('2 open issues seen in the last day');
 });
 
@@ -130,7 +150,7 @@ test('radar stays highlighted in the sidebar on an environment issues page', fun
         ->assertOk()
         ->getContent();
 
-    expect($html)->toMatch('/href="' . preg_quote(route('sites.radar', $site->slug), '/') . '"\s+aria-current="page"/');
+    expect($html)->toMatch('/href="' . preg_quote(route('sites.radar', $site->slug), '/') . '"\s+data-nav-item\s+aria-current="page"/');
 });
 
 test('radar shows the picked environment health and failing check message', function (): void {
@@ -146,7 +166,7 @@ test('radar shows the picked environment health and failing check message', func
 });
 
 test('radar splits requests by status and charts exceptions per hour', function (): void {
-    // Mid-hour, so events a few minutes old land in the current hourly bucket.
+    // The two recent exceptions must share an hourly bucket, which they do not in the first minutes of an hour.
     $this->travelTo(now()->startOfHour()->addMinutes(30));
     [$user, $site, $main] = radarSite();
     $rows = [];
@@ -171,7 +191,7 @@ test('radar splits requests by status and charts exceptions per hour', function 
         ->and(end($errors))->toBe(2);
 
     $this->actingAs($user)
-        ->get(route('sites.radar', [$site->slug, 'hours' => 168]))
+        ->get(route('sites.radar', [$site->slug, 'view' => 'performance', 'hours' => 168]))
         ->assertOk()
         ->assertSee('<option value="168" selected', false)
         ->assertSee('data-radar-pages="busiest"', false)

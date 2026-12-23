@@ -383,7 +383,7 @@ test('account page lists AI connections and disconnecting cuts access', function
     [$token, $grant] = mcpAccess($this->user, $this->client);
     mcpCall($this, $token, 'list_sites');
 
-    $this->actingAs($this->user)->get(route('account.show'))
+    $this->actingAs($this->user)->get(route('account.show', ['tab' => 'connected']))
         ->assertOk()
         ->assertSee('AI assistants')
         ->assertSee('Claude');

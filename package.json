@@ -1,5 +1,6 @@
 {
     "private": true,
+    "license": "Apache-2.0",
     "type": "module",
     "scripts": {
         "test:shell": "node --test tests/js/shell-modal.test.cjs",
@@ -12,7 +13,8 @@
     },
     "devDependencies": {
         "@eslint/js": "^10.0.1",
-        "@lifnaio/ui": "https://codeload.github.com/Lifnaio/lifna-ui/tar.gz/refs/tags/v0.2.0",
+        "@iconify-json/lucide": "^1.2.168",
+        "@lifnaio/ui": "https://codeload.github.com/Lifnaio/lifna-ui/tar.gz/refs/tags/v0.4.0",
         "@tailwindcss/forms": "^0.5.7",
         "@tailwindcss/typography": "^0.5.10",
         "autoprefixer": "^10.4.19",
@@ -28,5 +30,8 @@
     "allowScripts": {
         "esbuild": true,
         "core-js-pure": false
+    },
+    "dependencies": {
+        "iconify-icon": "^3.0.5"
     }
 }

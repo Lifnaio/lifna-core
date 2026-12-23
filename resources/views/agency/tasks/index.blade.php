@@ -6,38 +6,20 @@
 @endphp
 
 <x-app-layout title="Client Tasks">
-    <x-page-header title="Client tasks" :subtitle="$siteContext ? 'Draft, test, approve, and archive work for ' . $siteContext->name . '.' : 'Draft, test, approve, and archive client work.'" icon="lucide:list-checks">
+    <x-page-header title="Client tasks" :subtitle="$siteContext ? 'Draft, test, approve, and archive work for ' . $siteContext->name . '.' : 'Draft, test, approve, and archive client work.'">
         <x-slot:actions>
             <x-button :href="$taskRoute('index', ['tab' => 'new']) . '#new-task'" icon="lucide:plus">New task</x-button>
         </x-slot:actions>
     </x-page-header>
 
-    <div class="mb-5 flex flex-wrap gap-2">
-        @foreach ([['current', 'Current tasks', $currentTasks->count()], ['archived', 'Archived', $archivedTasks->count()], ['new', 'Create new', null]] as [$tab, $label, $count])
-            @php
-                $active = $activeTab === $tab;
-            @endphp
-            <a href="{{ $taskRoute('index', ['tab' => $tab]) }}{{ $tab === 'new' ? '#new-task' : '' }}"
-                class="inline-flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold ring-1 transition {{ $active ? 'bg-slate-950 text-white ring-slate-950' : 'bg-white text-slate-700 ring-slate-200 hover:bg-slate-50' }}">
-                <span>{{ $label }}</span>
-                @if ($count !== null)
-                    <span
-                        class="rounded-full px-2 py-0.5 text-xs {{ $active ? 'bg-white/15 text-white' : 'bg-slate-100 text-slate-600' }}">{{ $count }}</span>
-                @endif
-            </a>
+    <x-lifna::tabs label="Tasks" class="mb-6">
+        @foreach ([['current', 'Current', $currentTasks->count()], ['archived', 'Archived', $archivedTasks->count()], ['new', 'New task', null]] as [$tab, $label, $count])
+            <x-lifna::tab :href="$taskRoute('index', ['tab' => $tab]) . ($tab === 'new' ? '#new-task' : '')" :active="$activeTab === $tab" :count="$count">{{ $label }}</x-lifna::tab>
         @endforeach
-    </div>
-
-    @if (session('success'))
-        <x-card tone="success" padding="px-5 py-3" class="mb-5">
-            <p class="text-sm text-emerald-800">{{ session('success') }}</p>
-        </x-card>
-    @endif
+    </x-lifna::tabs>
 
     @if ($errors->any())
-        <x-card tone="danger" padding="px-5 py-3" class="mb-5">
-            <p class="text-sm font-semibold text-red-900">{{ $errors->first() }}</p>
-        </x-card>
+        <x-lifna::alert tone="danger" class="mb-6">{{ $errors->first() }}</x-lifna::alert>
     @endif
 
     @php
@@ -49,7 +31,7 @@
                 <x-empty-state icon="lucide:list-checks" :title="$activeTab === 'archived' ? 'No archived tasks' : 'No current tasks'"
                     description="Create a task from a client prompt to reserve a draft environment for testing." />
             @else
-                <div class="divide-y divide-slate-100">
+                <div class="divide-y divide-line">
                     @foreach ($visibleTasks as $task)
                         @php
                             $env = $task->environment;
@@ -64,22 +46,22 @@
                             <div class="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
                                 <div class="min-w-0 flex-1">
                                     <div class="flex flex-wrap items-center gap-2">
-                                        <h2 class="truncate text-sm font-semibold text-slate-950">{{ $task->title }}</h2>
+                                        <h2 class="truncate text-sm font-medium text-fg">{{ $task->title }}</h2>
                                         <x-badge :tone="$tone">{{ ucfirst($task->status) }}</x-badge>
                                         @if ($task->client_can_approve)
-                                            <x-badge tone="purple" icon="lucide:user-check">Client approval</x-badge>
+                                            <x-badge tone="neutral">Client approval</x-badge>
                                         @endif
                                     </div>
-                                    <p class="mt-1 text-xs text-slate-500">
+                                    <p class="mt-1 text-xs text-fg-muted">
                                         {{ $site?->name ?? 'Site removed' }}
                                         @if ($env)
-                                            <span class="text-slate-300">/</span>
-                                            {{ $env->status === 'draft' ? 'Draft env ready' : 'Env ' . $env->status }}
-                                            <span class="text-slate-300">/</span>
+                                            <span aria-hidden="true">·</span>
+                                            {{ $env->status === 'draft' ? 'Draft environment ready' : 'Environment ' . $env->status }}
+                                            <span aria-hidden="true">·</span>
                                             <code class="font-mono">{{ $env->branch }}</code>
                                         @endif
                                     </p>
-                                    <p class="mt-3 line-clamp-2 text-sm text-slate-600">{{ $task->prompt }}</p>
+                                    <p class="mt-3 line-clamp-2 text-sm text-fg-muted">{{ $task->prompt }}</p>
                                 </div>
                                 <div class="flex flex-wrap items-center gap-2 lg:justify-end">
                                     @if ($site && $env && $env->status === 'draft' && !$task->isArchived())
@@ -88,7 +70,7 @@
                                             <x-button size="sm" icon="lucide:play">Spin up</x-button>
                                         </form>
                                     @elseif ($site && $env)
-                                        <x-button :href="route('environments.show', [$site->slug, $env->slug])" size="sm" variant="secondary" icon="lucide:external-link">Open env</x-button>
+                                        <x-button :href="route('environments.show', [$site->slug, $env->slug])" size="sm" variant="secondary" icon="lucide:external-link">Open environment</x-button>
                                     @endif
 
                                     @if ($site && $env && !$task->isApproved() && !$task->isArchived())
@@ -122,34 +104,25 @@
                 <div class="grid gap-4 lg:grid-cols-2">
                     @unless ($siteContext)
                         <div>
-                            <label for="site_id" class="block text-sm font-semibold text-slate-800">Client site</label>
-                            <select id="site_id" name="site_id" required
-                                class="mt-1 block w-full rounded-lg border-slate-200 text-sm shadow-sm focus:border-purple-500 focus:ring-purple-500">
+                            <x-lifna::label for="site_id">Client site</x-lifna::label>
+                            <x-lifna::select id="site_id" name="site_id" required>
                                 @foreach ($sites as $site)
                                     <option value="{{ $site->id }}" @selected((int) old('site_id') === $site->id)>{{ $site->name }}</option>
                                 @endforeach
-                            </select>
+                            </x-lifna::select>
                         </div>
                     @endunless
                     <div>
-                        <label for="title" class="block text-sm font-semibold text-slate-800">Task title</label>
-                        <input id="title" name="title" type="text" value="{{ old('title') }}" required maxlength="160"
-                            class="mt-1 block w-full rounded-lg border-slate-200 text-sm shadow-sm focus:border-purple-500 focus:ring-purple-500">
+                        <x-lifna::label for="title">Task title</x-lifna::label>
+                        <x-lifna::input id="title" name="title" value="{{ old('title') }}" required maxlength="160" :error="$errors->get('title')" />
                     </div>
                 </div>
                 <div>
-                    <label for="prompt" class="block text-sm font-semibold text-slate-800">Client prompt</label>
-                    <textarea id="prompt" name="prompt" rows="8" required
-                        class="mt-1 block w-full rounded-lg border-slate-200 text-sm shadow-sm focus:border-purple-500 focus:ring-purple-500">{{ old('prompt') }}</textarea>
+                    <x-lifna::label for="prompt">Client prompt</x-lifna::label>
+                    <x-lifna::textarea id="prompt" name="prompt" rows="8" required :error="$errors->get('prompt')">{{ old('prompt') }}</x-lifna::textarea>
                 </div>
-                <label class="flex items-start gap-3 rounded-lg border border-slate-200 bg-slate-50 px-3 py-3">
-                    <input type="checkbox" name="client_can_approve" value="1" @checked(old('client_can_approve'))
-                        class="mt-1 rounded border-slate-300 text-purple-700 focus:ring-purple-500">
-                    <span>
-                        <span class="block text-sm font-semibold text-slate-900">Client can approve when they pay for hosting</span>
-                        <span class="block text-xs text-slate-500">Approval still requires their normal site deploy permissions.</span>
-                    </span>
-                </label>
+                <x-lifna::checkbox name="client_can_approve" value="1" :checked="(bool) old('client_can_approve')" label="The client can approve this once they pay for hosting"
+                    description="Approving still needs their normal permission to deploy the site." />
                 <div class="flex justify-end">
                     <x-button type="submit" icon="lucide:plus">Create draft task</x-button>
                 </div>
