@@ -36,6 +36,7 @@ use App\Http\Controllers\GitHubController;
 use App\Http\Controllers\HelpArticleController;
 use App\Http\Controllers\InterestRegistrationController;
 use App\Http\Controllers\LocalAccessTokenController;
+use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\SearchController;
 use App\Http\Controllers\SecurityUpdateController;
 use App\Http\Controllers\ServerController;
@@ -59,6 +60,11 @@ Route::get('/', function () {
 
     return view('marketing.welcome');
 })->name('welcome');
+// Browsers fetch these two without a session, and the worker has to come from the root to control every page.
+Route::withoutMiddleware('web')->group(function (): void {
+    Route::get('/manifest.webmanifest', [App\Http\Controllers\InstalledAppController::class, 'manifest'])->name('app.manifest');
+    Route::get('/service-worker.js', [App\Http\Controllers\InstalledAppController::class, 'serviceWorker'])->name('app.service-worker');
+});
 Route::get('/pricing', fn () => view('marketing.pricing'))->name('pricing');
 Route::get('/migrate', fn () => view('marketing.migrate'))->name('migrate');
 Route::get('/how-it-works', fn () => view('marketing.how-it-works'))->name('marketing.how-it-works');
@@ -208,6 +214,14 @@ Route::middleware(['auth', 'not_blocked', 'password.safe', 'two_factor'])->group
     // `lifna login` sends people here to approve the CLI's device code.
     Route::get('/cli/authorize', [App\Http\Controllers\CliAuthorizeController::class, 'show'])->name('cli.authorize');
     Route::post('/cli/authorize', [App\Http\Controllers\CliAuthorizeController::class, 'decide'])->middleware('throttle:20,1')->name('cli.authorize.decide');
+    // Push notifications and the count on the installed app's icon. Each limit has its own name, because unnamed ones share
+    // one counter per person and an open app would use up everybody else's.
+    Route::get('/account/notifications/state', [NotificationController::class, 'state'])->middleware('throttle:60,1,push-state')->name('notifications.state');
+    Route::post('/account/notifications/device', [NotificationController::class, 'store'])->middleware('throttle:20,1,push-device')->name('notifications.device.store');
+    Route::delete('/account/notifications/device', [NotificationController::class, 'destroy'])->name('notifications.device.destroy');
+    Route::post('/account/notifications/test', [NotificationController::class, 'test'])->middleware('throttle:6,1,push-test')->name('notifications.test');
+    Route::patch('/account/notifications', [NotificationController::class, 'update'])->name('notifications.update');
+    Route::delete('/account/notifications/devices/{device}', [NotificationController::class, 'remove'])->name('notifications.devices.remove');
     Route::patch('/account/profile', [AccountController::class, 'updateProfile'])->name('account.profile.update');
     Route::patch('/account/password', [AccountController::class, 'updatePassword'])->middleware('throttle:6,1')->name('account.password.update');
     Route::post('/account/delete', [AccountController::class, 'requestDeletion'])->name('account.delete');

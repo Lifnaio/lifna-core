@@ -35,6 +35,8 @@ class SecureResponseHeaders
             "font-src 'self' https://fonts.gstatic.com data:",
             "img-src 'self' data: https:",
             "connect-src 'self' https: wss:",
+            "worker-src 'self'",
+            "manifest-src 'self'",
             "object-src 'none'",
             "frame-ancestors 'none'",
             "base-uri 'self'",

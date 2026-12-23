@@ -506,6 +506,16 @@ return [
         'github_logins' => array_values(array_filter(array_map(trim(...), explode(',', (string) env('LIFNA_PILOT_GITHUB_LOGINS', 'lifna-pilot[bot]'))))),
     ],
 
+    // Web Push (docs/PUSH-NOTIFICATIONS.md). Without all three VAPID values push is off; the count on an installed app's icon still works.
+    'push' => [
+        'public_key' => env('VAPID_PUBLIC_KEY'),
+        'private_key' => env('VAPID_PRIVATE_KEY'),
+        // An https: or mailto: address a push service can use to reach whoever runs this installation.
+        'subject' => env('VAPID_SUBJECT') ?: env('APP_URL'),
+        // Browsers hand us these addresses and we call them, so nothing else is accepted.
+        'hosts' => ['fcm.googleapis.com', '*.push.apple.com', '*.notify.windows.com', '*.push.services.mozilla.com'],
+    ],
+
     // Demonstration data and mock integrations for preview installs (Laravel Cloud PR previews).
     // Never active when APP_ENV is production, whatever these say.
     'demo' => [
