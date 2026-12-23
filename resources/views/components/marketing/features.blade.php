@@ -8,7 +8,7 @@
     @foreach ($items as $item)
         <li class="border-t border-line py-5">
             <div class="flex items-start justify-between gap-3">
-                <h3 class="text-[15px] font-semibold">{{ $item['title'] }}</h3>
+                <h3 class="text-[15px] font-semibold"><x-marketing.logos :brands="$item['logos'] ?? []">{{ $item['title'] }}</x-marketing.logos></h3>
                 @isset($item['status'])
                     <x-marketing.status :status="$item['status']" class="mt-0.5" />
                 @endisset

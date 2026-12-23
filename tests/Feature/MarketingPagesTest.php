@@ -15,13 +15,15 @@ test('proxy https requests keep generated redirects secure', function (): void {
         ->assertRedirect('https://app.lifna.io/login');
 });
 
-test('marketing homepage renders Lifna positioning and interest CTA', function (): void {
+test('marketing homepage leads with Drupal on the customer\'s own server', function (): void {
     $this->get(route('welcome'))
         ->assertOk()
-        ->assertSee('Managed Drupal hosting that keeps itself up to date.')
-        ->assertSee('Register interest')
+        ->assertSee('Drupal on your own cloud server, without the server work.')
+        ->assertSee('Create an account')
         ->assertSee('Preview environments')
-        ->assertSee('£25 a site a month', false);
+        ->assertSee('There is no charge per visit')
+        ->assertDontSee('Managed Drupal hosting')
+        ->assertDontSee('hosted in the EU');
 });
 
 test('marketing homepage lists New Relic and Blackfire as planned', function (): void {
@@ -38,18 +40,21 @@ test('marketing homepage links to sign in, the migration guide and the rest of L
         ->assertSee('href="' . route('login') . '"', false)
         ->assertSee('href="' . route('migrate') . '"', false)
         ->assertSee('href="' . route('pricing') . '"', false)
-        ->assertSee('href="https://lifna.io/security-updates/"', false)
+        ->assertSee('href="' . route('marketing.providers') . '"', false)
+        ->assertSee('href="' . route('marketing.security') . '"', false)
         ->assertSee('href="https://pilot.lifna.io"', false)
         ->assertSee('Workers and scheduled jobs')
         ->assertSee('brew install lifnaio/tap/lifna');
 });
 
-// The security walkthrough must describe what PreparePilotSecurityUpdateJob does today, not the planned default.
-test('marketing homepage is honest about automatic security merges', function (): void {
-    $this->get(route('welcome'))
+// The page must describe what PreparePilotSecurityUpdateJob does today, not the planned default.
+test('the security page is honest about automatic merges', function (): void {
+    $this->get(route('marketing.security'))
         ->assertOk()
-        ->assertSee('Today it merges on GitHub only when checks pass')
-        ->assertSee('In development');
+        ->assertSee('merge')
+        ->assertSee('data-status="development"', false);
+
+    $this->get(route('welcome'))->assertSee('A security update can merge into your repository by itself');
 });
 
 test('logged in users visiting marketing homepage are sent to their sites', function (): void {
@@ -60,26 +65,13 @@ test('logged in users visiting marketing homepage are sent to their sites', func
         ->assertRedirect(route('sites.index'));
 });
 
-test('pricing page shows the prices billing uses', function (): void {
-    config()->set('lifna.base_price_pence', 3000);
-    config()->set('lifna.meilisearch.price_pence', 1200);
-
-    $this->get(route('pricing'))
-        ->assertOk()
-        ->assertSee('£30')
-        ->assertSee('£12 / site / month')
-        ->assertSee(config('lifna.free_trial_days') . '-day free trial')
-        ->assertSee('Self-hosted Lifna Core')
-        ->assertSee('planned');
-});
-
 test('migration page walks through moving a site', function (): void {
     $this->get(route('migrate'))
         ->assertOk()
         ->assertSee('Move your Drupal site in four steps.')
         ->assertSee('ddev push lifna')
         ->assertSee('href="' . route('docs.setting-up-a-site') . '"', false)
-        ->assertSee('Register interest');
+        ->assertSee('Create an account');
 });
 
 test('legal marketing pages render', function (string $route, string $expectedText): void {

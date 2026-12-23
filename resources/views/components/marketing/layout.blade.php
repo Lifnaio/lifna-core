@@ -7,6 +7,7 @@
     'cta' => null,
     'footerLinks' => [],
     'schema' => null,
+    'socialImage' => null,
     'assets' => ['resources/css/app.css'],
 ])
 @php
@@ -39,6 +40,14 @@
     <meta property="og:title" content="{{ $title }}">
     <meta property="og:description" content="{{ $description }}">
     <meta property="og:url" content="{{ $canonicalUrl }}">
+    <meta property="og:locale" content="en_GB">
+    @if ($socialImage)
+        <meta property="og:image" content="{{ $marketingPages->canonical($socialImage[0]) }}">
+        <meta property="og:image:width" content="1200">
+        <meta property="og:image:height" content="630">
+        <meta property="og:image:alt" content="{{ $socialImage[1] }}">
+        <meta name="twitter:card" content="summary_large_image">
+    @endif
     <x-favicon />
     {{-- Each app passes the entry points it builds; head holds anything else it needs, such as its icon loader. --}}
     @vite($assets)
@@ -56,11 +65,12 @@
     <div class="border-b border-line">
         <nav aria-label="Lifna sites" class="mx-auto flex max-w-6xl gap-4 px-6 py-1.5 text-xs">
             @foreach ($sites as [$label, $href, $current])
-                <a href="{{ $href }}" @if ($current) aria-current="true" @endif @class([
-                    'hover:text-fg',
-                    'font-medium text-fg' => $current,
-                    'text-fg-subtle' => !$current,
-                ])>{{ $label }}</a>
+                <a href="{{ $href }}" @if ($current) aria-current="true" @endif
+                    @class([
+                        'hover:text-fg',
+                        'font-medium text-fg' => $current,
+                        'text-fg-subtle' => !$current,
+                    ])>{{ $label }}</a>
             @endforeach
         </nav>
     </div>
@@ -68,7 +78,8 @@
         <nav aria-label="Main" class="mx-auto flex h-16 max-w-6xl items-center gap-8 px-6">
             <a href="{{ url('/') }}" class="flex items-center gap-2.5 text-[17px]" aria-label="Lifna {{ $product }} home">
                 <x-marketing.product-tile :product="$product" />
-                <span><span class="font-semibold tracking-tight">lifna</span> <span class="text-fg-muted">{{ $product }}</span></span>
+                <span class="whitespace-nowrap"><span class="font-semibold tracking-tight">lifna</span> <span
+                        class="text-fg-muted">{{ $product }}</span></span>
             </a>
             <ul class="hidden flex-1 items-center gap-6 text-sm text-fg-muted lg:flex">
                 @foreach ($nav as [$label, $href, $current])
