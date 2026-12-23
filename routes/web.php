@@ -217,7 +217,7 @@ Route::middleware(['auth', 'not_blocked', 'password.safe', 'two_factor'])->group
     Route::get('/workspace/setup', Workspaces\SetupController::class)->name('workspace.setup');
     Route::get('/workspace/subscription', [Workspaces\SubscriptionController::class, 'show'])->name('workspace.subscription');
     Route::get('/workspace/subscription/cancel', [Workspaces\SubscriptionController::class, 'confirmCancel'])->name('workspace.subscription.cancel');
-    Route::middleware('throttle:10,1')->group(function (): void {
+    Route::middleware('throttle:30,1,workspace-plan')->group(function (): void {
         Route::post('/workspace/subscription/cancel', [Workspaces\SubscriptionController::class, 'cancel'])->name('workspace.subscription.cancel.store');
         Route::post('/workspace/subscription/keep', [Workspaces\SubscriptionController::class, 'keep'])->name('workspace.subscription.keep');
         Route::post('/workspace/subscription/trial', [Workspaces\SubscriptionController::class, 'trial'])->name('workspace.subscription.trial');
