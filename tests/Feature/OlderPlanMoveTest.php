@@ -10,6 +10,7 @@ use App\Models\Site;
 use App\Models\Team;
 use App\Models\User;
 use App\Models\Workspace;
+use App\Services\Billing\PlanCatalogue;
 use App\Services\Billing\Workspaces\OlderPlanMove;
 use App\Services\Billing\Workspaces\SubscriptionGateway;
 use App\Services\Billing\Workspaces\WorkspaceSubscriptions;
@@ -91,7 +92,9 @@ test('opening a move is recorded once and leaves the older plan alone', function
     expect($workspace->billingEvents()->where('type', 'move_agreed')->count())->toBe(1)
         ->and($workspace->billingEvents()->where('type', 'move_opened')->count())->toBe(1)
         ->and($this->site->fresh()->billing_status)->toBe('active');
-    $this->actingAs($this->customer)->get(route('workspace.subscription'))->assertOk()->assertSee('Your move to a workspace plan is ready');
+    $this->actingAs($this->customer)->get(route('workspace.subscription'))->assertOk()->assertSee('Your move to a workspace plan is ready')->assertDontSee('free for');
+    expect(fn () => app(WorkspaceSubscriptions::class)->startTrial($workspace->fresh(), app(PlanCatalogue::class)->onSale()[0], $this->customer))
+        ->toThrow(WorkspaceBillingException::class, 'moving from a per-site plan');
 });
 
 test('starting the new plan finishes the move', function (): void {

@@ -31,6 +31,7 @@ class WorkspaceSubscriptions
         return match (true) {
             ! $this->plans->billingEnabled() || $this->plans->trialDays() === 0 => 'There is no trial at the moment.',
             ! $by->hasVerifiedEmail() => 'Confirm your email address first.',
+            $workspace->moving_user_id !== null => 'This workspace is moving from a per-site plan.',
             $workspace->subscriptions()->exists() => 'This workspace has already had a plan or a trial.',
             DB::table('workspace_trials')->where('email_hash', $this->emailHash($by))->orWhere('workspace_id', $workspace->id)->exists() => 'You have already had a trial.',
             default => null,
