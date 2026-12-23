@@ -58,10 +58,10 @@ class SecurityUpdateController extends Controller
             'javascriptAudit' => $javascriptAudit,
             'findings' => $findings,
             'packages' => $packages->rows(
-                $findings->pluck('finding'),
+                $findings->map(fn (array $row): SecurityFinding => $row['finding']),
                 $findings->mapWithKeys(fn (array $row): array => [$row['finding']->id => $row['task']?->id])->all(),
             ),
-            'severityMix' => $packages->mix($findings->pluck('finding')),
+            'severityMix' => $packages->mix($findings->map(fn (array $row): SecurityFinding => $row['finding'])),
             'runtimes' => $runtimes,
             'summary' => [
                 'advisories' => $site->securityFindings()->where('status', 'actionable')->count(),

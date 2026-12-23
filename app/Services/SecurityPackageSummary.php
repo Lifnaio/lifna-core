@@ -53,11 +53,9 @@ class SecurityPackageSummary
      */
     public function mix(Collection $findings): string
     {
-        $counts = $findings->countBy(fn (SecurityFinding $finding): string => $finding->normalisedSeverity());
-
         return collect(self::WORDS)
-            ->filter(fn (string $word, string $severity): bool => $counts->has($severity))
-            ->map(fn (string $word, string $severity): string => $counts->get($severity) . ' ' . $word)
+            ->map(fn (string $word, string $severity): string => $findings->filter(fn (SecurityFinding $finding): bool => $finding->normalisedSeverity() === $severity)->count() . ' ' . $word)
+            ->reject(fn (string $part): bool => str_starts_with($part, '0 '))
             ->implode(' · ');
     }
 
