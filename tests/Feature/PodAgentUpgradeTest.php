@@ -198,6 +198,39 @@ test('heartbeats record a pending restart and the last upgrade outcome', functio
         ->and($server->fresh()->agent_upgrade['status'])->toBe('rolled_back');
 });
 
+test('core accepts every capability a v0.3.5 agent reports, when it enrols and when it checks in', function (): void {
+    // Verbatim from lifna-pod v0.3.5. An agent whose report is refused never checks in, so its upgrade rolls back.
+    $capabilities = [
+        'agent.upgrade@1', 'database.ensure@1', 'environment.backup@1', 'environment.drush@1', 'environment.ensure@1', 'environment.exec@1',
+        'environment.health@1', 'environment.refresh-runner@1', 'environment.refresh-runner@2', 'environment.restore@1', 'environment.start@1',
+        'environment.stop@1', 'git.fetch@1', 'git.push@1', 'pod.reconcile@1', 'resources.remove@1',
+    ];
+    [$server, $secret] = upgradablePod('0.3.1');
+
+    upgradeHeartbeat($this, $server, $secret, ['pod_version' => '0.3.5', 'capabilities' => $capabilities])->assertOk();
+    expect($server->fresh()->pod_version)->toBe('0.3.5')
+        ->and($server->fresh()->capabilities)->toBe($capabilities);
+
+    $service = app(PodEnrolmentService::class);
+    $this->postJson('/api/pod/v1/enrol', [
+        'token' => $service->issueToken($service->register('Fresh Pod')),
+        'public_key' => base64_encode(sodium_crypto_sign_publickey(sodium_crypto_sign_keypair())),
+        'pod_version' => '0.3.5',
+        'protocol_versions' => ['1.0'],
+        'capabilities' => $capabilities,
+        'capacity' => ['cpu_cores' => 2, 'load_1m' => 0, 'memory_bytes' => 1, 'memory_used_bytes' => 0, 'disk_bytes' => 1, 'disk_used_bytes' => 0, 'containers' => 0],
+    ])->assertCreated();
+});
+
+test('the join command installs the minimum agent when the pin is older', function (): void {
+    config(['lifna.pod.agent_version' => 'v0.2.2', 'lifna.pod.agent_minimum_version' => 'v0.3.0', 'lifna.pod.core_url' => 'https://core.test']);
+    Http::fake(['releases.test/*' => Http::response('ok')]);
+    [$server] = upgradablePod('0.2.1');
+
+    expect(app(App\Services\Infrastructure\PodHostService::class)->joinCommand($server))
+        ->toContain('v0.3.0')->not->toContain('v0.2.2');
+});
+
 test('heartbeats with a malformed upgrade outcome are refused', function (): void {
     [$server, $secret] = upgradablePod('0.2.1');
 

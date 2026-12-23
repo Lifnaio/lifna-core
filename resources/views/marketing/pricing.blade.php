@@ -1,120 +1,91 @@
 @php
-    // Every number comes from config/lifna.php, the same values billing charges.
-    $money = fn(int $pence) => '£' . rtrim(rtrim(number_format($pence / 100, 2), '0'), '.');
-    $price = $money(config('lifna.base_price_pence'));
-    $trialDays = config('lifna.free_trial_days');
-    $visits = number_format(config('lifna.usage_limits.visits'));
+    $offer = app(\App\Services\MarketingOffer::class);
+    $confirmed = $offer->pricesConfirmed();
     $previewEnvs = config('lifna.max_preview_environments');
-    $storageGb = (int) round(config('lifna.storage.included_mb') / 1024);
-    $blockGb = (int) round(config('lifna.storage.block_mb') / 1024);
-    $managementPercent = rtrim(rtrim(number_format(config('lifna.server_billing.management_percent'), 1), '0'), '.');
-    $managementMinimum = $money(config('lifna.server_billing.management_minimum_pence'));
+    $fits = ['Starter' => 'One site you look after', 'Team' => 'An organisation with a few sites', 'Agency' => 'A portfolio of client sites'];
 
-    $nav = [
-        ['Migrate', route('migrate'), false],
-        ['Features', route('welcome') . '#features', false],
-        ['Security', 'https://lifna.io/security-updates/', false],
-        ['Pricing', route('pricing'), true],
-        ['Agencies', route('welcome') . '#agencies', false],
-        ['Docs', route('docs.index'), false],
+    $tiers = array_map(
+        fn(array $plan): array => [
+            'name' => $plan['label'],
+            'price' => $plan['price'],
+            'per' => $plan['pence'] === null ? 'a month for the workspace' : 'a month for the workspace, plus your server',
+            'featured' => $plan['label'] === 'Team',
+            'cta' => $confirmed ? ['Create an account', route('register')] : ['Register interest', route('interest.create')],
+            'list' => array_values(
+                array_filter([$plan['sites'] === 1 ? 'One production site' : "Up to {$plan['sites']} production sites", $fits[$plan['label']] ?? null]),
+            ),
+        ],
+        $offer->plans(),
+    );
+
+    $included = [
+        ['title' => 'Git deploys', 'text' => 'Deploy from GitHub, with a log of every step. Production waits for you by default.'],
+        [
+            'title' => 'Test and preview environments',
+            'text' => "Up to {$previewEnvs} for each site. They use your server’s capacity, not your plan’s allowance.",
+        ],
+        ['title' => 'Security updates', 'text' => 'A check every night, and a tested pull request when one is needed.'],
+        ['title' => 'Backups', 'text' => 'Every night and before production deploys, encrypted, with restore from the dashboard.'],
+        ['title' => 'Monitoring', 'text' => 'PHP errors, response times, Drupal logs and server capacity.'],
+        ['title' => 'Developer tools', 'text' => 'The DDEV add-on, command line and MCP server.'],
     ];
 
-    $tiers = [
+    $bills = [
+        ['cells' => ['Lifna subscription', 'Lifna', 'The software that builds, deploys, backs up and updates your sites', 'Number of production sites']],
         [
-            'name' => 'Shared',
-            'price' => $price,
-            'per' => 'a site a month',
-            'featured' => true,
-            'cta' => ['Start free', route('register')],
-            'list' => [
-                "{$trialDays}-day free trial",
-                "Live, test and up to {$previewEnvs} preview environments",
-                "{$storageGb} GB of database and files, {$visits} visits a month",
-                'Nightly security updates and verified backups',
-            ],
-        ],
-        [
-            'name' => 'Dedicated',
-            'price' => "+{$managementPercent}%",
-            'per' => "on the server’s cost, at least {$managementMinimum} a month",
-            'cta' => ['Create an account', route('register')],
-            'list' => [
-                'A server at Hetzner or DigitalOcean, in the region you choose, for your sites only',
-                'Lifna runs the platform on it',
-                'Everything in Shared, for every site on it',
-            ],
-        ],
-        [
-            'name' => 'Self-hosted Lifna Core',
-            'price' => 'Free',
-            'per' => 'open source, planned',
-            'cta' => ['Managed or self-hosted', 'https://lifna.io/managed-or-self-hosted/'],
-            'list' => ['Install the platform on your own infrastructure', 'Single organisation or multi-tenant for agencies and hosts', 'No artificial limits'],
-        ],
-    ];
-
-    $addons = [
-        [
-            'cells' => ['Extra storage', "{$blockGb} GB more database and files", $money(config('lifna.storage.block_price_pence')) . ' / month'],
-            'status' => 'available',
-        ],
-        [
+            'logos' => ['hetzner', 'digitalocean'],
             'cells' => [
-                'Extra visits',
-                number_format(config('lifna.visitors.block_size')) . ' more visits a month',
-                $money(config('lifna.visitors.block_price_pence')) . ' / month',
+                'Server',
+                'The cloud provider. If Lifna creates the server, you pay Lifna for it, with a management fee',
+                'The machine your sites run on, and the provider’s own backups, which are included when Lifna creates it',
+                'Size and region',
             ],
-            'status' => 'available',
         ],
-        [
-            'cells' => ['Meilisearch', 'Search server for the site', $money(config('lifna.meilisearch.price_pence')) . ' / site / month'],
-            'status' => 'available',
-        ],
-        [
-            'cells' => ['RabbitMQ', 'Message broker for Drupal queues', $money(config('lifna.rabbitmq.price_pence')) . ' / site / month'],
-            'status' => 'available',
-        ],
-        ['cells' => ['Redis', 'Cache for the site', 'included'], 'status' => 'available'],
-        [
-            'cells' => ['Agency seats', 'Team members on an agency account', $money(config('lifna.agency_seat_price_pence')) . ' / seat / month'],
-            'status' => 'available',
-        ],
+        ['cells' => ['Everything else', 'Whoever you choose', 'Domains, a CDN, email in volume, paid modules', 'What you use']],
     ];
 
     $faq = [
-        ['Do I need a card for the trial?', "No. Every account starts with a {$trialDays}-day free trial."],
+        ...$confirmed ? [] : [['When will prices be published?', 'When they are final. Register interest if you would like to hear about it.']],
+        ['What counts as a production site?', 'A Drupal site with a live environment. Its test and preview environments don’t count.'],
         [
-            'What happens if a site goes over its allowance?',
-            'Cloud warns you when storage gets close to the allowance, and you can add storage or visits in blocks.',
+            'Do you limit visits or bandwidth?',
+            'No. Your server’s capacity is the limit, and Lifna shows you how much of it is in use. Your cloud provider may charge for traffic above its own allowance.',
         ],
-        ['Is a dedicated server worth it?', 'When you run several busy sites, or need them kept apart from other customers.'],
-        ['Is self-hosting a paid add-on?', 'No. Self-hosting Lifna Core will be free and open source. It is planned, not available yet.'],
+        [
+            'Why is the server separate?',
+            'So you can see what it costs, choose its size and share it between sites. It also means your sites aren’t tied to one supplier’s machines.',
+        ],
+        [
+            'I already pay Lifna for a site. What changes?',
+            'Nothing changes silently. We will contact existing customers before anything about their subscription changes.',
+        ],
     ];
+
+    $title = 'Lifna Cloud Pricing: Plans by Number of Drupal Sites';
+    $description =
+        'How Lifna Cloud plans work: a workspace subscription by number of production Drupal sites, with your cloud server paid for separately and no charge per visit.';
+    // An offer without a price is invalid, so search engines get none until the prices are final.
+    $offers = $offer->structuredOffers();
 @endphp
-<x-marketing.layout product="Cloud" title="Drupal Hosting Pricing: {{ $price }} a Site a Month | Lifna Cloud"
-    description="Managed Drupal hosting from {{ $price }} a site a month, with a {{ $trialDays }}-day free trial. Dedicated servers at cost plus {{ $managementPercent }}%."
-    :assets="['resources/css/app.css', 'resources/js/marketing.js']" :nav="$nav" :sign-in="route('login')" :cta="['Start free', route('register')]" :footer-links="[
-        ['Privacy', route('privacy')],
-        ['Terms', route('terms')],
-        ['DPA', route('dpa')],
-        ['Subprocessors', route('subprocessors')],
-        ['Pilot', 'https://pilot.lifna.io'],
-    ]" :schema="[
-        '@type' => 'Product',
-        'name' => 'Lifna Cloud',
-        'offers' => ['@type' => 'Offer', 'price' => config('lifna.base_price_pence') / 100, 'priceCurrency' => 'GBP'],
-    ]">
-    <x-marketing.hero eyebrow="Pricing" title="One price per site. Pay for more only when you need it."
-        lead="Every site gets live, test and preview environments, nightly security updates and verified backups." note="No card needed to start." />
+<x-marketing.page current="pricing" crumb="Pricing" :title="$title" :description="$description" :schema="$offers ? ['@type' => 'Product', 'name' => 'Lifna Cloud', 'description' => $description, 'offers' => $offers] : null">
+    <x-marketing.hero eyebrow="Pricing" title="One subscription for your workspace. Your server, at its own price."
+        lead="Plans are based on how many production sites you run. The server is a separate cost that you choose and can see." :note="$confirmed ? null : 'We are finalising the prices. The plans below show how they will work.'" />
 
     <x-marketing.section :n="1" id="plans" title="Plans">
         <x-marketing.tiers :items="$tiers" />
+        <p class="mt-8 max-w-2xl text-sm text-fg-muted">More than {{ max(array_column($offer->plans(), 'sites')) }} sites? <a
+                href="{{ route('interest.create') }}" class="text-fg underline decoration-line-strong underline-offset-4 hover:decoration-fg">Tell us about
+                them</a>.</p>
     </x-marketing.section>
 
-    <x-marketing.section :n="2" id="add-ons" title="Add-ons" alt>
-        <x-marketing.table :cols="['Add-on', 'What you get', 'Price', 'Status']" :rows="$addons" :mono="[2]" />
+    <x-marketing.section :n="2" id="included" title="In every plan" alt>
+        <x-marketing.features :items="$included" />
     </x-marketing.section>
 
-    <x-marketing.faq :items="$faq" />
-    <x-marketing.hub-footer :groups="app(\App\Services\MarketingPages::class)->groups()" />
-</x-marketing.layout>
+    <x-marketing.section :n="3" id="bills" title="Who bills you for what">
+        <x-marketing.table :cols="['Cost', 'Who you pay', 'What it covers', 'What changes it']" :rows="$bills" />
+        <x-marketing.prose :paragraphs="['Hetzner Cloud lists its prices in euros and DigitalOcean in US dollars, so an estimate in pounds moves with the exchange rate.']" :link="['What makes Drupal hosting cheap or expensive', route('marketing.affordable')]" />
+    </x-marketing.section>
+
+    <x-marketing.faq :items="$faq" alt />
+</x-marketing.page>

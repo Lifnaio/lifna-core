@@ -588,9 +588,9 @@ test('github site overview renders inactive branches from github', function (): 
     $this->actingAs($user)
         ->get(route('sites.environments', $site->slug))
         ->assertOk()
-        ->assertSeeInOrder(['Production', 'main', 'on GitHub without an environment', 'develop', 'feature/search'])
+        ->assertSeeInOrder(['Production', 'main', 'data-add-test', 'develop', 'data-add-preview', 'feature/search', 'on GitHub without an environment'], false)
         ->assertSee('data-inactive-branches', false)
-        ->assertSee('name="branch" value="feature/search"', false)
+        ->assertSee('<option value="feature/search"', false)
         ->assertSee('name="source"', false)
         ->assertSee(route('environments.create-preview', $site->slug), false);
 
@@ -636,9 +636,34 @@ test('github site overview can read branches from the connected user token', fun
         ->assertOk()
         ->assertSee('develop')
         ->assertSee('feature/search')
-        ->assertSee('name="branch" value="feature/search"', false);
+        ->assertSee('<option value="feature/search"', false);
 
     Http::assertSent(fn ($request) => $request->hasHeader('Authorization', 'Bearer gho_user_token'));
+});
+
+test('adding a preview is one form that leaves out branches from security updates', function (): void {
+    $user = User::factory()->create(['account_type' => 'customer']);
+    $site = Site::factory()->for($user)->create(['type' => 'github', 'git_provider' => 'github', 'git_remote_url' => 'https://github.com/acme/site.git']);
+    $site->git_token = 'gho_site_token';
+    $site->save();
+    Environment::factory()->for($site)->create(['slug' => 'main', 'type' => 'production', 'branch' => 'main']);
+    Environment::factory()->for($site)->create(['slug' => 'develop', 'type' => 'development', 'branch' => 'develop']);
+    Http::fake(['https://api.github.com/repos/acme/site/branches*' => Http::response(array_map(
+        fn (string $name): array => ['name' => $name],
+        ['main', 'develop', 'feature/search', 'pilot/security/rerun-1', 'pilot/security/rerun-2'],
+    ))]);
+
+    $html = (string) $this->actingAs($user)->get(route('sites.environments', $site->slug))
+        ->assertOk()
+        ->assertSee('<option value="feature/search"', false)
+        ->assertSee('Type another branch')
+        ->assertSee('3 branches on GitHub without an environment.')
+        ->assertSee('2 are left over from security updates')
+        ->assertDontSee('pilot/security/rerun-1')
+        ->assertDontSee('data-add-test', false)
+        ->getContent();
+
+    expect(substr_count($html, 'action="' . route('environments.create-preview', $site->slug) . '"'))->toBe(1);
 });
 
 test('activating a branch respects existing environments and test slot limit', function (): void {

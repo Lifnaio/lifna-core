@@ -178,7 +178,7 @@
             ['label' => 'Branch', 'value' => $env->branch, 'hint' => $env->source ? 'Copied from ' . $env->source->label() : null],
             [
                 'label' => 'Releases',
-                'value' => $isManualDeploy ? 'By hand' : 'On push',
+                'value' => $isManualDeploy ? 'Manual' : 'On push',
                 'hint' => $isManualDeploy ? 'Pushes wait for you' : 'Every push to ' . $env->branch,
             ],
             $lastDeployStat,

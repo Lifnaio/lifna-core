@@ -10,6 +10,7 @@ use App\Models\Server;
 use App\Models\Site;
 use App\Services\Demo\DemoMode;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use RuntimeException;
 
 /**
@@ -22,6 +23,21 @@ class PodBackupService
     public const string BACKUP_CAPABILITY = 'environment.backup@1';
 
     public const string RESTORE_CAPABILITY = 'environment.restore@1';
+
+    // Older agents read any PHP notice or drush error during their database check as "no database".
+    private const string DATABASE_CHECK_FIXED_IN = '0.3.5';
+
+    private const string NO_DATABASE_ERROR = 'no MariaDB database yet';
+
+    // Outcomes that stay the same however often the backup is retried. Pods report errors as text only.
+    private const array LASTING_FAILURES = [
+        self::NO_DATABASE_ERROR,
+        'needs updating to v' . self::DATABASE_CHECK_FIXED_IN,
+        'database driver, not MariaDB',
+        'finished without reporting the database driver',
+        'Backups on Pods need',
+        'older agent without backups',
+    ];
 
     // Below CreateBackupJob's timeout, which must stay below the queue's retry_after.
     private const int JOB_TIMEOUT_SECONDS = 900;
@@ -103,7 +119,7 @@ class PodBackupService
             'uploads' => array_map(fn (string $path): array => $this->urls->upload($disk, $path), $paths),
         ], $env, self::JOB_TIMEOUT_SECONDS, idempotent: false);
         if (! $run['success']) {
-            throw new RuntimeException('The Pod could not take the backup: ' . $run['error']);
+            throw new RuntimeException($this->explainFailure($this->serverOf($env), (string) $run['error']));
         }
 
         $checksums = [];
@@ -134,6 +150,23 @@ class PodBackupService
             'checksum' => $checksums['db'],
             'archive_checksums' => $checksums,
         ]);
+    }
+
+    /** Whether a backup that failed for this reason will keep failing until a person changes something. */
+    public static function isLastingFailure(string $reason): bool
+    {
+        return Str::contains($reason, self::LASTING_FAILURES);
+    }
+
+    private function explainFailure(Server $server, string $error): string
+    {
+        $version = ltrim((string) $server->pod_version, 'v');
+        if (str_contains($error, self::NO_DATABASE_ERROR) && $version !== '' && ! str_contains($version, '-dev')
+            && version_compare($version, self::DATABASE_CHECK_FIXED_IN, '<')) {
+            return "The Pod could not check this site's database. Its agent is v{$version}, which can say a database is missing when it is not. The agent needs updating to v" . self::DATABASE_CHECK_FIXED_IN . ' or newer.';
+        }
+
+        return 'The Pod could not take the backup: ' . $error;
     }
 
     /** @param  bool  $sanitisedAfter  the caller scrubs personal data once the restore lands (a sync from production) */

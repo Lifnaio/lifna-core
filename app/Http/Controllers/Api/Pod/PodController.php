@@ -86,7 +86,7 @@ class PodController extends Controller
         return [
             'pod_version' => ['required', 'string', 'max:32', 'regex:/^[0-9A-Za-z.+-]+$/'],
             'capabilities' => ['present', 'array', 'max:100'],
-            'capabilities.*' => ['string', 'max:64', 'regex:/^[a-z0-9_.]+@[0-9]+$/'],
+            'capabilities.*' => ['string', 'max:64', 'regex:/^[a-z0-9_.-]+@[0-9]+$/'],
             'capacity' => ['required', 'array:cpu_cores,load_1m,memory_bytes,memory_used_bytes,disk_bytes,disk_used_bytes,containers'],
             'capacity.cpu_cores' => ['required', 'integer', 'min:1', 'max:1024'],
             'capacity.load_1m' => ['required', 'numeric', 'min:0'],

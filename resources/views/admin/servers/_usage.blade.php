@@ -10,11 +10,7 @@
     $now = fn(string $key): string => $latest === null ? '–' : $latest[$key] . '%';
     $cores = $server->capacity['cpu_cores'] ?? null;
     $labels = $series->map(fn(array $point): string => \Carbon\Carbon::parse($point['date'])->format($range === '24h' ? 'D H:i' : 'D j M'))->all();
-    $charts = [
-        ['cpu', 'CPU', 'accent', $cores ? 'Load across ' . $cores . ' cores.' : null],
-        ['memory', 'Memory', 'grey', null],
-        ['disk', 'Disk', 'ink', null],
-    ];
+    $charts = [['cpu', 'CPU', 'ink', $cores ? 'Load across ' . $cores . ' cores.' : null], ['memory', 'Memory', 'ink', null], ['disk', 'Disk', 'ink', null]];
 @endphp
 {{-- Sticky and capped to the viewport so the panel stays in view when the table scrolls sideways on a phone. --}}
 <div class="sticky left-0 max-w-[calc(100vw-2.5rem)] md:max-w-none" data-usage-panel-for="{{ $server->slug }}" data-usage-range="{{ $range }}">
