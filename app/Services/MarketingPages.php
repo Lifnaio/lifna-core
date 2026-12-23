@@ -1,0 +1,85 @@
+<?php
+
+namespace App\Services;
+
+use App\Services\Demo\DemoMode;
+use Illuminate\Support\Facades\Route;
+
+/**
+ * The public marketing pages: one list feeds the sitemap and the footer that links every page in the cluster,
+ * so a new page is found by search engines and by readers as soon as it is added here.
+ */
+class MarketingPages
+{
+    /** @var array<string, array<int, array{0: string, 1: string}>> group => [[route name, label], ...] */
+    private const array GROUPS = [
+        'Drupal hosting' => [
+            ['welcome', 'Drupal hosting'],
+            ['pricing', 'Drupal hosting pricing'],
+        ],
+        'Moving to Lifna' => [
+            ['migrate', 'Migrate a Drupal site'],
+            ['interest.create', 'Agencies: register interest'],
+        ],
+        'Docs' => [
+            ['docs.index', 'Developer docs'],
+            ['docs.setting-up-a-site', 'Setting up a site'],
+            ['docs.php', 'PHP versions'],
+        ],
+    ];
+
+    private const array LEGAL = ['privacy', 'terms', 'dpa', 'cookies', 'subprocessors'];
+
+    /**
+     * Footer groups with resolved links; a route that does not exist yet is left out rather than linked.
+     *
+     * @return array<string, array<int, array{0: string, 1: string}>>
+     */
+    public function groups(): array
+    {
+        $groups = [];
+        foreach (self::GROUPS as $group => $pages) {
+            $links = [];
+            foreach ($pages as [$name, $label]) {
+                if (Route::has($name)) {
+                    $links[] = [$label, route($name)];
+                }
+            }
+            if ($links !== []) {
+                $groups[$group] = $links;
+            }
+        }
+
+        return $groups;
+    }
+
+    /**
+     * Absolute URLs on the canonical host, whichever host the request came in on.
+     *
+     * @return array<int, string>
+     */
+    public function sitemapUrls(): array
+    {
+        $names = array_merge(...array_map(fn (array $pages): array => array_column($pages, 0), array_values(self::GROUPS)));
+
+        return collect([...$names, ...self::LEGAL])
+            ->filter(fn (string $name) => Route::has($name))
+            ->map(fn (string $name): string => $this->canonical(route($name, [], false)))
+            ->unique()
+            ->values()
+            ->all();
+    }
+
+    public function canonical(string $path): string
+    {
+        return rtrim(config()->string('lifna.canonical_url'), '/') . '/' . ltrim($path, '/');
+    }
+
+    /**
+     * Preview and staging hosts serve the same pages; only the canonical host may be crawled, and never a demo install.
+     */
+    public function isCanonicalHost(string $host): bool
+    {
+        return ! DemoMode::enabled() && strcasecmp($host, (string) parse_url(config()->string('lifna.canonical_url'), PHP_URL_HOST)) === 0;
+    }
+}

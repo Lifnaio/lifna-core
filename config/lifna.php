@@ -6,6 +6,9 @@ return [
     'domain' => env('LIFNA_DOMAIN', 'lifna.io'),
     'test_site_domain' => env('LIFNA_TEST_SITE_DOMAIN', 'lifna.site'),
     'marketing_domain' => env('LIFNA_MARKETING_DOMAIN', 'lifna.io'),
+    // The one origin search engines should index. Not APP_URL: previews and staging copy APP_URL's
+    // shape but must never claim to be the real site, so they fall back to this production default.
+    'canonical_url' => env('LIFNA_CANONICAL_URL', 'https://cloud.lifna.io'),
     'base_price_pence' => (int) env('LIFNA_BASE_PRICE_PENCE', 2500),
     // Recurring monthly Stripe price for the Live plan. The owner's "default" subscription carries one unit per paid site.
     'live_plan_stripe_price_id' => env('LIFNA_LIVE_PLAN_STRIPE_PRICE_ID'),

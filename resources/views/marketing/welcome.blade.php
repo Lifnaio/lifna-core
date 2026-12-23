@@ -1,448 +1,298 @@
-<!DOCTYPE html>
-<html lang="en" class="scroll-smooth">
-
-<head>
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Lifna Cloud — Simple Drupal hosting that keeps itself up to date</title>
-    <meta name="description"
-        content="Lifna is managed Drupal hosting with production, test and preview environments, nightly security updates, verified backups, workers, error tracking and a CLI. EU-hosted and open source.">
-    <x-favicon />
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
-    @vite('resources/css/app.css')
-    <script src="https://code.iconify.design/iconify-icon/2.1.0/iconify-icon.min.js" defer></script>
-    <style>
-        body {
-            font-family: 'Inter', sans-serif;
-            background: #F8FAFC;
-        }
-    </style>
-</head>
-
 @php
+    // Prices and limits come from config/lifna.php: the same values billing uses.
     $price = '£' . number_format(config('lifna.base_price_pence') / 100);
     $trialDays = config('lifna.free_trial_days');
-    $visits = number_format(config('lifna.usage_limits.visits'));
-    $storageGb = (int) round(config('lifna.storage.included_mb') / 1024);
     $previewEnvs = config('lifna.max_preview_environments');
     $phpVersions = implode(', ', config('lifna.supported_php_versions'));
+    $managementPercent = rtrim(rtrim(number_format(config('lifna.server_billing.management_percent'), 1), '0'), '.');
+    $managementMinimum = '£' . number_format(config('lifna.server_billing.management_minimum_pence') / 100);
 
-    $tour = [
-        [
-            'id' => 'environments',
-            'eyebrow' => 'Environments',
-            'title' => 'Production, test and a preview for every branch.',
-            'copy' =>
-                'Every site starts with a live environment and a test one. Add previews for feature branches and they branch from their parent, with the same code, database and settings, so you can check a change before it goes anywhere near production.',
-            'points' => [
-                'Push to deploy from GitHub',
-                "Up to {$previewEnvs} preview environments per site",
-                'Clone the live database and files into any test environment',
+    $nav = [
+        ['Migrate', route('migrate'), false],
+        ['Features', '#features', false],
+        ['Security', 'https://lifna.io/security-updates/', false],
+        ['Pricing', route('pricing'), false],
+        ['Agencies', '#agencies', false],
+        ['Docs', route('docs.index'), false],
+    ];
+
+    $migrate = [
+        'product' => 'Cloud',
+        'context' => 'acme-website',
+        'title' => 'Move an existing Drupal site',
+        'steps' => [
+            [
+                'tab' => 'Connect the repository',
+                'badge' => 'Importing',
+                'tone' => 'progress',
+                'lead' => 'Import from GitHub. Cloud clones the repository and runs composer install.',
+                'rows' => [
+                    ['ok', 'Repository', 'acme/website · main', 'Live'],
+                    ['ok', 'Build', 'composer install · 42 s', 'Done'],
+                    ['waiting', 'Database', 'empty', 'Next'],
+                ],
             ],
-            'image' => 'site-overview',
-            'alt' => 'A site in Lifna with its production, develop and preview environments',
-        ],
-        [
-            'id' => 'deploys',
-            'eyebrow' => 'Deploys',
-            'title' => 'Deploys you can approve, not just hope for.',
-            'copy' =>
-                'Production deploys wait for a person by default. Lifna takes a backup first, runs your build and deploy commands, and shows each step as it happens. If the build fails, the site keeps running the code that worked.',
-            'points' => [
-                'Manual or automatic deploys per environment',
-                'Your own Composer, npm and Drush commands',
-                'Health checks, Drupal logs and a browser shell',
+            [
+                'tab' => 'Bring the data',
+                'badge' => 'Syncing',
+                'tone' => 'progress',
+                'lead' => 'Push the database and files from DDEV with the Lifna add-on.',
+                'terminal' =>
+                    "\$ ddev push lifna\nDatabase  acme.sql.gz    186 MB  done\nFiles     files.tar.gz   1.2 GB  done\ndrush updb, cim, cr              done",
             ],
-            'image' => 'environment',
-            'alt' => 'A production environment in Lifna with deploy controls and environment health',
-        ],
-        [
-            'id' => 'workers',
-            'eyebrow' => 'Workers and scheduled jobs',
-            'title' => 'Queues and cron without a server to babysit.',
-            'copy' =>
-                'Run Drupal queue workers and long-running processes next to your site, and schedule commands like cron or a nightly import. Lifna restarts workers when they stop and after every deploy.',
-            'points' => [
-                'Queue workers with their own process count',
-                'Cron schedules with the last run and its output',
-                'Same code, database and variables as the site',
+            [
+                'tab' => 'Check on a preview',
+                'badge' => 'Preview ready',
+                'tone' => 'ok',
+                'lead' => 'Try it on a test environment with the same code, data and settings.',
+                'rows' => [
+                    ['ok', 'Develop', 'develop.acme-website.lifna.site', 'Live'],
+                    ['ok', 'Health', 'HTTP 200 · Drupal bootstrapped', 'OK'],
+                    ['progress', 'Preview', 'feature/new-header', 'Building'],
+                ],
             ],
-            'image' => 'workers',
-            'alt' => 'Queue workers and scheduled jobs for an environment in Lifna',
-        ],
-        [
-            'id' => 'errors',
-            'eyebrow' => 'Error tracking',
-            'title' => 'See PHP errors before your client does.',
-            'copy' =>
-                'Lifna catches unhandled errors on each environment and groups them by cause, with the stack trace, the request and the commit where each one first appeared. Resolve or ignore them as you work.',
-            'points' => ['Grouped issues with occurrence counts', 'Stack traces with your code first', 'Built in, with nothing to install in Drupal'],
-            'image' => 'error-tracking',
-            'alt' => 'A list of grouped PHP errors for an environment in Lifna',
-        ],
-        [
-            'id' => 'variables',
-            'eyebrow' => 'Variables',
-            'title' => 'Secrets stay out of your repository.',
-            'copy' =>
-                'Set API keys and settings once for the whole site, then override them per environment. Values are encrypted at rest and Drupal reads them with getenv(). Paste a whole .env file when you move a site in.',
-            'points' => [
-                'Site-wide values with per-environment overrides',
-                'Encrypted at rest, revealed only on request',
-                'Changes on production wait for the next deploy',
+            [
+                'tab' => 'Go live when ready',
+                'badge' => 'Waiting for you',
+                'tone' => 'waiting',
+                'lead' => 'Add the domain and deploy. Production waits for a person, with a backup first.',
+                'rows' => [
+                    ['ok', 'Domain', 'www.acme.example · HTTPS issued', 'Ready'],
+                    ['ok', 'Backup', 'taken and verified', 'Done'],
+                    ['waiting', 'Production', 'main · a41c9e2', 'Waiting'],
+                ],
             ],
-            'image' => 'variables',
-            'alt' => 'Site-wide variables in Lifna with an explanation of inheritance',
-        ],
-        [
-            'id' => 'backups',
-            'eyebrow' => 'Backups',
-            'title' => 'Daily backups that are checked, not assumed.',
-            'copy' =>
-                'Lifna backs up the database and files every night and before every deploy, copies them off the server and verifies them. Download a backup or restore it in a couple of clicks.',
-            'points' => ['Nightly and pre-deploy backups', 'Stored off-site in EU object storage', 'One-click restore and download'],
-            'image' => 'backups',
-            'alt' => 'A list of verified backups with restore buttons in Lifna',
         ],
     ];
 
-    $more = [
+    // Today a security update merges on GitHub by itself when CI passes, configuration is unchanged and no
+    // major version moves (PreparePilotSecurityUpdateJob::ready). The copy says so until opt-in merging ships.
+    $security = [
+        'product' => 'Cloud',
+        'context' => 'acme-website · 03:00',
+        'title' => 'Nightly security maintenance',
+        'steps' => [
+            [
+                'tab' => 'Audit every night',
+                'badge' => 'Advisory found',
+                'tone' => 'bad',
+                'lead' => 'At 03:00 Cloud runs composer audit on the production code.',
+                'rows' => [['bad', 'drupal/core', 'demo advisory · moderately critical', 'Open']],
+            ],
+            [
+                'tab' => 'Prepare the update',
+                'badge' => 'Updating',
+                'tone' => 'progress',
+                'lead' => 'One branch and one environment per advisory. Only the affected package moves.',
+                'rows' => [
+                    ['ok', 'branch', 'pilot/security/drupal-core-demo'],
+                    ['ok', 'env', 'security-412 · copy of production'],
+                    ['ok', 'drush updb', 'no pending updates'],
+                ],
+            ],
+            [
+                'tab' => 'Run your checks',
+                'badge' => 'Checks passing',
+                'tone' => 'ok',
+                'lead' => 'Cloud boots Drupal, runs health checks, then waits for your CI on the pull request.',
+                'rows' => [['ok', 'Health', 'HTTP 200', 'OK'], ['ok', 'GitHub CI', '4 checks', 'Passed']],
+            ],
+            [
+                'tab' => 'Merge, or wait for you',
+                'badge' => 'Ready for review',
+                'tone' => 'waiting',
+                'lead' =>
+                    'Today Cloud merges on GitHub only when CI passes, configuration is unchanged and no major version moves. Anything else waits for a person. Approval by a person as the default is in development.',
+                'rows' => [
+                    ['ok', 'PR #118', 'checks passed, config unchanged', 'Ready'],
+                    ['waiting', 'Opt-in auto-merge', 'person approves by default', 'In development'],
+                ],
+            ],
+        ],
+    ];
+
+    $features = [
         [
-            'lucide:shield-check',
-            'Nightly security updates',
-            'Lifna checks Composer security advisories every night, prepares the update on its own environment, runs your checks and asks you to approve it.',
+            'title' => 'Preview environments',
+            'text' => "Up to {$previewEnvs} per site, branched from their parent with the same code, data and settings.",
+            'status' => 'available',
         ],
         [
-            'lucide:sparkles',
-            'Drupal CMS, Commerce or core',
-            'Start from Drupal CMS, Commerce Kickstart or bare Drupal core, or connect a repository you already have.',
+            'title' => 'Approved deploys',
+            'text' => 'Backup first, live build steps, and the last good code keeps running if a build fails.',
+            'status' => 'available',
         ],
-        ['lucide:code', "PHP {$phpVersions}", 'Pick the PHP version per environment and try an upgrade on a test environment before production.'],
-        ['lucide:zap', 'Redis, Meilisearch and CDN', 'Turn on Redis caching and Meilisearch search per site, and put a CDN in front with one click.'],
-        ['lucide:mail', 'Email that arrives', 'Send Drupal mail through the Lifna relay on your own domain, or bring your own SMTP server.'],
-        ['lucide:globe', 'Domains and HTTPS', 'Add your domains, verify DNS and get certificates issued and renewed for you.'],
-        ['lucide:users', 'Teams and roles', 'Share sites with a team, invite people by email and choose who can deploy.'],
-        ['lucide:download', 'No lock-in', 'Export the code, database and files of any site whenever you like. It is plain Drupal.'],
-        ['lucide:map-pin', 'EU-hosted, GDPR-aware', 'Sites and backups stay in the EU, with a DPA and a published list of subprocessors.'],
+        ['title' => 'Nightly security updates', 'text' => 'One pull request per Composer advisory, tested on its own environment.', 'status' => 'available'],
+        [
+            'title' => 'Opt-in automatic merging',
+            'text' => 'Approval by a person becomes the default; automatic merging is a setting you choose.',
+            'status' => 'development',
+        ],
+        ['title' => 'Verified backups', 'text' => 'Nightly and before every deploy, kept off-site, one-click restore.', 'status' => 'available'],
+        [
+            'title' => 'Errors and response times',
+            'text' => 'Radar groups PHP errors by cause, next to response times and Drupal logs.',
+            'status' => 'available',
+        ],
+        ['title' => 'Workers and scheduled jobs', 'text' => 'Queue workers and cron, with nothing to install in Drupal.', 'status' => 'available'],
+        ['title' => 'Performance add-ons', 'text' => 'Redis, Meilisearch and RabbitMQ when a site needs them.', 'status' => 'available'],
+        [
+            'title' => 'CLI, DDEV add-on and MCP server',
+            'text' => 'Work with any environment from your terminal or AI assistant: brew install lifnaio/tap/lifna',
+            'status' => 'available',
+        ],
+    ];
+
+    // New Relic is switched off until per-account setup ships; both stay labelled Planned until then.
+    $roadmap = [
+        [
+            'title' => 'New Relic',
+            'text' =>
+                'Connect your own New Relic account and the PHP agent turns on for every environment, with Drupal transaction traces, slow queries and hooks.',
+            'status' => 'planned',
+        ],
+        [
+            'title' => 'Blackfire',
+            'text' => 'Profile a slow page from your browser or the Lifna CLI and see which function, query or service call costs the time.',
+            'status' => 'planned',
+        ],
+    ];
+
+    $hosting = [
+        ['cells' => ['Managed: Shared', 'Most sites, on servers Lifna runs. We run everything.', "{$price} / site / month"], 'status' => 'available'],
+        [
+            'cells' => [
+                'Managed: Dedicated',
+                'A server at Hetzner or DigitalOcean, in the region you choose, for your sites only. We run everything.',
+                "cost + {$managementPercent}%, min {$managementMinimum}",
+            ],
+            'status' => 'available',
+        ],
+        ['cells' => ['Managed: your server', 'A server you already pay for. We run the platform on it.', 'to be confirmed'], 'status' => 'development'],
+        [
+            'cells' => [
+                'Self-hosted Lifna Core',
+                'Agencies, hosts and teams who run the platform themselves: connect Lifna Pods, manage many sites and customers, single organisation or multi-tenant.',
+                'free, open source',
+            ],
+            'status' => 'planned',
+        ],
+    ];
+
+    $faq = [
+        [
+            'What does moving a site involve?',
+            'Connect the repository, push the database and files with DDEV, check it on a test environment, then point your domain.',
+        ],
+        ['Which Drupal versions are supported?', "Composer-based Drupal, Drupal CMS and Commerce Kickstart on PHP {$phpVersions}."],
+        [
+            'Will security updates merge without me?',
+            'Today, on GitHub, an update merges when your CI passes, configuration is unchanged and no major version moves. Otherwise it waits for you. Approval by a person as the default is in development.',
+        ],
+        ['Can I leave?', 'Yes. Export code, database and files at any time. It is plain Drupal.'],
     ];
 @endphp
-
-<body class="text-slate-900 antialiased">
-
-    <nav class="fixed inset-x-0 top-0 z-50 border-b border-slate-200 bg-white/90 backdrop-blur-xl">
-        <div class="mx-auto flex h-16 max-w-7xl items-center justify-between px-5 sm:px-6 lg:px-8">
-            <a href="{{ route('welcome') }}" class="flex items-center gap-2">
-                <x-application-logo markClass="w-9 h-9 rounded-lg" textClass="text-lg font-semibold tracking-tight text-slate-900" />
-            </a>
-            <div class="hidden items-center gap-7 text-sm font-medium text-slate-600 md:flex">
-                <a href="#features" class="hover:text-slate-950">Features</a>
-                <a href="#developers" class="hover:text-slate-950">Developers</a>
-                <a href="#pricing" class="hover:text-slate-950">Pricing</a>
-                <a href="#agency" class="hover:text-slate-950">Agencies</a>
-                <a href="{{ route('docs.index') }}" class="hover:text-slate-950">Docs</a>
-            </div>
-            <div class="flex items-center gap-2">
-                <a href="{{ route('login') }}" class="px-3 py-2 text-sm font-semibold text-slate-700 hover:text-slate-950">Sign in</a>
-                <a href="{{ route('register') }}"
-                    class="rounded-lg bg-purple-700 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-purple-800">Create an account</a>
+<x-marketing.layout product="Cloud" title="Drupal Hosting from {{ $price }}/month | Lifna Cloud"
+    description="Managed Drupal hosting for developers and agencies. Git deploys, preview environments, nightly security updates and verified backups. {{ $trialDays }}-day free trial."
+    :assets="['resources/css/app.css', 'resources/js/marketing.js']" :nav="$nav" :sign-in="route('login')" :cta="['Start free', route('register')]" :footer-links="[
+        ['Privacy', route('privacy')],
+        ['Terms', route('terms')],
+        ['DPA', route('dpa')],
+        ['Subprocessors', route('subprocessors')],
+        ['Pilot', 'https://pilot.lifna.io'],
+    ]" :schema="[
+        '@type' => 'Service',
+        'name' => 'Lifna Cloud',
+        'serviceType' => 'Managed Drupal hosting',
+        'areaServed' => ['United Kingdom', 'European Union'],
+        'provider' => ['@type' => 'Organization', 'name' => 'Lifna', 'url' => 'https://lifna.io'],
+        'url' => app(\App\Services\MarketingPages::class)->canonical('/'),
+    ]">
+    <x-marketing.hero eyebrow="Built only for Drupal" title="Managed Drupal hosting that keeps itself up to date."
+        lead="A preview for every branch, deploys that wait for your approval, nightly security updates and backups that are checked. Move an existing site or start a new one."
+        note="{{ $price }} a site a month, with a {{ $trialDays }}-day free trial.">
+        <x-slot:actions>
+            <x-lifna::button size="lg" :href="route('migrate')">Move my Drupal site</x-lifna::button>
+            <x-lifna::button size="lg" variant="secondary" :href="route('register')">Create an account</x-lifna::button>
+        </x-slot:actions>
+        <div class="mt-14 grid gap-10 lg:grid-cols-[1.15fr_1fr] [&>*]:min-w-0">
+            <x-marketing.walkthrough :w="$migrate" />
+            <div class="divide-y divide-line border-y border-line">
+                <div class="py-6">
+                    <h2 class="text-base font-semibold">Move an existing Drupal site</h2>
+                    <ol class="mt-3 list-decimal space-y-1 pl-5 text-sm text-fg-muted">
+                        <li>Import your repository from GitHub</li>
+                        <li>Push the database and files with DDEV</li>
+                        <li>Check everything on a test environment</li>
+                        <li>Point your domain and deploy</li>
+                    </ol>
+                    <a href="{{ route('migrate') }}"
+                        class="mt-3 inline-block text-sm underline decoration-line-strong underline-offset-4 hover:decoration-fg">Migration guide</a>
+                </div>
+                <div class="py-6">
+                    <h2 class="text-base font-semibold">Start a new site</h2>
+                    <ol class="mt-3 list-decimal space-y-1 pl-5 text-sm text-fg-muted">
+                        <li>Pick Drupal CMS, Commerce Kickstart or core</li>
+                        <li>Finish in the Drupal installer</li>
+                        <li>Build on previews, go live when ready</li>
+                    </ol>
+                    <a href="{{ route('register') }}"
+                        class="mt-3 inline-block text-sm underline decoration-line-strong underline-offset-4 hover:decoration-fg">Create a site</a>
+                </div>
             </div>
         </div>
-    </nav>
+    </x-marketing.hero>
 
-    <main>
-        <section
-            class="relative overflow-hidden border-b border-slate-200 bg-gradient-to-b from-purple-50 via-slate-50 to-white px-5 pt-32 text-slate-950 sm:px-6 lg:px-8">
-            <div class="absolute inset-x-0 top-0 h-[36rem] bg-[radial-gradient(circle_at_50%_0%,rgba(167,139,250,0.25),transparent_60%)]"></div>
-            <div class="relative mx-auto max-w-5xl text-center">
-                <div class="mb-6 inline-flex items-center gap-2 rounded-full bg-purple-100 px-3 py-1 text-xs font-medium text-purple-800">
-                    <span class="h-1.5 w-1.5 rounded-full bg-emerald-400"></span>
-                    Early access for Drupal teams and agencies
-                </div>
-                <h1 class="text-5xl font-bold leading-[1.05] tracking-tight sm:text-6xl lg:text-7xl">
-                    Simple Drupal hosting that <span class="text-purple-700">keeps itself up to date.</span>
-                </h1>
-                <p class="mx-auto mt-6 max-w-2xl text-lg leading-8 text-slate-600">
-                    Production, test and preview environments, nightly security updates, verified backups, workers and error tracking.
-                    Everything a Drupal site needs to stay healthy, without a server to look after.
-                </p>
-                <div class="mt-9 flex flex-col justify-center gap-3 sm:flex-row">
-                    <a href="{{ route('register') }}"
-                        class="inline-flex items-center justify-center gap-2 rounded-lg bg-purple-700 px-6 py-3.5 text-base font-semibold text-white shadow-sm hover:bg-purple-800">
-                        Create an account
-                        <iconify-icon icon="lucide:arrow-right"></iconify-icon>
-                    </a>
-                    <a href="#features"
-                        class="inline-flex items-center justify-center rounded-lg border border-slate-200 bg-white px-6 py-3.5 text-base font-semibold text-slate-900 shadow-sm hover:bg-slate-50">
-                        See it in action
-                    </a>
-                </div>
-                <p class="mt-6 text-sm text-slate-500">{{ $trialDays }}-day free trial on every site. Open source, EU-hosted.</p>
+    <x-marketing.section :n="1" id="features" title="What every site gets">
+        <x-marketing.features :items="$features" />
+    </x-marketing.section>
+
+    <x-marketing.section :n="2" id="security" title="Security updates, with safeguards" alt>
+        <div class="mt-8 grid items-start gap-10 lg:grid-cols-[1fr_1.15fr] [&>*]:min-w-0">
+            <div>
+                <p class="max-w-md text-base leading-relaxed text-fg-muted">Cloud audits every site each night and prepares each security update on its own
+                    environment, with your CI and Drupal health checks.</p>
+                <p class="mt-4 max-w-md text-base leading-relaxed text-fg-muted">Today it merges on GitHub only when checks pass, configuration is unchanged and
+                    no major version moves. Approval by a person as the default is in development.</p>
+                <p class="mt-4 max-w-md text-sm text-fg-subtle">With Lifna Pilot, updates that need code changes become planned fixes for your team to approve
+                    (planned).</p>
+                <a href="https://lifna.io/security-updates/"
+                    class="mt-4 inline-block text-sm underline decoration-line-strong underline-offset-4 hover:decoration-fg">How security updates work</a>
             </div>
+            <x-marketing.walkthrough :w="$security" flat />
+        </div>
+    </x-marketing.section>
 
-            <div class="relative mx-auto mt-16 max-w-6xl">
-                <div class="rounded-t-[1.75rem] border border-b-0 border-slate-200 bg-white p-2 pb-0 shadow-2xl shadow-purple-200/60 sm:p-3 sm:pb-0">
-                    <div class="flex items-center gap-1.5 px-3 pb-2.5 pt-1">
-                        <span class="h-2.5 w-2.5 rounded-full bg-slate-200"></span>
-                        <span class="h-2.5 w-2.5 rounded-full bg-slate-200"></span>
-                        <span class="h-2.5 w-2.5 rounded-full bg-slate-200"></span>
-                    </div>
-                    <img src="{{ asset('images/marketing/dashboard.webp') }}" width="2560" height="1600"
-                        alt="The Lifna dashboard showing four Drupal sites, failed deploys, security updates and open tickets"
-                        class="block w-full rounded-t-2xl">
-                </div>
+    <x-marketing.section :n="3" id="hosting" title="Where your sites run"
+        intro="Managed means Lifna runs the platform for you. Self-hosted means you install Lifna Core on your own infrastructure.">
+        <x-marketing.table :cols="['Option', 'Who runs what', 'Price', 'Status']" :rows="$hosting" :mono="[2]" />
+        <p class="mt-6 text-sm"><a href="https://lifna.io/managed-or-self-hosted/"
+                class="underline decoration-line-strong underline-offset-4 hover:decoration-fg">Compare managed and self-hosted Lifna</a></p>
+    </x-marketing.section>
+
+    <x-marketing.section :n="4" id="roadmap" title="Coming next for performance" alt
+        intro="Every site already gets response times, the slowest pages and PHP errors. Next, bring the profiling tools your team already uses.">
+        <x-marketing.features :items="$roadmap" :columns="2" />
+    </x-marketing.section>
+
+    <section class="border-t border-line bg-canvas">
+        <div class="mx-auto grid max-w-6xl gap-12 px-6 py-16 sm:py-20 md:grid-cols-2">
+            <div id="agencies">
+                <h2 class="text-2xl font-semibold tracking-tight">For agencies</h2>
+                <p class="mt-3 max-w-md text-[15px] leading-relaxed text-fg-muted">Every client site in one team. Choose who can deploy, add your own margin per
+                    site, and hand client tickets to Pilot. Running several client sites? Register interest and we will help you move them over.</p>
+                <x-lifna::button variant="secondary" :href="route('interest.create')" class="mt-4">Register interest</x-lifna::button>
             </div>
-        </section>
-
-        <section id="features" class="scroll-mt-16 bg-slate-50 px-5 py-24 sm:px-6 lg:px-8">
-            <div class="mx-auto max-w-7xl">
-                <div class="mx-auto mb-20 max-w-2xl text-center">
-                    <p class="text-sm font-bold uppercase tracking-wider text-purple-700">Features</p>
-                    <h2 class="mt-3 text-4xl font-bold tracking-tight text-slate-950">Built for Drupal sites that need to stay alive.</h2>
-                    <p class="mt-4 text-base leading-7 text-slate-600">These are real screens from Lifna, not mockups.</p>
-                </div>
-
-                <div class="space-y-24 lg:space-y-32">
-                    @foreach ($tour as $index => $item)
-                        <div id="{{ $item['id'] }}"
-                            class="scroll-mt-24 grid items-center gap-10 lg:gap-16 {{ $index % 2 ? 'lg:grid-cols-[1.2fr_0.8fr]' : 'lg:grid-cols-[0.8fr_1.2fr]' }}">
-                            <div class="{{ $index % 2 ? 'lg:order-2' : '' }}">
-                                <p class="text-sm font-bold uppercase tracking-wider text-purple-700">{{ $item['eyebrow'] }}</p>
-                                <h3 class="mt-3 text-3xl font-bold tracking-tight text-slate-950">{{ $item['title'] }}</h3>
-                                <p class="mt-4 text-base leading-7 text-slate-600">{{ $item['copy'] }}</p>
-                                <ul class="mt-6 space-y-3 text-sm text-slate-700">
-                                    @foreach ($item['points'] as $point)
-                                        <li class="flex gap-2">
-                                            <iconify-icon icon="lucide:check" class="mt-0.5 shrink-0 text-emerald-600"></iconify-icon>
-                                            <span>{{ $point }}</span>
-                                        </li>
-                                    @endforeach
-                                </ul>
-                            </div>
-                            <div class="{{ $index % 2 ? 'lg:order-1' : '' }}">
-                                <div class="overflow-hidden rounded-2xl border border-slate-200 bg-white p-1.5 shadow-xl shadow-slate-300/50">
-                                    <img src="{{ asset('images/marketing/' . $item['image'] . '.webp') }}" width="2560" height="1600"
-                                        alt="{{ $item['alt'] }}" loading="lazy" class="block w-full rounded-xl">
-                                </div>
-                            </div>
-                        </div>
-                    @endforeach
-                </div>
-            </div>
-        </section>
-
-        <section id="more" class="bg-white px-5 py-24 sm:px-6 lg:px-8">
-            <div class="mx-auto max-w-7xl">
-                <div class="mb-12 max-w-2xl">
-                    <p class="text-sm font-bold uppercase tracking-wider text-purple-700">And the rest</p>
-                    <h2 class="mt-3 text-4xl font-bold tracking-tight text-slate-950">The jobs nobody wants, already done.</h2>
-                </div>
-                <div class="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-                    @foreach ($more as [$icon, $title, $copy])
-                        <div class="rounded-2xl border border-slate-200 bg-slate-50 p-6">
-                            <div class="mb-4 flex h-11 w-11 items-center justify-center rounded-2xl bg-purple-100 text-purple-700">
-                                <iconify-icon icon="{{ $icon }}" class="text-xl"></iconify-icon>
-                            </div>
-                            <h3 class="text-lg font-bold text-slate-950">{{ $title }}</h3>
-                            <p class="mt-2 text-sm leading-6 text-slate-600">{{ $copy }}</p>
-                        </div>
-                    @endforeach
-                </div>
-            </div>
-        </section>
-
-        <section id="developers" class="scroll-mt-16 border-y border-slate-200 bg-slate-50 px-5 py-24 text-slate-950 sm:px-6 lg:px-8">
-            <div class="mx-auto grid max-w-7xl items-center gap-12 lg:grid-cols-2">
-                <div>
-                    <p class="text-sm font-bold uppercase tracking-wider text-purple-700">For developers</p>
-                    <h2 class="mt-3 text-4xl font-bold tracking-tight">Work from your terminal, your DDEV project or your AI assistant.</h2>
-                    <div class="mt-8 space-y-6">
-                        @foreach ([['lucide:terminal', 'Lifna CLI', 'Open a shell, run Drush and pull the database or files from any environment. There is no SSH key to manage: you sign in once in the browser.'], ['lucide:container', 'DDEV add-on', 'ddev pull lifna brings a copy of the site into your local DDEV project, and ddev push lifna sends it back to a test environment.'], ['lucide:bot', 'MCP server', 'Connect Claude or another AI assistant to your account. It can check sites, read logs and deploys, and asks you to confirm anything that touches production.'], ['lucide:github', 'GitHub built in', 'Install the Lifna GitHub App on a repository and every push deploys to the matching environment.']] as [$icon, $title, $copy])
-                            <div class="flex gap-4">
-                                <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-purple-100 text-purple-700">
-                                    <iconify-icon icon="{{ $icon }}" class="text-lg"></iconify-icon>
-                                </div>
-                                <div>
-                                    <h3 class="font-bold">{{ $title }}</h3>
-                                    <p class="mt-1 text-sm leading-6 text-slate-600">{{ $copy }}</p>
-                                </div>
-                            </div>
-                        @endforeach
-                    </div>
-                </div>
-                <div class="overflow-hidden rounded-2xl border border-slate-800 bg-slate-950 shadow-xl shadow-slate-300/50">
-                    <div class="flex items-center gap-1.5 border-b border-white/10 px-4 py-3">
-                        <span class="h-2.5 w-2.5 rounded-full bg-white/20"></span>
-                        <span class="h-2.5 w-2.5 rounded-full bg-white/20"></span>
-                        <span class="h-2.5 w-2.5 rounded-full bg-white/20"></span>
-                    </div>
-                    <pre class="overflow-x-auto p-5 font-mono text-sm leading-7 text-slate-300"><span class="text-slate-500"># Install once</span>
-<span class="text-purple-300">$</span> brew install lifnaio/tap/lifna
-<span class="text-purple-300">$</span> lifna login
-
-<span class="text-slate-500"># Work with any environment</span>
-<span class="text-purple-300">$</span> lifna shell my-site.develop
-<span class="text-purple-300">$</span> lifna drush my-site.main cr
-<span class="text-purple-300">$</span> lifna db pull my-site.main
-
-<span class="text-slate-500"># Or from a DDEV project</span>
-<span class="text-purple-300">$</span> ddev pull lifna</pre>
-                </div>
-            </div>
-        </section>
-
-        <section id="servers" class="bg-white px-5 py-24 sm:px-6 lg:px-8">
-            <div class="mx-auto grid max-w-6xl gap-6 md:grid-cols-2">
-                <div class="rounded-2xl border border-slate-200 bg-slate-50 p-8">
-                    <div class="mb-4 flex h-11 w-11 items-center justify-center rounded-2xl bg-purple-100 text-purple-700">
-                        <iconify-icon icon="lucide:server" class="text-xl"></iconify-icon>
-                    </div>
-                    <div class="flex flex-wrap items-center gap-3">
-                        <h3 class="text-2xl font-bold tracking-tight text-slate-950">Your own servers</h3>
-                        <span class="rounded-full bg-amber-100 px-3 py-1 text-xs font-semibold text-amber-800">Coming soon</span>
-                    </div>
-                    <p class="mt-3 text-sm leading-6 text-slate-600">Sites run on Lifna's shared servers today. Soon you can connect a server you pay for
-                        directly, at Hetzner or any Ubuntu machine with Docker, and Lifna will run your sites on it with the same dashboard. The Pod agent
-                        only dials out, and Lifna never gets a shell on your host.</p>
-                </div>
-                <div class="rounded-2xl border border-slate-200 bg-slate-50 p-8">
-                    <div class="mb-4 flex h-11 w-11 items-center justify-center rounded-2xl bg-purple-100 text-purple-700">
-                        <iconify-icon icon="lucide:git-fork" class="text-xl"></iconify-icon>
-                    </div>
-                    <h3 class="text-2xl font-bold tracking-tight text-slate-950">Open source</h3>
-                    <p class="mt-3 text-sm leading-6 text-slate-600">The Lifna platform, its CLI, the DDEV add-on and the Pod agent are open source on GitHub.
-                        Read how your sites are run, suggest a change, or host it yourself.</p>
-                    <a href="https://github.com/lifnaio/lifna-core" rel="noopener"
-                        class="mt-5 inline-flex items-center gap-2 text-sm font-semibold text-purple-700 hover:text-purple-900">
-                        <iconify-icon icon="lucide:github"></iconify-icon> lifnaio/lifna-core
-                    </a>
-                </div>
-            </div>
-        </section>
-
-        <section id="roadmap" class="scroll-mt-16 border-t border-slate-200 bg-white px-5 pb-24 pt-20 sm:px-6 lg:px-8">
-            <div class="mx-auto max-w-6xl">
-                <div class="mb-10 max-w-2xl">
-                    <p class="text-sm font-bold uppercase tracking-wider text-purple-700">Roadmap</p>
-                    <h2 class="mt-3 text-4xl font-bold tracking-tight text-slate-950">Coming next for performance.</h2>
-                    <p class="mt-4 text-base leading-7 text-slate-600">Every site already gets response times, the slowest pages and PHP errors built in.
-                        Next, bring the profiling tools your team already uses.</p>
-                </div>
-                <div class="grid gap-6 md:grid-cols-2">
-                    @foreach ([['lucide:activity', 'New Relic', 'Connect your own New Relic account and the PHP agent turns on for every environment, with Drupal transaction traces, slow queries and hooks.'], ['lucide:flame', 'Blackfire', 'Profile a slow page from your browser or the Lifna CLI and see exactly which function, query or service call is costing the time.']] as [$icon, $title, $copy])
-                        <div class="rounded-2xl border border-slate-200 bg-slate-50 p-8">
-                            <div class="mb-4 flex h-11 w-11 items-center justify-center rounded-2xl bg-purple-100 text-purple-700">
-                                <iconify-icon icon="{{ $icon }}" class="text-xl"></iconify-icon>
-                            </div>
-                            <div class="flex flex-wrap items-center gap-3">
-                                <h3 class="text-2xl font-bold tracking-tight text-slate-950">{{ $title }}</h3>
-                                <span class="rounded-full bg-amber-100 px-3 py-1 text-xs font-semibold text-amber-800">On the roadmap</span>
-                            </div>
-                            <p class="mt-3 text-sm leading-6 text-slate-600">{{ $copy }}</p>
-                        </div>
-                    @endforeach
-                </div>
-            </div>
-        </section>
-
-        <section id="pricing" class="scroll-mt-16 bg-slate-50 px-5 py-24 sm:px-6 lg:px-8">
-            <div class="mx-auto grid max-w-6xl items-center gap-8 lg:grid-cols-[0.85fr_1.15fr]">
-                <div>
-                    <p class="text-sm font-bold uppercase tracking-wider text-purple-700">Pricing</p>
-                    <h2 class="mt-3 text-4xl font-bold tracking-tight text-slate-950">One price per live site.</h2>
-                    <p class="mt-4 text-base leading-7 text-slate-600">Build for free, go live when you're ready, and only add more when a site
-                        outgrows its allowance.</p>
-                </div>
-                <div class="grid gap-4 md:grid-cols-2">
-                    <div class="rounded-2xl border border-slate-200 bg-white p-7 shadow-sm">
-                        <p class="text-sm font-bold text-slate-500">Free trial</p>
-                        <p class="mt-3 text-4xl font-bold text-slate-950">Free</p>
-                        <p class="mt-2 text-sm text-slate-600">{{ $trialDays }} days to build and test before going live.</p>
-                        <ul class="mt-6 space-y-3 text-sm text-slate-700">
-                            <li><iconify-icon icon="lucide:check" class="text-emerald-600"></iconify-icon> Every feature on this page</li>
-                            <li><iconify-icon icon="lucide:check" class="text-emerald-600"></iconify-icon> Lifna preview URLs</li>
-                            <li><iconify-icon icon="lucide:check" class="text-emerald-600"></iconify-icon> No card needed to start</li>
-                        </ul>
-                    </div>
-                    <div class="rounded-2xl border-2 border-purple-700 bg-white p-7 shadow-xl shadow-purple-900/10">
-                        <p class="text-sm font-bold text-purple-700">Live site</p>
-                        <p class="mt-3 text-4xl font-bold text-slate-950">{{ $price }}<span class="text-lg font-semibold text-slate-500">/month</span>
-                        </p>
-                        <p class="mt-2 text-sm text-slate-600">Per live site, with {{ $visits }} visits/month included.</p>
-                        <ul class="mt-6 space-y-3 text-sm text-slate-700">
-                            <li><iconify-icon icon="lucide:check" class="text-emerald-600"></iconify-icon> Custom domains and HTTPS</li>
-                            <li><iconify-icon icon="lucide:check" class="text-emerald-600"></iconify-icon> Live and test environments</li>
-                            <li><iconify-icon icon="lucide:check" class="text-emerald-600"></iconify-icon> Security updates and daily backups</li>
-                            <li><iconify-icon icon="lucide:check" class="text-emerald-600"></iconify-icon> {{ $storageGb }} GB storage, then add-on blocks
-                            </li>
-                        </ul>
-                    </div>
-                </div>
-            </div>
-        </section>
-
-        <section id="agency" class="scroll-mt-16 bg-white px-5 py-24 sm:px-6 lg:px-8">
-            <div
-                class="mx-auto grid max-w-6xl gap-8 rounded-2xl border border-purple-100 bg-gradient-to-br from-purple-50 to-white p-8 text-slate-950 shadow-sm lg:grid-cols-[0.9fr_1.1fr] lg:p-12">
-                <div>
-                    <p class="text-sm font-bold uppercase tracking-wider text-purple-700">For agencies</p>
-                    <h2 class="mt-3 text-4xl font-bold tracking-tight">Host client Drupal sites with less busywork.</h2>
-                    <p class="mt-4 text-base leading-7 text-slate-600">One place for every client site, a team that can share the work, and billing that
-                        your clients can pay directly.</p>
-                </div>
-                <div class="grid gap-3 sm:grid-cols-3">
-                    @foreach ([['Every client site in one place', 'See failed deploys and pending security updates across all of them.'], ['Teams and roles', 'Invite your developers and decide who can deploy to production.'], ['Add your markup', 'Set client-facing prices over the Lifna cost, and let clients pay directly.']] as [$title, $copy])
-                        <div class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-                            <h3 class="font-bold">{{ $title }}</h3>
-                            <p class="mt-2 text-sm leading-6 text-slate-600">{{ $copy }}</p>
-                        </div>
-                    @endforeach
-                </div>
-            </div>
-        </section>
-
-        <section id="interest" class="bg-slate-50 px-5 py-24 sm:px-6 lg:px-8">
-            <div class="mx-auto max-w-3xl rounded-2xl border border-slate-200 bg-white p-8 text-center shadow-sm shadow-slate-200/70">
-                <x-logo class="justify-center" markClass="w-12 h-12 rounded-lg" textClass="text-2xl font-semibold text-slate-950" />
-                <h2 class="mt-6 text-4xl font-bold tracking-tight text-slate-950">Start your first Drupal site today.</h2>
-                <p class="mx-auto mt-4 max-w-xl text-base leading-7 text-slate-600">Sign up with GitHub or your email address. Every site gets a
-                    {{ $trialDays }}-day free trial.
-                    Running several client sites? Register interest and we'll help you move them over.</p>
-                <div class="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row">
-                    <a href="{{ route('register') }}"
-                        class="inline-flex items-center justify-center gap-2 rounded-lg bg-purple-700 px-6 py-3.5 text-base font-semibold text-white shadow-sm hover:bg-purple-800">
-                        Create an account
-                        <iconify-icon icon="lucide:arrow-right"></iconify-icon>
-                    </a>
-                    <a href="{{ route('interest.create') }}"
-                        class="inline-flex items-center justify-center rounded-lg border border-slate-200 bg-white px-6 py-3.5 text-base font-semibold text-slate-900 shadow-sm hover:bg-slate-50">
-                        Register interest
-                    </a>
-                    <a href="{{ route('login') }}" class="px-4 py-3 text-sm font-semibold text-slate-600 hover:text-slate-950">Already have an account? Sign
-                        in</a>
-                </div>
-            </div>
-        </section>
-    </main>
-
-    <footer class="border-t border-slate-200 bg-white px-5 py-10 text-sm text-slate-500 sm:px-6 lg:px-8">
-        <div class="mx-auto flex max-w-7xl flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
-            <div class="flex items-center gap-3">
-                <x-logo markClass="w-8 h-8 rounded-lg" textClass="font-semibold tracking-tight text-slate-900" />
-                <span>Simple Drupal hosting.</span>
-            </div>
-            <div class="flex flex-wrap gap-5">
-                <a href="{{ route('docs.index') }}" class="hover:text-slate-950">Docs</a>
-                <a href="https://github.com/lifnaio" rel="noopener" class="hover:text-slate-950">GitHub</a>
-                <a href="{{ route('privacy') }}" class="hover:text-slate-950">Privacy</a>
-                <a href="{{ route('terms') }}" class="hover:text-slate-950">Terms</a>
-                <a href="{{ route('dpa') }}" class="hover:text-slate-950">DPA</a>
-                <a href="{{ route('cookies') }}" class="hover:text-slate-950">Cookies</a>
-                <a href="{{ route('subprocessors') }}" class="hover:text-slate-950">Subprocessors</a>
+            <div>
+                <h2 class="text-2xl font-semibold tracking-tight">Open and portable</h2>
+                <p class="mt-3 max-w-md text-[15px] leading-relaxed text-fg-muted">It is plain Drupal: export code, database and files at any time. The platform
+                    code is public, and self-hosting Lifna Core is planned.</p>
+                <a href="https://lifna.io/open-source/"
+                    class="mt-3 inline-block text-sm underline decoration-line-strong underline-offset-4 hover:decoration-fg">Open source at Lifna</a>
             </div>
         </div>
-    </footer>
+    </section>
 
-</body>
-
-</html>
+    <x-marketing.faq :items="$faq" />
+    <x-marketing.hub-footer :groups="app(\App\Services\MarketingPages::class)->groups()" />
+</x-marketing.layout>
