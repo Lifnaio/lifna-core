@@ -306,8 +306,11 @@
                         }
                         if (barEl) barEl.style.width = pct + '%';
                         if (pctEl) pctEl.textContent = pct + '%';
-                        strip.setAttribute('aria-valuenow', pct);
+                        strip.querySelector('[data-progress]')?.setAttribute('aria-valuenow', pct);
                         updateOperationSteps(data.steps || []);
+                        document.dispatchEvent(new CustomEvent('lifna:action-progress', {
+                            detail: data
+                        }));
 
                         if (stepEl && data.message) {
                             stepEl.textContent = data.message;

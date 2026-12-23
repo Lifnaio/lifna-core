@@ -4,6 +4,8 @@ use App\Models\Deployment;
 use App\Models\Environment;
 use App\Models\Site;
 use App\Models\User;
+use App\Services\ActionRecorder;
+use App\Services\DeploymentService;
 
 function loggedDeployment(Site $site, array $attributes = []): Deployment
 {
@@ -111,4 +113,71 @@ test('the deployments list can be narrowed to one environment', function (): voi
     $this->actingAs($user)->get(route('deployments.index', [$site->slug, 'env' => 'develop']))
         ->assertOk()
         ->assertViewHas('deployments', fn ($deployments): bool => $deployments->total() === 1 && $deployments->first()->branch === 'develop');
+});
+
+test('a push that a newer release replaced says so and links to the deploy that ran', function (): void {
+    $user = User::factory()->create();
+    $site = Site::factory()->for($user)->create(['slug' => 'jane']);
+    $env = Environment::factory()->for($site)->create(['type' => 'production', 'slug' => 'main', 'deploy_mode' => 'manual']);
+    $deployments = app(DeploymentService::class);
+    $older = $deployments->deploy($site, $env, 'main', null, 'auto', commitHash: '3ac5cf6aaaa', commitMessage: 'Older push');
+    $newer = $deployments->deploy($site, $env, 'main', null, 'auto', commitHash: '1a3a554bbbb', commitMessage: 'Newer push');
+    $deployments->flushQueue($env, $user);
+
+    expect($older->refresh()->replacedById())->toBe($newer->id)
+        ->and($newer->refresh()->replacedById())->toBeNull();
+
+    $this->actingAs($user)->get(route('deployments.index', $site->slug))
+        ->assertOk()
+        ->assertSeeInOrder(['Older push', 'Replaced', '1a3a554', 'Did not run'])
+        ->assertDontSee('Cancelled');
+    $this->actingAs($user)->get(route('deployments.show', [$site->slug, $older->id]))
+        ->assertOk()
+        ->assertSee('Replaced by 1a3a554')
+        ->assertSee('never ran')
+        ->assertSee(route('deployments.show', [$site->slug, $newer->id]));
+});
+
+function liveDeploy(Site $site): array
+{
+    $deployment = loggedDeployment($site, ['status' => 'pending', 'steps' => [], 'log' => 'Creating pre-deploy backup...', 'started_at' => now()]);
+    $action = app(ActionRecorder::class)->start('deploy', $site, $deployment->environment, null, 'Deploy');
+    $action->update(['metadata' => ['deployment_id' => $deployment->id]]);
+    $action->startStep('backup', 10, 'Creating pre-deployment backup...');
+    $action->completeStep('backup');
+    $action->startStep('updb', 60, 'Applying database updates...');
+
+    return [$deployment, $action->refresh()];
+}
+
+test('a running deploy shows its live steps in the list and on its own page', function (): void {
+    $user = User::factory()->create();
+    $site = Site::factory()->for($user)->create(['slug' => 'jane']);
+    [$deployment, $action] = liveDeploy($site);
+    $poll = 'data-poll-url="' . route('actions.json', [$site->slug, $action->id]) . '"';
+
+    $this->actingAs($user)->get(route('deployments.index', $site->slug))
+        ->assertOk()
+        ->assertSee($poll, false)
+        ->assertSeeInOrder(['Creating pre-deployment backup', 'Importing configuration', 'data-live-step-for="' . $action->id . '"', 'Step 4 of 7: Applying database updates'], false);
+    $this->actingAs($user)->get(route('deployments.show', [$site->slug, $deployment->id]))
+        ->assertOk()
+        ->assertSee($poll, false)
+        ->assertSee('Applying database updates')
+        ->assertDontSee('data-operation-log', false);
+    $this->actingAs($user)->getJson(route('actions.json', [$site->slug, $action->id]))
+        ->assertJson(['step_line' => 'Step 4 of 7: Applying database updates']);
+});
+
+test('a deploy that failed shows how far it got even though it recorded no steps', function (): void {
+    $user = User::factory()->create();
+    $site = Site::factory()->for($user)->create(['slug' => 'jane']);
+    [$deployment, $action] = liveDeploy($site);
+    $action->fail('drush updb failed');
+    $deployment->update(['status' => 'failed']);
+
+    $this->actingAs($user)->get(route('deployments.show', [$site->slug, $deployment->id]))
+        ->assertOk()
+        ->assertDontSee('data-live-action ', false)
+        ->assertSeeInOrder(['Done: </span>Creating pre-deployment backup', 'Failed: </span>Applying database updates', 'Not started: </span>Importing configuration'], false);
 });

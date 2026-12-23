@@ -60,6 +60,7 @@ class ActionController extends Controller
             'operation_state' => $action->operation_state,
             'progress' => $action->progress,
             'message' => $action->message,
+            'step_line' => $action->currentStepLine(),
             'queue_note' => app(QueueBacklog::class)->note($action),
             'log' => $action->log,
             'metadata' => $action->metadata,

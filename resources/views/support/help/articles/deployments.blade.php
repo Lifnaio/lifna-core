@@ -8,7 +8,7 @@
 </ul>
 <p>Production environments default to Manual, so nothing reaches your live site until you say so. When changes are waiting, the environment shows how many are
     ready. Open <strong>Deployments</strong> and choose <strong>Release to Production</strong> to release the newest one. It includes the older changes, so
-    those are cancelled rather than deployed one by one.</p>
+    those show as <strong>Replaced</strong> rather than deploying one by one.</p>
 <p>Change the mode on the environment's page, under <strong>Environment settings</strong>, <strong>Releases</strong>.</p>
 
 <h2>What runs during a deploy</h2>

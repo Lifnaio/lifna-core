@@ -4,11 +4,16 @@
         ->where('status', 'success')
         ->where('id', '<', $deployment->id)
         ->exists();
-    $tone = ['success' => 'success', 'failed' => 'danger', 'running' => 'info', 'queued' => 'warning'][$deployment->status] ?? 'neutral';
+    $tone = ['success' => 'success', 'failed' => 'danger', 'running' => 'info', 'pending' => 'info', 'queued' => 'warning'][$deployment->status] ?? 'neutral';
     $label =
-        ['success' => 'Succeeded', 'failed' => 'Failed', 'running' => 'Running', 'queued' => 'Waiting for release', 'pending' => 'Starting'][
-            $deployment->status
-        ] ?? ucfirst($deployment->status);
+        [
+            'success' => 'Succeeded',
+            'failed' => 'Failed',
+            'running' => 'Deploying',
+            'queued' => 'Waiting for release',
+            'pending' => 'Deploying',
+            'cancelled' => 'Replaced',
+        ][$deployment->status] ?? ucfirst($deployment->status);
     $title = $deployment->commit_message ? str($deployment->commit_message)->before("\n")->limit(80) : 'Deployment #' . $deployment->id;
     $stepStatus = ['ok' => 'done', 'failed' => 'failed', 'skipped' => 'skipped', 'running' => 'current'];
     $steps = collect($deployment->steps ?? []);
@@ -28,6 +33,9 @@
         'drupal_post_install' => 'Finish the Drupal install',
         'health_check' => 'Check the site responds',
     ];
+    // A deploy that stopped early records no steps of its own; the action that ran it knows how far it got.
+    $actionSteps = $steps->isEmpty() && $action && !$deployment->isInProgress() ? collect($action->steps ?? []) : collect();
+    $actionStatus = ['success' => 'done', 'running' => 'current'];
     $failedStep = $steps->firstWhere('status', 'failed');
     $envName = $deployment->environment ? app(\App\Services\SiteOverview::class)->environmentLabel($deployment->environment) : 'Environment removed';
     $who = $deployment->trigger === 'auto' ? 'Push' : ucfirst(str_replace('_', ' ', (string) $deployment->trigger));
@@ -78,18 +86,37 @@
         </x-alert>
     @endif
 
+    @if ($deployment->status === 'cancelled')
+        <x-lifna::alert tone="info" :live="false" class="mb-6" :title="$replacement ? 'Replaced by ' . $replacement->shortCommit() : 'Replaced by a newer deploy'" data-deploy-replaced>
+            This push was waiting for release and never ran. A newer deploy of {{ $deployment->branch }} went out instead, so nothing failed.
+            @if ($replacement)
+                <x-lifna::link :href="route('deployments.show', [$site->slug, $replacement->id])">Open the deploy that ran</x-lifna::link>
+            @endif
+        </x-lifna::alert>
+    @endif
+
+    @if ($deployment->isInProgress() && $action)
+        <div class="mb-6">
+            <x-live-action-strip :action="$action" :site="$site" :log="false" />
+        </div>
+    @endif
+
     {{-- Steps only take a column when the deploy recorded some; otherwise the log gets the full width. --}}
     <div @class([
         'grid gap-6',
-        'lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]' => $steps->isNotEmpty(),
+        'lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]' =>
+            $steps->isNotEmpty() || $actionSteps->isNotEmpty(),
     ])>
-        @if ($steps->isNotEmpty())
+        @if ($steps->isNotEmpty() || $actionSteps->isNotEmpty())
             <div class="min-w-0 space-y-6">
                 <x-lifna::card title="Steps" :level="2">
                     <x-lifna::timeline label="Deployment steps">
                         @foreach ($steps as $step)
                             <x-lifna::timeline-item :title="$stepNames[$step['step'] ?? ''] ?? ucfirst(str_replace('_', ' ', $step['step'] ?? 'Step'))" :status="$stepStatus[$step['status'] ?? ''] ?? 'warning'"
                                 :last="$loop->last">{{ ($step['status'] ?? '') === 'failed' && is_string($step['message'] ?? null) ? str($step['message'])->limit(120) : '' }}</x-lifna::timeline-item>
+                        @endforeach
+                        @foreach ($actionSteps as $step)
+                            <x-lifna::timeline-item :title="$step['label']" :status="$actionStatus[$step['status'] ?? ''] ?? ($step['status'] ?? 'pending')" :last="$loop->last" />
                         @endforeach
                     </x-lifna::timeline>
                 </x-lifna::card>
@@ -128,6 +155,21 @@
             if (log) log.scrollTop += stopped.getBoundingClientRect().bottom - log.getBoundingClientRect().bottom + 40;
             // Sharing from the device is only offered where the browser supports it.
             if (share && navigator.share) share.hidden = false;
+            @if ($deployment->isInProgress())
+                const logUrl = @json(route('deployments.log', [$site->slug, $deployment->id]));
+                let shownLog = '';
+                document.addEventListener('lifna:action-progress', async () => {
+                    // The log does not exist until the first line is written.
+                    const response = await fetch(logUrl, {
+                        cache: 'no-store'
+                    }).catch(() => null);
+                    const text = response?.ok ? await response.text() : '';
+                    if (!text || text === shownLog) return;
+                    shownLog = text;
+                    window.lifnaLog?.set('deployment-log', text, 'streaming');
+                });
+                document.addEventListener('lifna:action-complete', () => window.location.reload());
+            @endif
             document.addEventListener('click', event => {
                 const copy = event.target.closest('[data-copy-link]');
                 if (copy) navigator.clipboard?.writeText(copy.dataset.copyLink);

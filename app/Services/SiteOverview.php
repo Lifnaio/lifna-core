@@ -37,8 +37,8 @@ class SiteOverview
         [$tone, $status] = match ($deployment->status) {
             'success', 'deployed' => ['success', 'Succeeded'],
             'failed' => ['danger', 'Failed'],
-            'running', 'deploying' => ['info', 'Deploying'],
-            'superseded' => ['neutral', 'Superseded'],
+            'running', 'pending', 'deploying' => ['info', 'Deploying'],
+            'superseded', 'cancelled' => ['neutral', 'Replaced'],
             default => ['neutral', ucfirst((string) $deployment->status)],
         };
         $environment = $deployment->environment;

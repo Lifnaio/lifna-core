@@ -152,7 +152,7 @@
                 ]" :stats="array_values(
                     array_filter([
                         $duration($deploys['average_seconds']) ? ['label' => 'Average', 'value' => $duration($deploys['average_seconds'])] : null,
-                        $deploys['other'] > 0 ? ['label' => 'Waiting or cancelled', 'value' => (string) $deploys['other']] : null,
+                        $deploys['other'] > 0 ? ['label' => 'Waiting or replaced', 'value' => (string) $deploys['other']] : null,
                     ]),
                 )"
                 description="Every deployment attempt on every environment, including failed ones." />

@@ -24,6 +24,14 @@
 
     @include('components.partials.environment-picker', ['environments' => $environments, 'env' => $env, 'all' => true])
 
+    @if ($liveActions->isNotEmpty())
+        <div class="mb-6 space-y-4" data-live-deploys>
+            @foreach ($liveActions as $liveAction)
+                <x-live-action-strip :action="$liveAction" :site="$site" />
+            @endforeach
+        </div>
+    @endif
+
     @if ($releaseEnv && $waiting->isNotEmpty())
         @php $first = $waiting->first(); @endphp
         <x-lifna::alert tone="info" :live="false" class="mb-6" data-deploy-waiting
@@ -85,7 +93,7 @@
                             'failed' => ['danger', 'Failed'],
                             'running', 'pending' => ['info', 'Deploying'],
                             'queued' => ['neutral', 'Waiting'],
-                            'cancelled' => ['warning', 'Cancelled'],
+                            'cancelled' => ['neutral', 'Replaced'],
                             default => ['neutral', ucfirst((string) $d->status)],
                         };
                         $change = \Illuminate\Support\Str::limit(strtok((string) ($d->commit_message ?: 'Deploy of ' . $d->branch), "\n"), 80);
@@ -96,7 +104,9 @@
                             $who !== null => ($d->environment?->isProduction() ? 'Released by ' : 'Started by ') . $who,
                             default => 'Lifna',
                         };
-                        $ran = !in_array($d->status, ['queued'], true);
+                        $ran = !in_array($d->status, ['queued', 'cancelled'], true);
+                        $replacement = $replacements->get($d->replacedById());
+                        $liveAction = $d->isInProgress() ? $liveActions->firstWhere('environment_id', $d->environment_id) : null;
                     @endphp
                     <tr>
                         <td data-primary class="px-4 py-3">
@@ -104,7 +114,15 @@
                                 class="font-medium text-fg hover:underline hover:underline-offset-4">{{ $change }}</a>
                             <span class="mt-0.5 block font-mono text-xs text-fg-muted">{{ substr($d->commit_hash ?? '', 0, 7) ?: '#' . $d->id }}</span>
                         </td>
-                        <td data-label="Status" class="px-4 py-3"><x-lifna::badge :tone="$tone" :pulse="$tone === 'info'">{{ $state }}</x-lifna::badge></td>
+                        <td data-label="Status" class="px-4 py-3"><x-lifna::badge :tone="$tone" :pulse="$tone === 'info'">{{ $state }}</x-lifna::badge>
+                            @if ($liveAction)
+                                <span class="mt-1 block text-xs text-fg-muted"
+                                    data-live-step-for="{{ $liveAction->id }}">{{ $liveAction->currentStepLine() }}</span>
+                            @elseif ($replacement)
+                                <span class="mt-1 block text-xs text-fg-muted">by <x-lifna::link :subtle="true" class="font-mono"
+                                        :href="route('deployments.show', [$site->slug, $replacement->id])">{{ $replacement->shortCommit() }}</x-lifna::link></span>
+                            @endif
+                        </td>
                         <td data-label="Environment" class="px-4 py-3">{{ $envName }}</td>
                         <td data-label="Started by" class="px-4 py-3 text-fg-muted">{{ $startedBy }}</td>
                         <td data-label="When" class="px-4 py-3 text-fg-muted">{{ $d->created_at->diffForHumans() }}@if ($d->duration_formatted)
@@ -116,7 +134,7 @@
                                 <x-lifna::button variant="secondary" size="sm" icon="lucide:scroll-text" :href="route('deployments.show', [$site->slug, $d->id])"
                                     aria-label="View log for {{ $change }} on {{ $envName }}">View log</x-lifna::button>
                             @else
-                                <span class="text-xs text-fg-muted">No log until it runs</span>
+                                <span class="text-xs text-fg-muted">{{ $d->status === 'cancelled' ? 'Did not run' : 'No log until it runs' }}</span>
                             @endif
                         </td>
                     </tr>
@@ -124,5 +142,16 @@
             </tbody>
         </x-lifna::table>
         <div class="mt-4">{{ $deployments->links() }}</div>
+    @endif
+
+    @if ($liveActions->isNotEmpty())
+        <script @if (\Illuminate\Support\Facades\Vite::cspNonce()) nonce="{{ \Illuminate\Support\Facades\Vite::cspNonce() }}" @endif>
+            document.addEventListener('lifna:action-progress', event => {
+                const line = document.querySelector(`[data-live-step-for="${event.detail.id}"]`);
+                if (line && event.detail.step_line && line.textContent !== event.detail.step_line) line.textContent = event.detail.step_line;
+            });
+            // The list, the release banner and the last-failed notice are drawn on the server.
+            document.addEventListener('lifna:action-complete', () => window.location.reload());
+        </script>
     @endif
 </x-app-layout>

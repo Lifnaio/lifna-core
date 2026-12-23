@@ -112,7 +112,7 @@ Schedule::command('lifna:sweep-pod-jobs')->everyMinute()->withoutOverlapping(30)
 Schedule::command('lifna:check-pod-alerts')->everyFiveMinutes()->withoutOverlapping(30)->onOneServer()
     ->when(static fn (): bool => (bool) config('lifna.pod.enabled'));
 // Push notifications for new incidents. Everyone's count is worked out afresh, so a missed run loses nothing.
-Schedule::command('lifna:notify-incidents')->everyMinute()->withoutOverlapping()->onOneServer()
+Schedule::command('lifna:notify-incidents')->everyMinute()->withoutOverlapping(30)->onOneServer()
     ->when(static fn (): bool => App\Services\Notifications\WebPushSender::configured());
 // Moves Pods to LIFNA_POD_AGENT_VERSION; each Pod restarts only its agent, so sites keep serving.
 Schedule::command('lifna:upgrade-pod-agents')->everyFiveMinutes()->withoutOverlapping(30)->onOneServer()

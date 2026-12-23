@@ -13,9 +13,8 @@
 <h2>Add an environment</h2>
 <ol>
     <li>Open <strong>Environments</strong> in the site sidebar.</li>
-    <li>Choose <strong>Add environment</strong>. Pick the <strong>Branch</strong> and which environment to <strong>copy data from</strong>.
-    </li>
     <li>Branches on GitHub that aren't running yet are listed below the others. Choose <strong>Activate</strong> beside one to start it.</li>
+    <li>To type a branch name, or to copy data from somewhere other than Production, choose <strong>Add environment</strong> instead.</li>
 </ol>
 <p>A new environment starts as a full copy of production's code, database and files. Lifna scrubs personal data from the copy automatically. Each site can have
     up to 5 test and preview environments, and each branch can run in only one environment. Delete one to free a slot.</p>

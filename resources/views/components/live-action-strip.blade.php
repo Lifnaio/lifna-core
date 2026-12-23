@@ -2,6 +2,7 @@
     'action', // App\Models\Action — the running action
     'site', // App\Models\Site for routing
     'stateLabel' => null, // override for the big uppercase label
+    'log' => true, // false where the page already shows the full log
 ])
 @php
     if (!$action) {
@@ -43,7 +44,7 @@
     };
     $queueNote = app(\App\Services\QueueBacklog::class)->note($action);
     $trigger = ($action->metadata ?? [])['trigger'] ?? null;
-    $environmentName = $action->environment?->name ?? 'this environment';
+    $environmentName = $action->type === 'deploy' && $action->environment?->isProduction() ? 'Production' : $action->environment->name ?? 'this environment';
     $headline =
         $action->type === 'provision'
             ? match ($action->status) {
@@ -126,8 +127,8 @@
         <span data-progress-pct class="shrink-0 text-sm font-semibold tabular-nums text-fg-muted">{{ $progressPct }}%</span>
     </div>
     <p data-queue-note class="mt-1 text-sm text-fg-muted {{ $queueNote ? '' : 'hidden' }}">{{ $queueNote }}</p>
-    <div class="relative mt-3 h-1.5 overflow-hidden rounded-full bg-subtle-active" role="progressbar" aria-valuenow="{{ $progressPct }}" aria-valuemin="0"
-        aria-valuemax="100">
+    <div class="relative mt-3 h-1.5 overflow-hidden rounded-full bg-subtle-active" role="progressbar" aria-label="{{ $headline }}" data-progress
+        aria-valuenow="{{ $progressPct }}" aria-valuemin="0" aria-valuemax="100">
         <div data-progress-bar class="h-full bg-accent-solid transition-all duration-700 ease-out" style="width: {{ $progressPct }}%"></div>
         {{-- Indeterminate shimmer overlay (revealed via JS when progress hasn't advanced for >3s) --}}
         <div data-shimmer class="absolute inset-0 opacity-0 transition-opacity duration-300 pointer-events-none"
@@ -180,13 +181,15 @@
             @endforeach
         </ol>
     @endif
-    <details class="mt-4 border-t border-line pt-4" data-operation-log>
-        <summary class="cursor-pointer text-sm font-semibold text-fg-muted hover:text-fg focus:outline-none focus:ring-2 focus:ring-accent/30">Show
-            live logs</summary>
-        <div class="mt-2 flex items-center justify-end gap-3">
-            <a href="{{ route('actions.show', [$site->slug, $action->id]) }}" class="text-xs font-medium text-fg-muted hover:text-fg">Open full log</a>
-        </div>
-        <x-lifna::log-viewer id="live-log-{{ $action->id }}" :log="(string) $action->log" :source="$action->type_label" :filename="'action-' . $action->id . '.log'" state="streaming" max-height="max-h-48"
-            :expandable="false" highlight="none" class="mt-2" data-log-preview data-log-id="live-log-{{ $action->id }}" />
-    </details>
+    @if ($log)
+        <details class="mt-4 border-t border-line pt-4" data-operation-log>
+            <summary class="cursor-pointer text-sm font-semibold text-fg-muted hover:text-fg focus:outline-none focus:ring-2 focus:ring-accent/30">Show
+                live logs</summary>
+            <div class="mt-2 flex items-center justify-end gap-3">
+                <a href="{{ route('actions.show', [$site->slug, $action->id]) }}" class="text-xs font-medium text-fg-muted hover:text-fg">Open full log</a>
+            </div>
+            <x-lifna::log-viewer id="live-log-{{ $action->id }}" :log="(string) $action->log" :source="$action->type_label" :filename="'action-' . $action->id . '.log'" state="streaming"
+                max-height="max-h-48" :expandable="false" highlight="none" class="mt-2" data-log-preview data-log-id="live-log-{{ $action->id }}" />
+        </details>
+    @endif
 </div>
