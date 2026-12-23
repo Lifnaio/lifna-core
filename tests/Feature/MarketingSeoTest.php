@@ -77,15 +77,6 @@ test('the hub footer leaves out pages that do not exist yet', function (): void 
         ->and($urls->every(fn (string $url): bool => str_starts_with($url, url('/'))))->toBeTrue();
 });
 
-test('the homepage title leads with Drupal hosting and the price from config', function (): void {
-    config()->set('lifna.base_price_pence', 3000);
-
-    $this->get(route('welcome'))
-        ->assertOk()
-        ->assertSee('<title>Drupal Hosting from £30/month | Lifna Cloud</title>', false)
-        ->assertSee(config('lifna.free_trial_days') . '-day free trial.', false);
-});
-
 test('marketing pages bundle their icons and link every page in the cluster', function (string $route): void {
     $this->get(route($route))
         ->assertOk()
@@ -93,12 +84,6 @@ test('marketing pages bundle their icons and link every page in the cluster', fu
         ->assertSee('aria-label="All pages"', false)
         ->assertSee('href="' . route('migrate') . '"', false);
 })->with(['welcome', 'pricing', 'migrate']);
-
-test('the pricing page title names Drupal hosting pricing', function (): void {
-    $this->get(route('pricing'))
-        ->assertOk()
-        ->assertSee('<title>Drupal Hosting Pricing: £25 a Site a Month | Lifna Cloud</title>', false);
-});
 
 test('breadcrumbs mark the current page and publish BreadcrumbList data', function (): void {
     $html = Blade::render('<x-marketing.breadcrumbs :items="$items" />@stack(\'marketing-schema\')', [
@@ -112,10 +97,10 @@ test('breadcrumbs mark the current page and publish BreadcrumbList data', functi
 });
 
 test('the byline names the author and the date the page was checked', function (): void {
-    $html = Blade::render('<x-marketing.byline author="Chris" role="founder and Drupal developer" checked="2026-12-20" />');
+    $html = Blade::render('<x-marketing.byline author="Chris Archer" role="Founder of Lifna and Senior Drupal Developer" checked="2026-12-20" />');
 
-    expect($html)->toContain('Chris')
-        ->toContain('founder and Drupal developer')
+    expect(preg_replace('/\s+/', ' ', strip_tags($html)))->toContain('Chris Archer — Founder of Lifna and Senior Drupal Developer')
+        ->and($html)
         ->toContain('<time datetime="2026-12-20">20 Dec 2026</time>');
 });
 

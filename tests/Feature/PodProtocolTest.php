@@ -58,6 +58,38 @@ function signedPodHeaders(Server $server, string $secret, string $body, ?string 
     ];
 }
 
+test('pods behind one address keep checking in while they poll for jobs', function (): void {
+    $pair = App\Services\PodJobSigner::generateKeyPair();
+    config(['lifna.pod.job_signing_key' => $pair['secret']]);
+    $pods = [enrolledPod(), enrolledPod(), enrolledPod()];
+    $send = (fn (Server $server, string $secret, string $uri, string $body) => $this->call('POST', $uri, [], [], [], signedPodHeaders($server, $secret, $body, uri: $uri), $body));
+
+    // One minute of three idle Pods, each polling every five seconds.
+    foreach ($pods as [$server, $secret]) {
+        foreach (range(1, 12) as $poll) {
+            $send($server, $secret, '/api/pod/v1/jobs/lease', '{}')->assertOk();
+        }
+    }
+    foreach ($pods as [$server, $secret]) {
+        $send($server, $secret, '/api/pod/v1/heartbeat', (string) json_encode(podReport()))->assertOk();
+    }
+
+    $service = app(PodEnrolmentService::class);
+    $this->postJson('/api/pod/v1/enrol', podReport(['token' => $service->issueToken($pods[0][0]), 'public_key' => podKeys()[0], 'protocol_versions' => ['1.0']]))
+        ->assertCreated();
+});
+
+test('one pod cannot send heartbeats without limit', function (): void {
+    [$server, $secret] = enrolledPod();
+    $body = (string) json_encode(podReport());
+    $beat = fn () => $this->call('POST', '/api/pod/v1/heartbeat', [], [], [], signedPodHeaders($server, $secret, $body), $body);
+
+    foreach (range(1, 30) as $n) {
+        $beat()->assertOk();
+    }
+    $beat()->assertStatus(429);
+});
+
 test('pod endpoints are hidden while the protocol flag is off', function (): void {
     config(['lifna.pod.enabled' => false]);
 

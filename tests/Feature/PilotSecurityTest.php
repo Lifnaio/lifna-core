@@ -195,6 +195,47 @@ test('pilot prepares a run for a pod-hosted site, copying production through a p
         ->and($task->validations()->where('type', 'production_data_sync')->where('status', 'passed')->exists())->toBeTrue();
 });
 
+test('a run stops at once, keeping its code changes, when production cannot be backed up', function (string $reason, PilotTaskState $state, int $attempts): void {
+    Notification::fake();
+    Queue::fake([EnsureTenantCertificatesJob::class]);
+    $user = User::factory()->create();
+    $site = Site::factory()->create(['user_id' => $user->id, 'git_provider' => 'github', 'git_remote_url' => 'https://github.com/acme/site.git']);
+    $production = Environment::factory()->create(['site_id' => $site->id, 'type' => 'production', 'branch' => 'main']);
+    $task = pilotSecurityTask($site);
+    $provider = fakeRepositoryProvider(review: ['number' => '42', 'url' => 'https://github.com/acme/site/pull/42']);
+    app()->instance(RepositoryProviderFactory::class, fakeProviderFactory($provider));
+    app()->instance(SiteProvisioningService::class, fakePilotProvisioner());
+    $snapshot = $site->backups()->create([
+        'environment_id' => $production->id, 'type' => 'pre_sync', 'status' => 'failed', 'storage_disk' => 's3',
+        'notes' => 'cut short', 'failure_reason' => $reason,
+    ]);
+    $backups = Mockery::mock(BackupService::class);
+    $backups->shouldReceive('createPreSyncBackup')->once()->andReturn($snapshot);
+    app()->instance(BackupService::class, $backups);
+
+    try {
+        runPilotPreparation($task);
+        $threw = false;
+    } catch (RuntimeException) {
+        $threw = true;
+    }
+
+    $lasting = $state === PilotTaskState::NeedsReview;
+    expect($threw)->toBe(! $lasting)
+        ->and($task->refresh()->state)->toBe($state)
+        ->and($task->repair_attempts)->toBe($attempts)
+        ->and($task->pull_request_number)->toBeNull()
+        ->and($task->events()->latest('id')->first()->message)->toContain($reason)
+        ->and($task->validations()->where('type', 'code_changes')->exists())->toBe($lasting);
+    $lasting
+        ? Notification::assertSentTo($user, PilotSecurityNeedsReviewNotification::class)
+        : Notification::assertNothingSent();
+})->with([
+    'no database' => ['The Pod could not take the backup: this environment has no MariaDB database yet; finish the Drupal installer first', PilotTaskState::NeedsReview, PilotTask::MAX_REPAIR_ATTEMPTS],
+    'backups not configured' => ['Backups on Pods need LIFNA_BACKUPS_ENABLED=true.', PilotTaskState::NeedsReview, PilotTask::MAX_REPAIR_ATTEMPTS],
+    'a passing fault is retried' => ['The Pod did not finish environment.backup in time.', PilotTaskState::Failed, 1],
+]);
+
 test('security update review shows github links code diff and config change evidence', function (): void {
     $user = User::factory()->create(['account_type' => 'customer']);
     $user->assignRole('customer');

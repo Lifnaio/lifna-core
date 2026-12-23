@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services\Infrastructure;
 
 use App\Models\Server;
+use App\Services\PodAgentUpgradeService;
 use App\Services\PodEnrolmentService;
 use App\Services\PodJobSigner;
 use Illuminate\Support\Facades\Cache;
@@ -21,6 +22,7 @@ class PodHostService
         private readonly PodEnrolmentService $enrolment,
         private readonly PodCloudInit $cloudInit,
         private readonly PodJobSigner $signer,
+        private readonly PodAgentUpgradeService $upgrades,
     ) {}
 
     public function providerFor(string $provider): ServerProvider
@@ -100,7 +102,7 @@ class PodHostService
         }
         $coreUrl = $this->coreUrl();
         $this->assertCanSignJobs();
-        $version = config()->string('lifna.pod.agent_version');
+        $version = $this->agentVersion();
         $this->assertAgentReleased($version);
 
         // A running agent only reads its enrolment at start, so restart it to pick up the new one.
@@ -111,11 +113,11 @@ class PodHostService
     private function launch(Server $server, array $options): void
     {
         $this->assertCanSignJobs();
-        $this->assertAgentReleased(config()->string('lifna.pod.agent_version'));
+        $this->assertAgentReleased($this->agentVersion());
         $token = $this->enrolment->issueToken($server);
         $options['backups'] ??= (bool) config('lifna.dedicated.provider_backups');
         $created = $this->providerFor($server->provider)
-            ->createServer($server, $this->cloudInit->render($this->coreUrl(), $token, config()->string('lifna.pod.agent_version')), $options);
+            ->createServer($server, $this->cloudInit->render($this->coreUrl(), $token, $this->agentVersion()), $options);
 
         $server->update([
             'provider_server_id' => $created->providerServerId,
@@ -143,7 +145,7 @@ class PodHostService
         }
         $token = $this->enrolment->issueToken($server);
 
-        return ['server' => $server, 'command' => $this->cloudInit->installCommand($coreUrl, $token, config()->string('lifna.pod.agent_version'))];
+        return ['server' => $server, 'command' => $this->cloudInit->installCommand($coreUrl, $token, $this->agentVersion())];
     }
 
     /** Droplets have no address until they boot, so fill it in from the provider once they have one. */
@@ -192,7 +194,7 @@ class PodHostService
         foreach ([
             $this->coreUrl(...),
             $this->assertCanSignJobs(...),
-            fn () => $this->assertAgentReleased(config()->string('lifna.pod.agent_version')),
+            fn () => $this->assertAgentReleased($this->agentVersion()),
         ] as $check) {
             try {
                 $check();
@@ -227,6 +229,14 @@ class PodHostService
         if (! $this->signer->configured()) {
             throw new ServerProviderException('Set LIFNA_POD_JOB_SIGNING_KEY before adding a Pod (generate it with `php artisan lifna:pod-job-key`). Without it the Pod can never run sites.');
         }
+    }
+
+    /** What the installer is told to fetch: the configured release, or the minimum when the pin is older than that. */
+    private function agentVersion(): string
+    {
+        $configured = config()->string('lifna.pod.agent_version');
+
+        return $configured === 'latest' ? $configured : ($this->upgrades->targetVersion() ?? $configured);
     }
 
     private function assertAgentReleased(string $version): void
