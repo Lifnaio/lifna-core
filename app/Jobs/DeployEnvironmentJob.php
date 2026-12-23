@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Jobs;
 
+use App\Models\Action;
 use App\Models\Environment;
 use App\Models\Site;
 use App\Models\User;
@@ -35,6 +36,11 @@ class DeployEnvironmentJob implements ShouldQueue
 
     public function handle(DeploymentService $deploymentService): void
     {
+        // Cancelled while it waited, or handed out again after its worker died: either way it must not run.
+        if ($this->actionId !== null && Action::find($this->actionId)?->isRunning() === false) {
+            return;
+        }
+
         $deploymentService->deploy(
             $this->site,
             $this->environment,
@@ -45,5 +51,10 @@ class DeployEnvironmentJob implements ShouldQueue
             $this->commitHash,
             $this->commitMessage,
         );
+    }
+
+    public function failed(?\Throwable $e): void
+    {
+        app(DeploymentService::class)->recordWorkerFailure($this->actionId, $e);
     }
 }

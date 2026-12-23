@@ -11,7 +11,7 @@ class Action extends Model
     protected $fillable = [
         'site_id', 'environment_id', 'user_id',
         'type', 'status', 'progress', 'message', 'log', 'metadata', 'steps',
-        'started_at', 'finished_at', 'duration_seconds',
+        'started_at', 'finished_at', 'duration_seconds', 'heartbeat_at',
     ];
 
     protected $casts = [
@@ -21,6 +21,7 @@ class Action extends Model
         'finished_at' => 'datetime',
         'duration_seconds' => 'integer',
         'progress' => 'integer',
+        'heartbeat_at' => 'datetime',
     ];
 
     /** @return BelongsTo<Site, $this> */
