@@ -205,6 +205,19 @@ test('a failed pod backup records why, so the backups page can show it', functio
         ->and($backup->failure_reason)->toBe('The Pod could not take the backup: db archive: exit 1: drush: command not found');
 });
 
+test('a missing database reported by an agent with the faulty check points at the agent', function (string $version, bool $blamesAgent): void {
+    $this->pod->failWith = 'this environment has no MariaDB database yet; finish the Drupal installer first';
+    $env = podSiteEnvironment();
+    $env->server->update(['pod_version' => $version]);
+
+    $backup = app(BackupService::class)->createAutomatedBackup($env->site, $env->fresh());
+
+    expect($backup->status)->toBe('failed')
+        ->and(str_contains((string) $backup->failure_reason, 'needs updating to v0.3.5'))->toBe($blamesAgent)
+        ->and(str_contains((string) $backup->failure_reason, 'finish the Drupal installer'))->toBe(! $blamesAgent)
+        ->and(PodBackupService::isLastingFailure((string) $backup->failure_reason))->toBeTrue();
+})->with([['0.3.4', true], ['v0.3.3', true], ['0.3.5', false], ['0.4.0', false], ['0.3.4-dev', false]]);
+
 test('a long pod error still marks the backup failed', function (): void {
     $this->pod->failWith = 'db archive: exit 1: ' . str_repeat('x', 2000);
     $env = podSiteEnvironment();

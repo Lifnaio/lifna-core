@@ -578,7 +578,13 @@ class PreparePilotSecurityUpdateJob implements ShouldBeUnique, ShouldQueue
 
         $snapshot = $backups->createPreSyncBackup($site, $source);
         if ($snapshot->status !== 'complete') {
-            $reason = trim((string) $snapshot->notes);
+            $reason = trim((string) ($snapshot->failure_reason ?: $snapshot->notes));
+            if (PodBackupService::isLastingFailure($reason)) {
+                // The commit is already pushed, so the run page can still show it. It never goes on to
+                // review from here: green CI could merge it without its database updates being tried.
+                $this->recordCodeChanges($task, $provisioner, $target);
+                throw new PilotNeedsReviewException("The updated packages are on branch {$task->branch}, but Lifna could not test them because it could not copy production. {$reason} Fix that, then rerun this update.");
+            }
             throw new RuntimeException('Production data sync failed: source snapshot did not complete (' . $snapshot->status . ')' . ($reason !== '' ? ': ' . $reason : '.'));
         }
         $pods = app(PodBackupService::class);
