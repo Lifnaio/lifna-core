@@ -48,7 +48,7 @@
                 <a href="{{ route('docs.index') }}" class="hover:text-fg">Home</a>
                 <a href="{{ route('docs.setting-up-a-site') }}" class="hover:text-fg">Guides</a>
                 <a href="{{ route('docs.php') }}" class="hover:text-fg">PHP</a>
-                <a href="{{ route('welcome') }}#pricing" class="hover:text-fg">Pricing</a>
+                <a href="{{ route('pricing') }}" class="hover:text-fg">Pricing</a>
             </nav>
             <div class="ml-auto hidden min-w-0 max-w-sm flex-1 lg:block">
                 <div class="flex items-center gap-2 rounded-lg border border-line bg-subtle px-3 py-2 text-sm text-fg-muted">

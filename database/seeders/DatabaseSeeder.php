@@ -35,6 +35,11 @@ class DatabaseSeeder extends Seeder
         );
         $admin->assignRole('admin');
 
+        // The demo accounts below sign in with "password", so they never belong on a live install.
+        if (app()->environment('production')) {
+            return;
+        }
+
         // Demo customer
         $customer = User::firstOrCreate(
             ['email' => 'demo@example.com'],

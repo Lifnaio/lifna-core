@@ -22,6 +22,11 @@ beforeEach(function (): void {
             'src' => 'resources/js/notifications.js',
             'isEntry' => true,
         ],
+        'resources/js/marketing.js' => [
+            'file' => 'assets/marketing-test.js',
+            'src' => 'resources/js/marketing.js',
+            'isEntry' => true,
+        ],
     ];
 
     File::ensureDirectoryExists(public_path($this->buildDirectory));

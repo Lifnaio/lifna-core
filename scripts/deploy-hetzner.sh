@@ -222,7 +222,8 @@ Next steps:
          (generate: openssl rand -hex 48)
   3. cd ${LIFNA_DIR} && php artisan key:generate
   4. cd ${LIFNA_DIR} && php artisan migrate --force
-  5. cd ${LIFNA_DIR} && php artisan db:seed --class=DatabaseSeeder
+  5. cd ${LIFNA_DIR} && ADMIN_PASSWORD=... php artisan db:seed --class=DatabaseSeeder
+     (roles + admin only; demo accounts are skipped in production)
   6. Point DNS: ${DOMAIN} A → this server's IP
                 ${MARKETING_DOMAIN} A → this server's IP
                 *.lifna.io A → this server's IP (wildcard)

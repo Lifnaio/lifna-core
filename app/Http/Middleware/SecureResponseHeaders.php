@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Services\MarketingPages;
 use Closure;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -41,6 +42,12 @@ class SecureResponseHeaders
             "base-uri 'self'",
             $formAction,
         ]));
+
+        // Previews and staging serve real-looking pages; header as well as meta tag so non-HTML responses are covered too.
+        // A demo install has already set a stricter value, which stays.
+        if (! $response->headers->has('X-Robots-Tag') && ! app(MarketingPages::class)->isCanonicalHost($request->getHost())) {
+            $response->headers->set('X-Robots-Tag', 'noindex, nofollow');
+        }
 
         if ($request->isSecure() && config('app.env') === 'production') {
             $response->headers->set('Strict-Transport-Security', 'max-age=31536000; includeSubDomains; preload');
