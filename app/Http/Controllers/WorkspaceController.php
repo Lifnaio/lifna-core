@@ -84,6 +84,7 @@ class WorkspaceController extends Controller
             'subscribed' => $user->subscribed('default'),
             'billableSites' => $livePlan->billableSiteCount($user),
             'plans' => $plans->tiers(),
+            'planPricesConfirmed' => $plans->pricesConfirmed(),
             'recommendedPlan' => $planSites > 0 ? $plans->recommendedFor($planSites) : null,
             'planSites' => $planSites,
             'deals' => $deals->summaryFor($user),

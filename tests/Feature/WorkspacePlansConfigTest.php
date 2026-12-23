@@ -2,12 +2,18 @@
 
 declare(strict_types=1);
 
+use App\Http\Controllers\Agency\AgencyMarkupController;
+use App\Models\Agency;
 use App\Models\Server;
 use App\Models\Site;
 use App\Models\User;
+use App\Services\BillingPlanCatalog;
 use App\Services\UsageService;
 use App\Services\WorkspacePlans;
 use App\Services\WorkspaceSpendService;
+use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
+use Stripe\StripeClient;
 
 test('workspace plans are Starter, Team and Agency with prices still to confirm', function (): void {
     $plans = config('lifna.plans');
@@ -86,4 +92,60 @@ test('a site on its owner\'s server has no trial, no allowance and no usage limi
     $rows = app(WorkspaceSpendService::class)->summarise($user->sites()->get())['rows']->keyBy(fn (array $row): string => $row['site']->slug);
     expect($rows[$own->slug]['visitor_allowance'])->toBeNull()
         ->and($rows[$legacy->slug]['visitor_allowance'])->toBe(1);
+});
+
+test('one set of plan values drives the public page, the app and the Stripe catalogue', function (): void {
+    config()->set('lifna.plans.prices_confirmed', true);
+    config()->set('lifna.plans.tiers.starter.price_pence', 1250);
+    config()->set('lifna.plans.tiers.team.price_pence', 3300);
+    config()->set('lifna.plans.tiers.agency.price_pence', 7700);
+    config()->set('lifna.plans.tiers.agency.production_sites', 25);
+
+    $this->get(route('pricing'))->assertOk()->assertSeeInOrder(['£12.50', '£33', '£77'])->assertSee('Up to 25 production sites');
+
+    $user = User::factory()->create();
+    $this->actingAs($user)->get(route('workspace.billing'))->assertOk()
+        ->assertSeeInOrder(['£12.50 a month', '£33 a month', '£77 a month'])
+        ->assertSee('Up to 25 production')
+        ->assertDontSee('not confirmed');
+    config()->set('lifna.docker.enabled', false);
+    $this->get(route('sites.create'))->assertOk()->assertSee('Workspace plans start at £12.50 a month.');
+    $this->get(route('support.help.show', 'billing'))->assertOk()->assertDontSee('Prices are still being confirmed');
+
+    $catalogue = collect(app(BillingPlanCatalog::class)->items())->keyBy('key');
+    expect($catalogue['plan_starter']['price_pence'])->toBe(1250)
+        ->and($catalogue['plan_agency'])->toMatchArray(['price_pence' => 7700, 'env' => 'LIFNA_PLAN_AGENCY_STRIPE_PRICE_ID', 'creatable' => true]);
+});
+
+test('a confirmed plan with no amount set is never shown as free', function (): void {
+    config()->set('lifna.plans.prices_confirmed', true);
+    config()->set('lifna.plans.tiers.team.price_pence', 0);
+    config()->set('lifna.plans.tiers.team.stripe_price_id', 'price_test_team');
+    $team = collect(app(WorkspacePlans::class)->tiers())->firstWhere('key', 'team');
+
+    expect($team['price_label'])->toBe('Price to be confirmed')->and($team['purchasable'])->toBeFalse();
+});
+
+test('no Stripe price is created for a plan whose amount is not confirmed', function (): void {
+    foreach (['live_plan', 'agency_seat', 'storage', 'visitors', 'meilisearch', 'rabbitmq', 'bunny.overage'] as $key) {
+        config()->set('lifna.' . $key . (str_contains($key, '_') || str_contains($key, '.') ? '_' : '.') . 'stripe_price_id', 'price_set');
+    }
+    $this->mock(StripeClient::class);
+
+    $this->artisan('lifna:billing-plans', ['--create' => true])
+        ->expectsOutputToContain('Team plan (per workspace) has no confirmed price')
+        ->expectsOutputToContain('Nothing to create.')
+        ->assertSuccessful();
+});
+
+test('an agency cannot charge a client less than the per-site price in config', function (): void {
+    config()->set('lifna.base_price_pence', 3000);
+    $owner = User::factory()->create();
+    $agency = Agency::factory()->create(['owner_id' => $owner->id]);
+    $site = Site::factory()->for($owner)->create(['agency_id' => $agency->id]);
+    $request = fn (int $pence): Request => tap(Request::create('/', 'POST', ['client_price_pence' => $pence]), fn (Request $r) => $r->setUserResolver(fn () => $owner));
+
+    expect(fn () => app(AgencyMarkupController::class)->setMarkup($request(2999), $site->slug))->toThrow(ValidationException::class);
+    app(AgencyMarkupController::class)->setMarkup($request(4500), $site->slug);
+    expect($site->fresh()->agency_markup)->toMatchArray(['price_pence' => 4500, 'markup_pence' => 1500, 'base_pence' => 3000]);
 });

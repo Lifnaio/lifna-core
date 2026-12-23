@@ -19,7 +19,9 @@ Billing without prices. Nothing can be bought on them and no existing subscripti
 - No visitor, bandwidth or storage extras are sold. Real capacity protections stay: storage
   warnings and limits on shared servers, server resize and auto resize.
 
-Everything lives in `config('lifna.plans')`. `WorkspacePlans` reads it. While
+Everything lives in `config('lifna.plans')`. `WorkspacePlans` is the only reader: the public pricing page,
+Billing, New site, the help pages and `lifna:billing-plans` all take their figures from it. lifna.io shows no
+prices and links to the pricing page. While
 `LIFNA_PLAN_PRICES_CONFIRMED=false`, screens say prices are still being confirmed and a plan is never
 purchasable. A plan becomes purchasable only when prices are confirmed **and** it has a
 `LIFNA_PLAN_*_STRIPE_PRICE_ID`.
@@ -44,8 +46,9 @@ purchasable. A plan becomes purchasable only when prices are confirmed **and** i
 
 ## Switching, once prices are confirmed (follow-up PR)
 
-1. Create the three recurring prices in Stripe (GBP, VAT handled by Stripe Tax as today) and set the
-   `LIFNA_PLAN_*` env vars; set `LIFNA_PLAN_PRICES_CONFIRMED=true`.
+1. Set the `LIFNA_PLAN_*_PRICE_PENCE` amounts and `LIFNA_PLAN_PRICES_CONFIRMED=true`. Then create the three
+   monthly GBP prices, one per plan, with `php artisan lifna:billing-plans --create` (it also creates any other
+   price that has no ID set) or in the Stripe dashboard, and set the `LIFNA_PLAN_*_STRIPE_PRICE_ID` env vars.
 2. Add a "Choose plan" action on Billing: Cashier `swap()` from the Live price to the plan price on
    the owner's `default` subscription, prorated, keeping the payment method, trial end and any
    `BillingDeal` coupon.

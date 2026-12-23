@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Models\User;
 use App\Services\MarketingOffer;
 use App\Services\MarketingPages;
+use App\Services\WorkspacePlans;
 
 dataset('cloud pages', [
     'welcome', 'pricing', 'migrate', 'marketing.how-it-works', 'marketing.drupal-cms', 'marketing.cloud', 'marketing.affordable',
@@ -70,7 +71,7 @@ test('no page shows a price until the prices are confirmed', function (string $r
 
 test('the pricing page says when a price is still to be confirmed', function (): void {
     $this->get(route('pricing'))->assertOk()
-        ->assertSee(MarketingOffer::PRICE_PENDING)
+        ->assertSee(WorkspacePlans::PRICE_PENDING)
         ->assertSee('We are finalising the prices.')
         ->assertSee('One production site')
         ->assertSee('Up to 20 production sites');
@@ -89,7 +90,7 @@ test('confirmed prices appear on the page and in its structured data', function 
     $this->get(route('pricing'))->assertOk()
         ->assertSee('£12.50')
         ->assertSee('£30')
-        ->assertDontSee(MarketingOffer::PRICE_PENDING)
+        ->assertDontSee(WorkspacePlans::PRICE_PENDING)
         ->assertDontSee('We are finalising the prices.')
         ->assertSee('"offers"', false)
         ->assertSee('"price":"12.50"', false);
