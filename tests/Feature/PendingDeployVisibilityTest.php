@@ -57,7 +57,7 @@ test('site overview shows one production deploy card with a single deploy button
         ->assertSee('913bb51')
         ->assertSee(route('deployments.release-queue', [$site->slug, 'main']), false)
         ->assertSee('data-env-deploy-ready', false)
-        ->assertSee('1 environment has a deploy ready');
+        ->assertSee('1 deploy waiting for release');
 
     expect(substr_count((string) $response->getContent(), route('deployments.release-queue', [$site->slug, 'main'])))->toBe(1);
 });
@@ -125,7 +125,7 @@ test('sites list flags sites with a deploy waiting', function (): void {
     $this->actingAs($user)
         ->get(route('sites.index'))
         ->assertOk()
-        ->assertSee('Deploy ready · 1 change waiting')
+        ->assertSee('1 change is waiting to be released.')
         ->assertSee('data-site-deploy-ready', false);
 });
 
@@ -144,11 +144,10 @@ test('site overview collapses unprovisioned github branches into a disclosure', 
     ]);
 
     $this->actingAs($user)
-        ->get(route('sites.show', $site->slug))
+        ->get(route('sites.environments', $site->slug))
         ->assertOk()
-        ->assertSee('<details data-inactive-branches', false)
-        ->assertSee('2 unprovisioned')
-        ->assertSee('branches')
+        ->assertSee('data-inactive-branches', false)
+        ->assertSee('2 branches on GitHub without an environment')
         ->assertSee('codex/one');
 });
 
@@ -189,7 +188,7 @@ test('site switcher marks sites with a deploy waiting or open security updates',
     $user = User::factory()->create(['account_type' => 'customer']);
     [$site, $prod] = pendingDeploySite($user);
     queueDeploy($site, $prod, '913bb512dd00', 'Security: update drupal/webform');
-    $pottery = Site::factory()->for($user)->create(['name' => 'Pinfold Pottery', 'slug' => 'pinfold-pottery']);
+    $pottery = Site::factory()->for($user)->create(['name' => 'Kestrel Ceramics', 'slug' => 'kestrel-ceramics']);
     openSecurityTask($pottery);
     $quiet = Site::factory()->for($user)->create(['name' => 'Settle Railway', 'slug' => 'settle-railway']);
     openSecurityTask($quiet, PilotTaskState::Resolved);
@@ -201,13 +200,14 @@ test('site switcher marks sites with a deploy waiting or open security updates',
         ->assertSee('1 security update open')
         ->getContent();
 
-    expect(substr_count($content, 'data-switcher-deploy'))->toBe(2)
-        ->and(substr_count($content, 'data-switcher-security'))->toBe(2);
+    // One switcher, at the top of the site sidebar (which becomes the drawer on phones).
+    expect(substr_count($content, ' · deploy waiting'))->toBe(1)
+        ->and(substr_count($content, ' · 1 security update open'))->toBe(1);
 });
 
 test('sites list shows open security updates next to deploy ready', function (): void {
     $user = User::factory()->create(['account_type' => 'customer']);
-    $site = Site::factory()->for($user)->create(['name' => 'Pinfold Pottery', 'slug' => 'pinfold-pottery']);
+    $site = Site::factory()->for($user)->create(['name' => 'Kestrel Ceramics', 'slug' => 'kestrel-ceramics']);
     openSecurityTask($site);
     openSecurityTask($site, PilotTaskState::Testing);
     openSecurityTask($site, PilotTaskState::Failed);

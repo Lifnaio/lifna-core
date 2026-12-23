@@ -1,80 +1,128 @@
+@php
+    $overview = app(\App\Services\SiteOverview::class);
+    $production = $environments->firstWhere('type', 'production');
+    // The release banner follows the picker: the chosen environment, or Production when every environment is listed.
+    $releaseEnv = $env ?? $production;
+    $waiting = $releaseEnv ? $releaseEnv->pendingDeployments()->get() : collect();
+    $canDeploy = auth()->user()?->can('deploy', $site) ?? false;
+    // The newest attempt and the version actually running are different facts once a deploy fails.
+    $lastAttempt = $releaseEnv
+        ? $releaseEnv
+            ->deployments()
+            ->whereNotIn('status', ['queued'])
+            ->latest()
+            ->first()
+        : null;
+    $running = $lastAttempt?->status === 'failed' ? $releaseEnv->deployments()->where('status', 'success')->latest()->first() : null;
+@endphp
 <x-app-layout title="Deployments" :currentSite="$site">
-    <x-page-header title="Deployments" icon="lucide:rocket" :breadcrumbs="[['label' => $site->name, 'url' => route('sites.show', $site->slug)], ['label' => 'Deployments']]" />
+    <x-page-header title="Deployments" subtitle="Every deploy of this site, newest first, with its log." :breadcrumbs="[
+        ['label' => 'Sites', 'url' => route('sites.index')],
+        ['label' => $site->name, 'url' => route('sites.show', $site->slug)],
+        ['label' => 'Deployments'],
+    ]" />
 
-    <x-card padding="p-0">
-        @if ($deployments->isEmpty())
+    @include('components.partials.environment-picker', ['environments' => $environments, 'env' => $env, 'all' => true])
+
+    @if ($releaseEnv && $waiting->isNotEmpty())
+        @php $first = $waiting->first(); @endphp
+        <x-lifna::alert tone="info" :live="false" class="mb-6" data-deploy-waiting
+            title="{{ $waiting->count() }} {{ $waiting->count() === 1 ? 'deploy is' : 'deploys are' }} waiting for release to {{ $overview->environmentLabel($releaseEnv) }}">
+            {{ \Illuminate\Support\Str::limit(strtok((string) ($first->commit_message ?? $first->branch), "\n"), 80) }}
+            (<span class="font-mono text-xs">{{ substr($first->commit_hash ?? '', 0, 7) ?: 'no hash' }}</span>) was pushed
+            {{ $first->created_at->diffForHumans() }}.
+            {{ $releaseEnv->isProduction() ? 'Production deploys wait until someone releases them.' : 'This environment deploys by hand.' }}
+            @if ($canDeploy)
+                <x-slot:actions>
+                    <form method="POST" action="{{ route('deployments.release-queue', [$site->slug, $releaseEnv->slug]) }}">
+                        @csrf
+                        <x-lifna::button type="submit" icon="lucide:rocket" :disabled="$releaseEnv->status === 'deploying'">
+                            {{ $releaseEnv->status === 'deploying' ? 'Deploy in progress' : 'Release to ' . $overview->environmentLabel($releaseEnv) }}
+                        </x-lifna::button>
+                    </form>
+                </x-slot:actions>
+            @endif
+        </x-lifna::alert>
+    @endif
+
+    @if ($lastAttempt?->status === 'failed')
+        <x-lifna::alert :tone="$running ? 'warning' : 'danger'" :live="false" class="mb-6" data-deploy-last-failed
+            title="The last deploy to {{ $overview->environmentLabel($releaseEnv) }} failed">
+            @if ($running)
+                Still running
+                {{ \Illuminate\Support\Str::limit(strtok((string) ($running->commit_message ?: $running->branch), "\n"), 60) }}
+                (<span class="font-mono text-xs">{{ substr($running->commit_hash ?? '', 0, 7) ?: 'no hash' }}</span>), deployed
+                {{ $running->created_at->diffForHumans() }}.
+            @else
+                Nothing has deployed successfully yet, so this environment is not live.
+            @endif
+            <x-lifna::link :href="route('deployments.show', [$site->slug, $lastAttempt->id])">See where it stopped</x-lifna::link>
+        </x-lifna::alert>
+    @endif
+
+    @if ($deployments->isEmpty())
+        <div class="rounded-card border border-line bg-surface">
             <x-empty-state icon="lucide:rocket" title="No deployments yet"
-                description="Push to a branch or click Deploy now on an environment to see deployment history here.">
-                @if ($site->productionEnvironment)
-                    <x-slot:action>
-                        <x-button :href="route('environments.show', [$site->slug, $site->productionEnvironment->slug])" icon="lucide:rocket">Go to production</x-button>
-                    </x-slot:action>
-                @endif
-            </x-empty-state>
-        @else
-            <div class="divide-y divide-slate-100">
+                description="Push to the environment's branch, or deploy it from its page, and the history appears here." />
+        </div>
+    @else
+        <x-lifna::table caption="Deployments, newest first">
+            <thead class="border-b border-line text-left text-xs text-fg-muted">
+                <tr>
+                    <th scope="col" class="px-4 py-2.5 font-medium">Change</th>
+                    <th scope="col" class="px-4 py-2.5 font-medium">Status</th>
+                    <th scope="col" class="px-4 py-2.5 font-medium">Environment</th>
+                    <th scope="col" class="px-4 py-2.5 font-medium">Started by</th>
+                    <th scope="col" class="px-4 py-2.5 font-medium">When</th>
+                    <th scope="col" class="px-4 py-2.5 font-medium"><span class="sr-only">Log</span></th>
+                </tr>
+            </thead>
+            <tbody class="divide-y divide-line">
                 @foreach ($deployments as $d)
                     @php
-                        $tone = match ($d->status) {
-                            'success' => 'success',
-                            'failed' => 'danger',
-                            'running', 'pending' => 'info',
-                            'cancelled' => 'warning',
-                            'queued' => 'warning',
-                            default => 'neutral',
+                        [$tone, $state] = match ($d->status) {
+                            'success' => ['success', 'Succeeded'],
+                            'failed' => ['danger', 'Failed'],
+                            'running', 'pending' => ['info', 'Deploying'],
+                            'queued' => ['neutral', 'Waiting'],
+                            'cancelled' => ['warning', 'Cancelled'],
+                            default => ['neutral', ucfirst((string) $d->status)],
                         };
-                        $accent = match ($tone) {
-                            'success' => 'border-l-emerald-500',
-                            'danger' => 'border-l-red-500',
-                            'info' => 'border-l-purple-700',
-                            'warning' => 'border-l-amber-500',
-                            default => 'border-l-slate-300',
+                        $change = \Illuminate\Support\Str::limit(strtok((string) ($d->commit_message ?: 'Deploy of ' . $d->branch), "\n"), 80);
+                        $envName = $d->environment ? $overview->environmentLabel($d->environment) : 'Deleted environment';
+                        $who = $d->triggeredBy?->name;
+                        $startedBy = match (true) {
+                            $d->trigger === 'auto' => 'Push to ' . $d->branch,
+                            $who !== null => ($d->environment?->isProduction() ? 'Released by ' : 'Started by ') . $who,
+                            default => 'Lifna',
                         };
+                        $ran = !in_array($d->status, ['queued'], true);
                     @endphp
-                    <div
-                        class="grid gap-4 px-5 py-4 border-l-4 {{ $accent }} hover:bg-slate-50 sm:grid-cols-[7rem_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_auto] sm:items-center">
-                        <div class="min-w-0">
-                            <p class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Deployment</p>
-                            <div class="mt-1 flex items-center gap-2">
-                                <span class="font-mono text-sm text-slate-500">#{{ $d->id }}</span>
-                                <x-badge :tone="$tone" :pulse="in_array($d->status, ['running', 'pending'])">{{ ucfirst($d->status) }}</x-badge>
-                            </div>
-                        </div>
-
-                        <div class="min-w-0">
-                            <p class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Environment</p>
-                            <p class="mt-1 truncate text-sm font-semibold text-slate-900">{{ $d->environment->name ?? '—' }}</p>
-                        </div>
-
-                        <div class="min-w-0">
-                            <p class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Branch</p>
-                            <code
-                                class="mt-1 inline-flex max-w-full rounded bg-slate-100 px-1.5 py-0.5 font-mono text-xs text-slate-700">{{ $d->branch }}</code>
-                        </div>
-
-                        <div class="min-w-0">
-                            <p class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Started</p>
-                            <p class="mt-1 truncate text-sm text-slate-600">
-                                {{ $d->created_at->diffForHumans() }}
-                                @if ($d->duration_formatted)
-                                    · {{ $d->duration_formatted }}
-                                @endif
-                            </p>
-                            <p class="mt-0.5 truncate text-xs text-slate-500">
-                                {{ $d->triggeredBy?->name ?? 'System' }}
-                                @if ($d->trigger)
-                                    · {{ ucfirst($d->trigger) }} trigger
-                                @endif
-                            </p>
-                        </div>
-
-                        <a href="{{ route('deployments.show', [$site->slug, $d->id]) }}"
-                            class="inline-flex items-center justify-start gap-1 text-sm font-medium text-purple-700 hover:text-purple-900 sm:justify-end whitespace-nowrap">View
-                            logs →</a>
-                    </div>
+                    <tr>
+                        <td data-primary class="px-4 py-3">
+                            <a href="{{ route('deployments.show', [$site->slug, $d->id]) }}"
+                                class="font-medium text-fg hover:underline hover:underline-offset-4">{{ $change }}</a>
+                            <span class="mt-0.5 block font-mono text-xs text-fg-muted">{{ substr($d->commit_hash ?? '', 0, 7) ?: '#' . $d->id }}</span>
+                        </td>
+                        <td data-label="Status" class="px-4 py-3"><x-lifna::badge :tone="$tone" :pulse="$tone === 'info'">{{ $state }}</x-lifna::badge></td>
+                        <td data-label="Environment" class="px-4 py-3">{{ $envName }}</td>
+                        <td data-label="Started by" class="px-4 py-3 text-fg-muted">{{ $startedBy }}</td>
+                        <td data-label="When" class="px-4 py-3 text-fg-muted">{{ $d->created_at->diffForHumans() }}@if ($d->duration_formatted)
+                                · <span class="font-mono text-xs">{{ $d->duration_formatted }}</span>
+                            @endif
+                        </td>
+                        <td class="whitespace-nowrap px-4 py-3 sm:text-right">
+                            @if ($ran)
+                                <x-lifna::button variant="secondary" size="sm" icon="lucide:scroll-text" :href="route('deployments.show', [$site->slug, $d->id])"
+                                    aria-label="View log for {{ $change }} on {{ $envName }}">View log</x-lifna::button>
+                            @else
+                                <span class="text-xs text-fg-muted">No log until it runs</span>
+                            @endif
+                        </td>
+                    </tr>
                 @endforeach
-            </div>
-        @endif
-    </x-card>
-    <div class="mt-4">{{ $deployments->links() }}</div>
+            </tbody>
+        </x-lifna::table>
+        <div class="mt-4">{{ $deployments->links() }}</div>
+    @endif
 </x-app-layout>

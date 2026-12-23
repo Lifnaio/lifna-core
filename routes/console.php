@@ -2,12 +2,22 @@
 
 declare(strict_types=1);
 
+use App\Services\Demo\DemoMode;
 use App\Services\LocalDocker;
 use Illuminate\Support\Facades\Schedule;
+
+// A demo install schedules nothing, so an idle preview can scale to zero instead of waking every minute.
+// Anything a visitor does there runs when they do it.
+if (DemoMode::enabled()) {
+    return;
+}
 
 // Tasks that drive tenant containers through the host's Docker. Instances without
 // local Docker (Laravel Cloud) skip them rather than fail every few minutes.
 $usesLocalDocker = static fn (): bool => LocalDocker::enabled();
+// Tasks that work through the provisioning layer reach sites on Pods too, so a Pod-only
+// instance (Laravel Cloud) must still run them or those sites silently lose the feature.
+$servesSites = static fn (): bool => LocalDocker::enabled() || (bool) config('lifna.pod.enabled');
 
 // Control-plane snapshot runs first so application state is recoverable independently.
 Schedule::command('lifna:backup-control-plane')->dailyAt('01:30')->withoutOverlapping();
@@ -20,12 +30,14 @@ Schedule::command('lifna:backup-sites')->dailyAt('02:00')->withoutOverlapping()-
 Schedule::command('lifna:sync-backups-offsite')->hourly()->withoutOverlapping()->when($usesLocalDocker);
 
 // Pilot audits nightly; unique jobs and finding constraints make retries safe.
-Schedule::command('lifna:security-updates')->dailyAt('03:00')->withoutOverlapping()->onOneServer()->when($usesLocalDocker);
+Schedule::command('lifna:security-updates')->dailyAt('03:00')->withoutOverlapping()->onOneServer()->when($servesSites);
+// A Pod that was unreachable at 03:00 should not leave its sites unaudited until the next night.
+Schedule::command('lifna:security-updates --failed-only')->cron('30 6-18/4 * * *')->withoutOverlapping()->onOneServer()->when($servesSites);
 Schedule::command('lifna:refresh-end-of-life')->dailyAt('02:45')->withoutOverlapping()->onOneServer();
-Schedule::command('lifna:cleanup-pilot-environments')->dailyAt('05:00')->withoutOverlapping()->onOneServer()->when($usesLocalDocker);
+Schedule::command('lifna:cleanup-pilot-environments')->dailyAt('05:00')->withoutOverlapping()->onOneServer()->when($servesSites);
 
 // Catches merged pull requests whose GitHub webhook never arrived, so their test sites still go.
-Schedule::command('lifna:cleanup-merged-previews')->hourlyAt(20)->withoutOverlapping()->onOneServer()->when($usesLocalDocker);
+Schedule::command('lifna:cleanup-merged-previews')->hourlyAt(20)->withoutOverlapping()->onOneServer()->when($servesSites);
 
 // Hourly usage collection — keeps the storage panel fresh enough that the
 // "Measured X ago" label is at most ~1 hour stale on its own.
@@ -62,7 +74,7 @@ Schedule::command('lifna:check-environment-health')->everyFiveMinutes()->without
 Schedule::command('lifna:run-environment-schedules')->everyMinute()->withoutOverlapping();
 
 // Run Drupal cron on every production environment every 15 minutes
-Schedule::command('lifna:run-drupal-cron')->everyFifteenMinutes()->withoutOverlapping()->when($usesLocalDocker);
+Schedule::command('lifna:run-drupal-cron')->everyFifteenMinutes()->withoutOverlapping()->onOneServer()->when($servesSites);
 
 // Put sites back on standard billing when an admin's free plan or discount reaches its end date
 Schedule::command('lifna:expire-billing-deals')->hourlyAt(5)->withoutOverlapping()->onOneServer();

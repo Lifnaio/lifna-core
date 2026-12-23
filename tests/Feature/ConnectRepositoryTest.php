@@ -133,7 +133,7 @@ test('connecting an empty GitHub repository pushes each environment and links th
 
     $this->actingAs($user)
         ->post(route('sites.repository.connect', $site->slug), ['github_repository' => 'acme/pottery'])
-        ->assertRedirect(route('sites.settings', $site->slug) . '#repository');
+        ->assertRedirect(route('sites.settings', [$site->slug, 'tab' => 'build']) . '#repository');
 
     $site->refresh();
     $action = Action::where('site_id', $site->id)->where('type', 'connect_repository')->sole();

@@ -1,60 +1,106 @@
 @php
-    $statusTone = match ($ticket->status) {
-        'open' => 'info',
-        'resolved' => 'success',
-        'in_progress' => 'warning',
-        'waiting_user' => 'purple',
+    [$statusLabel, $statusTone] = $ticket->queueStatus();
+    $priorityTone = match ($ticket->priority) {
+        'urgent' => 'danger',
+        'high' => 'warning',
         default => 'neutral',
     };
+    $nextStatus = in_array($ticket->status, \App\Models\SupportTicket::QUEUES['lifna'], true) ? 'waiting_user' : $ticket->status;
+    $customer = $ticket->user;
 @endphp
-<x-app-layout :title="'Ticket: ' . $ticket->reference">
-    <x-page-header :title="$ticket->subject" icon="lucide:life-buoy" :breadcrumbs="[['label' => 'Admin support', 'url' => route('admin.support.index')], ['label' => $ticket->reference]]">
+<x-app-layout :title="$ticket->subject">
+    <x-page-header :title="$ticket->subject" :breadcrumbs="[['label' => 'Support queue', 'url' => route('admin.support.index')], ['label' => $ticket->reference]]">
         <x-slot:meta>
-            <code class="font-mono text-slate-500 text-xs">{{ $ticket->reference }}</code>
-            <span>· {{ $ticket->user->email ?? '—' }}</span>
-            <span>· {{ $ticket->created_at->format('d M Y') }}</span>
-            <x-badge :tone="$statusTone">{{ ucfirst(str_replace('_', ' ', $ticket->status)) }}</x-badge>
+            <x-badge :tone="$statusTone">{{ $statusLabel }}</x-badge>
+            <x-badge :tone="$priorityTone">{{ ucfirst((string) $ticket->priority) }}</x-badge>
+            @if ($ticket->site)
+                <span>{{ $ticket->site->name }}</span>
+            @endif
+            <span class="font-mono text-xs">{{ $ticket->reference }}</span>
+            <span>Opened {{ $ticket->created_at->diffForHumans() }}</span>
         </x-slot:meta>
     </x-page-header>
 
-    <div class="max-w-3xl">
-        <x-card>
-            <div class="bg-slate-50 rounded-xl p-4 mb-5">
-                <p class="text-xs font-medium text-slate-500 mb-1">{{ $ticket->user->name }} · {{ $ticket->created_at->diffForHumans() }}</p>
-                <p class="text-sm text-slate-800 whitespace-pre-line">{{ $ticket->message }}</p>
-            </div>
-
-            @foreach ($ticket->replies as $reply)
-                <div class="flex gap-3 mb-4 {{ $reply->is_staff ? 'flex-row-reverse' : '' }}">
-                    <div class="w-8 h-8 rounded-full {{ $reply->is_staff ? 'bg-purple-100' : 'bg-slate-100' }} flex items-center justify-center flex-shrink-0">
-                        <span
-                            class="text-xs font-semibold {{ $reply->is_staff ? 'text-purple-800' : 'text-slate-700' }}">{{ substr($reply->user->name, 0, 1) }}</span>
-                    </div>
-                    <div class="flex-1 max-w-[80%] {{ $reply->is_staff ? 'text-right' : '' }}">
-                        <p class="text-xs text-slate-500 mb-1">
-                            <strong class="text-slate-700">{{ $reply->is_staff ? 'Support (Staff)' : $reply->user->name }}</strong>
-                            · {{ $reply->created_at->diffForHumans() }}
+    <div class="grid gap-6 lg:grid-cols-[minmax(0,1fr)_16rem]">
+        <div class="min-w-0 space-y-4">
+            <ol class="space-y-4" aria-label="Messages" data-ticket-messages>
+                <li class="rounded-card border border-line bg-surface p-4">
+                    <p class="flex flex-wrap items-baseline justify-between gap-2 text-sm">
+                        <span class="font-medium text-fg">{{ $customer->name ?? 'Deleted account' }}</span>
+                        <span class="text-xs text-fg-muted">{{ $ticket->created_at->format('j M, H:i') }}</span>
+                    </p>
+                    <p class="mt-2 whitespace-pre-line text-sm text-fg">{{ $ticket->message }}</p>
+                </li>
+                @foreach ($ticket->replies as $reply)
+                    <li @class([
+                        'rounded-card border p-4',
+                        'border-accent-line bg-accent-soft/40' => $reply->is_staff,
+                        'border-line bg-surface' => !$reply->is_staff,
+                    ])>
+                        <p class="flex flex-wrap items-baseline justify-between gap-2 text-sm">
+                            <span class="flex items-center gap-2 font-medium text-fg">
+                                {{ $reply->user->name ?? 'Deleted account' }}
+                                @if ($reply->is_staff)
+                                    <x-badge tone="accent">Lifna</x-badge>
+                                @endif
+                            </span>
+                            <span class="text-xs text-fg-muted">{{ $reply->created_at->diffForHumans() }}</span>
                         </p>
-                        <div class="inline-block rounded-2xl px-4 py-3 {{ $reply->is_staff ? 'bg-purple-50 text-slate-900' : 'bg-slate-100 text-slate-800' }}">
-                            <p class="text-sm whitespace-pre-line">{{ $reply->message }}</p>
-                        </div>
-                    </div>
-                </div>
-            @endforeach
+                        <p class="mt-2 whitespace-pre-line text-sm text-fg">{{ $reply->message }}</p>
+                    </li>
+                @endforeach
+            </ol>
 
-            <form method="POST" action="{{ route('admin.support.reply', $ticket->id) }}" class="mt-5 pt-5 border-t border-slate-100 space-y-3">
-                @csrf
-                <textarea name="message" rows="4" required placeholder="Admin reply..."
-                    class="block w-full rounded-lg border-slate-300 shadow-sm focus:border-purple-700 focus:ring-purple-700 text-sm"></textarea>
-                <div class="flex items-center justify-between gap-3">
-                    <select name="status" class="rounded-lg border-slate-300 shadow-sm focus:border-purple-700 focus:ring-purple-700 text-sm">
-                        @foreach (['open' => 'Open', 'in_progress' => 'In progress', 'waiting_user' => 'Waiting user', 'resolved' => 'Resolved', 'closed' => 'Closed'] as $val => $label)
-                            <option value="{{ $val }}" {{ $ticket->status === $val ? 'selected' : '' }}>{{ $label }}</option>
-                        @endforeach
-                    </select>
-                    <x-button variant="primary" iconRight="lucide:send">Send reply</x-button>
+            <form method="POST" action="{{ route('admin.support.reply', $ticket->id) }}" class="space-y-3 rounded-card border border-line bg-surface p-4">
+                <x-lifna::label for="reply">Reply to {{ $customer->name ?? 'the customer' }}</x-lifna::label>
+                <x-lifna::textarea id="reply" name="message" rows="5" required :error="$errors->get('message')" />
+                <div class="flex flex-wrap items-end justify-between gap-3">
+                    <div>
+                        <x-lifna::label for="status">After sending, set status to</x-lifna::label>
+                        <x-lifna::select id="status" name="status" class="!w-auto" :error="$errors->get('status')">
+                            @foreach (['open' => 'Waiting for Lifna', 'in_progress' => 'In progress', 'waiting_user' => 'Waiting for customer', 'resolved' => 'Resolved', 'closed' => 'Closed'] as $value => $label)
+                                <option value="{{ $value }}" @selected(old('status', $nextStatus) === $value)>{{ $label }}</option>
+                            @endforeach
+                        </x-lifna::select>
+                    </div>
+                    <x-button type="submit" icon="lucide:send">Send reply</x-button>
                 </div>
+                @csrf
             </form>
-        </x-card>
+        </div>
+
+        <aside class="space-y-3 text-sm">
+            <x-card>
+                <h2 class="text-sm font-semibold text-fg">Customer</h2>
+                <dl class="mt-2 space-y-1.5">
+                    <div class="flex justify-between gap-2">
+                        <dt class="text-fg-muted">Account</dt>
+                        <dd class="min-w-0 truncate text-right">{{ $customer->email ?? 'Deleted' }}</dd>
+                    </div>
+                    <div class="flex justify-between gap-2">
+                        <dt class="text-fg-muted">Type</dt>
+                        <dd class="text-right">{{ $ticket->typeLabel() }}</dd>
+                    </div>
+                    @if ($ticket->site)
+                        <div class="flex justify-between gap-2">
+                            <dt class="text-fg-muted">Site</dt>
+                            <dd class="text-right"><x-lifna::link :href="route('sites.show', $ticket->site->slug)">{{ $ticket->site->name }}</x-lifna::link></dd>
+                        </div>
+                    @endif
+                    @if ($ticket->site && $ticket->environment)
+                        <div class="flex justify-between gap-2">
+                            <dt class="text-fg-muted">Environment</dt>
+                            <dd class="text-right"><x-lifna::link :href="route('environments.show', [$ticket->site->slug, $ticket->environment->slug])">{{ $ticket->environment->name }}</x-lifna::link></dd>
+                        </div>
+                    @endif
+                    @if ($ticket->assignedTo)
+                        <div class="flex justify-between gap-2">
+                            <dt class="text-fg-muted">Assigned to</dt>
+                            <dd class="text-right">{{ $ticket->assignedTo->name }}</dd>
+                        </div>
+                    @endif
+                </dl>
+            </x-card>
+        </aside>
     </div>
 </x-app-layout>

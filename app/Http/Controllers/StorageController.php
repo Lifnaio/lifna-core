@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Site;
+use App\Services\Demo\DemoMode;
 use App\Services\SiteAddonService;
 use Illuminate\Http\Request;
 
@@ -25,7 +26,11 @@ class StorageController extends Controller
         // per env). If a future site is large enough that this gets slow we'll
         // queue a CollectUsageJob instead.
         $service = app(\App\Services\UsageService::class);
-        $service->collectUsage($site);
+        // A demo has nothing to measure: the simulated provisioner answers with made-up numbers, which would
+        // replace the example figures every other page is built from.
+        if (! DemoMode::enabled()) {
+            $service->collectUsage($site);
+        }
 
         // AJAX caller (auto-refresh on site page load) wants the fresh card
         // back inline so it can swap the whole body without a page reload.

@@ -1,76 +1,142 @@
+@php
+    $hadEarlierSuccess = \App\Models\Deployment::query()
+        ->where('environment_id', $deployment->environment_id)
+        ->where('status', 'success')
+        ->where('id', '<', $deployment->id)
+        ->exists();
+    $tone = ['success' => 'success', 'failed' => 'danger', 'running' => 'info', 'queued' => 'warning'][$deployment->status] ?? 'neutral';
+    $label =
+        ['success' => 'Succeeded', 'failed' => 'Failed', 'running' => 'Running', 'queued' => 'Waiting for release', 'pending' => 'Starting'][
+            $deployment->status
+        ] ?? ucfirst($deployment->status);
+    $title = $deployment->commit_message ? str($deployment->commit_message)->before("\n")->limit(80) : 'Deployment #' . $deployment->id;
+    $stepStatus = ['ok' => 'done', 'failed' => 'failed', 'skipped' => 'skipped', 'running' => 'current'];
+    $steps = collect($deployment->steps ?? []);
+    $stepNames = [
+        'git_fetch' => 'Fetch code',
+        'git_reset' => 'Check out the commit',
+        'composer_platform_preflight' => 'Check PHP requirements',
+        'pre_deploy_backup' => 'Back up the database',
+        'release_build' => 'Build',
+        'composer_install' => 'Install packages',
+        'runtime_config' => 'Write settings',
+        'release_activate' => 'Switch to the new release',
+        'drush_updb' => 'Update the database',
+        'drush_cim' => 'Import configuration',
+        'config_import' => 'Import configuration',
+        'drush_cr' => 'Clear caches',
+        'drupal_post_install' => 'Finish the Drupal install',
+        'health_check' => 'Check the site responds',
+    ];
+    $failedStep = $steps->firstWhere('status', 'failed');
+    $envName = $deployment->environment ? app(\App\Services\SiteOverview::class)->environmentLabel($deployment->environment) : 'Environment removed';
+    $who = $deployment->trigger === 'auto' ? 'Push' : ucfirst(str_replace('_', ' ', (string) $deployment->trigger));
+    $canDeploy = auth()->user()?->can('deploy', $site) ?? false;
+@endphp
 <x-app-layout :title="'Deployment #' . $deployment->id">
-    <div class="max-w-4xl mx-auto space-y-6">
-        <div class="flex items-center gap-3 text-sm text-slate-500">
-            <a href="{{ route('sites.show', $site->slug) }}" class="hover:text-slate-900">{{ $site->name }}</a>
-            <span>›</span>
-            <a href="{{ route('deployments.index', $site->slug) }}" class="hover:text-slate-900">Deployments</a>
-            <span>›</span>
-            <span>#{{ $deployment->id }}</span>
-        </div>
+    <x-page-header :title="$title" :breadcrumbs="[
+        ['label' => 'Sites', 'url' => route('sites.index')],
+        ['label' => $site->name, 'url' => route('sites.show', $site->slug)],
+        ['label' => 'Deployments', 'url' => route('deployments.index', $site->slug)],
+        ['label' => '#' . $deployment->id],
+    ]">
+        <x-slot:meta>
+            <x-badge :tone="$tone">{{ $label }}</x-badge>
+            <span>{{ $envName }}</span>
+            @if ($deployment->commit_hash)
+                <span class="font-mono text-xs">{{ substr($deployment->commit_hash, 0, 7) }}</span>
+            @endif
+            <span>{{ $who }}@if ($deployment->triggeredBy)
+                    by {{ $deployment->triggeredBy->name }}
+                    @endif · {{ ($deployment->started_at ?? $deployment->created_at)->diffForHumans() }}@if ($deployment->duration_formatted)
+                        · {{ $deployment->duration_formatted }}
+                    @endif
+            </span>
+            <span>branch <span class="font-mono text-xs">{{ $deployment->branch }}</span></span>
+        </x-slot:meta>
+        @if ($deployment->status === 'failed' && $deployment->environment && $canDeploy)
+            <x-slot:actions>
+                <form method="POST" action="{{ route('deployments.deploy', [$site->slug, $deployment->environment->slug]) }}">
+                    @csrf
+                    <x-lifna::button type="submit" icon="lucide:rotate-cw">Deploy again</x-lifna::button>
+                </form>
+            </x-slot:actions>
+        @endif
+    </x-page-header>
 
-        <div class="bg-white rounded-xl border border-slate-200 p-6">
-            <div class="flex items-start justify-between mb-6">
-                <div>
-                    <h1 class="text-xl font-bold text-slate-900">Deployment #{{ $deployment->id }}</h1>
-                    <p class="text-sm text-slate-500 mt-1">
-                        {{ $deployment->environment->name ?? '—' }} · branch <code
-                            class="bg-slate-100 px-1.5 py-0.5 rounded text-xs">{{ $deployment->branch }}</code>
-                        @if ($deployment->triggeredBy)
-                            · by {{ $deployment->triggeredBy->name }}
-                        @endif
-                    </p>
-                </div>
-                <span
-                    class="inline-flex items-center px-3 py-1 rounded-full text-sm font-semibold
-                    {{ $deployment->status === 'success' ? 'bg-green-100 text-green-800' : '' }}
-                    {{ $deployment->status === 'failed' ? 'bg-red-100 text-red-800' : '' }}
-                    {{ $deployment->status === 'running' ? 'bg-blue-100 text-blue-800' : '' }}
-                    {{ $deployment->status === 'pending' ? 'bg-slate-100 text-slate-800' : '' }}
-                ">{{ ucfirst($deployment->status) }}</span>
-            </div>
+    @if ($deployment->status === 'failed')
+        <x-alert tone="danger" :title="$failedStep
+            ? ($stepNames[$failedStep['step']] ?? ucfirst(str_replace('_', ' ', $failedStep['step']))) . ' stopped'
+            : 'This deployment failed'" class="mb-6" :live="false">
+            @if (is_string($failedStep['message'] ?? null) && $failedStep['message'] !== '')
+                {{ str($failedStep['message'])->limit(300) }}
+            @endif
+            {{ $hadEarlierSuccess
+                ? 'Nothing was changed and the previous version is still running on ' . $envName . '.'
+                : 'This was the first deployment to ' . $envName . ', so nothing is live there yet.' }}
+            The log below shows where it stopped.
+        </x-alert>
+    @endif
 
-            <dl class="grid grid-cols-2 sm:grid-cols-4 gap-4 mb-6 p-4 bg-slate-50 rounded-lg text-sm">
-                <div>
-                    <dt class="text-slate-500 text-xs">Started</dt>
-                    <dd class="font-medium text-slate-900 mt-0.5">{{ $deployment->started_at?->format('d M Y H:i:s') ?? '—' }}</dd>
-                </div>
-                <div>
-                    <dt class="text-slate-500 text-xs">Finished</dt>
-                    <dd class="font-medium text-slate-900 mt-0.5">{{ $deployment->finished_at?->format('d M Y H:i:s') ?? '—' }}</dd>
-                </div>
-                <div>
-                    <dt class="text-slate-500 text-xs">Duration</dt>
-                    <dd class="font-medium text-slate-900 mt-0.5">{{ $deployment->duration_formatted ?? '—' }}</dd>
-                </div>
-                <div>
-                    <dt class="text-slate-500 text-xs">Trigger</dt>
-                    <dd class="font-medium text-slate-900 mt-0.5">{{ ucfirst(str_replace('_', ' ', $deployment->trigger)) }}</dd>
-                </div>
-            </dl>
-
-            @if ($deployment->steps)
-                <div class="mb-6">
-                    <h2 class="text-sm font-semibold text-slate-900 mb-3">Steps</h2>
-                    <div class="space-y-2">
-                        @foreach ($deployment->steps as $step)
-                            <div class="flex items-center gap-3 text-sm">
-                                <span
-                                    class="{{ $step['status'] === 'ok' ? 'text-green-600' : ($step['status'] === 'failed' ? 'text-red-600' : 'text-yellow-600') }}">
-                                    {{ $step['status'] === 'ok' ? '✓' : ($step['status'] === 'failed' ? '✗' : '⚠') }}
-                                </span>
-                                <span class="font-medium text-slate-700">{{ str_replace('_', ' ', $step['step']) }}</span>
-                            </div>
+    {{-- Steps only take a column when the deploy recorded some; otherwise the log gets the full width. --}}
+    <div @class([
+        'grid gap-6',
+        'lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]' => $steps->isNotEmpty(),
+    ])>
+        @if ($steps->isNotEmpty())
+            <div class="min-w-0 space-y-6">
+                <x-lifna::card title="Steps" :level="2">
+                    <x-lifna::timeline label="Deployment steps">
+                        @foreach ($steps as $step)
+                            <x-lifna::timeline-item :title="$stepNames[$step['step'] ?? ''] ?? ucfirst(str_replace('_', ' ', $step['step'] ?? 'Step'))" :status="$stepStatus[$step['status'] ?? ''] ?? 'warning'"
+                                :last="$loop->last">{{ ($step['status'] ?? '') === 'failed' && is_string($step['message'] ?? null) ? str($step['message'])->limit(120) : '' }}</x-lifna::timeline-item>
                         @endforeach
-                    </div>
-                </div>
-            @endif
+                    </x-lifna::timeline>
+                </x-lifna::card>
+            </div>
+        @endif
 
+        <section aria-labelledby="deployment-log-heading" class="min-w-0">
+            <div class="mb-3 flex flex-wrap items-center justify-between gap-3">
+                <h2 id="deployment-log-heading" class="text-sm font-semibold text-fg">Deployment log</h2>
+                @if ($deployment->log)
+                    <x-lifna::dropdown id="deployment-share" label="Share" icon="lucide:share-2" align="right" size="sm">
+                        <x-lifna::dropdown-item icon="lucide:link" data-copy-link="{{ route('deployments.show', [$site->slug, $deployment->id]) }}">Copy link
+                            to this deployment</x-lifna::dropdown-item>
+                        <x-lifna::dropdown-item icon="lucide:share" data-share-link="{{ route('deployments.show', [$site->slug, $deployment->id]) }}"
+                            data-share-title="{{ $site->name }} deployment #{{ $deployment->id }}" hidden>Share from this device…</x-lifna::dropdown-item>
+                        <x-lifna::dropdown-separator />
+                        <x-lifna::dropdown-item :href="route('support.index')" icon="lucide:life-buoy">Contact Lifna support</x-lifna::dropdown-item>
+                    </x-lifna::dropdown>
+                @endif
+            </div>
+            <x-lifna::log-viewer id="deployment-log" :log="(string) $deployment->log" :source="'#' . $deployment->id . ' · ' . ($deployment->environment->name ?? 'deployment')" :filename="'deployment-' . $deployment->id . '.log'" :download-url="$deployment->log ? route('deployments.log', [$site->slug, $deployment->id]) : null" :state="$deployment->log ? null : (in_array($deployment->status, ['running', 'deploying', 'pending'], true) ? 'streaming' : 'empty')"
+                :empty-message="$deployment->status === 'queued' ? 'The log starts once this deploy is released.' : 'This deployment did not record a log.'" :highlight="$deployment->status === 'failed' ? 'first-error' : 'none'" />
             @if ($deployment->log)
-                <div>
-                    <h2 class="text-sm font-semibold text-slate-900 mb-3">Deployment log</h2>
-                    <pre class="bg-slate-900 text-green-400 text-xs rounded-lg p-4 overflow-x-auto whitespace-pre-wrap font-mono leading-5 max-h-96 overflow-y-auto">{{ $deployment->log }}</pre>
-                </div>
+                <p class="mt-3 text-xs text-fg-muted">A link opens this page for people who can already see {{ $site->name }}. It does not make the log
+                    public.</p>
             @endif
-        </div>
+        </section>
     </div>
+
+    <script @if (\Illuminate\Support\Facades\Vite::cspNonce()) nonce="{{ \Illuminate\Support\Facades\Vite::cspNonce() }}" @endif>
+        (function() {
+            const share = document.querySelector('[data-share-link]');
+            // On a phone the log is taller than its box, so open it at the line that stopped the deploy.
+            const stopped = document.querySelector('#deployment-log [data-log-first-error]');
+            const log = stopped?.closest('[data-log-body]');
+            if (log) log.scrollTop += stopped.getBoundingClientRect().bottom - log.getBoundingClientRect().bottom + 40;
+            // Sharing from the device is only offered where the browser supports it.
+            if (share && navigator.share) share.hidden = false;
+            document.addEventListener('click', event => {
+                const copy = event.target.closest('[data-copy-link]');
+                if (copy) navigator.clipboard?.writeText(copy.dataset.copyLink);
+                const item = event.target.closest('[data-share-link]');
+                if (item) navigator.share?.({
+                    title: item.dataset.shareTitle,
+                    url: item.dataset.shareLink
+                }).catch(() => {});
+            });
+        })();
+    </script>
 </x-app-layout>

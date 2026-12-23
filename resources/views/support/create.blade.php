@@ -1,107 +1,80 @@
-<x-app-layout title="New Support Ticket">
-    <x-page-header title="New support ticket" icon="lucide:life-buoy" :breadcrumbs="[['label' => 'Support', 'url' => route('support.index')], ['label' => 'New ticket']]" />
+<x-app-layout title="Contact support">
+    <x-page-header title="Contact support" subtitle="Tell us what is happening. A person on the Lifna team reads every message and replies here and by email."
+        :breadcrumbs="[['label' => 'Help and support', 'url' => route('support.index')], ['label' => 'Contact support']]" />
 
-    <div class="grid gap-6 lg:grid-cols-[minmax(0,42rem)_18rem]">
-        <form method="POST" action="{{ route('support.store') }}" class="space-y-5">
-            @csrf
-            <x-card>
-                <div class="space-y-5">
-                    <div>
-                        <label for="type" class="block text-sm font-medium text-slate-700 mb-1">Type</label>
-                        <select id="type" name="type"
-                            class="block w-full rounded-lg border-slate-300 shadow-sm focus:border-purple-700 focus:ring-purple-700 text-sm">
-                            @foreach ([
-        'general' => 'General support',
-        'extend_free_period' => 'Request free period extension',
-        'agency_discount' => 'Agency discount enquiry',
-        'billing_issue' => 'Billing issue',
-        'deploy_issue' => 'Deployment issue',
-        'domain_issue' => 'Domain / DNS issue',
-    ] as $value => $label)
-                                <option value="{{ $value }}" {{ old('type', $type) === $value ? 'selected' : '' }}>{{ $label }}</option>
-                            @endforeach
-                        </select>
-                    </div>
-
-                    <div>
-                        <label for="site_id" class="block text-sm font-medium text-slate-700 mb-1">Related site <span
-                                class="text-slate-400 font-normal">(optional)</span></label>
-                        <select id="site_id" name="site_id"
-                            class="block w-full rounded-lg border-slate-300 shadow-sm focus:border-purple-700 focus:ring-purple-700 text-sm">
-                            <option value="">— Not site-specific —</option>
-                            @foreach ($sites as $site)
-                                <option value="{{ $site->id }}" {{ old('site_id', $siteId) == $site->id ? 'selected' : '' }}>{{ $site->name }}</option>
-                            @endforeach
-                        </select>
-                    </div>
-
-                    <div id="env-block" {!! old('site_id', $siteId) ? '' : 'style="display:none"' !!}>
-                        <label for="environment_id" class="block text-sm font-medium text-slate-700 mb-1">Environment / branch <span
-                                class="text-slate-400 font-normal">(optional)</span></label>
-                        <select id="environment_id" name="environment_id"
-                            class="block w-full rounded-lg border-slate-300 shadow-sm focus:border-purple-700 focus:ring-purple-700 text-sm">
-                            <option value="">— Whole site —</option>
-                            @foreach ($sites as $site)
-                                @foreach ($site->environments as $env)
-                                    <option value="{{ $env->id }}" data-site-id="{{ $site->id }}" data-url="{{ $env->url }}"
-                                        data-branch="{{ $env->branch }}" {{ old('environment_id', $envId) == $env->id ? 'selected' : '' }}>
-                                        {{ $env->name }} ({{ $env->branch }})
-                                    </option>
-                                @endforeach
-                            @endforeach
-                        </select>
-                        <p id="env-info" class="mt-1.5 text-xs text-slate-500"></p>
-                    </div>
-
-                    <div>
-                        <label for="subject" class="block text-sm font-medium text-slate-700 mb-1">Subject</label>
-                        <input id="subject" name="subject" type="text" required value="{{ old('subject', $subject ?? '') }}"
-                            class="block w-full rounded-lg border-slate-300 shadow-sm focus:border-purple-700 focus:ring-purple-700 text-sm">
-                    </div>
-
-                    <div>
-                        <label for="message" class="block text-sm font-medium text-slate-700 mb-1">Message</label>
-                        <textarea id="message" name="message" rows="6" required
-                            class="block w-full rounded-lg border-slate-300 shadow-sm focus:border-purple-700 focus:ring-purple-700 text-sm">{{ old('message') }}</textarea>
-                    </div>
+    @php
+        $selectedType = array_key_exists(old('type', $type), $suggestions) ? old('type', $type) : 'general';
+        $suggestedSlugs = collect($suggestions)->flatten()->unique();
+    @endphp
+    <div class="grid gap-6 lg:grid-cols-[minmax(0,1fr)_18rem]">
+        <form method="POST" action="{{ route('support.store') }}" class="space-y-5 rounded-card border border-line bg-surface p-5">
+            <div class="grid gap-4 sm:grid-cols-2">
+                <div>
+                    <x-lifna::label for="site_id">Site</x-lifna::label>
+                    <x-lifna::select id="site_id" name="site_id" :error="$errors->get('site_id')">
+                        <option value="">Not about one site</option>
+                        @foreach ($sites as $site)
+                            <option value="{{ $site->id }}" @selected(old('site_id', $siteId) == $site->id)>{{ $site->name }}</option>
+                        @endforeach
+                    </x-lifna::select>
                 </div>
-            </x-card>
-
-            <div class="flex gap-3">
-                <x-button :href="route('support.index')" variant="secondary" class="flex-1 justify-center">Cancel</x-button>
-                <x-button variant="primary" iconRight="lucide:send" class="flex-1 justify-center">Submit ticket</x-button>
+                <div>
+                    <x-lifna::label for="type">What is it about?</x-lifna::label>
+                    <x-lifna::select id="type" name="type" :error="$errors->get('type')">
+                        @foreach (\App\Models\SupportTicket::TYPES as $value => $label)
+                            <option value="{{ $value }}" @selected(old('type', $type) === $value)>{{ $label }}</option>
+                        @endforeach
+                    </x-lifna::select>
+                </div>
             </div>
+
+            <div id="env-block" @unless (old('site_id', $siteId)) hidden @endunless>
+                <x-lifna::label for="environment_id" :optional="true">Environment</x-lifna::label>
+                <x-lifna::select id="environment_id" name="environment_id" aria-describedby="env-info" :error="$errors->get('environment_id')">
+                    <option value="">The whole site</option>
+                    @foreach ($sites as $site)
+                        @foreach ($site->environments as $env)
+                            <option value="{{ $env->id }}" data-site-id="{{ $site->id }}" data-url="{{ $env->url }}"
+                                data-branch="{{ $env->branch }}" @selected(old('environment_id', $envId) == $env->id)>{{ $env->name }} ({{ $env->branch }})</option>
+                        @endforeach
+                    @endforeach
+                </x-lifna::select>
+                <p id="env-info" class="mt-1.5 text-xs text-fg-muted"></p>
+            </div>
+
+            <div>
+                <x-lifna::label for="subject">Subject</x-lifna::label>
+                <x-lifna::input id="subject" name="subject" required :value="old('subject', $subject ?? '')" :error="$errors->get('subject')" />
+            </div>
+
+            <div>
+                <x-lifna::label for="message">What happened?</x-lifna::label>
+                <x-lifna::textarea id="message" name="message" rows="6" required :error="$errors->get('message')"
+                    hint="Include what you expected and any error you saw. The Lifna team can already see the site's deploys and logs.">{{ old('message') }}</x-lifna::textarea>
+            </div>
+
+            <div class="flex justify-end gap-2">
+                <x-button :href="route('support.index')" variant="secondary">Cancel</x-button>
+                <x-button type="submit" icon="lucide:send">Send to Lifna</x-button>
+            </div>
+            @csrf
         </form>
 
-        @php
-            $selectedType = array_key_exists(old('type', $type), $suggestions) ? old('type', $type) : 'general';
-            $suggestedSlugs = collect($suggestions)->flatten()->unique();
-        @endphp
-        <aside aria-labelledby="suggested-heading" class="space-y-3 lg:pt-5">
-            <div class="rounded-xl border border-purple-100 bg-purple-50/50 p-4">
-                <p id="suggested-heading" class="flex items-center gap-2 text-sm font-semibold text-slate-900">
-                    <iconify-icon icon="lucide:lightbulb" class="text-purple-700"></iconify-icon>
-                    These articles might help
-                </p>
-                <ul class="mt-3 space-y-2">
-                    @foreach ($suggestedSlugs as $slug)
-                        @php($types = collect($suggestions)->filter(fn($slugs) => in_array($slug, $slugs, true))->keys())
-                        <li data-suggested-for="{{ $types->implode(' ') }}" @unless ($types->contains($selectedType)) hidden @endunless>
-                            <a href="{{ route('support.help.show', $slug) }}" target="_blank"
-                                class="group block rounded-lg border border-slate-200 bg-white p-3 text-sm shadow-sm hover:border-purple-200">
-                                <span class="flex items-center gap-2 font-medium text-slate-900 group-hover:text-purple-800">
-                                    <iconify-icon icon="{{ $articles[$slug]['icon'] }}" class="text-purple-700"></iconify-icon>
-                                    {{ $articles[$slug]['title'] }}
-                                </span>
-                                <span class="mt-1 block text-xs text-slate-600">{{ $articles[$slug]['summary'] }}</span>
-                            </a>
-                        </li>
-                    @endforeach
-                </ul>
-                <a href="{{ route('support.index') }}#help" class="mt-3 inline-flex items-center gap-1 text-xs font-medium text-purple-700 hover:underline">
-                    Browse all help articles <iconify-icon icon="lucide:arrow-right"></iconify-icon>
-                </a>
-            </div>
+        <aside aria-labelledby="suggested-heading" class="space-y-3">
+            <h2 id="suggested-heading" class="text-sm font-semibold text-fg">These guides might help</h2>
+            <ul class="space-y-3">
+                @foreach ($suggestedSlugs as $slug)
+                    @php($types = collect($suggestions)->filter(fn($slugs) => in_array($slug, $slugs, true))->keys())
+                    <li data-suggested-for="{{ $types->implode(' ') }}" @unless ($types->contains($selectedType)) hidden @endunless>
+                        <a href="{{ route('support.help.show', $slug) }}" target="_blank"
+                            class="block rounded-card border border-line bg-surface p-3 hover:border-line-strong">
+                            <span class="font-medium text-fg">{{ $articles[$slug]['title'] }}</span>
+                            <span class="mt-0.5 block text-xs text-fg-muted">{{ $articles[$slug]['summary'] }}</span>
+                        </a>
+                    </li>
+                @endforeach
+            </ul>
+            <x-lifna::link :href="route('support.index') . '#help'" class="text-sm">Browse all guides</x-lifna::link>
         </aside>
     </div>
 
@@ -114,7 +87,7 @@
 
             function refresh() {
                 const siteId = siteSelect.value;
-                envBlock.style.display = siteId ? '' : 'none';
+                envBlock.hidden = !siteId;
                 Array.from(envSelect.options).forEach(opt => {
                     if (!opt.value) {
                         opt.hidden = false;
@@ -132,8 +105,7 @@
                     envInfo.textContent = '';
                     return;
                 }
-                envInfo.innerHTML = 'URL: <code class="bg-slate-100 px-1 rounded">' + opt.dataset.url +
-                    '</code> · branch: <code class="bg-slate-100 px-1 rounded">' + opt.dataset.branch + '</code>';
+                envInfo.textContent = opt.dataset.url + ' · branch ' + opt.dataset.branch;
             }
             const typeSelect = document.getElementById('type');
             typeSelect.addEventListener('change', () => {

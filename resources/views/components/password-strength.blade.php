@@ -6,16 +6,16 @@
     <div class="flex items-center gap-2">
         <div class="flex flex-1 gap-1" aria-hidden="true">
             @for ($i = 0; $i < 4; $i++)
-                <span data-password-strength-bar class="h-1.5 flex-1 rounded-full bg-slate-200 transition-colors"></span>
+                <span data-password-strength-bar class="h-1.5 flex-1 rounded-full bg-subtle-active transition-colors"></span>
             @endfor
         </div>
-        <span data-password-strength-label class="min-w-16 text-right font-semibold text-slate-500">Required</span>
+        <span data-password-strength-label class="min-w-16 text-right font-semibold text-fg-muted">Required</span>
     </div>
 
-    <ul class="grid gap-1 text-slate-500 sm:grid-cols-2">
+    <ul class="grid grid-cols-2 gap-x-3 gap-y-1 text-fg-muted">
         <li data-password-strength-rule="length" class="flex items-center gap-1.5">
             <iconify-icon icon="lucide:circle" class="text-[10px]"></iconify-icon>
-            <span>12+ characters</span>
+            <span>12 or more characters</span>
         </li>
         <li data-password-strength-rule="case" class="flex items-center gap-1.5">
             <iconify-icon icon="lucide:circle" class="text-[10px]"></iconify-icon>
@@ -23,11 +23,11 @@
         </li>
         <li data-password-strength-rule="number" class="flex items-center gap-1.5">
             <iconify-icon icon="lucide:circle" class="text-[10px]"></iconify-icon>
-            <span>Number</span>
+            <span>A number</span>
         </li>
         <li data-password-strength-rule="symbol" class="flex items-center gap-1.5">
             <iconify-icon icon="lucide:circle" class="text-[10px]"></iconify-icon>
-            <span>Symbol</span>
+            <span>A symbol</span>
         </li>
     </ul>
 </div>
@@ -44,28 +44,28 @@
 
             const states = [{
                     label: 'Required',
-                    text: 'text-slate-500',
-                    bar: 'bg-slate-200'
+                    text: 'text-fg-muted',
+                    bar: 'bg-subtle-active'
                 },
                 {
                     label: 'Weak',
-                    text: 'text-red-700',
-                    bar: 'bg-red-500'
+                    text: 'text-danger-fg',
+                    bar: 'bg-danger-solid'
                 },
                 {
                     label: 'Fair',
-                    text: 'text-amber-700',
-                    bar: 'bg-amber-500'
+                    text: 'text-warning-fg',
+                    bar: 'bg-warning-solid'
                 },
                 {
                     label: 'Good',
-                    text: 'text-blue-700',
-                    bar: 'bg-blue-500'
+                    text: 'text-info-fg',
+                    bar: 'bg-info-solid'
                 },
                 {
                     label: 'Strong',
-                    text: 'text-emerald-700',
-                    bar: 'bg-emerald-500'
+                    text: 'text-success-fg',
+                    bar: 'bg-success-solid'
                 },
             ];
 
@@ -95,8 +95,8 @@
                             const icon = item?.querySelector('iconify-icon');
 
                             if (item && icon) {
-                                item.classList.toggle('text-emerald-700', isPassing);
-                                item.classList.toggle('text-slate-500', !isPassing);
+                                item.classList.toggle('text-success-fg', isPassing);
+                                item.classList.toggle('text-fg-muted', !isPassing);
                                 icon.setAttribute('icon', isPassing ? 'lucide:check-circle' : 'lucide:circle');
                             }
 
@@ -108,7 +108,7 @@
                         label.textContent = state.label;
 
                         bars.forEach((bar, index) => {
-                            setClasses(bar, [index < passed ? state.bar : 'bg-slate-200'], states.map(item => item.bar));
+                            setClasses(bar, [index < passed ? state.bar : 'bg-subtle-active'], states.map(item => item.bar));
                         });
                     };
 

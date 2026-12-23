@@ -1,5 +1,5 @@
 <p>Drupal sends email for password resets, contact forms and notifications. Set up how your site sends it in the site's <strong>Settings</strong>, under
-    <strong>Outgoing email</strong>.
+    <strong>Email</strong>.
 </p>
 
 <h2>Turn email on</h2>
@@ -17,5 +17,5 @@
         href="{{ route('docs.setting-up-a-site') }}#set-up-email-delivery">setup guide</a> explains how.</p>
 
 <h2>Help email reach the inbox</h2>
-<p>To send from your own domain, choose <strong>Set up Email DNS</strong>. Lifna shows the SPF, DKIM and DMARC records to add at your DNS provider. Add them,
-    then choose <strong>Verify email</strong>.</p>
+<p>To send from your own domain, add it under <strong>Sending domain</strong>. Lifna shows the DNS records to add at your DNS provider. Add them, then
+    choose <strong>Verify records</strong>.</p>

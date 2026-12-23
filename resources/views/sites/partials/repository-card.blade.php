@@ -5,7 +5,7 @@
     $productionBranch = $site->environments->firstWhere('type', 'production')?->branch ?: $site->git_default_branch;
     $connecting = $repository['connecting'];
 @endphp
-<x-card id="repository" class="scroll-mt-6" title="Repository" subtitle="The Git repository this site deploys from.">
+<x-card :level="2" id="repository" class="scroll-mt-6" title="Repository" subtitle="The Git repository this site deploys from.">
     @if ($connectedRepository)
         <dl class="divide-y divide-slate-100 rounded-xl border border-slate-200 text-sm">
             <div class="flex items-center justify-between gap-4 px-4 py-3">

@@ -1,4 +1,4 @@
-<x-docs-shell title="Setting up a Drupal site" description="Create a Lifna-hosted Drupal site, connect GitHub, deploy branches, and prepare for launch.">
+<x-docs-shell title="Setting up a Drupal site" description="Create a Drupal site on your own server, connect GitHub, deploy branches, and prepare for launch.">
     @php
         $sections = [
             ['choose-how-the-site-starts', 'Choose a start path'],
@@ -18,17 +18,18 @@
         $emailDnsRecords = 'SPF, DKIM, and DMARC';
     @endphp
 
-    <section class="border-b border-slate-200 bg-white px-5 py-10 sm:px-6 lg:px-8">
+    <section class="border-b border-line bg-surface px-5 py-10 sm:px-6 lg:px-8">
         <div class="mx-auto max-w-7xl">
-            <a href="{{ route('docs.index') }}" class="inline-flex items-center gap-1.5 text-sm font-medium text-slate-500 hover:text-slate-950">
+            <a href="{{ route('docs.index') }}" class="inline-flex items-center gap-1.5 text-sm font-medium text-fg-muted hover:text-fg">
                 <iconify-icon icon="lucide:arrow-left"></iconify-icon>
                 Docs home
             </a>
             <div class="mt-8 max-w-3xl">
-                <p class="text-sm font-bold uppercase tracking-wider text-purple-700">Guide</p>
-                <h1 class="mt-3 text-4xl font-black tracking-tight text-slate-950 sm:text-5xl">Setting up a Drupal site on Lifna</h1>
-                <p class="mt-5 text-lg leading-8 text-slate-600">
-                    Create a Lifna-hosted Drupal site, connect a Git repository, configure environments, and check that deploys, backups, and updates are
+                <p class="text-sm font-bold uppercase tracking-wider text-accent-fg">Guide</p>
+                <h1 class="mt-3 text-4xl font-black tracking-tight text-fg sm:text-5xl">Setting up a Drupal site on Lifna</h1>
+                <p class="mt-5 text-lg leading-8 text-fg-muted">
+                    Create a Drupal site on a server of your own, connect a Git repository, configure environments, and check that deploys, backups, and updates
+                    are
                     ready before launch.
                 </p>
             </div>
@@ -38,19 +39,19 @@
     <section class="px-5 py-10 sm:px-6 lg:px-8">
         <div class="mx-auto grid max-w-7xl gap-8 lg:grid-cols-[240px_minmax(0,1fr)]">
             <aside class="hidden lg:block">
-                <div class="sticky top-24 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-                    <p class="mb-3 text-xs font-bold uppercase tracking-wider text-slate-400">On this page</p>
+                <div class="sticky top-24 rounded-xl border border-line bg-surface p-4 shadow-sm">
+                    <p class="mb-3 text-xs font-bold uppercase tracking-wider text-fg-subtle">On this page</p>
                     <nav class="space-y-1 text-sm">
                         @foreach ($sections as [$id, $label])
                             <a href="#{{ $id }}"
-                                class="block rounded-lg px-3 py-2 text-slate-600 hover:bg-slate-50 hover:text-slate-950">{{ $label }}</a>
+                                class="block rounded-lg px-3 py-2 text-fg-muted hover:bg-subtle hover:text-fg">{{ $label }}</a>
                         @endforeach
                     </nav>
                 </div>
             </aside>
 
             <article
-                class="docs-prose prose prose-slate max-w-none rounded-xl border border-slate-200 bg-white p-6 shadow-sm prose-headings:font-bold prose-headings:tracking-tight prose-headings:text-slate-950 prose-h2:scroll-mt-24 prose-a:text-purple-700 prose-code:rounded prose-code:bg-slate-100 prose-code:px-1 prose-code:before:content-none prose-code:after:content-none sm:p-10">
+                class="docs-prose min-w-0 prose prose-slate dark:prose-invert max-w-none rounded-xl border border-line bg-surface p-6 shadow-sm prose-headings:font-bold prose-headings:tracking-tight prose-headings:text-fg prose-h2:scroll-mt-24 prose-a:text-accent-fg prose-code:rounded prose-code:bg-subtle prose-code:px-1 prose-code:before:content-none prose-code:after:content-none sm:p-10">
                 <h2 id="choose-how-the-site-starts">1. Choose how the site starts</h2>
                 <p>
                     From the Lifna dashboard, choose <strong>New site</strong>. Lifna can either create a fresh Drupal codebase or import an existing Drupal
@@ -60,57 +61,59 @@
                     <li><strong>New Drupal site</strong>: starts from Drupal CMS or Drupal core and leaves the Drupal installer available at the site URL.</li>
                     <li><strong>Import from GitHub</strong>: clones an existing repository and deploys it into a Lifna environment.</li>
                 </ul>
+                <p>Then pick where it runs: a server Lifna creates for you at Hetzner or DigitalOcean, or an Ubuntu server you already have, connected with one
+                    command. Several sites can share one server, and Lifna shows the server's monthly cost before you create anything.</p>
 
                 <h2 id="supported-runtimes-and-databases">2. Supported runtimes and databases</h2>
                 <p>
                     Lifna runs Drupal sites in managed runner containers. The PHP version is selected per site and applies to every environment for that
                     site. For the full PHP compatibility matrix, see <a href="{{ route('docs.php') }}">PHP on Lifna</a>.
                 </p>
-                <div class="not-prose overflow-hidden rounded-xl border border-slate-200">
-                    <table class="min-w-full divide-y divide-slate-100 text-sm">
-                        <thead class="bg-slate-50">
+                <div class="not-prose overflow-hidden rounded-xl border border-line">
+                    <table class="min-w-full divide-y divide-line text-sm">
+                        <thead class="bg-subtle">
                             <tr>
-                                <th class="px-4 py-3 text-left font-semibold text-slate-700">Area</th>
-                                <th class="px-4 py-3 text-left font-semibold text-slate-700">Supported</th>
-                                <th class="px-4 py-3 text-left font-semibold text-slate-700">Notes</th>
+                                <th class="px-4 py-3 text-left font-semibold text-fg-muted">Area</th>
+                                <th class="px-4 py-3 text-left font-semibold text-fg-muted">Supported</th>
+                                <th class="px-4 py-3 text-left font-semibold text-fg-muted">Notes</th>
                             </tr>
                         </thead>
-                        <tbody class="divide-y divide-slate-100">
+                        <tbody class="divide-y divide-line">
                             <tr>
-                                <td class="px-4 py-3 font-medium text-slate-900">PHP</td>
-                                <td class="px-4 py-3 text-slate-600">8.4 and 8.5</td>
-                                <td class="px-4 py-3 text-slate-600">Choose during site creation or change later from Runtime settings. Existing sites on 8.3
+                                <td class="px-4 py-3 font-medium text-fg">PHP</td>
+                                <td class="px-4 py-3 text-fg-muted">8.4 and 8.5</td>
+                                <td class="px-4 py-3 text-fg-muted">Choose during site creation or change later from Runtime settings. Existing sites on 8.3
                                     keep running.</td>
                             </tr>
                             <tr>
-                                <td class="px-4 py-3 font-medium text-slate-900">Drupal package</td>
-                                <td class="px-4 py-3 text-slate-600">Drupal CMS, Commerce Kickstart or Drupal core</td>
-                                <td class="px-4 py-3 text-slate-600">New sites can start from <code>drupal/cms</code>,
+                                <td class="px-4 py-3 font-medium text-fg">Drupal package</td>
+                                <td class="px-4 py-3 text-fg-muted">Drupal CMS, Commerce Kickstart or Drupal core</td>
+                                <td class="px-4 py-3 text-fg-muted">New sites can start from <code>drupal/cms</code>,
                                     <code>centarro/commerce-kickstart-project</code> or <code>drupal/recommended-project</code>.
                                 </td>
                             </tr>
                             <tr>
-                                <td class="px-4 py-3 font-medium text-slate-900">Default database</td>
-                                <td class="px-4 py-3 text-slate-600">MariaDB 11</td>
-                                <td class="px-4 py-3 text-slate-600">Managed per site with isolated database credentials for each environment.</td>
+                                <td class="px-4 py-3 font-medium text-fg">Default database</td>
+                                <td class="px-4 py-3 text-fg-muted">MariaDB 11</td>
+                                <td class="px-4 py-3 text-fg-muted">Managed per site with isolated database credentials for each environment.</td>
                             </tr>
                             <tr>
-                                <td class="px-4 py-3 font-medium text-slate-900">Cache</td>
-                                <td class="px-4 py-3 text-slate-600">Redis 7</td>
-                                <td class="px-4 py-3 text-slate-600">Optional managed Redis cache sidecar.</td>
+                                <td class="px-4 py-3 font-medium text-fg">Cache</td>
+                                <td class="px-4 py-3 text-fg-muted">Redis 7</td>
+                                <td class="px-4 py-3 text-fg-muted">Optional managed Redis cache sidecar.</td>
                             </tr>
                             <tr>
-                                <td class="px-4 py-3 font-medium text-slate-900">Search</td>
-                                <td class="px-4 py-3 text-slate-600">Meilisearch {{ \Illuminate\Support\Str::after(config('lifna.meilisearch.image'), ':v') }}
+                                <td class="px-4 py-3 font-medium text-fg">Search</td>
+                                <td class="px-4 py-3 text-fg-muted">Meilisearch {{ \Illuminate\Support\Str::after(config('lifna.meilisearch.image'), ':v') }}
                                 </td>
-                                <td class="px-4 py-3 text-slate-600">Optional search engine, one per environment.</td>
+                                <td class="px-4 py-3 text-fg-muted">Optional search engine, one per environment.</td>
                             </tr>
                             <tr>
-                                <td class="px-4 py-3 font-medium text-slate-900">Queues</td>
-                                <td class="px-4 py-3 text-slate-600">RabbitMQ
+                                <td class="px-4 py-3 font-medium text-fg">Queues</td>
+                                <td class="px-4 py-3 text-fg-muted">RabbitMQ
                                     {{ \Illuminate\Support\Str::of(config('lifna.rabbitmq.image'))->after(':')->before('-') }}
                                 </td>
-                                <td class="px-4 py-3 text-slate-600">Optional message broker, one per environment.</td>
+                                <td class="px-4 py-3 text-fg-muted">Optional message broker, one per environment.</td>
                             </tr>
                         </tbody>
                     </table>
@@ -225,18 +228,18 @@
                     SMTP passwords are encrypted at rest. If you use custom SMTP, configure that provider's DNS records, such as {{ $emailDnsRecords }}, before
                     relying on production email delivery.
                 </p>
-                <div class="not-prose rounded-xl border border-slate-200 bg-slate-50 p-5">
-                    <h3 class="text-sm font-bold uppercase tracking-wider text-slate-500">Email checks before launch</h3>
-                    <ul class="mt-3 space-y-2 text-sm text-slate-700">
-                        <li class="flex gap-2"><iconify-icon icon="lucide:check-circle-2" class="mt-0.5 text-emerald-600"></iconify-icon><span>Send a Drupal
+                <div class="not-prose rounded-xl border border-line bg-subtle p-5">
+                    <h3 class="text-sm font-bold uppercase tracking-wider text-fg-muted">Email checks before launch</h3>
+                    <ul class="mt-3 space-y-2 text-sm text-fg-muted">
+                        <li class="flex gap-2"><iconify-icon icon="lucide:check-circle-2" class="mt-0.5 text-success-fg"></iconify-icon><span>Send a Drupal
                                 password reset or contact form test email.</span></li>
-                        <li class="flex gap-2"><iconify-icon icon="lucide:check-circle-2" class="mt-0.5 text-emerald-600"></iconify-icon><span>Confirm the from
+                        <li class="flex gap-2"><iconify-icon icon="lucide:check-circle-2" class="mt-0.5 text-success-fg"></iconify-icon><span>Confirm the from
                                 address uses the expected site or customer domain.</span></li>
-                        <li class="flex gap-2"><iconify-icon icon="lucide:check-circle-2" class="mt-0.5 text-emerald-600"></iconify-icon><span>Verify the
+                        <li class="flex gap-2"><iconify-icon icon="lucide:check-circle-2" class="mt-0.5 text-success-fg"></iconify-icon><span>Verify the
                                 sender domain in Lifna, or verify {{ $emailDnsRecords }} with the custom SMTP provider.</span></li>
-                        <li class="flex gap-2"><iconify-icon icon="lucide:check-circle-2" class="mt-0.5 text-emerald-600"></iconify-icon><span>Confirm Drupal's
+                        <li class="flex gap-2"><iconify-icon icon="lucide:check-circle-2" class="mt-0.5 text-success-fg"></iconify-icon><span>Confirm Drupal's
                                 sender is Symfony Mailer so messages are not sent through PHP mail.</span></li>
-                        <li class="flex gap-2"><iconify-icon icon="lucide:check-circle-2" class="mt-0.5 text-emerald-600"></iconify-icon><span>Check spam/junk
+                        <li class="flex gap-2"><iconify-icon icon="lucide:check-circle-2" class="mt-0.5 text-success-fg"></iconify-icon><span>Check spam/junk
                                 placement for the first real messages.</span></li>
                     </ul>
                 </div>
@@ -273,7 +276,7 @@
                     Install the official <a href="https://www.drupal.org/project/meilisearch">Meilisearch module for Search API</a> and add a Search API
                     server with the machine name <code>meilisearch</code>:
                 </p>
-                <pre><code>composer require 'drupal/meilisearch:^1.0@alpha'
+                <pre tabindex="0" role="region" aria-label="Command"><code>composer require 'drupal/meilisearch:^1.0@alpha'
 drush en meilisearch -y</code></pre>
                 <p>
                     Lifna fills in that server's URL and key from the variables above, so they never end up in your exported config. If your server has
@@ -301,7 +304,7 @@ drush en meilisearch -y</code></pre>
                 <p>
                     Install the <a href="https://www.drupal.org/project/bunny">Bunny module</a> (the successor to the RabbitMQ module):
                 </p>
-                <pre><code>composer require 'drupal/bunny:^1.0'
+                <pre tabindex="0" role="region" aria-label="Command"><code>composer require 'drupal/bunny:^1.0'
 drush en bunny -y</code></pre>
                 <p>
                     Lifna fills in the module's <code>default</code> connection from the variables above, for Bunny and for the older RabbitMQ module.
@@ -330,20 +333,21 @@ drush en bunny -y</code></pre>
                     Before launch, check the deployment log, backups, usage page, security update page, email settings, and any required environment
                     variables.
                 </p>
-                <div class="not-prose rounded-xl border border-purple-100 bg-purple-50 p-5">
-                    <h3 class="text-sm font-bold uppercase tracking-wider text-purple-800">Launch checklist</h3>
-                    <ul class="mt-3 space-y-2 text-sm text-slate-700">
-                        <li class="flex gap-2"><iconify-icon icon="lucide:check-circle-2" class="mt-0.5 text-purple-700"></iconify-icon><span>Production deploy
+                <div class="not-prose rounded-xl border border-accent-line bg-accent-soft p-5">
+                    <h3 class="text-sm font-bold uppercase tracking-wider text-accent-fg">Launch checklist</h3>
+                    <ul class="mt-3 space-y-2 text-sm text-fg-muted">
+                        <li class="flex gap-2"><iconify-icon icon="lucide:check-circle-2" class="mt-0.5 text-accent-fg"></iconify-icon><span>Production deploy
                                 completed without failed actions.</span></li>
-                        <li class="flex gap-2"><iconify-icon icon="lucide:check-circle-2" class="mt-0.5 text-purple-700"></iconify-icon><span>Required
+                        <li class="flex gap-2"><iconify-icon icon="lucide:check-circle-2" class="mt-0.5 text-accent-fg"></iconify-icon><span>Required
                                 environment variables and SMTP settings are present.</span></li>
-                        <li class="flex gap-2"><iconify-icon icon="lucide:check-circle-2" class="mt-0.5 text-purple-700"></iconify-icon><span>Transactional
+                        <li class="flex gap-2"><iconify-icon icon="lucide:check-circle-2" class="mt-0.5 text-accent-fg"></iconify-icon><span>Transactional
                                 email has been tested from Drupal.</span></li>
-                        <li class="flex gap-2"><iconify-icon icon="lucide:check-circle-2" class="mt-0.5 text-purple-700"></iconify-icon><span>Backups are
+                        <li class="flex gap-2"><iconify-icon icon="lucide:check-circle-2" class="mt-0.5 text-accent-fg"></iconify-icon><span>Backups are
                                 visible and a fresh backup has completed.</span></li>
-                        <li class="flex gap-2"><iconify-icon icon="lucide:check-circle-2" class="mt-0.5 text-purple-700"></iconify-icon><span>Security updates
+                        <li class="flex gap-2"><iconify-icon icon="lucide:check-circle-2" class="mt-0.5 text-accent-fg"></iconify-icon><span>Security updates
                                 page has no urgent unresolved work.</span></li>
-                        <li class="flex gap-2"><iconify-icon icon="lucide:check-circle-2" class="mt-0.5 text-purple-700"></iconify-icon><span>Custom domain DNS
+                        <li class="flex gap-2"><iconify-icon icon="lucide:check-circle-2" class="mt-0.5 text-accent-fg"></iconify-icon><span>Custom domain
+                                DNS
                                 verifies and HTTPS opens correctly.</span></li>
                     </ul>
                 </div>

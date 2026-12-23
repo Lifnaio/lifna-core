@@ -11,12 +11,12 @@
 <p>Lifna never merges an update or deploys it to production for you.</p>
 
 <h2>Follow a run</h2>
-<p>Open <strong>Security</strong> in the site sidebar, or an environment's <strong>Security</strong> tab. Each run shows its progress. From a run you can
+<p>Open <strong>Security</strong> in the site sidebar. Each run shows its progress. From a run you can
     <strong>Review pull request</strong>, <strong>Open preview</strong>, <strong>Rerun</strong> it or <strong>Cancel run</strong>. A run marked <strong>Needs
         attention</strong> hit a problem it couldn't solve, such as a Composer conflict; its log says what happened.
 </p>
 
 <h2>Turn it off</h2>
-<p>Automatic preparation is on by default. To turn it off, open the site's <strong>Settings</strong>, go to <strong>Security updates</strong>, untick
+<p>Automatic preparation is on by default. To turn it off, open the site's <strong>Settings</strong>, go to <strong>Access</strong>, untick
     <strong>Prepare security updates automatically</strong>, and save.
 </p>

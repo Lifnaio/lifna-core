@@ -6,6 +6,7 @@ namespace App\Services;
 
 use App\Exceptions\ServerExecutionUnavailableException;
 use App\Models\Environment;
+use App\Models\EnvironmentWorker;
 use App\Models\Server;
 use App\Models\Site;
 use Illuminate\Support\Facades\Log;
@@ -159,6 +160,16 @@ class RoutingSiteProvisioningService extends SiteProvisioningService
     public function workerStatuses(Environment $env): array
     {
         return $this->resolver->for($env)->workerStatuses($env);
+    }
+
+    public function supportsWorkers(Environment $env): bool
+    {
+        return $this->resolver->for($env)->supportsWorkers($env);
+    }
+
+    public function workerLogs(Environment $env, EnvironmentWorker $worker, int $lines = 200): array
+    {
+        return $this->resolver->for($env)->workerLogs($env, $worker, $lines);
     }
 
     public function updateComposerConstraints(Environment $env, array $packageVersions): array

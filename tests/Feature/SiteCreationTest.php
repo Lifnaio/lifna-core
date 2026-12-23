@@ -738,7 +738,7 @@ test('the GitHub repository picker can be searched and still submits the chosen 
     $user->assignRole('customer');
     $github = Mockery::mock(GitHubService::class)->makePartial();
     $github->shouldReceive('repositories')->andReturn([
-        ['full_name' => 'acme/pinfold', 'default_branch' => 'main', 'private' => true],
+        ['full_name' => 'acme/kestrel', 'default_branch' => 'main', 'private' => true],
         ['full_name' => 'acme/intranet', 'default_branch' => 'develop', 'private' => false],
     ]);
     $github->shouldReceive('installUrl')->andReturn(null);
@@ -748,7 +748,7 @@ test('the GitHub repository picker can be searched and still submits the chosen 
 
     expect($html)->toContain('role="combobox"')
         ->and($html)->toContain('placeholder="Search your repositories"')
-        ->and($html)->toMatch('/role="option"[^>]*data-value="acme\/pinfold"/')
+        ->and($html)->toMatch('/role="option"[^>]*data-value="acme\/kestrel"/')
         ->and($html)->toMatch('/<select id="github_repository" name="github_repository"/')
         ->and($html)->toContain('data-default-branch="develop"');
 });

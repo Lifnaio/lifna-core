@@ -26,7 +26,7 @@ class SiteRepositoryController extends Controller
             'github_repository.regex' => 'Choose a repository from the list, written as owner/name.',
         ]);
 
-        $settings = route('sites.settings', $site->slug) . '#repository';
+        $settings = route('sites.settings', [$site->slug, 'tab' => 'build']) . '#repository';
 
         try {
             $this->connections->connectGitHub($site, $this->signedInUser($request), $validated['github_repository']);
