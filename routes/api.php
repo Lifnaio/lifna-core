@@ -69,9 +69,9 @@ Route::post('oauth/register', [McpOAuthController::class, 'register'])->middlewa
 Route::post('oauth/token', [McpOAuthController::class, 'token'])->middleware('throttle:60,1')->name('mcp.oauth.token');
 
 Route::prefix('pod/v1')->name('api.pod.')->middleware('pod.enabled')->group(function (): void {
-    Route::post('enrol', [PodController::class, 'enrol'])->middleware('throttle:10,1')->name('enrol');
-    Route::post('heartbeat', [PodController::class, 'heartbeat'])->middleware(['pod.signed', 'throttle:30,1'])->name('heartbeat');
-    Route::middleware(['pod.signed', 'throttle:240,1'])->group(function (): void {
+    Route::post('enrol', [PodController::class, 'enrol'])->middleware('throttle:pod-enrol')->name('enrol');
+    Route::post('heartbeat', [PodController::class, 'heartbeat'])->middleware(['pod.signed', 'throttle:pod-heartbeat'])->name('heartbeat');
+    Route::middleware(['pod.signed', 'throttle:pod-jobs'])->group(function (): void {
         Route::post('jobs/lease', [PodJobController::class, 'lease'])->name('jobs.lease');
         Route::post('jobs/{jobId}/events', [PodJobController::class, 'event'])->where('jobId', '[0-9A-HJKMNP-TV-Z]{26}')->name('jobs.events');
         Route::post('jobs/{jobId}/complete', [PodJobController::class, 'complete'])->where('jobId', '[0-9A-HJKMNP-TV-Z]{26}')->name('jobs.complete');
