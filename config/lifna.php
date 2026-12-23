@@ -14,30 +14,61 @@ return [
     'live_plan_stripe_price_id' => env('LIFNA_LIVE_PLAN_STRIPE_PRICE_ID'),
     'agency_seat_price_pence' => (int) env('LIFNA_AGENCY_SEAT_PRICE_PENCE', 500),
     'agency_seat_stripe_price_id' => env('LIFNA_AGENCY_SEAT_STRIPE_PRICE_ID'),
-    // Workspace plans: a flat monthly Lifna fee by number of production sites. Servers are paid
-    // separately, at the provider's price. Prices are not final: while prices_confirmed is false,
-    // every screen shows them as "to be confirmed" and nothing can be bought on these plans.
+    // Workspace plans: one flat monthly Lifna fee by number of managed servers. PlanCatalogue is the only reader.
+    // Servers are paid separately. Nothing here changes an existing subscription: each one keeps the price it was
+    // sold at, and Stripe prices are never edited, only replaced.
     'plans' => [
+        // Publication control: while false, no price is shown anywhere and no plan can be bought.
         'prices_confirmed' => (bool) env('LIFNA_PLAN_PRICES_CONFIRMED', false),
+        // Turns on workspace subscriptions and server allowances. Off, accounts carry on exactly as before.
+        'billing_enabled' => (bool) env('LIFNA_WORKSPACE_BILLING_ENABLED', false),
         'currency' => 'GBP',
+        // How VAT is applied at checkout: vat_rate (server_billing.vat_percent), stripe_tax, or none.
+        // Empty means not decided, and checkout stays closed.
+        'tax_mode' => env('LIFNA_PLAN_TAX_MODE'),
+        'trial' => [
+            // 0 turns trials off.
+            'days' => (int) env('LIFNA_PLAN_TRIAL_DAYS', 0),
+            // With a card, Stripe charges it when the trial ends and the customer is told so before starting.
+            // Without one, a trial ends with nothing charged until they choose a plan.
+            'card_required' => (bool) env('LIFNA_PLAN_TRIAL_CARD_REQUIRED', false),
+        ],
+        // Whether workspaces on these plans also pay the management fee in server_billing on servers Lifna creates.
+        'management_fee' => (bool) env('LIFNA_PLAN_MANAGEMENT_FEE', true),
+        // Days after a failed payment (or an ended trial or plan) before new servers, sites and environments and
+        // automatic deployments are paused. Running sites, backups, security checks and certificates never stop.
+        'grace_days' => (int) env('LIFNA_PLAN_GRACE_DAYS', 14),
         'tiers' => [
             'starter' => [
                 'label' => 'Starter',
-                'production_sites' => 1,
-                'price_pence' => (int) env('LIFNA_PLAN_STARTER_PRICE_PENCE', 900),
+                'description' => 'For one server and the sites on it.',
+                'servers' => (int) env('LIFNA_PLAN_STARTER_SERVERS', 1),
+                'price_pence' => (int) env('LIFNA_PLAN_STARTER_PRICE_PENCE', 1000),
+                'stripe_product_id' => env('LIFNA_PLAN_STARTER_STRIPE_PRODUCT_ID'),
                 'stripe_price_id' => env('LIFNA_PLAN_STARTER_STRIPE_PRICE_ID'),
+                // Earlier Stripe prices of this plan, comma separated, so subscriptions sold at them are still recognised.
+                'previous_stripe_price_ids' => env('LIFNA_PLAN_STARTER_PREVIOUS_STRIPE_PRICE_IDS', ''),
+                'available' => true,
             ],
-            'team' => [
-                'label' => 'Team',
-                'production_sites' => 5,
-                'price_pence' => (int) env('LIFNA_PLAN_TEAM_PRICE_PENCE', 1900),
-                'stripe_price_id' => env('LIFNA_PLAN_TEAM_STRIPE_PRICE_ID'),
+            'professional' => [
+                'label' => 'Professional',
+                'description' => 'For several servers, or sites you want to keep apart.',
+                'servers' => (int) env('LIFNA_PLAN_PROFESSIONAL_SERVERS', 5),
+                'price_pence' => (int) env('LIFNA_PLAN_PROFESSIONAL_PRICE_PENCE', 2500),
+                'stripe_product_id' => env('LIFNA_PLAN_PROFESSIONAL_STRIPE_PRODUCT_ID'),
+                'stripe_price_id' => env('LIFNA_PLAN_PROFESSIONAL_STRIPE_PRICE_ID'),
+                'previous_stripe_price_ids' => env('LIFNA_PLAN_PROFESSIONAL_PREVIOUS_STRIPE_PRICE_IDS', ''),
+                'available' => true,
             ],
             'agency' => [
                 'label' => 'Agency',
-                'production_sites' => 20,
-                'price_pence' => (int) env('LIFNA_PLAN_AGENCY_PRICE_PENCE', 4900),
+                'description' => 'For a portfolio of sites across many servers.',
+                'servers' => (int) env('LIFNA_PLAN_AGENCY_SERVERS', 15),
+                'price_pence' => (int) env('LIFNA_PLAN_AGENCY_PRICE_PENCE', 5000),
+                'stripe_product_id' => env('LIFNA_PLAN_AGENCY_STRIPE_PRODUCT_ID'),
                 'stripe_price_id' => env('LIFNA_PLAN_AGENCY_STRIPE_PRICE_ID'),
+                'previous_stripe_price_ids' => env('LIFNA_PLAN_AGENCY_PREVIOUS_STRIPE_PRICE_IDS', ''),
+                'available' => true,
             ],
         ],
     ],

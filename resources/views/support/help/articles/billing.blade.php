@@ -6,8 +6,8 @@
     Several sites can share one server.</p>
 
 <h2>Workspace plans</h2>
-<p>Lifna is moving to one plan per workspace, sized by how many production sites you run, with servers paid separately. The plans are shown on the Billing
-    page. @if (app(\App\Services\WorkspacePlans::class)->pricesConfirmed())
+<p>Lifna is moving to one plan per workspace, sized by how many servers Lifna manages, however many sites run on them. Servers are paid separately. The plans are shown on the Billing
+    page. @if (app(\App\Services\Billing\PlanCatalogue::class)->pricesConfirmed())
         You can't buy one there yet, and nothing changes on your current subscription until you choose a new plan.
     @else
         Prices are still being confirmed, so none of them can be bought yet, and nothing changes on your current subscription until you choose a new plan.

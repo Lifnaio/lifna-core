@@ -93,24 +93,23 @@
         <section aria-labelledby="plans-h" data-workspace-plans>
             <div class="mb-3 flex flex-wrap items-baseline justify-between gap-2">
                 <h2 id="plans-h" class="text-sm font-semibold text-fg">Workspace plans</h2>
-                <span class="text-xs text-fg-muted">One monthly Lifna fee by number of production sites. Servers are paid separately, with a management fee on
-                    the ones Lifna creates.</span>
+                <span class="text-xs text-fg-muted">One monthly Lifna fee by how many servers Lifna manages. Servers are paid separately.</span>
             </div>
             <ul class="grid gap-4 md:grid-cols-3">
                 @foreach ($plans as $plan)
                     @php
-                        $recommended = $recommendedPlan !== null && $recommendedPlan['key'] === $plan['key'];
+                        $recommended = $recommendedPlan !== null && $recommendedPlan->key === $plan->key;
                     @endphp
-                    <li class="flex flex-col rounded-card border border-line bg-surface p-4 shadow-surface" data-workspace-plan="{{ $plan['key'] }}">
+                    <li class="flex flex-col rounded-card border border-line bg-surface p-4 shadow-surface" data-workspace-plan="{{ $plan->key }}">
                         <div class="flex items-start justify-between gap-2">
-                            <h3 class="font-medium text-fg">{{ $plan['label'] }}</h3>
+                            <h3 class="font-medium text-fg">{{ $plan->label }}</h3>
                             @if ($recommended)
-                                <x-lifna::badge tone="info">Fits your {{ $planSites }} live {{ str('site')->plural($planSites) }}</x-lifna::badge>
+                                <x-lifna::badge tone="info">Fits your {{ $managedServers }} {{ str('server')->plural($managedServers) }}</x-lifna::badge>
                             @endif
                         </div>
-                        <p class="mt-1 text-sm text-fg-muted">Up to {{ $plan['production_sites'] }} production
-                            {{ str('site')->plural($plan['production_sites']) }}, with test and preview environments.</p>
-                        <p class="mt-3 font-mono text-sm text-fg">{{ $plan['price_label'] }}</p>
+                        <p class="mt-1 text-sm text-fg-muted">{{ $plan->serversLabel() }}, with as many websites and environments as
+                            they can run.</p>
+                        <p class="mt-3 font-mono text-sm text-fg">{{ $plan->priceLabel() }}</p>
                     </li>
                 @endforeach
             </ul>

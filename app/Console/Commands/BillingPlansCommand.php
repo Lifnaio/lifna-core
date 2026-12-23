@@ -7,13 +7,17 @@ use Illuminate\Console\Command;
 
 class BillingPlansCommand extends Command
 {
-    protected $signature = 'lifna:billing-plans {--create : Create missing monthly prices in Stripe and print the env lines to set}';
+    protected $signature = 'lifna:billing-plans {--create : Create missing monthly prices in Stripe and print the env lines to set}
+        {--plans : Only the workspace plans}';
 
     protected $description = 'Show which billing plans and add-ons are linked to Stripe prices';
 
     public function handle(BillingPlanCatalog $catalog): int
     {
         $items = $catalog->items();
+        if ($this->option('plans')) {
+            $items = array_values(array_filter($items, fn (array $item): bool => str_starts_with($item['key'], 'plan_')));
+        }
 
         $this->table(['Plan', 'Monthly price', 'Env var', 'Stripe price'], array_map(fn (array $item): array => [
             $item['name'],

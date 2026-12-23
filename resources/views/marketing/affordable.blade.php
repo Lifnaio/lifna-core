@@ -3,7 +3,7 @@
 
     $costs = [
         ['cells' => ['The server', 'The cloud provider, or Lifna if we create it', 'Size and region, not the number of sites on it']],
-        ['cells' => ['The Lifna subscription', 'Lifna', 'How many production sites you manage']],
+        ['cells' => ['The Lifna subscription', 'Lifna', 'How many servers Lifna manages']],
         ['cells' => ['Domains', 'Your registrar', 'How many you own']],
         ['cells' => ['Outside services', 'Whoever you choose', 'Email volume, a CDN, paid modules or fonts']],
         ['cells' => ['Your own time', 'You', 'Reviewing updates, building features and answering editors']],

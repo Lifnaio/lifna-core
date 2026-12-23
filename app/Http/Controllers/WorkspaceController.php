@@ -5,11 +5,11 @@ namespace App\Http\Controllers;
 use App\Models\Environment;
 use App\Models\Server;
 use App\Models\Team;
+use App\Services\Billing\PlanCatalogue;
 use App\Services\BillingDealResolver;
 use App\Services\CurrentTeam;
 use App\Services\LivePlanSubscriptionService;
 use App\Services\WorkspaceBillingService;
-use App\Services\WorkspacePlans;
 use App\Services\WorkspaceSpendService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -62,7 +62,7 @@ class WorkspaceController extends Controller
         ]);
     }
 
-    public function billing(Request $request, WorkspaceBillingService $billing, LivePlanSubscriptionService $livePlan, BillingDealResolver $deals, WorkspacePlans $plans): View
+    public function billing(Request $request, WorkspaceBillingService $billing, LivePlanSubscriptionService $livePlan, BillingDealResolver $deals, PlanCatalogue $plans): View
     {
         $user = $this->signedInUser($request);
         // Cashier bills the person who owns each site, so this page is about their own subscription, across every team.
@@ -73,8 +73,7 @@ class WorkspaceController extends Controller
         $request->attributes->set('csp_form_action', WorkspaceBillingService::PORTAL_ORIGIN);
 
         $summary = $this->spend->summarise($sites);
-        // Workspace plans count production sites however each one is paid for today.
-        $planSites = $summary['rows']->where('gone_live', true)->count();
+        $managedServers = Server::ownedBy($user)->where('status', '!=', 'revoked')->count();
 
         return view('workspace.billing', [
             'team' => $this->currentTeam->for($user),
@@ -83,10 +82,10 @@ class WorkspaceController extends Controller
             'invoices' => $billing->invoices($user),
             'subscribed' => $user->subscribed('default'),
             'billableSites' => $livePlan->billableSiteCount($user),
-            'plans' => $plans->tiers(),
+            'plans' => $plans->onSale(),
             'planPricesConfirmed' => $plans->pricesConfirmed(),
-            'recommendedPlan' => $planSites > 0 ? $plans->recommendedFor($planSites) : null,
-            'planSites' => $planSites,
+            'recommendedPlan' => $managedServers > 0 ? $plans->recommendedFor($managedServers) : null,
+            'managedServers' => $managedServers,
             'deals' => $deals->summaryFor($user),
             'portalAvailable' => filled(config('cashier.secret')),
         ]);

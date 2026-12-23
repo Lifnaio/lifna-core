@@ -3,9 +3,9 @@
 declare(strict_types=1);
 
 use App\Models\User;
+use App\Services\Billing\Plan;
 use App\Services\MarketingOffer;
 use App\Services\MarketingPages;
-use App\Services\WorkspacePlans;
 
 dataset('cloud pages', [
     'welcome', 'pricing', 'migrate', 'marketing.how-it-works', 'marketing.drupal-cms', 'marketing.cloud', 'marketing.affordable',
@@ -60,7 +60,7 @@ test('every page is in the sitemap and the footer', function (string $route): vo
 test('no page shows a price until the prices are confirmed', function (string $route): void {
     config()->set('lifna.plans', [
         'prices_confirmed' => false,
-        'tiers' => ['starter' => ['label' => 'Starter', 'production_sites' => 1, 'price_pence' => 12300]],
+        'tiers' => ['starter' => ['label' => 'Starter', 'servers' => 1, 'price_pence' => 12300]],
     ]);
 
     $this->get(route($route))->assertOk()
@@ -71,10 +71,10 @@ test('no page shows a price until the prices are confirmed', function (string $r
 
 test('the pricing page says when a price is still to be confirmed', function (): void {
     $this->get(route('pricing'))->assertOk()
-        ->assertSee(WorkspacePlans::PRICE_PENDING)
+        ->assertSee(Plan::PRICE_PENDING)
         ->assertSee('We are finalising the prices.')
-        ->assertSee('One production site')
-        ->assertSee('Up to 20 production sites');
+        ->assertSee('One managed server')
+        ->assertSee('Up to 15 managed servers');
 });
 
 test('confirmed prices appear on the page and in its structured data', function (): void {
@@ -82,15 +82,15 @@ test('confirmed prices appear on the page and in its structured data', function 
         'prices_confirmed' => true,
         'currency' => 'GBP',
         'tiers' => [
-            'starter' => ['label' => 'Starter', 'production_sites' => 1, 'price_pence' => 1250],
-            'team' => ['label' => 'Team', 'production_sites' => 5, 'price_pence' => 3000],
+            'starter' => ['label' => 'Starter', 'servers' => 1, 'price_pence' => 1250],
+            'professional' => ['label' => 'Professional', 'servers' => 5, 'price_pence' => 3000],
         ],
     ]);
 
     $this->get(route('pricing'))->assertOk()
         ->assertSee('£12.50')
         ->assertSee('£30')
-        ->assertDontSee(WorkspacePlans::PRICE_PENDING)
+        ->assertDontSee(Plan::PRICE_PENDING)
         ->assertDontSee('We are finalising the prices.')
         ->assertSee('"offers"', false)
         ->assertSee('"price":"12.50"', false);

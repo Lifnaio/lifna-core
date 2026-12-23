@@ -1,91 +1,96 @@
 @php
     $offer = app(\App\Services\MarketingOffer::class);
-    $confirmed = $offer->pricesConfirmed();
+    $catalogue = app(\App\Services\Billing\PlanCatalogue::class);
+    $confirmed = $catalogue->pricesConfirmed();
+    $trialDays = $catalogue->publicFeed()['trial_days'];
+    $largest = $catalogue->largest()?->servers ?? 0;
     $previewEnvs = config('lifna.max_preview_environments');
-    $fits = ['Starter' => 'One site you look after', 'Team' => 'An organisation with a few sites', 'Agency' => 'A portfolio of client sites'];
+    $cta = $trialDays > 0 ? "Start a {$trialDays}-day trial" : 'Create an account';
+    $noUnits = 'No charge per website, team member or visit';
 
     $tiers = array_map(
-        fn(array $plan): array => [
-            'name' => $plan['label'],
-            'price' => $plan['price'],
-            'per' => $plan['pence'] === null ? 'a month for the workspace' : 'a month for the workspace, plus your server',
-            'featured' => $plan['label'] === 'Team',
-            'cta' => $confirmed ? ['Create an account', route('register')] : ['Register interest', route('interest.create')],
-            'list' => array_values(
-                array_filter([$plan['sites'] === 1 ? 'One production site' : "Up to {$plan['sites']} production sites", $fits[$plan['label']] ?? null]),
-            ),
+        fn(\App\Services\Billing\Plan $plan): array => [
+            'key' => $plan->key,
+            'name' => $plan->label,
+            'text' => $plan->description,
+            'price' => $plan->price() ?? \App\Services\Billing\Plan::PRICE_PENDING,
+            'priced' => $plan->pricePublished,
+            'servers' => $plan->serversLabel(),
+            'featured' => $plan->key === 'professional',
+            'cta' => $confirmed ? [$cta, route('register', ['plan' => $plan->key])] : ['Register interest', route('interest.create')],
+            'list' => ['As many websites and environments as they can run', 'Your whole team'],
         ],
-        $offer->plans(),
+        $catalogue->onSale(),
     );
 
     $included = [
         ['title' => 'Git deploys', 'text' => 'Deploy from GitHub, with a log of every step. Production waits for you by default.'],
-        [
-            'title' => 'Test and preview environments',
-            'text' => "Up to {$previewEnvs} for each site. They use your server’s capacity, not your plan’s allowance.",
-        ],
-        ['title' => 'Security updates', 'text' => 'A check every night, and a tested pull request when one is needed.'],
-        ['title' => 'Backups', 'text' => 'Every night and before production deploys, encrypted, with restore from the dashboard.'],
-        ['title' => 'Monitoring', 'text' => 'PHP errors, response times, Drupal logs and server capacity.'],
-        ['title' => 'Developer tools', 'text' => 'The DDEV add-on, command line and MCP server.'],
+        ['title' => 'Test and preview environments', 'text' => "Up to {$previewEnvs} for each site. They use your server’s capacity and never add to the price."],
+        ['title' => 'Domains and SSL', 'text' => 'Add your own domains. Certificates are issued and renewed for you.'],
+        ['title' => 'Security checks', 'text' => 'A check every night, and a tested pull request when an update is needed.'],
+        ['title' => 'Backups', 'text' => 'Every night and before production deploys, encrypted, with restore from the dashboard. Storage outside Lifna is extra.'],
+        ['title' => 'Your team', 'text' => 'Invite colleagues as admins, developers or viewers. Everyone shares the workspace’s one subscription.'],
     ];
 
     $bills = [
-        ['cells' => ['Lifna subscription', 'Lifna', 'The software that builds, deploys, backs up and updates your sites', 'Number of production sites']],
+        ['cells' => ['Lifna subscription', 'Lifna', 'The software that builds, deploys, backs up and monitors your sites', 'Number of servers']],
         [
             'logos' => ['hetzner', 'digitalocean'],
             'cells' => [
-                'Server',
-                'The cloud provider. If Lifna creates the server, you pay Lifna for it, with a management fee',
-                'The machine your sites run on, and the provider’s own backups, which are included when Lifna creates it',
-                'Size and region',
+                'Servers',
+                'Your provider. If Lifna creates the server, Lifna bills you for it on a separate line',
+                'The machines your sites run on',
+                'Provider, region, size and traffic',
             ],
         ],
-        ['cells' => ['Everything else', 'Whoever you choose', 'Domains, a CDN, email in volume, paid modules', 'What you use']],
+        ['cells' => ['Everything else', 'Whoever you choose', 'Domains, a CDN, email in volume, extra backup storage, paid modules', 'What you use']],
     ];
 
     $faq = [
         ...$confirmed ? [] : [['When will prices be published?', 'When they are final. Register interest if you would like to hear about it.']],
-        ['What counts as a production site?', 'A Drupal site with a live environment. Its test and preview environments don’t count.'],
-        [
-            'Do you limit visits or bandwidth?',
-            'No. Your server’s capacity is the limit, and Lifna shows you how much of it is in use. Your cloud provider may charge for traffic above its own allowance.',
-        ],
-        [
-            'Why is the server separate?',
-            'So you can see what it costs, choose its size and share it between sites. It also means your sites aren’t tied to one supplier’s machines.',
-        ],
-        [
-            'I already pay Lifna for a site. What changes?',
-            'Nothing changes silently. We will contact existing customers before anything about their subscription changes.',
-        ],
+        ['Is pricing per website?', 'No. You pay for the workspace, by how many servers Lifna manages for it. Adding a website to a server you already have costs nothing more.'],
+        ['Can several websites share one server?', 'Yes. How many depends on their traffic, their size and the server. Lifna shows each server’s memory, CPU and disk so you can see when it is getting full.'],
+        ['Is Lifna Cloud a hosting provider?', 'Not in the usual sense. Your sites run on servers from a cloud provider. Lifna sets those servers up for Drupal, then deploys, backs up and monitors the sites on them.'],
+        ['Can I use a server I already have?', 'Yes, if it runs Ubuntu 22.04 or 24.04 and you have root access. You connect it with one command and keep paying your provider directly.'],
+        ['Which providers are supported?', 'Lifna can create servers at Hetzner Cloud and DigitalOcean. A server anywhere else, including AWS and Google Cloud, can be connected as your own. Creating servers there from Lifna is planned.'],
+        ['Is there a limit on visits?', 'No. Your server’s capacity is the limit. Your provider may charge for traffic above its own allowance.'],
+        ['What happens when I need more servers?', $largest > 0 ? "Move up a plan at any time. The largest covers {$largest} servers; if you need more, talk to us." : 'Move up a plan at any time.'],
+        ['What happens when a server is full?', 'Lifna warns you as memory or disk runs low. You can move to a bigger server, remove environments you have finished with, or put a busy site on a server of its own.'],
+        ['What happens to my websites if I cancel?', 'They keep running. They are on servers you control, and Lifna never deletes a website, a backup or your server because a subscription ended.'],
+        ['Can I run Lifna myself instead?', 'Yes. Lifna Core is open source under Apache 2.0. Running it yourself means looking after Lifna as well as your sites, and there is no simple installer yet.'],
+        ['Is Lifna Pilot included?', 'Pilot is a separate product for AI-assisted development and maintenance. It works with Cloud, and Cloud works without it.'],
+        ['I already pay Lifna for a site. What changes?', 'Nothing, until you choose to move. Your current price and subscription stay as they are.'],
     ];
 
-    $title = 'Lifna Cloud Pricing: Plans by Number of Drupal Sites';
-    $description =
-        'How Lifna Cloud plans work: a workspace subscription by number of production Drupal sites, with your cloud server paid for separately and no charge per visit.';
+    $title = 'Lifna Cloud Pricing: One Subscription, Not One per Site';
+    $description = 'Low-cost Drupal hosting on your own servers. One monthly Lifna subscription for the workspace, by number of servers, with no charge per website or visit.';
     // An offer without a price is invalid, so search engines get none until the prices are final.
     $offers = $offer->structuredOffers();
 @endphp
 <x-marketing.page current="pricing" crumb="Pricing" :title="$title" :description="$description" :schema="$offers ? ['@type' => 'Product', 'name' => 'Lifna Cloud', 'description' => $description, 'offers' => $offers] : null">
-    <x-marketing.hero eyebrow="Pricing" title="One subscription for your workspace. Your server, at its own price."
-        lead="Plans are based on how many production sites you run. The server is a separate cost that you choose and can see." :note="$confirmed ? null : 'We are finalising the prices. The plans below show how they will work.'" />
+    <x-marketing.hero eyebrow="Pricing" title="Your servers. Your websites. One simple subscription."
+        lead="Pay for the servers Lifna manages, not for each website on them. The servers themselves are separate, at a price you choose and can see." :note="$confirmed ? null : 'We are finalising the prices. The plans below show how they will work.'" />
 
-    <x-marketing.section :n="1" id="plans" title="Plans">
+    <x-marketing.section id="plans" title="Plans">
         <x-marketing.tiers :items="$tiers" />
-        <p class="mt-8 max-w-2xl text-sm text-fg-muted">More than {{ max(array_column($offer->plans(), 'sites')) }} sites? <a
-                href="{{ route('interest.create') }}" class="text-fg underline decoration-line-strong underline-offset-4 hover:decoration-fg">Tell us about
-                them</a>.</p>
+        <p class="mt-6 max-w-3xl text-sm leading-relaxed text-fg-muted">Prices are for one personal or team workspace. {{ $noUnits }}. Servers and outside
+            services are paid for separately. {{ $confirmed ? $catalogue->taxNote() : '' }}</p>
     </x-marketing.section>
 
-    <x-marketing.section :n="2" id="included" title="In every plan" alt>
+    @if ($confirmed)
+        <x-marketing.section id="calculator" title="What will your hosting cost?" intro="Your infrastructure. One Lifna subscription. No per-site fees." alt>
+            <x-marketing.calculator />
+        </x-marketing.section>
+    @endif
+
+    <x-marketing.section id="included" title="In every plan">
         <x-marketing.features :items="$included" />
     </x-marketing.section>
 
-    <x-marketing.section :n="3" id="bills" title="Who bills you for what">
+    <x-marketing.section id="bills" title="Who bills you for what" alt>
         <x-marketing.table :cols="['Cost', 'Who you pay', 'What it covers', 'What changes it']" :rows="$bills" />
         <x-marketing.prose :paragraphs="['Hetzner Cloud lists its prices in euros and DigitalOcean in US dollars, so an estimate in pounds moves with the exchange rate.']" :link="['What makes Drupal hosting cheap or expensive', route('marketing.affordable')]" />
     </x-marketing.section>
 
-    <x-marketing.faq :items="$faq" alt />
+    <x-marketing.faq :items="$faq" />
 </x-marketing.page>

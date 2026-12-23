@@ -1,0 +1,72 @@
+// The only place the public calculator does arithmetic. Amounts are whole pence, so nothing drifts.
+// Plans and limits come from the server's plan catalogue; nothing here is a price Lifna charges.
+
+export const LIMITS = { sites: 500, servers: 50, cost: 100000 };
+
+/** Turns what someone typed into a whole number in range, or null when it isn't a number. */
+export function wholeNumber(value, min, max) {
+    const text = String(value ?? '').trim();
+    if (!/^-?\d+(\.0*)?$/.test(text)) return null;
+    const number = Number.parseInt(text, 10);
+
+    return Math.min(max, Math.max(min, number));
+}
+
+/** Pounds as typed ("8", "8.50", "£1,200") to pence, or null when missing or not an amount. Zero is a real answer. */
+export function toPence(value, max = LIMITS.cost) {
+    const text = String(value ?? '').replace(/[£,\s]/g, '');
+    if (!/^\d+(\.\d{0,2})?$|^\.\d{1,2}$/.test(text)) return null;
+
+    return Math.min(max * 100, Math.round(Number.parseFloat(text) * 100));
+}
+
+export function formatPence(pence) {
+    const pounds = new Intl.NumberFormat('en-GB', { style: 'currency', currency: 'GBP' }).format(pence / 100);
+
+    return pounds.replace(/\.00$/, '');
+}
+
+/** The cheapest plan that covers the servers. The number of websites is deliberately not a parameter. */
+export function recommendPlan(plans, servers) {
+    return plans
+        .filter((plan) => plan.servers >= Math.max(1, servers))
+        .sort((a, b) => (a.price_pence ?? 0) - (b.price_pence ?? 0) || a.servers - b.servers)[0] ?? null;
+}
+
+/** Per server a month, as ServerFeeCalculator works it out: a share of the cost with a floor. */
+export function managementFee(costPence, fee) {
+    if (!fee) return 0;
+
+    return Math.max(Math.round((costPence * fee.percent) / 100), fee.minimum_pence);
+}
+
+/**
+ * Everything the summary shows. Totals are null whenever a part of them isn't known, so a gap is never shown as free.
+ * billedBy 'lifna' puts the servers on the Lifna bill, with the management fee where there is one; anything else is
+ * paid to someone else.
+ */
+export function estimate({ plans, sites, servers, costPence, billedBy = 'provider', fee = null }) {
+    const siteCount = Math.max(1, sites || 1);
+    const serverCount = Math.max(1, servers || 1);
+    const plan = recommendPlan(plans, serverCount);
+    const subscription = plan?.price_pence ?? null;
+    const infrastructure = costPence === null || costPence === undefined ? null : costPence * serverCount;
+    const throughLifna = billedBy === 'lifna';
+    const management = throughLifna && infrastructure !== null ? managementFee(costPence, fee) * serverCount : 0;
+    const monthly = subscription === null || infrastructure === null ? null : subscription + infrastructure + management;
+
+    return {
+        plan,
+        sites: siteCount,
+        servers: serverCount,
+        subscription,
+        infrastructure,
+        management,
+        monthly,
+        perSite: monthly === null ? null : Math.round(monthly / siteCount),
+        annual: monthly === null ? null : monthly * 12,
+        annualPerSite: monthly === null ? null : Math.round((monthly * 12) / siteCount),
+        toLifna: subscription === null || (throughLifna && infrastructure === null) ? null : subscription + (throughLifna ? infrastructure + management : 0),
+        toOthers: throughLifna ? 0 : infrastructure,
+    };
+}

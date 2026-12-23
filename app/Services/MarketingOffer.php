@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Services\Billing\PlanCatalogue;
+
 /**
  * What the public pages may promise: plan prices and the state of each capability that isn't finished.
  * Every page reads them here, so a launch or a price change is one edit and no page is left behind.
@@ -29,7 +31,7 @@ class MarketingOffer
         'other_git_hosts' => 'planned',
     ];
 
-    public function __construct(private readonly WorkspacePlans $workspacePlans) {}
+    public function __construct(private readonly PlanCatalogue $catalogue) {}
 
     public function status(string $capability): string
     {
@@ -38,18 +40,7 @@ class MarketingOffer
 
     public function pricesConfirmed(): bool
     {
-        return $this->workspacePlans->pricesConfirmed();
-    }
-
-    /** @return list<array{label: string, sites: int, price: string, pence: int|null}> */
-    public function plans(): array
-    {
-        return array_map(fn (array $tier): array => [
-            'label' => $tier['label'],
-            'sites' => $tier['production_sites'],
-            'price' => $tier['price'] ?? WorkspacePlans::PRICE_PENDING,
-            'pence' => $tier['price'] === null ? null : $tier['price_pence'],
-        ], $this->workspacePlans->tiers());
+        return $this->catalogue->pricesConfirmed();
     }
 
     /**
@@ -60,13 +51,14 @@ class MarketingOffer
     public function structuredOffers(): array
     {
         $offers = [];
-        foreach ($this->plans() as $plan) {
-            if ($plan['pence'] !== null) {
+        foreach ($this->catalogue->onSale() as $plan) {
+            if ($plan->pricePublished) {
                 $offers[] = [
                     '@type' => 'Offer',
-                    'name' => $plan['label'],
-                    'price' => number_format($plan['pence'] / 100, 2, '.', ''),
-                    'priceCurrency' => config()->string('lifna.plans.currency', 'GBP'),
+                    'name' => $plan->label,
+                    'description' => $plan->serversLabel(),
+                    'price' => number_format($plan->pricePence / 100, 2, '.', ''),
+                    'priceCurrency' => $plan->currency,
                 ];
             }
         }

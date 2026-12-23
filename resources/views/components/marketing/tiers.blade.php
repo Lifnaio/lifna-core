@@ -1,20 +1,27 @@
 @props(['items'])
-<ul class="mt-8 grid gap-8 md:grid-cols-3">
+<ul class="mt-8 grid gap-4 md:grid-cols-3">
     @foreach ($items as $tier)
-        <li @class([
-            'flex flex-col border-t-2 pt-5',
-            'border-accent' => $tier['featured'] ?? false,
-            'border-line-strong' => !($tier['featured'] ?? false),
-        ])>
-            <h3 class="text-[15px] font-semibold">{{ $tier['name'] }}</h3>
-            <p class="mt-2 font-mono text-2xl">{{ $tier['price'] }}</p>
-            <p class="text-[13px] text-fg-subtle">{{ $tier['per'] }}</p>
-            <ul class="mt-4 flex-1 list-disc space-y-1.5 pl-5 text-sm text-fg-muted">
+        <li class="flex flex-col rounded-card border border-line bg-surface p-6" data-tier="{{ $tier['key'] }}">
+            <h3 class="text-[17px] font-semibold">{{ $tier['name'] }}</h3>
+            <p class="mt-1 text-sm md:min-h-10 text-fg-muted">{{ $tier['text'] }}</p>
+            <p class="mt-6 flex flex-wrap items-baseline gap-x-2">
+                <span @class([
+                    'font-mono font-medium tracking-tight',
+                    'text-[40px] leading-tight' => $tier['priced'],
+                    'text-xl' => !$tier['priced'],
+                ])>{{ $tier['price'] }}</span>
+                @if ($tier['priced'])
+                    <span class="text-sm text-fg-muted">a month</span>
+                @endif
+            </p>
+            <p class="mt-4 border-t border-line pt-4 text-[15px] font-medium">{{ $tier['servers'] }}</p>
+            <ul class="mt-2 flex-1 space-y-1.5 text-sm text-fg-muted">
                 @foreach ($tier['list'] as $line)
                     <li>{{ $line }}</li>
                 @endforeach
             </ul>
-            <x-lifna::button variant="secondary" :href="$tier['cta'][1]" class="mt-6 self-start">{{ $tier['cta'][0] }}</x-lifna::button>
+            <x-lifna::button :variant="$tier['featured'] ? 'primary' : 'secondary'" size="lg" :href="$tier['cta'][1]" class="mt-6 w-full">{{ $tier['cta'][0] }}<span class="sr-only">,
+                    {{ $tier['name'] }}</span></x-lifna::button>
         </li>
     @endforeach
 </ul>
