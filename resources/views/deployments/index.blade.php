@@ -31,7 +31,7 @@
             {{ \Illuminate\Support\Str::limit(strtok((string) ($first->commit_message ?? $first->branch), "\n"), 80) }}
             (<span class="font-mono text-xs">{{ substr($first->commit_hash ?? '', 0, 7) ?: 'no hash' }}</span>) was pushed
             {{ $first->created_at->diffForHumans() }}.
-            {{ $releaseEnv->isProduction() ? 'Production deploys wait until someone releases them.' : 'This environment deploys by hand.' }}
+            {{ $releaseEnv->isProduction() ? 'Production deploys wait until someone releases them.' : 'Deploys to this environment are manual.' }}
             @if ($canDeploy)
                 <x-slot:actions>
                     <form method="POST" action="{{ route('deployments.release-queue', [$site->slug, $releaseEnv->slug]) }}">

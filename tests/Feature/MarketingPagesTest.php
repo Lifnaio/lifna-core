@@ -171,3 +171,9 @@ test('the logo does not repeat the product when the app name already has it', fu
     expect(substr_count($html, 'Cloud'))->toBe(1)
         ->and($html)->toContain('Lifna');
 });
+
+test('walkthroughs can be stepped through by hand', function (string $route): void {
+    $this->get(route($route))
+        ->assertOk()
+        ->assertSeeInOrder(['data-play', 'Pause', 'data-previous', 'Previous', 'data-next', 'Next step', 'Read the walkthrough as text', 'Demo data · no sound'], false);
+})->with(['welcome', 'migrate', 'marketing.security']);

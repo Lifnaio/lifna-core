@@ -1,6 +1,6 @@
 @props(['w', 'flat' => false])
 @php
-    // A short walkthrough with demo data: steps advance every 3.6 s, choosing a step pauses it, and reduced
+    // A short walkthrough with demo data: steps advance every 3.6 s, choosing a step or using Previous and Next pauses it, and reduced
     // motion turns autoplay off. The steps are also listed as text underneath.
     $tone = [
         'ok' => ['bg-success', 'text-success-fg'],
@@ -70,20 +70,25 @@
                 </div>
             @endforeach
         </div>
-        <div class="flex items-center justify-between border-t border-line px-4 py-2 text-xs text-fg-subtle">
-            <button type="button" class="inline-flex items-center gap-1.5 rounded px-1 py-0.5 text-fg-muted hover:text-fg" data-play aria-pressed="false"><span
-                    aria-hidden="true" data-play-glyph>❚❚</span><span data-play-label>Pause</span></button>
-            <span>Demo data · no sound</span>
+        <div class="flex items-center justify-between gap-2 border-t border-line px-4 py-3">
+            <x-lifna::button type="button" variant="ghost" icon="lucide:pause" class="-ml-2" data-play><span data-play-label>Pause</span></x-lifna::button>
+            <div class="flex gap-2">
+                <x-lifna::button type="button" variant="secondary" aria-disabled="true" data-previous>Previous</x-lifna::button>
+                <x-lifna::button type="button" icon-right="lucide:arrow-right" data-next><span data-next-label>Next step</span></x-lifna::button>
+            </div>
         </div>
     </div>
-    <details class="mt-2 text-xs text-fg-subtle">
-        <summary class="cursor-pointer">Read the walkthrough as text</summary>
-        <ol class="mt-2 list-decimal space-y-1 pl-5">
-            @foreach ($w['steps'] as $s)
-                <li>{{ $s['tab'] }}{{ isset($s['who']) ? ' (' . $s['who'] . ')' : '' }}: {{ $s['lead'] }}</li>
-            @endforeach
-        </ol>
-    </details>
+    <div class="mt-2 flex items-start justify-between gap-4 text-xs text-fg-subtle">
+        <details class="min-w-0">
+            <summary class="cursor-pointer">Read the walkthrough as text</summary>
+            <ol class="mt-2 list-decimal space-y-1 pl-5">
+                @foreach ($w['steps'] as $s)
+                    <li>{{ $s['tab'] }}{{ isset($s['who']) ? ' (' . $s['who'] . ')' : '' }}: {{ $s['lead'] }}</li>
+                @endforeach
+            </ol>
+        </details>
+        <span class="shrink-0">Demo data · no sound</span>
+    </div>
 </figure>
 @once
     <script @if (\Illuminate\Support\Facades\Vite::cspNonce()) nonce="{{ \Illuminate\Support\Facades\Vite::cspNonce() }}" @endif>
@@ -94,12 +99,17 @@
                     badges = root.querySelectorAll('[data-step-badge]'),
                     buttons = root.querySelectorAll('[data-step-button]');
                 var play = root.querySelector('[data-play]'),
-                    glyph = root.querySelector('[data-play-glyph]'),
-                    label = root.querySelector('[data-play-label]');
+                    icon = play.querySelector('iconify-icon'),
+                    label = root.querySelector('[data-play-label]'),
+                    previous = root.querySelector('[data-previous]'),
+                    nextLabel = root.querySelector('[data-next-label]');
                 var i = 0,
                     paused = reduced.matches;
                 var show = function(next) {
                     i = next;
+                    // aria-disabled, not disabled, so a keyboard user who steps back to the start keeps their place.
+                    previous.setAttribute('aria-disabled', String(i === 0));
+                    nextLabel.textContent = i === steps.length - 1 ? 'Start again' : 'Next step';
                     steps.forEach(function(s, k) {
                         s.hidden = k !== i;
                     });
@@ -115,16 +125,24 @@
                     });
                 };
                 var render = function() {
-                    play.setAttribute('aria-pressed', String(paused));
-                    glyph.textContent = paused ? '▶' : '❚❚';
+                    icon.setAttribute('icon', paused ? 'lucide:play' : 'lucide:pause');
                     label.textContent = paused ? 'Play' : 'Pause';
+                };
+                var choose = function(k) {
+                    paused = true;
+                    render();
+                    show(k);
                 };
                 buttons.forEach(function(b, k) {
                     b.addEventListener('click', function() {
-                        paused = true;
-                        render();
-                        show(k);
+                        choose(k);
                     });
+                });
+                previous.addEventListener('click', function() {
+                    if (i > 0) choose(i - 1);
+                });
+                root.querySelector('[data-next]').addEventListener('click', function() {
+                    choose((i + 1) % steps.length);
                 });
                 play.addEventListener('click', function() {
                     paused = !paused;

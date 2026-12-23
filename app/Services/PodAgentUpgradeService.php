@@ -57,7 +57,7 @@ class PodAgentUpgradeService
             return null;
         }
 
-        return "LIFNA_POD_AGENT_VERSION is {$configured}, older than {$target}, which runner rollouts need. Using {$target}; set it to latest or {$target} or newer.";
+        return "LIFNA_POD_AGENT_VERSION is {$configured}, older than {$target}, the oldest release this Lifna works with. Using {$target}; set it to latest or {$target} or newer.";
     }
 
     private function configuredVersion(): ?string

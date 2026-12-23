@@ -171,3 +171,11 @@ test('site settings variables open on the production environment, like the envir
         ->assertOk()
         ->assertSee('<option value="main" selected', false);
 });
+
+test('the variables editor and its buttons sit together in one card', function (): void {
+    [$user, $site] = envVarsSite();
+
+    $this->actingAs($user)->get(route('sites.settings', [$site->slug, 'tab' => 'variables', 'env' => 'main']))
+        ->assertOk()
+        ->assertSee('data-env-card', false);
+});
