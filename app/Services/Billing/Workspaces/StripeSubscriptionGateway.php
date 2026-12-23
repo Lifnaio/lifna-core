@@ -116,6 +116,31 @@ class StripeSubscriptionGateway implements SubscriptionGateway
     }
 
     #[\Override]
+    public function invoices(Workspace $workspace, int $limit = 12): array
+    {
+        if ($workspace->stripe_id === null) {
+            return [];
+        }
+        $rows = [];
+        foreach ($this->stripe()->invoices->all(['customer' => $workspace->stripe_id, 'limit' => $limit])->data as $invoice) {
+            if ($invoice->status === 'draft') {
+                continue;
+            }
+            $rows[] = new WorkspaceInvoice(
+                number: (string) ($invoice->number ?? $invoice->id),
+                date: Carbon::createFromTimestamp((int) $invoice->created),
+                totalPence: (int) $invoice->total,
+                currency: strtoupper((string) $invoice->currency),
+                status: (string) $invoice->status,
+                url: $invoice->hosted_invoice_url ?? null,
+                description: $invoice->subscription === null ? 'Servers billed through Lifna' : 'Lifna subscription',
+            );
+        }
+
+        return $rows;
+    }
+
+    #[\Override]
     public function portalUrl(Workspace $workspace, string $returnUrl): string
     {
         if ($workspace->stripe_id === null) {

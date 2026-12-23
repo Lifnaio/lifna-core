@@ -150,7 +150,7 @@
                 </x-card>
 
                 <x-card :level="2" title="Size" padding="p-0">
-                    <x-slot:subtitle>{{ $forAdmin ? 'Prices are what the provider charges Lifna each month, daily backups included.' : 'One monthly price covering the server, daily backups and Lifna managing it for you. No setup fee.' }}</x-slot:subtitle>
+                    <x-slot:subtitle>{{ $forAdmin ? 'Prices are what the provider charges Lifna each month, daily backups included.' : (!empty($planCoversManagement) ? 'The provider’s price for the server and daily backups. Managing it is part of your Lifna plan.' : 'One monthly price covering the server, daily backups and Lifna managing it for you. No setup fee.') }}</x-slot:subtitle>
                     <fieldset>
                         <legend class="sr-only">Size</legend>
                         <ul class="divide-y divide-line">
@@ -273,7 +273,7 @@
                 @unless ($forAdmin)
                     <div class="flex items-center justify-between gap-3">
                         <dt class="text-fg-muted">Lifna management</dt>
-                        <dd class="text-right tabular-nums text-fg" data-line="management"></dd>
+                        <dd class="text-right tabular-nums text-fg" @if (empty($planCoversManagement)) data-line="management" @endif>{{ !empty($planCoversManagement) ? 'In your plan' : '' }}</dd>
                     </div>
                 @endunless
             </dl>
@@ -310,7 +310,7 @@
                     <div>
                         <dt class="font-medium text-fg">The provider</dt>
                         <dd class="text-fg-muted">Runs the machine, its network and its disks. A server Lifna creates is billed through Lifna at the provider's
-                            price plus a management fee; your own server is billed to you by its provider.</dd>
+                            price{{ !empty($planCoversManagement) ? '' : ' plus a management fee' }}; your own server is billed to you by its provider.</dd>
                     </div>
                     <div>
                         <dt class="font-medium text-fg">You</dt>

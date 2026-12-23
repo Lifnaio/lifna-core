@@ -10,7 +10,7 @@
                                                     $serverDetail = implode(
                                                         ' · ',
                                                         array_filter([
-                                                            $server->provider === 'manual' ? 'Connected by you' : 'Run by Lifna on ' . $server->providerLabel(),
+                                                            $server->provider === 'manual' ? 'Your own server' : $server->providerLabel() . ', billed through Lifna',
                                                             $server->provider_server_type,
                                                             $server->provider_location,
                                                             trans_choice(
@@ -38,6 +38,13 @@
                                                             @endif
                                                             {{ $serverDetail }}
                                                         </span>
+                                                        @if ($usageLine = $server->usageSummary())
+                                                            <span class="block text-xs text-fg-muted" data-server-capacity>{{ $usageLine }}</span>
+                                                        @endif
+                                                        @if ($ready && max($server->usagePercent('memory') ?? 0, $server->usagePercent('disk') ?? 0) >= 85)
+                                                            <span class="block text-xs font-medium text-warning-fg" data-server-nearly-full>Nearly full. Pick another server, or make this one
+                                                                bigger first.</span>
+                                                        @endif
                                                         @unless ($ready)
                                                             <span class="block text-xs font-medium text-warning-fg"
                                                                 data-server-blocker>{{ $server->newSiteBlocker() }}</span>

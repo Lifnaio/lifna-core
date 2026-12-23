@@ -29,5 +29,13 @@ interface SubscriptionGateway
 
     public function retrieve(string $subscriptionId): StripeSubscriptionState;
 
+    /**
+     * The workspace's recent invoices, newest first: its plan, and its servers billed through Lifna.
+     *
+     * @return list<WorkspaceInvoice>
+     */
+    public function invoices(Workspace $workspace, int $limit = 12): array;
+
+    /** The page where the customer changes card and billing details, pays an open invoice and downloads old ones. */
     public function portalUrl(Workspace $workspace, string $returnUrl): string;
 }

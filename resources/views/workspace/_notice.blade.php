@@ -1,0 +1,55 @@
+{{-- What needs attention on the plan. Says what keeps running before what stops. --}}
+@php
+    use App\Enums\WorkspaceBillingState as State;
+    $unpaid = $subscription?->past_due_since !== null;
+    $trialOver = $subscription !== null && !$subscription->isPaid();
+    $pauseDate = $pausesAt?->format('j M Y');
+    $stays = 'Your websites, scheduled jobs, backups, security checks and certificates carry on, and you can still deploy.';
+@endphp
+@if ($state === State::Grace)
+    <x-lifna::alert tone="warning" data-billing-notice="grace" :title="$unpaid ? 'Your last payment did not go through' : ($trialOver ? 'Your trial has ended' : 'Your plan has ended')">
+        {{ $stays }} From {{ $pauseDate }}, adding servers, websites and environments and automatic deployments pause until
+        {{ $unpaid ? 'the invoice is paid' : 'you choose a plan' }}.
+        @if ($canManage)
+            <x-slot:actions>
+                @if ($unpaid)
+                    <form method="POST" action="{{ route('workspace.subscription.portal') }}"><x-lifna::button size="sm">Pay or update card</x-lifna::button>@csrf</form>
+                @else
+                    <x-lifna::button size="sm" :href="route('workspace.subscription')">Choose a plan</x-lifna::button>
+                @endif
+            </x-slot:actions>
+        @endif
+    </x-lifna::alert>
+@elseif ($state === State::Paused)
+    <x-lifna::alert tone="danger" data-billing-notice="paused" :title="$unpaid ? 'Changes are paused until your invoice is paid' : 'Changes are paused until you choose a plan'">
+        {{ $stays }} You can’t add servers, websites or environments, and pushes don’t deploy on their own.
+        @if ($canManage)
+            <x-slot:actions>
+                @if ($unpaid)
+                    <form method="POST" action="{{ route('workspace.subscription.portal') }}"><x-lifna::button size="sm">Pay or update card</x-lifna::button>@csrf</form>
+                @else
+                    <x-lifna::button size="sm" :href="route('workspace.subscription')">Choose a plan</x-lifna::button>
+                @endif
+            </x-slot:actions>
+        @endif
+    </x-lifna::alert>
+@elseif ($subscription?->cancels_at !== null)
+    <x-lifna::alert tone="neutral" data-billing-notice="cancelled" title="Your plan ends on {{ $subscription->cancels_at->format('j M Y') }}">
+        You are not charged again. Nothing is deleted when it ends.
+        @if ($canManage)
+            <x-slot:actions>
+                <form method="POST" action="{{ route('workspace.subscription.keep') }}"><x-lifna::button size="sm" variant="secondary">Keep my plan</x-lifna::button>@csrf</form>
+            </x-slot:actions>
+        @endif
+    </x-lifna::alert>
+@elseif ($nextPlan !== null && $subscription?->next_plan_at !== null)
+    <x-lifna::alert tone="neutral" data-billing-notice="moving-down" title="You move to {{ $nextPlan->label }} on {{ $subscription->next_plan_at->format('j M Y') }}">
+        Until then you can’t add servers beyond the {{ $nextPlan->servers }} it covers.
+        @if ($canManage)
+            <x-slot:actions>
+                <form method="POST" action="{{ route('workspace.subscription.keep') }}"><x-lifna::button size="sm" variant="secondary">Stay on
+                        {{ $plan?->label }}</x-lifna::button>@csrf</form>
+            </x-slot:actions>
+        @endif
+    </x-lifna::alert>
+@endif

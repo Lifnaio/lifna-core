@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\WorkspaceBillingState;
 use App\Jobs\ProvisionSiteJob;
 use App\Jobs\RefreshDrupalInstallStateJob;
 use App\Models\Environment;
@@ -13,6 +14,7 @@ use App\Models\SiteDomain;
 use App\Models\Team;
 use App\Models\User;
 use App\Models\Workspace;
+use App\Services\Billing\FeeTerms;
 use App\Services\Billing\Workspaces\WorkspaceBilling;
 use App\Services\BillingService;
 use App\Services\CurrentTeam;
@@ -167,8 +169,9 @@ class SiteController extends Controller
         return [$page, $needYou];
     }
 
-    public function create(Request $request)
+    public function create(Request $request, CurrentTeam $currentTeam)
     {
+        $workspace = $currentTeam->workspace($request->user());
         $isFirstSite = $request->user()->sites()->count() === 0;
         $githubRepositories = [];
         $githubError = null;
@@ -181,8 +184,7 @@ class SiteController extends Controller
             }
         }
 
-        $dedicatedServers = Server::where('user_id', auth()->id())
-            ->where('status', '!=', 'revoked')
+        $dedicatedServers = Server::usableIn($workspace, $request->user())
             ->withCount('environments')
             ->orderBy('name')
             ->get();
@@ -205,17 +207,19 @@ class SiteController extends Controller
                 ->filter(fn (Server $server): bool => $this->placement->serverCanHost($server, 'github'))
                 ->pluck('id')
                 ->all(),
-            'dedicatedFromPence' => $this->dedicatedFromPence(),
+            'dedicatedFromPence' => $this->dedicatedFromPence(FeeTerms::forWorkspace($workspace)),
+            'planIncludesSites' => ! in_array(app(WorkspaceBilling::class)->state($workspace), [WorkspaceBillingState::NotApplied, WorkspaceBillingState::NoPlan], true),
+            'changesPaused' => app(WorkspaceBilling::class)->changeRefusal($workspace),
         ]);
     }
 
     /** The cheapest dedicated server a customer can order today, to show next to the shared price. */
-    private function dedicatedFromPence(): ?int
+    private function dedicatedFromPence(FeeTerms $terms): ?int
     {
         if (! config('lifna.pod.enabled')) {
             return null;
         }
-        $prices = collect($this->catalogue->orderForm()['options'])
+        $prices = collect($this->catalogue->orderForm($terms)['options'])
             ->flatMap(fn (array $offer): array => $offer['sizes'])
             ->flatMap(fn (array $size): array => array_values($size['price_pence']));
         $cheapest = $prices->min();
@@ -257,14 +261,14 @@ class SiteController extends Controller
         $dedicated = null;
         if (($validated['hosting'] ?? 'shared') === 'dedicated') {
             $dedicated = config('lifna.pod.enabled')
-                ? Server::whereKey($validated['server_id'])->where('user_id', $user->id)->where('status', '!=', 'revoked')->first()
+                ? Server::whereKey($validated['server_id'])->usableIn($currentTeam->workspace($user), $user)->first()
                 : null;
             if (! $dedicated instanceof Server) {
                 return back()->withInput()->withErrors(['server_id' => 'Choose one of your servers.']);
             }
         }
 
-        app(WorkspaceBilling::class)->assertCanAdd($team instanceof Team ? Workspace::forTeam($team) : Workspace::forUser($user));
+        app(WorkspaceBilling::class)->assertCanAdd($currentTeam->workspace($user));
 
         $refusal = $this->placement->newSiteRefusal($validated['type'], $dedicated);
         if ($refusal !== null) {

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Models;
 
 use App\Enums\TeamRole;
+use App\Enums\WorkspaceBillingState;
 use App\Services\Billing\ServerBillingService;
 use App\Services\Billing\Workspaces\WorkspaceBilling;
 use Illuminate\Database\Eloquent\Builder;
@@ -307,6 +308,25 @@ class Server extends Model
                 ->where(fn (Builder $by) => $by->where('user_id', $user->id)->when($agencyId !== null, fn (Builder $inner) => $inner->orWhere('agency_id', $agencyId)))
                 ->where(fn (Builder $personal) => $personal->whereNull('workspace_id')->orWhereNotIn('workspace_id', $teamWorkspaces)))
             ->orWhereIn('workspace_id', $managed));
+    }
+
+    /**
+     * Servers a new site in this workspace can go on: the workspace's own, and the person's personal ones, which could
+     * always run their team sites. A team on a plan only keeps the personal servers already running its sites.
+     *
+     * @param  Builder<Server>  $query
+     * @return Builder<Server>
+     */
+    public function scopeUsableIn(Builder $query, Workspace $workspace, User $user): Builder
+    {
+        $teamWorkspaces = Workspace::query()->whereNotNull('team_id')->select('id');
+        $onlyInUse = $workspace->team_id !== null && app(WorkspaceBilling::class)->state($workspace) !== WorkspaceBillingState::NotApplied;
+
+        return $query->where('status', '!=', 'revoked')->where(fn (Builder $q) => $q
+            ->where('workspace_id', $workspace->id)
+            ->orWhere(fn (Builder $own) => $own->where('user_id', $user->id)
+                ->when($onlyInUse, fn (Builder $used) => $used->whereHas('environments', fn (Builder $environment) => $environment->whereHas('site', fn (Builder $site) => $site->where('team_id', $workspace->team_id))))
+                ->where(fn (Builder $personal) => $personal->whereNull('workspace_id')->orWhereNotIn('workspace_id', $teamWorkspaces))));
     }
 
     /** Lifna names every server after its role, e.g. "shared-3"; nobody picks or edits the name. */

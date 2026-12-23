@@ -28,7 +28,11 @@
     $storage = $summary['storage_mb'] >= 1024 ? number_format($summary['storage_mb'] / 1024, 1) . ' GB' : number_format($summary['storage_mb'], 0) . ' MB';
 @endphp
 <x-app-layout title="Usage and billing">
-    @include('workspace._billing_header', ['current' => 'usage'])
+    @if ($workspacePlan)
+        @include('workspace._plan_tabs', ['current' => 'usage', 'workspaceName' => $workspaceName])
+    @else
+        @include('workspace._billing_header', ['current' => 'usage'])
+    @endif
 
     <div class="mt-6 space-y-6">
         <x-lifna::stats data-spend-stats :items="[

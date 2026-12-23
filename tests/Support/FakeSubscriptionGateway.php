@@ -22,6 +22,9 @@ class FakeSubscriptionGateway implements SubscriptionGateway
     /** @var list<string> */
     public array $calls = [];
 
+    /** @var list<\App\Services\Billing\Workspaces\WorkspaceInvoice> */
+    public array $invoices = [];
+
     public ?\Throwable $failure = null;
 
     /** @param array<string, mixed> $state */
@@ -76,6 +79,16 @@ class FakeSubscriptionGateway implements SubscriptionGateway
         }
 
         return new StripeSubscriptionState($subscriptionId, ...$this->states[$subscriptionId]);
+    }
+
+    /** @return list<\App\Services\Billing\Workspaces\WorkspaceInvoice> */
+    public function invoices(Workspace $workspace, int $limit = 12): array
+    {
+        if ($this->failure instanceof \Throwable) {
+            throw $this->failure;
+        }
+
+        return $this->invoices;
     }
 
     public function portalUrl(Workspace $workspace, string $returnUrl): string

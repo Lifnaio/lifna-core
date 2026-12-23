@@ -175,12 +175,12 @@
             @endif
         </x-slot:meta>
         <x-slot:actions>
-            @if ($server->canResize())
+            @if ($canManage && $server->canResize())
                 <x-lifna::button variant="secondary" icon="lucide:scaling" :href="route('servers.size', $server)">Resize</x-lifna::button>
             @endif
             @unless ($ordered)
                 <x-lifna::dropdown id="server-more" icon="lucide:ellipsis" ariaLabel="More server actions" align="right">
-                    @if ($server->canResize())
+                    @if ($canManage && $server->canResize())
                         <x-lifna::dropdown-item :href="route('servers.size', $server)"
                             icon="lucide:trending-up">{{ 'Auto resize: ' . ($server->autoscale_enabled ? 'on' : 'off') }}</x-lifna::dropdown-item>
                         <x-lifna::dropdown-item :href="route('servers.size', $server)"

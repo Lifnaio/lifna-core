@@ -6,6 +6,7 @@ namespace App\Services\Billing\Workspaces;
 
 use App\Enums\WorkspaceBillingState as State;
 use App\Exceptions\WorkspaceBillingException;
+use App\Models\Environment;
 use App\Models\Server;
 use App\Models\Site;
 use App\Models\Workspace;
@@ -140,7 +141,10 @@ class WorkspaceBilling
             ? Site::query()->where('team_id', $workspace->team_id)
             : Site::query()->where('user_id', $workspace->user_id)->whereNull('team_id');
 
-        return $sites->whereNotIn('billing_status', ['server', 'cancelled'])->exists();
+        // Its servers may also run a team's older sites, as they could before a server belonged to a team.
+        return $sites->whereNotIn('billing_status', ['server', 'cancelled'])->exists()
+            || Environment::query()->whereIn('server_id', $workspace->servers()->select('id'))
+                ->whereHas('site', fn ($site) => $site->whereNotIn('billing_status', ['server', 'cancelled']))->exists();
     }
 
     private function serverRefusal(Workspace $workspace, int $limit): string

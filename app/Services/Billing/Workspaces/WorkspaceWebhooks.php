@@ -39,6 +39,16 @@ class WorkspaceWebhooks
 
         $subscriptionId = str_starts_with($type, 'customer.subscription.') ? data_get($payload, 'data.object.id') : data_get($payload, 'data.object.subscription');
         if (! is_string($subscriptionId) || $subscriptionId === '') {
+            // Servers billed through Lifna are invoiced on their own, and never change the plan.
+            $summary = data_get($payload, 'data.object.metadata.lifna_server_invoice_id') === null ? null : match ($type) {
+                'invoice.payment_failed' => 'A payment for servers failed',
+                'invoice.paid' => 'An invoice for servers was paid',
+                default => null,
+            };
+            if ($summary !== null) {
+                $this->subscriptions->record($workspace, $type, $summary, null, $eventId);
+            }
+
             return;
         }
         $this->subscriptions->sync($this->gateway->retrieve($subscriptionId));

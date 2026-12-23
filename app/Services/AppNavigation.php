@@ -2,12 +2,14 @@
 
 namespace App\Services;
 
+use App\Enums\WorkspaceBillingState;
 use App\Models\Server;
 use App\Models\Site;
 use App\Models\SupportTicket;
 use App\Models\Team;
 use App\Models\TeamMembership;
 use App\Models\User;
+use App\Services\Billing\Workspaces\WorkspaceBilling;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Route;
 
@@ -24,6 +26,7 @@ class AppNavigation
         private readonly CurrentTeam $currentTeam,
         private readonly RadarService $radar,
         private readonly Request $request,
+        private readonly WorkspaceBilling $billing,
     ) {}
 
     /** @return list<array<string, mixed>> */
@@ -34,11 +37,11 @@ class AppNavigation
         ];
 
         // Servers are only relevant to a workspace with dedicated hosting; shared customers can still order one from New site.
-        if (config('lifna.pod.enabled') && ($this->request->routeIs('servers.*') || $this->hasDedicatedHosting($user))) {
+        if (config('lifna.pod.enabled') && ($this->request->routeIs('servers.*') || $this->hasDedicatedHosting($user) || $this->billing->state($this->currentTeam->workspace($user)) !== WorkspaceBillingState::NotApplied)) {
             $items[] = $this->item('servers', 'Servers', 'lucide:server', route('servers.index'), ['servers.*']);
         }
 
-        $items[] = $this->item('usage', 'Usage and billing', 'lucide:chart-column', route('workspace.usage'), ['workspace.usage', 'workspace.billing']);
+        $items[] = $this->item('usage', 'Usage and billing', 'lucide:chart-column', route($this->billing->state($this->currentTeam->workspace($user)) === WorkspaceBillingState::NotApplied ? 'workspace.usage' : 'workspace.overview'), ['workspace.usage', 'workspace.billing', 'workspace.overview', 'workspace.infrastructure', 'workspace.subscription*']);
         $items[] = $this->item('members', 'Members', 'lucide:users', route('workspace.members'), ['workspace.members', 'teams.show', 'teams.create']);
 
         $team = $this->currentTeam->for($user);

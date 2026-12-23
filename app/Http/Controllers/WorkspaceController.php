@@ -2,10 +2,15 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\WorkspaceBillingState;
 use App\Models\Environment;
 use App\Models\Server;
 use App\Models\Team;
+use App\Models\User;
+use App\Models\Workspace;
 use App\Services\Billing\PlanCatalogue;
+use App\Services\Billing\Workspaces\SubscriptionGateway;
+use App\Services\Billing\Workspaces\WorkspaceBilling;
 use App\Services\BillingDealResolver;
 use App\Services\CurrentTeam;
 use App\Services\LivePlanSubscriptionService;
@@ -59,12 +64,17 @@ class WorkspaceController extends Controller
             'summary' => $this->spend->summarise($sites),
             'servers' => $servers,
             'portalAvailable' => filled(config('cashier.secret')),
+            'workspacePlan' => app(WorkspaceBilling::class)->state($this->currentTeam->workspace($user)) !== WorkspaceBillingState::NotApplied,
         ]);
     }
 
-    public function billing(Request $request, WorkspaceBillingService $billing, LivePlanSubscriptionService $livePlan, BillingDealResolver $deals, PlanCatalogue $plans): View
+    public function billing(Request $request, WorkspaceBillingService $billing, LivePlanSubscriptionService $livePlan, BillingDealResolver $deals, PlanCatalogue $plans, WorkspaceBilling $workspaceBilling, SubscriptionGateway $gateway): View
     {
         $user = $this->signedInUser($request);
+        $workspace = $this->currentTeam->workspace($user);
+        if ($workspaceBilling->state($workspace) !== WorkspaceBillingState::NotApplied) {
+            return $this->workspaceInvoices($request, $workspace, $user, $billing, $gateway);
+        }
         // Cashier bills the person who owns each site, so this page is about their own subscription, across every team.
         $sites = $user->sites()->with(['server', 'primaryDomain'])->orderBy('name')->get();
 
@@ -88,6 +98,27 @@ class WorkspaceController extends Controller
             'managedServers' => $managedServers,
             'deals' => $deals->summaryFor($user),
             'portalAvailable' => filled(config('cashier.secret')),
+        ]);
+    }
+
+    private function workspaceInvoices(Request $request, Workspace $workspace, User $user, WorkspaceBillingService $billing, SubscriptionGateway $gateway): View
+    {
+        $canManage = $workspace->roleOf($user)?->canManageMembers() === true;
+        $request->attributes->set('csp_form_action', WorkspaceBillingService::PORTAL_ORIGIN);
+        try {
+            $invoices = $canManage ? $gateway->invoices($workspace) : [];
+        } catch (\Throwable $e) {
+            report($e);
+            $invoices = null;
+        }
+
+        return view('workspace.invoices', [
+            'workspace' => $workspace,
+            'canManage' => $canManage,
+            'invoices' => $invoices,
+            // Bills from before the workspace had a plan went to the person, on their own card.
+            'personalInvoices' => $user->hasStripeId() ? $billing->invoices($user) : [],
+            'subscription' => $workspace->subscription(),
         ]);
     }
 

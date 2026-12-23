@@ -61,6 +61,12 @@
             </div>
         @endforeach
 
+        @if ($changesPaused ?? null)
+            <x-lifna::alert tone="danger" class="mb-6" title="New sites are paused" data-changes-paused>{{ $changesPaused }}
+                <x-slot:actions><x-lifna::button size="sm" :href="route('workspace.overview')">Go to billing</x-lifna::button></x-slot:actions>
+            </x-lifna::alert>
+        @endif
+
         <form method="POST" action="{{ route('sites.store') }}" class="min-w-0 space-y-6" data-create-site-form>
 
             @if ($isFirstSite)
@@ -193,7 +199,7 @@
                             <div class="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1 py-2.5" data-summary-plan>
                                 <dt class="font-medium text-fg">Lifna plan</dt>
                                 <dd class="text-fg-muted sm:text-right">
-                                    {{ ($startingPrice = app(\App\Services\Billing\PlanCatalogue::class)->startingPrice()) ? "No charge yet. Workspace plans start at {$startingPrice} a month." : 'No charge yet. Workspace plan prices are still being confirmed.' }}
+                                    {{ $planIncludesSites ?? false ? 'Included. Another website adds nothing to your plan.' : (($startingPrice = app(\App\Services\Billing\PlanCatalogue::class)->startingPrice()) ? "No charge yet. Workspace plans start at {$startingPrice} a month." : 'No charge yet. Workspace plan prices are still being confirmed.') }}
                                 </dd>
                             </div>
                         @endunless

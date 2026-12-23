@@ -49,7 +49,7 @@ class DemoSeedCommand extends Command
         $password = config('lifna.demo.password');
         $shared = is_string($password) && strlen($password) >= 16;
 
-        $this->info('Demo data added: 7 sites, a dedicated server, the Meridian Studio team, an agency and a support ticket.');
+        $this->info('Demo data added: 7 sites, a dedicated server, the Meridian Studio team, an agency, a support ticket and a workspace in each billing state.');
         $this->table(['Role', 'Email', 'Password'], array_map(fn (array $account): array => [
             $account['role'], $account['email'], $shared ? '(LIFNA_DEMO_PASSWORD)' : $account['password'],
         ], $accounts));

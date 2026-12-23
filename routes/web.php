@@ -27,6 +27,7 @@ use App\Http\Controllers\CompromisedPasswordController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DashboardOverviewController;
 use App\Http\Controllers\DataExportController;
+use App\Http\Controllers\Demo\DemoPaymentController;
 use App\Http\Controllers\DeploymentController;
 use App\Http\Controllers\EnvironmentController;
 use App\Http\Controllers\EnvironmentPerformanceController;
@@ -49,6 +50,7 @@ use App\Http\Controllers\SupportTicketController;
 use App\Http\Controllers\Teams;
 use App\Http\Controllers\TwoFactorController;
 use App\Http\Controllers\WorkspaceController;
+use App\Http\Controllers\Workspaces;
 use App\Services\MarketingPages;
 use Illuminate\Support\Facades\Route;
 
@@ -193,11 +195,34 @@ Route::middleware(['auth', 'not_blocked', 'password.safe', 'two_factor'])->group
     Route::get('/workspace/usage', [WorkspaceController::class, 'usage'])->name('workspace.usage');
     Route::get('/workspace/billing', [WorkspaceController::class, 'billing'])->name('workspace.billing');
     Route::post('/workspace/billing/portal', [WorkspaceController::class, 'billingPortal'])->middleware('throttle:10,1')->name('workspace.billing.portal');
+    // Stripe's pages, simulated. They answer 404 unless this is a demo install.
+    Route::middleware(['signed', 'throttle:30,1'])->group(function (): void {
+        Route::get('/demo/checkout/{workspace}/{plan}', [DemoPaymentController::class, 'checkout'])->name('demo.checkout');
+        Route::post('/demo/checkout/{workspace}/{plan}', [DemoPaymentController::class, 'pay']);
+        Route::get('/demo/portal/{workspace}', [DemoPaymentController::class, 'portal'])->name('demo.portal');
+        Route::post('/demo/portal/{workspace}', [DemoPaymentController::class, 'settle']);
+    });
+    Route::get('/workspace/overview', [Workspaces\SubscriptionController::class, 'overview'])->name('workspace.overview');
+    Route::get('/workspace/infrastructure', [Workspaces\SubscriptionController::class, 'infrastructure'])->name('workspace.infrastructure');
+    Route::get('/workspace/setup', Workspaces\SetupController::class)->name('workspace.setup');
+    Route::get('/workspace/subscription', [Workspaces\SubscriptionController::class, 'show'])->name('workspace.subscription');
+    Route::get('/workspace/subscription/cancel', [Workspaces\SubscriptionController::class, 'confirmCancel'])->name('workspace.subscription.cancel');
+    Route::middleware('throttle:10,1')->group(function (): void {
+        Route::post('/workspace/subscription/cancel', [Workspaces\SubscriptionController::class, 'cancel'])->name('workspace.subscription.cancel.store');
+        Route::post('/workspace/subscription/keep', [Workspaces\SubscriptionController::class, 'keep'])->name('workspace.subscription.keep');
+        Route::post('/workspace/subscription/trial', [Workspaces\SubscriptionController::class, 'trial'])->name('workspace.subscription.trial');
+        Route::post('/workspace/subscription/portal', [Workspaces\SubscriptionController::class, 'portal'])->name('workspace.subscription.portal');
+        Route::post('/workspace/subscription/start/{plan}', [Workspaces\SubscriptionController::class, 'checkout'])->name('workspace.subscription.checkout');
+        Route::get('/workspace/subscription/change/{plan}', [Workspaces\SubscriptionController::class, 'preview'])->name('workspace.subscription.change');
+        Route::post('/workspace/subscription/change/{plan}', [Workspaces\SubscriptionController::class, 'change'])->name('workspace.subscription.change.store');
+    });
 
     // Customers' own servers
     Route::get('/servers', [ServerController::class, 'index'])->name('servers.index');
     Route::get('/servers/create', [ServerController::class, 'create'])->name('servers.create');
     Route::post('/servers', [ServerController::class, 'store'])->middleware('throttle:10,1')->name('servers.store');
+    Route::patch('/servers/{server}/own-cost', [ServerController::class, 'ownCost'])->name('servers.own-cost');
+    Route::post('/servers/{server}/team', [ServerController::class, 'moveToTeam'])->name('servers.team');
     Route::get('/servers/{server}', [ServerController::class, 'show'])->name('servers.show');
     Route::delete('/servers/{server}', [ServerController::class, 'destroy'])->name('servers.destroy');
     Route::get('/servers/{server}/size', [ServerController::class, 'size'])->name('servers.size');

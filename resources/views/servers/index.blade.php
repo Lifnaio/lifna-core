@@ -1,7 +1,9 @@
 <x-app-layout title="Servers">
     <x-page-header title="Servers"
-        subtitle="Servers that run your sites, previews included. Sites on a Lifna-managed server are looked after by Lifna and are not listed here.">
-        @if ($podsEnabled)
+        :subtitle="$allowance
+            ? 'Servers that run your websites, previews included. Several websites can share one.'
+            : 'Servers that run your sites, previews included. Sites on a Lifna-managed server are looked after by Lifna and are not listed here.'">
+        @if ($podsEnabled && $canManage)
             <x-slot:actions>
                 <x-button :href="route('servers.create')" variant="secondary" icon="lucide:plus">Add a server</x-button>
             </x-slot:actions>
@@ -27,6 +29,24 @@
                     your server.</p>
             </x-card>
         @endif
+
+        @if ($allowance && $allowance['limit'])
+            <p class="mb-4 text-sm text-fg-muted" data-server-allowance>
+                {{ $allowance['used'] . ' of ' . $allowance['limit'] . ' managed ' . str('server')->plural($allowance['limit']) . ' in use on your plan.' }}
+                @if ($allowance['used'] >= $allowance['limit'] && $canManage)
+                    <x-lifna::link :href="route('workspace.subscription')">See plans</x-lifna::link>
+                @endif
+            </p>
+        @endif
+
+        @foreach ($movable as $server)
+            <x-lifna::alert tone="neutral" class="mb-4" :title="$server->name . ' is in your personal space'" data-movable-server="{{ $server->slug }}">
+                It only runs {{ $team->name }}’s sites. Move it here so the team’s plan covers it and everyone in the team can use it.
+                <x-slot:actions>
+                    <form method="POST" action="{{ route('servers.team', $server) }}"><x-lifna::button size="sm" variant="secondary">Move to {{ $team->name }}</x-lifna::button>@csrf</form>
+                </x-slot:actions>
+            </x-lifna::alert>
+        @endforeach
 
         @if ($servers->isEmpty())
             <x-lifna::empty-state :level="2" icon="lucide:server" title="No servers yet"
@@ -78,7 +98,7 @@
                                 : ($server->provider === 'manual'
                                     ? 'Lifna stops sending it work. The machine keeps running until you shut it down.'
                                     : 'The server and everything on it are deleted, and its billing stops.');
-                            $canResize = !$ordered && in_array($server->provider, ['hetzner', 'digitalocean'], true) && $server->provider_server_id;
+                            $canResize = $canManage && !$ordered && in_array($server->provider, ['hetzner', 'digitalocean'], true) && $server->provider_server_id;
                         @endphp
                         <tr class="max-sm:relative" data-server="{{ $server->slug }}" @if (($server->status === 'pending' && !$ordered) || $server->isResizing()) data-pending @endif>
                             <td data-primary class="px-4 py-3 max-sm:!pr-10">
@@ -105,7 +125,7 @@
                             <td data-label="Memory" class="px-4 py-3"><span class="font-mono text-xs">{{ $memory === null ? '–' : $memory . '%' }}</span></td>
                             <td data-label="Disk" class="px-4 py-3"><span class="font-mono text-xs">{{ $disk === null ? '–' : $disk . '%' }}</span></td>
                             <td data-label="Cost" class="px-4 py-3 text-fg-muted">
-                                {{ $server->monthly_price_pence ? '£' . number_format($server->monthly_price_pence / 100, 2) . ' / month' : ($server->provider === 'manual' ? 'Billed by your provider' : '–') }}
+                                {{ ($prices[$server->id] ?? null) ? '£' . number_format($prices[$server->id] / 100, 2) . ' / month' : ($server->provider === 'manual' ? 'Billed by your provider' : '–') }}
                             </td>
                             <td data-actions class="px-4 py-3 max-sm:absolute max-sm:right-2 max-sm:top-2 max-sm:!w-auto sm:text-right">
                                 <x-lifna::dropdown :id="'server-menu-' . $server->id" icon="lucide:ellipsis" :ariaLabel="'Actions for ' . $server->name" align="right" size="sm" variant="ghost">
@@ -113,9 +133,11 @@
                                     @if ($canResize)
                                         <x-lifna::dropdown-item icon="lucide:scaling" :href="route('servers.size', $server)">Resize</x-lifna::dropdown-item>
                                     @endif
-                                    <x-lifna::dropdown-separator />
-                                    <x-lifna::dropdown-item icon="lucide:trash-2" :danger="true"
-                                        onclick="openConfirmModal('disconnect-server-{{ $server->id }}')">{{ $verb . '…' }}</x-lifna::dropdown-item>
+                                    @if ($canManage)
+                                        <x-lifna::dropdown-separator />
+                                        <x-lifna::dropdown-item icon="lucide:trash-2" :danger="true"
+                                            onclick="openConfirmModal('disconnect-server-{{ $server->id }}')">{{ $verb . '…' }}</x-lifna::dropdown-item>
+                                    @endif
                                 </x-lifna::dropdown>
                                 <x-confirm-modal id="disconnect-server-{{ $server->id }}" title="{{ $verb }}: {{ $server->name }}?"
                                     :message="$confirmMessage" :confirmLabel="$verb" method="DELETE" :action="route('servers.destroy', $server)" />
