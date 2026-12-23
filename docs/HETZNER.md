@@ -82,7 +82,7 @@ cp .env.production.example .env
 nano .env          # set DB_PASSWORD, STRIPE_SECRET, Resend SMTP, AWS_*
 php artisan key:generate
 php artisan migrate --force
-php artisan db:seed --class=DatabaseSeeder   # creates roles + admin user
+php artisan db:seed --class=DatabaseSeeder   # roles + the ADMIN_EMAIL admin; needs a strong ADMIN_PASSWORD; no demo accounts in production
 ```
 
 ## 5. Restart workers
