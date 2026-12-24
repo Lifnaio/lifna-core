@@ -39,10 +39,25 @@ class CdnPurgeService
             return ['attempted' => false, 'success' => true, 'message' => 'CDN purge skipped because Bunny is not configured.'];
         }
 
+        // A failed edge rule sync must not stop the purge: a cached bad response then stays
+        // live until someone purges from Bunny's own dashboard.
+        $syncError = null;
         try {
             $this->bunny->syncDrupalDynamicPaths($site);
+        } catch (\Throwable $e) {
+            $syncError = $e->getMessage();
+            Log::warning('Bunny CDN edge rule sync failed before a purge', ['site_id' => $site->id, 'error' => $syncError]);
+        }
+
+        try {
             $this->bunny->purge($site);
             $this->bunny->purgeUrls($site, $this->drupalSessionUrls($site));
+
+            if ($syncError !== null) {
+                $site->update(['bunny_last_error' => $syncError]);
+
+                return ['attempted' => true, 'success' => false, 'message' => "Bunny CDN cache purged, but the edge rule sync failed: {$syncError}"];
+            }
 
             return ['attempted' => true, 'success' => true, 'message' => 'Bunny CDN cache purged, including Drupal session paths.'];
         } catch (\Throwable $e) {
