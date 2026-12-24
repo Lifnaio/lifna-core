@@ -5,10 +5,14 @@ namespace App\Providers;
 use App\Models\Server;
 use App\Models\User;
 use App\Services\Notifications\PushDeviceService;
+use App\Services\QueueJobStopper;
 use Illuminate\Auth\Events\Login;
 use Illuminate\Auth\Events\Logout;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
+use Illuminate\Queue\Events\JobExceptionOccurred;
+use Illuminate\Queue\Events\JobProcessed;
+use Illuminate\Queue\Events\JobProcessing;
 use Illuminate\Queue\Events\Looping;
 use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\Facades\Event;
@@ -28,6 +32,8 @@ class AppServiceProvider extends ServiceProvider
         $this->app->singleton(\App\Services\OperationHeartbeat::class);
         // One per process, so it remembers when this worker last swept.
         $this->app->singleton(\App\Services\WorkerDiskCleaner::class);
+        // One per process, so the Pod runner knows which queued job this worker is on.
+        $this->app->singleton(QueueJobStopper::class);
         $this->app->bind(
             \App\Services\SiteProvisioningService::class,
             function (): \App\Services\SiteProvisioningService {
@@ -81,6 +87,11 @@ class AppServiceProvider extends ServiceProvider
 
         // Each queue worker clears its own disk: the scheduler may run on a different machine.
         Event::listen(Looping::class, fn () => $this->app->make(\App\Services\WorkerDiskCleaner::class)->sweepIfDue());
+
+        // Lets an admin stop the job a worker is on, whichever machine that worker runs on.
+        Event::listen(JobProcessing::class, fn (JobProcessing $event) => $this->app->make(QueueJobStopper::class)->started($event->job));
+        Event::listen(JobProcessed::class, fn (JobProcessed $event) => $this->app->make(QueueJobStopper::class)->finished($event->job));
+        Event::listen(JobExceptionOccurred::class, fn (JobExceptionOccurred $event) => $this->app->make(QueueJobStopper::class)->failed($event->job, $event->exception));
 
         // Register model policies
         Gate::policy(\App\Models\Site::class, \App\Policies\SitePolicy::class);

@@ -49,7 +49,18 @@ class PodJobRunner
     {
         $deadline = now()->addSeconds($waitSeconds);
         $job->refresh();
+        $stops = app(QueueJobStopper::class);
+        $stopped = null;
         while (! $job->isFinal()) {
+            // Only this step is cancelled. The caller sees it fail and cleans up as after any failed step.
+            $stop = $stops->claim();
+            if ($stop !== null) {
+                $stopped = $stop;
+                $this->jobs->cancel($job);
+                $job->refresh();
+
+                continue;
+            }
             if (now()->greaterThanOrEqualTo($deadline)) {
                 $this->jobs->cancel($job);
                 $job->refresh();
@@ -57,7 +68,7 @@ class PodJobRunner
                 return [
                     'success' => false,
                     'result' => [],
-                    'error' => "The Pod did not finish {$job->operation} in time.",
+                    'error' => $stopped ?? "The Pod did not finish {$job->operation} in time.",
                     'job' => $job,
                 ];
             }
@@ -69,7 +80,7 @@ class PodJobRunner
         return [
             'success' => $job->status === 'succeeded',
             'result' => $job->result ?? [],
-            'error' => $job->status === 'succeeded' ? null : ($job->error ?: "The Pod job ended as {$job->status}."),
+            'error' => $job->status === 'succeeded' ? null : ($stopped ?? $job->error ?: "The Pod job ended as {$job->status}."),
             'job' => $job,
         ];
     }
