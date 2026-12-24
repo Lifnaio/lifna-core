@@ -505,7 +505,7 @@ test('an order waits for an admin, who is emailed, until a limit is set and the 
 })->with([
     'no limit set' => [0, 'active', 2000, false],
     'paid and within the limit' => [10000, 'active', 2000, true],
-    'on a trial' => [10000, 'trialing', 2000, false],
+    'on a trial with a card' => [10000, 'trialing', 2000, true],
     'payment failed' => [10000, 'past_due', 2000, false],
     'over the limit' => [10000, 'active', 10001, false],
 ]);
@@ -520,4 +520,47 @@ test('an order that could not be created automatically is left for an admin', fu
 
     expect(app(ServerOrderService::class)->placed($server, $this->workspace))->toBeFalse();
     Notification::assertSentTo($admin, ServerOrderedNotification::class, fn (ServerOrderedNotification $sent): bool => str_contains((string) $sent->waitsBecause, 'Sold out in fsn1'));
+});
+
+test('a trial with a card goes through checkout on any plan, and happens once', function (): void {
+    config()->set('lifna.plans.trial.card_required', true);
+    $service = app(WorkspaceSubscriptions::class);
+    $professional = app(PlanCatalogue::class)->find('professional');
+    $service->checkout($this->workspace, $professional, $this->user, '/a', '/b');
+    expect($this->gateway->calls)->toBe(['checkout:professional:14']);
+
+    subscribe($this->workspace, state: ['status' => 'trialing', 'trialEndsAt' => now()->addDays(14)]);
+    app(WorkspaceSubscriptions::class)->sync($this->gateway->retrieve('sub_1'));
+    $again = Workspace::forTeam(app(TeamService::class)->create($this->user, 'Second'));
+
+    expect(app(WorkspaceBilling::class)->state($this->workspace))->toBe(State::Trial)
+        ->and($service->trialRefusal($again, $this->user))->toContain('already had a trial');
+    $service->checkout($again, $professional, $this->user, '/a', '/b');
+    expect($this->gateway->calls)->toContain('checkout:professional:0');
+});
+
+test('a team\'s trial with a card counts as its owner\'s', function (): void {
+    config()->set('lifna.plans.trial.card_required', true);
+    $workspace = Workspace::forTeam(app(TeamService::class)->create($this->user, 'Studio'));
+    subscribe($workspace, state: ['status' => 'trialing', 'trialEndsAt' => now()->addDays(14)]);
+
+    expect(app(WorkspaceSubscriptions::class)->trialRefusal($this->workspace, $this->user))->toContain('already had a trial');
+});
+
+test('an order on a trial without a card always waits for an admin', function (): void {
+    config()->set('lifna.dedicated.auto_create_limit_pence', 10000);
+    app(WorkspaceSubscriptions::class)->startTrial($this->workspace, app(PlanCatalogue::class)->find('starter'), $this->user);
+
+    expect(app(ServerOrderService::class)->waitsBecause(orderedServer($this->user, 2000), $this->workspace))->toContain('card on file');
+});
+
+test('a failed payment for servers is emailed and leaves the plan alone', function (): void {
+    Notification::fake();
+    subscribe($this->workspace, state: ['status' => 'trialing', 'trialEndsAt' => now()->addDays(14)]);
+    $invoice = ['id' => 'in_1', 'customer' => 'cus_ws', 'subscription' => null, 'metadata' => ['lifna_server_invoice_id' => '7']];
+    stripeEvent('invoice.payment_failed', $invoice)->assertOk();
+    stripeEvent('invoice.payment_failed', $invoice)->assertOk();
+
+    Notification::assertSentToTimes($this->user, WorkspaceBillingNotification::class, 1);
+    expect(app(WorkspaceBilling::class)->state($this->workspace))->toBe(State::Trial);
 });

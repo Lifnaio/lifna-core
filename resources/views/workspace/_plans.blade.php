@@ -5,6 +5,7 @@
     $suggestedKey = $suggestedKey ?? null;
     $locked = $locked ?? false;
     $deal = $deal ?? null;
+    $freeDays = $freeDays ?? 0;
     $currentServers = $currentServers ?? 0;
 @endphp
 <ul class="grid gap-4 md:grid-cols-3">
@@ -50,7 +51,8 @@
                     <x-lifna::button variant="secondary" class="mt-4 w-full" :href="route('workspace.subscription.change', $plan->key)">{{ $moveLabel }}</x-lifna::button>
                 @elseif (!$tooSmall)
                     <form method="POST" action="{{ route('workspace.subscription.checkout', $plan->key) }}" class="mt-4">
-                        <x-lifna::button :variant="$plan->key === $suggestedKey ? 'primary' : 'secondary'" class="w-full">Choose {{ $plan->label }}</x-lifna::button>
+                        <x-lifna::button :variant="$plan->key === $suggestedKey ? 'primary' : 'secondary'"
+                            class="w-full">{{ $freeDays > 0 ? 'Try ' . $plan->label . ' free' : 'Choose ' . $plan->label }}</x-lifna::button>
                         @csrf
                     </form>
                 @endif

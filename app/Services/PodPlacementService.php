@@ -25,6 +25,9 @@ class PodPlacementService
      */
     public function newSiteRefusal(string $type, ?Server $dedicated = null): ?string
     {
+        if ($dedicated instanceof Server && ! $dedicated->takesLiveSites()) {
+            return "{$dedicated->name} is kept for previews and staging. Pick another server for the live site, or add one.";
+        }
         if ($dedicated instanceof Server && ! $dedicated->canHostNewSites()) {
             return "{$dedicated->name} isn't ready to host sites yet. Pick another server, or wait until it shows Online.";
         }

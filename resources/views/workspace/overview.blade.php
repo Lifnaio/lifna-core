@@ -5,7 +5,12 @@
     $daysLeft = $subscription?->trial_ends_at ? max(0, (int) ceil(now()->diffInDays($subscription->trial_ends_at))) : 0;
     [$tone, $label] = match ($state) {
         State::Trial => $active
-            ? ['info', 'Starts ' . $subscription->trial_ends_at->format('j M')]
+            ? [
+                'info',
+                $workspace->plan_starts_at?->isFuture()
+                    ? 'Starts ' . $subscription->trial_ends_at->format('j M')
+                    : 'Trial, ' . $daysLeft . ' ' . str('day')->plural($daysLeft) . ' left',
+            ]
             : ['info', 'Trial, ' . $daysLeft . ' ' . str('day')->plural($daysLeft) . ' left'],
         State::Grace => ['warning', $subscription?->past_due_since ? 'Payment due' : 'Ended'],
         State::Paused => ['danger', 'Paused'],
@@ -18,7 +23,7 @@
         $state === State::Trial && $active => Money::short($subscription->price_pence - ($deal?->discountPence($subscription->price_pence) ?? 0)) .
             ' a month from ' .
             $subscription->trial_ends_at->format('j M Y') .
-            '. Nothing is charged before then.',
+            '. The plan costs nothing before then. Servers are charged from the day they are created.',
         $state === State::Trial => 'Your trial ends on ' . $subscription->trial_ends_at->format('j M Y') . '. Nothing is charged unless you choose a plan.',
         $active => Money::short($subscription->price_pence - ($deal?->discountPence($subscription->price_pence) ?? 0)) .
             ' a month.' .
@@ -105,7 +110,8 @@
                 @else
                     @include('workspace._rows', ['rows' => $lifnaRows])
                     <div class="flex items-baseline justify-between gap-4 border-t border-line bg-subtle/60 px-4 py-3 sm:px-5">
-                        <span class="text-sm font-medium text-fg">Estimated, before VAT</span>
+                        <span
+                            class="text-sm font-medium text-fg">{{ app(\App\Services\Billing\PlanCatalogue::class)->chargesVat() ? 'Estimated, before VAT' : 'Estimated' }}</span>
                         <span class="font-mono text-lg font-medium text-fg">{{ Money::full($subscriptionPence + $lifnaServersPence) }}</span>
                     </div>
                 @endif

@@ -10,13 +10,13 @@ Everything here ships switched off. Prices stay off public pages and nobody can 
 | --- | --- | --- |
 | `LIFNA_PLAN_PRICES_CONFIRMED` | `false` | Shows prices, the calculator and the examples on public pages, and in `/plans.json` |
 | `LIFNA_WORKSPACE_BILLING_ENABLED` | `false` | Workspaces subscribe, and server allowances apply |
-| `LIFNA_PLAN_TAX_MODE` | empty | `vat_rate` (adds `LIFNA_VAT_PERCENT`), `stripe_tax` or `none`. Checkout stays closed while empty |
+| `LIFNA_PLAN_TAX_MODE` | empty | `vat_rate` (adds `LIFNA_VAT_PERCENT`), `stripe_tax`, or `none` while Lifna isn't VAT registered. Server invoices and the wording on every page follow it too. Checkout stays closed while empty |
 | `LIFNA_PLAN_MOVES_ENABLED` | `false` | Lets an admin open the move of one customer from the per-site plan |
 | `LIFNA_PLAN_TRIAL_DAYS` | `14` | `0` turns trials off |
-| `LIFNA_PLAN_TRIAL_CARD_REQUIRED` | `false` | |
+| `LIFNA_PLAN_TRIAL_CARD_REQUIRED` | `true` | The trial starts at Stripe's checkout and covers the plan only. Servers are charged to the same card from the day they are created. With `false` no card is taken, so a server Lifna creates during a trial has nothing to be charged to |
 | `LIFNA_PLAN_GRACE_DAYS` | `14` | Days between a plan ending or a payment failing and changes pausing |
 | `LIFNA_PLAN_MANAGEMENT_FEE` | `false` | Also charge the server management fee to workspaces on these plans |
-| `LIFNA_SERVER_AUTO_CREATE_LIMIT_PENCE` | `0` | Create an ordered server without an admin while a paid workspace's servers cost no more than this a month. `0` means an admin confirms every order. Trials always wait for an admin |
+| `LIFNA_SERVER_AUTO_CREATE_LIMIT_PENCE` | `0` | Create an ordered server without an admin while the servers of a workspace with a plan, or a trial with a card, cost no more than this a month. `0` means an admin confirms every order. A trial without a card always waits for an admin |
 | `LIFNA_CLIENT_ACCESS_ENABLED` | `false` | The older agency client accounts. Off keeps records readable and stops anything new |
 
 ## The catalogue

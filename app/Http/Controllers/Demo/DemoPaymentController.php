@@ -39,7 +39,7 @@ class DemoPaymentController extends Controller
         }
         $current = $workspace->subscription();
         if (! $current instanceof WorkspaceSubscription || ! $current->isPaid() || $current->hasEnded()) {
-            $this->subscriptions->sync($this->gateway->startPaid($workspace, $target));
+            $this->subscriptions->sync($this->gateway->startPaid($workspace, $target, $request->integer('trial')));
             $this->subscriptions->record($workspace, 'plan_started', "Started {$target->label}", $this->person($request));
         }
 

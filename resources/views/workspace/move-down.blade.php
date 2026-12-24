@@ -5,7 +5,12 @@
     $rows = [
         ['Plan', 'From ' . ($plan?->label ?? 'your plan'), $target->label, null],
         ['Managed servers', 'You use ' . $used . ' now', $subscription->servers . ' → ' . $target->servers, null],
-        ['Monthly price', 'From your renewal on ' . $renews, Money::full($target->pricePence), 'before VAT'],
+        [
+            'Monthly price',
+            'From your renewal on ' . $renews,
+            Money::full($target->pricePence),
+            app(\App\Services\Billing\PlanCatalogue::class)->chargesVat() ? 'before VAT' : null,
+        ],
         ['To pay today', null, 'Nothing', null],
     ];
 @endphp

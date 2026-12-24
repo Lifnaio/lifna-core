@@ -24,6 +24,7 @@ function stepsServer(User $owner, array $attributes = []): Server
 /** Demos run workspace billing, so a person needs a plan before a server. */
 function startDemoTrial(User $user): void
 {
+    config()->set('lifna.plans.trial.card_required', false);
     app(WorkspaceSubscriptions::class)->startTrial(Workspace::forUser($user), app(PlanCatalogue::class)->onSale()[0], $user);
 }
 

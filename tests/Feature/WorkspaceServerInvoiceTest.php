@@ -11,6 +11,9 @@ use App\Services\Billing\Workspaces\SubscriptionGateway;
 use App\Services\Billing\Workspaces\WorkspaceSubscriptions;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Http;
+use Stripe\ApiRequestor;
+use Stripe\HttpClient\ClientInterface;
+use Stripe\StripeClient;
 use Tests\Support\FakeSubscriptionGateway;
 
 beforeEach(function (): void {
@@ -76,3 +79,49 @@ test('a server is never invoiced twice for one month when its customer starts a 
 
     expect(ServerInvoice::query()->withCount('lines')->get()->sum('lines_count'))->toBe(1);
 });
+
+test('a server is charged from the day it is created during a trial, to the card the trial took', function (?string $portalCard, ?string $charged): void {
+    $this->workspace->update(['stripe_id' => 'cus_ws']);
+    $this->travelTo('2026-11-16 10:00');
+    app(WorkspaceSubscriptions::class)->sync($this->gateway->put('sub_1', ['status' => 'trialing', 'trialEndsAt' => now()->addDays(14)]));
+    Server::factory()->dedicatedFor($this->user, 5000)->create(['workspace_id' => $this->workspace->id]);
+    $this->travelTo('2026-12-01');
+    app()->instance(StripeClient::class, new StripeClient('sk_test_x'));
+    $http = new class($portalCard) implements ClientInterface
+    {
+        /** @var array<string, array<string, mixed>> */
+        public array $sent = [];
+
+        public function __construct(private readonly ?string $portalCard) {}
+
+        public function request($method, $absUrl, $headers, $params, $hasFile, $apiMode = 'v1')
+        {
+            $path = (string) parse_url($absUrl, PHP_URL_PATH);
+            $this->sent["{$method} {$path}"] = $params;
+
+            return [json_encode(match ($path) {
+                '/v1/customers/cus_ws' => ['id' => 'cus_ws', 'object' => 'customer', 'invoice_settings' => ['default_payment_method' => $this->portalCard]],
+                '/v1/subscriptions/sub_1' => ['id' => 'sub_1', 'object' => 'subscription', 'default_payment_method' => 'pm_trial'],
+                '/v1/tax_rates' => ['object' => 'list', 'data' => [['id' => 'txr_1', 'object' => 'tax_rate', 'display_name' => 'VAT', 'inclusive' => false, 'percentage' => 20]]],
+                default => ['id' => 'in_1', 'object' => 'invoice'],
+            }), 200, []];
+        }
+    };
+    ApiRequestor::setHttpClient($http);
+
+    try {
+        $this->artisan('lifna:invoice-servers', ['--month' => '2026-11'])->assertSuccessful();
+    } finally {
+        ApiRequestor::setHttpClient(null);
+    }
+
+    $invoice = ServerInvoice::sole();
+    expect($invoice->status)->toBe('sent')
+        ->and($invoice->subtotal_pence)->toBe(2500)
+        ->and($invoice->lines->sole()->days_billed)->toBe(15)
+        ->and($http->sent['post /v1/invoices']['customer'])->toBe('cus_ws')
+        ->and($http->sent['post /v1/invoices']['default_payment_method'] ?? null)->toBe($charged);
+})->with([
+    'the card from checkout' => [null, 'pm_trial'],
+    'a newer card from the portal' => ['pm_portal', null],
+]);

@@ -31,9 +31,13 @@
 @if ($selling)
     <h2>The trial</h2>
     @if ($trialDays > 0)
-        <p>A new workspace can try the smallest plan for {{ $trialDays }} days{{ $plans->trialNeedsCard() ? '' : ', without a card' }}. One trial for each
-            person and workspace. Servers are still
-            paid for during it. {{ $plans->trialNeedsCard() ? '' : 'It ends by itself: nothing is charged unless you choose a plan.' }}</p>
+        <p>A new workspace can try {{ $plans->trialNeedsCard() ? 'any plan' : 'the smallest plan' }} free for {{ $trialDays }} days. One trial for each
+            person
+            and workspace.
+            {{ $plans->trialNeedsCard() ? 'You add a card when you start. The plan is charged to it when the trial ends, unless you cancel first.' : 'It needs no card and ends by itself: nothing is charged unless you choose a plan.' }}
+        </p>
+        <p>The trial covers the Lifna plan, not servers. A server Lifna creates for you is charged from the day it is created, on a monthly invoice, during the
+            trial too. It keeps being charged after a trial is cancelled, until you delete it.</p>
     @endif
 
     <h2>Changing plan</h2>

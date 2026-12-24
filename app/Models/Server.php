@@ -200,6 +200,12 @@ class Server extends Model
             && in_array('environment.ensure@1', $this->capabilities ?? [], true);
     }
 
+    /** A server kept for previews and staging takes copies of a site, never a new site's live copy. */
+    public function takesLiveSites(): bool
+    {
+        return ! in_array($this->pool, ['preview', 'build'], true);
+    }
+
     /** Why this server can't take a new site yet, in words for its owner; null when it can. */
     public function newSiteBlocker(): ?string
     {

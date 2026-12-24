@@ -27,7 +27,7 @@
                         today.</p>
                 @else
                     <p class="mt-1 flex-1 text-sm text-fg-muted">At {{ $where }}. You see the price before you order, and it is billed through
-                        Lifna.{{ $onTrial ? ' It is not part of the trial.' : '' }}</p>
+                        Lifna.{{ $onTrial ? ' It is not part of the trial, so it is charged from the day it is created.' : '' }}</p>
                     <x-lifna::button class="mt-4 self-start" :variant="$createFirst ? 'primary' : 'secondary'" :href="route('servers.create', ['provider' => $createFirst ? $provider : array_key_first($providers), 'return_to' => 'sites.create'])">See servers and prices</x-lifna::button>
                 @endif
             </section>

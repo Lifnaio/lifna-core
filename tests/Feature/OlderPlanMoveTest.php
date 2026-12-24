@@ -93,6 +93,7 @@ test('opening a move is recorded once and leaves the older plan alone', function
         ->and($workspace->billingEvents()->where('type', 'move_opened')->count())->toBe(1)
         ->and($this->site->fresh()->billing_status)->toBe('active');
     $this->actingAs($this->customer)->get(route('workspace.subscription'))->assertOk()->assertSee('Your move to a workspace plan is ready')->assertDontSee('free for');
+    config()->set('lifna.plans.trial.card_required', false);
     expect(fn () => app(WorkspaceSubscriptions::class)->startTrial($workspace->fresh(), app(PlanCatalogue::class)->onSale()[0], $this->customer))
         ->toThrow(WorkspaceBillingException::class, 'moving from a per-site plan');
 });

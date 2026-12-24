@@ -190,6 +190,9 @@ class WorkspaceSubscriptions
             ])->save();
 
             if ($isNew) {
+                if ($state->status === 'trialing' && $workspace->moving_user_id === null) {
+                    $this->claimTrial($workspace, $workspace->billingContacts()->first(fn (User $user): bool => $workspace->roleOf($user) === TeamRole::Owner));
+                }
                 $this->closeTrial($workspace);
                 $others = $workspace->subscriptions()->whereKeyNot($subscription->id)->whereNotNull('stripe_subscription_id')
                     ->whereNull('ended_at')->whereNotIn('status', ['incomplete', 'incomplete_expired'])->pluck('stripe_subscription_id');
@@ -330,9 +333,13 @@ class WorkspaceSubscriptions
         }
     }
 
-    private function claimTrial(Workspace $workspace, User $by): void
+    private function claimTrial(Workspace $workspace, ?User $by): void
     {
-        DB::table('workspace_trials')->insert(['email_hash' => $this->emailHash($by), 'workspace_id' => $workspace->id, 'created_at' => now()]);
+        if (! $by instanceof User) {
+            return;
+        }
+        // Stripe reports the same trial more than once, and a checkout opened before the first trial can still finish.
+        DB::table('workspace_trials')->insertOrIgnore(['email_hash' => $this->emailHash($by), 'workspace_id' => $workspace->id, 'created_at' => now()]);
     }
 
     /** Ignores +labels, so one mailbox gets one trial. */

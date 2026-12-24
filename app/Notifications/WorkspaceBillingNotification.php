@@ -27,6 +27,14 @@ class WorkspaceBillingNotification extends Notification implements ShouldQueue
         ], 'Update your card');
     }
 
+    public static function serverPaymentFailed(Workspace $workspace): self
+    {
+        return new self("Payment for {$workspace->name()}'s servers didn't go through", [
+            "We couldn't take the payment for the servers Lifna runs for {$workspace->name()}. Servers are charged separately from your Lifna plan, including during a trial.",
+            'Update your card, or pay the invoice from the Billing page.',
+        ], 'Update your card');
+    }
+
     public static function pausing(Workspace $workspace, Carbon $on): self
     {
         return new self("{$workspace->name()}: changes pause on {$on->format('j F')}", [
@@ -48,7 +56,7 @@ class WorkspaceBillingNotification extends Notification implements ShouldQueue
     {
         return new self("Your Lifna trial ends on {$on->format('j F')}", [
             "The trial for {$workspace->name()} ends on {$on->format('j F Y')}.",
-            $charged ? 'Your card is charged for the first month that day. Cancel before then if you do not want to carry on.' : 'Nothing is charged unless you choose a plan.',
+            $charged ? 'Your card is charged for the first month of your plan that day. Servers are charged separately, as they were during the trial. Cancel before then if you do not want to carry on.' : 'Nothing is charged unless you choose a plan.',
         ], $charged ? 'Review your plan' : 'Choose a plan');
     }
 

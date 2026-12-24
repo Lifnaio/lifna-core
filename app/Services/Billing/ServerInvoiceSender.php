@@ -13,7 +13,7 @@ class ServerInvoiceSender
     public function __construct(private readonly StripeVatRate $vat) {}
 
     /**
-     * Raises the invoice in Stripe, one item per server cost, fee and cover, with VAT as Stripe's own tax
+     * Raises the invoice in Stripe, one item per server cost, fee and cover, with any VAT as Stripe's own tax
      * line, and charges the customer's saved card. Returns false while the customer has no Stripe account.
      */
     public function send(ServerInvoice $invoice): bool
@@ -32,7 +32,8 @@ class ServerInvoiceSender
             'customer' => $customerId,
             'collection_method' => 'charge_automatically',
             'pending_invoice_items_behavior' => 'exclude',
-            'default_tax_rates' => [$this->vat->id((float) $invoice->vat_percent)],
+            ...$this->card($invoice, $customerId),
+            ...(float) $invoice->vat_percent > 0 ? ['default_tax_rates' => [$this->vat->id((float) $invoice->vat_percent)]] : [],
             'description' => "Dedicated servers, {$month}",
             'metadata' => ['lifna_server_invoice_id' => (string) $invoice->id],
         ]);
@@ -68,6 +69,24 @@ class ServerInvoiceSender
         $invoice->update(['stripe_invoice_id' => $stripeInvoiceId, 'status' => 'sent']);
 
         return true;
+    }
+
+    /**
+     * Checkout saves the card on the plan's subscription, where an invoice of its own doesn't look. A default card on
+     * the customer wins, because that is what the customer portal changes.
+     *
+     * @return array{default_payment_method?: string}
+     */
+    private function card(ServerInvoice $invoice, string $customerId): array
+    {
+        $subscriptionId = $invoice->workspace?->subscriptions()->whereNotNull('stripe_subscription_id')->latest('id')->value('stripe_subscription_id');
+        if (! is_string($subscriptionId) || data_get($this->stripe()->customers->retrieve($customerId)->toArray(), 'invoice_settings.default_payment_method') !== null) {
+            return [];
+        }
+        $card = $this->stripe()->subscriptions->retrieve($subscriptionId)->default_payment_method;
+        $id = is_string($card) ? $card : $card?->id;
+
+        return $id === null ? [] : ['default_payment_method' => $id];
     }
 
     private function stripe(): StripeClient

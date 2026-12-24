@@ -111,14 +111,16 @@ class PlanCatalogue
         return in_array($mode, ['vat_rate', 'stripe_tax', 'none'], true) ? $mode : null;
     }
 
-    /** What a price on a page has to say about VAT, or null when nothing has been decided. */
+    /** Only a VAT-registered business may charge it, so nothing adds or mentions VAT until a mode that does is set. */
+    public function chargesVat(): bool
+    {
+        return in_array($this->taxMode(), ['vat_rate', 'stripe_tax'], true);
+    }
+
+    /** What a price on a page has to say about VAT, or null when there is none. */
     public function taxNote(): ?string
     {
-        return match ($this->taxMode()) {
-            'vat_rate', 'stripe_tax' => 'Prices exclude VAT.',
-            'none' => 'No VAT is added.',
-            default => null,
-        };
+        return $this->chargesVat() ? 'Prices exclude VAT.' : null;
     }
 
     /**

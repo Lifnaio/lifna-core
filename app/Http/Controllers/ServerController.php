@@ -112,6 +112,7 @@ class ServerController extends Controller
             'profiles' => $guide->profiles(),
             'recommendations' => array_map($guide->recommendations(...), $form['options']),
             'planCoversManagement' => $workspace instanceof Workspace && ! config()->boolean('lifna.plans.management_fee', false),
+            'onTrial' => $workspace instanceof Workspace && $this->billing->state($workspace) === WorkspaceBillingState::Trial,
             'agency' => $this->user($request)->ownedAgency,
             'returnToSite' => $request->query('return_to') === 'sites.create',
             'suggestedNames' => ['shared' => Server::suggestName(Server::CUSTOMER_NAME, Server::ownedBy($this->user($request)))],
@@ -364,7 +365,7 @@ class ServerController extends Controller
     private function roomiest(Workspace $workspace): ?Server
     {
         return $workspace->servers()->where('status', 'active')->get()
-            ->filter(fn (Server $server): bool => $server->canHostNewSites() && $server->usagePercent('memory') !== null)
+            ->filter(fn (Server $server): bool => $server->takesLiveSites() && $server->canHostNewSites() && $server->usagePercent('memory') !== null)
             ->sortBy(fn (Server $server): int => $server->usagePercent('memory') ?? 100)->first();
     }
 

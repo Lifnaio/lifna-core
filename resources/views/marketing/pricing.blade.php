@@ -93,6 +93,17 @@
             'Can I move an existing Drupal site, or start a new one?',
             'Both. Import a Composer-based site from GitHub and send its database and files with DDEV, or start from Drupal CMS, Commerce Kickstart or plain Drupal.',
         ],
+        ...$trialDays > 0
+            ? [
+                [
+                    'What does the free trial cover?',
+                    "The Lifna plan, for {$trialDays} days. Servers are never part of it: a server Lifna creates for you is charged from the day it is created, and a server of your own stays between you and your provider." .
+                    ($catalogue->trialNeedsCard()
+                        ? ' You add a card to start, and the plan is charged to it when the trial ends unless you cancel first.'
+                        : ''),
+                ],
+            ]
+            : [],
         ['Are backups included?', 'Taking, checking and restoring them is. Long-term or extra storage with another company is billed by that company.'],
         [
             'Can I run Lifna myself instead?',

@@ -338,7 +338,8 @@
             </div>
             @if (!$forAdmin)
                 <p class="mt-3 text-xs text-fg-muted" data-summary-cloud @if ($startsManual) hidden @endif>
-                    {{ config('lifna.dedicated.auto_create_limit_pence') > 0 ? 'Your server is usually ready within a few minutes. Orders on a trial, and larger ones, are confirmed by Lifna first.' : 'Lifna confirms each order before the server is created. You can cancel any time before then.' }}
+                    {{ config('lifna.dedicated.auto_create_limit_pence') > 0 ? 'Your server is usually ready within a few minutes. Lifna confirms larger orders first.' : 'Lifna confirms each order before the server is created. You can cancel any time before then.' }}
+                    {{ !empty($onTrial) ? 'Your trial covers the Lifna plan, not the server, which is charged from the day it is created.' : '' }}
                 </p>
             @endif
         </x-card>

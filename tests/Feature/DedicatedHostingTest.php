@@ -274,6 +274,21 @@ test('a first site is told to add a server, not that everything is ready', funct
     $this->actingAs($this->user)->get(route('sites.create'))->assertSee('Give it a name and create it');
 });
 
+test('a server kept for previews is not offered for a new site, and is refused if asked for', function (): void {
+    $previews = Server::factory()->create(['name' => 'copies-box', 'pool' => 'preview', 'status' => 'active', 'user_id' => $this->user->id, 'capabilities' => ['environment.ensure@1', 'database.ensure@1']]);
+    $this->actingAs($this->user)->get(route('sites.create'))->assertOk()
+        ->assertDontSee('copies-box')
+        ->assertSee('Your servers are kept for previews and staging')
+        ->assertDontSee('You have no servers yet');
+    $this->get(route('servers.show', $previews))->assertOk()->assertDontSee('New site on this server');
+    $this->post(route('sites.store'), ['starter' => 'drupal/cms', 'name' => 'Acme', 'slug' => 'acme', 'type' => 'new', 'server_id' => $previews->id])
+        ->assertSessionHasErrors(['server_id' => 'copies-box is kept for previews and staging. Pick another server for the live site, or add one.']);
+    expect(Site::count())->toBe(0);
+
+    Server::factory()->create(['name' => 'live-box', 'pool' => 'production', 'status' => 'active', 'user_id' => $this->user->id, 'capabilities' => ['environment.ensure@1']]);
+    $this->get(route('sites.create'))->assertSee('live-box')->assertDontSee('copies-box');
+});
+
 test('no site is created on shared servers, whatever the request asks for', function (): void {
     config(['lifna.docker.enabled' => true]);
     Server::factory()->create(['pool' => 'shared', 'status' => 'active', 'capabilities' => ['environment.ensure@1', 'database.ensure@1']]);

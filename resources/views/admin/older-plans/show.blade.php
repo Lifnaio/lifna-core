@@ -31,7 +31,8 @@
                 <h2 class="border-b border-line px-4 py-3 text-sm font-semibold text-fg sm:px-5">{{ $title }}</h2>
                 @include('workspace._rows', ['rows' => $rows])
                 <div class="flex items-baseline justify-between gap-4 border-t border-line bg-subtle/60 px-4 py-3 sm:px-5">
-                    <span class="text-sm font-medium text-fg">A month, before VAT</span>
+                    <span
+                        class="text-sm font-medium text-fg">{{ app(\App\Services\Billing\PlanCatalogue::class)->chargesVat() ? 'A month, before VAT' : 'A month' }}</span>
                     <span class="font-mono text-lg font-medium text-fg">{{ $total }}</span>
                 </div>
             </section>
