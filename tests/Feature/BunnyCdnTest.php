@@ -344,6 +344,66 @@ test('bunny cdn sync passes the visitor hostname to the origin', function (): vo
         && $request['Triggers'][0]['PatternMatches'] === ['*://*/*']);
 });
 
+test('bunny cdn sync gives new edge rules order indexes no other rule on the pull zone uses', function (): void {
+    config([
+        'lifna.bunny.enabled' => true,
+        'lifna.bunny.api_key' => 'test-bunny-key',
+        'lifna.bunny.base_url' => 'https://api.bunny.net',
+    ]);
+
+    $site = Site::factory()->create([
+        'bunny_cdn_enabled' => true,
+        'bunny_pull_zone_id' => 12345,
+        'bunny_cdn_hostname' => 'acme.b-cdn.net',
+    ]);
+
+    Http::fake(fn ($request) => $request->method() === 'GET'
+        ? Http::response(['DisableCookies' => false, 'EdgeRules' => [
+            ['Guid' => 'other-0', 'Description' => 'Acme custom header', 'ActionType' => 6, 'OrderIndex' => 0, 'Triggers' => []],
+            ['Guid' => 'other-2', 'Description' => 'Acme block', 'ActionType' => 4, 'OrderIndex' => 2, 'Triggers' => []],
+        ]])
+        : Http::response([], 204));
+
+    app(App\Services\BunnyCdnService::class)->syncDrupalDynamicPaths($site);
+
+    $sent = collect(Http::recorded())
+        ->map(fn (array $pair) => $pair[0])
+        ->filter(fn ($request): bool => $request->method() === 'POST' && str_ends_with((string) $request->url(), '/edgerules/addOrUpdate'))
+        ->mapWithKeys(fn ($request): array => [$request['Description'] => $request['OrderIndex']]);
+
+    expect($sent->keys()->all())->toContain('Lifna forwarded host', 'Lifna Drupal HTML browser cache bypass')
+        ->and($sent->values()->unique()->count())->toBe($sent->count())
+        ->and($sent->values()->intersect([0, 2])->all())->toBe([]);
+});
+
+test('bunny cdn sync keeps an existing edge rule at its order index', function (): void {
+    config([
+        'lifna.bunny.enabled' => true,
+        'lifna.bunny.api_key' => 'test-bunny-key',
+        'lifna.bunny.base_url' => 'https://api.bunny.net',
+    ]);
+
+    $site = Site::factory()->create([
+        'bunny_cdn_enabled' => true,
+        'bunny_pull_zone_id' => 12345,
+        'bunny_cdn_hostname' => 'acme.b-cdn.net',
+    ]);
+
+    Http::fake(fn ($request) => $request->method() === 'GET'
+        ? Http::response(['DisableCookies' => false, 'EdgeRules' => [
+            ['Guid' => 'old-forwarded', 'Description' => 'Lifna forwarded host', 'ActionType' => 6, 'ActionParameter1' => 'X-Old', 'OrderIndex' => 7, 'Triggers' => []],
+        ]])
+        : Http::response([], 204));
+
+    app(App\Services\BunnyCdnService::class)->syncDrupalDynamicPaths($site);
+
+    Http::assertSent(fn ($request): bool => $request->method() === 'POST'
+        && $request['Description'] === 'Lifna forwarded host'
+        && $request['Guid'] === 'old-forwarded'
+        && $request['OrderIndex'] === 7
+        && $request['ActionParameter1'] === 'X-Lifna-Host');
+});
+
 test('bunny cdn sync bypasses the cache for any drupal session cookie', function (): void {
     config([
         'lifna.bunny.enabled' => true,
