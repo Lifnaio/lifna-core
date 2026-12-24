@@ -6,6 +6,7 @@ use App\Models\Site;
 use App\Models\SiteVisitorDay;
 use App\Models\UsageSnapshot;
 use App\Models\User;
+use App\Services\BunnyCdnService;
 use App\Services\MockSiteProvisioningService;
 use App\Services\SiteProvisioningService;
 use App\Services\UsageService;
@@ -325,7 +326,7 @@ test('bunny cdn sync keeps cookies and bypasses drupal dynamic paths', function 
         return Http::response([], 204);
     });
 
-    app(App\Services\BunnyCdnService::class)->syncDrupalDynamicPaths($site);
+    app(BunnyCdnService::class)->syncDrupalDynamicPaths($site);
 
     Http::assertSent(fn ($request): bool => $request->method() === 'POST'
         && $request->url() === 'https://api.bunny.net/pullzone/12345'
@@ -361,7 +362,7 @@ test('bunny cdn sync passes the visitor hostname to the origin', function (): vo
         ? Http::response(['DisableCookies' => false, 'EdgeRules' => []])
         : Http::response([], 204));
 
-    app(App\Services\BunnyCdnService::class)->syncDrupalDynamicPaths($site);
+    app(BunnyCdnService::class)->syncDrupalDynamicPaths($site);
 
     Http::assertSent(fn ($request): bool => $request->method() === 'POST'
         && $request->url() === 'https://api.bunny.net/pullzone/12345/edgerules/addOrUpdate'
@@ -392,7 +393,7 @@ test('bunny cdn sync gives new edge rules order indexes no other rule on the pul
         ]])
         : Http::response([], 204));
 
-    app(App\Services\BunnyCdnService::class)->syncDrupalDynamicPaths($site);
+    app(BunnyCdnService::class)->syncDrupalDynamicPaths($site);
 
     $sent = collect(Http::recorded())
         ->map(fn (array $pair) => $pair[0])
@@ -423,7 +424,7 @@ test('bunny cdn sync keeps an existing edge rule at its order index', function (
         ]])
         : Http::response([], 204));
 
-    app(App\Services\BunnyCdnService::class)->syncDrupalDynamicPaths($site);
+    app(BunnyCdnService::class)->syncDrupalDynamicPaths($site);
 
     Http::assertSent(fn ($request): bool => $request->method() === 'POST'
         && $request['Description'] === 'Lifna forwarded host'
@@ -449,7 +450,7 @@ test('bunny cdn sync bypasses the cache for any drupal session cookie', function
         ? Http::response(['DisableCookies' => false, 'EdgeRules' => []])
         : Http::response([], 204));
 
-    app(App\Services\BunnyCdnService::class)->syncDrupalDynamicPaths($site);
+    app(BunnyCdnService::class)->syncDrupalDynamicPaths($site);
 
     Http::assertSent(fn ($request): bool => $request->method() === 'POST'
         && $request->url() === 'https://api.bunny.net/pullzone/12345/edgerules/addOrUpdate'
@@ -483,7 +484,7 @@ test('bunny cdn sync leaves matching edge rules alone even when bunny echoes emp
         'bunny_cdn_hostname' => 'demo.b-cdn.net',
     ]);
 
-    $bunny = app(App\Services\BunnyCdnService::class);
+    $bunny = app(BunnyCdnService::class);
     $live = array_map(function (array $rule): array {
         $rule['Guid'] = 'guid-' . $rule['OrderIndex'];
         $rule['Triggers'][0]['Parameter1'] ??= '';
@@ -512,7 +513,7 @@ test('cdn cache defaults command adds missing edge rules to sites that already o
         'bunny_cdn_hostname' => 'demo.b-cdn.net',
         'bunny_cache_defaults_at' => now()->subDay(),
     ]);
-    $bunny = app(App\Services\BunnyCdnService::class);
+    $bunny = app(BunnyCdnService::class);
     $live = $bunny->cachingDefaults($site) + [
         'DisableCookies' => false,
         'EdgeRules' => [$bunny->drupalEdgeRules()['Lifna Drupal dynamic path cache bypass']],
@@ -544,7 +545,7 @@ test('applying cache defaults updates only the pull zone settings that differ', 
         'bunny_pull_zone_id' => 12345,
         'bunny_cdn_hostname' => 'demo.b-cdn.net',
     ]);
-    $bunny = app(App\Services\BunnyCdnService::class);
+    $bunny = app(BunnyCdnService::class);
     $live = array_merge($bunny->cachingDefaults($site), [
         'EnableSmartCache' => true,
         'IgnoreQueryStrings' => true,
@@ -581,7 +582,7 @@ test('drupal session cookie names cover every host the site answers on', functio
         'custom_domain' => 'www.example.com',
     ]);
 
-    $names = app(App\Services\BunnyCdnService::class)->drupalSessionCookieNames($site);
+    $names = app(BunnyCdnService::class)->drupalSessionCookieNames($site);
 
     foreach (['demo.lifna.io', 'demo.b-cdn.net', 'www.example.com'] as $host) {
         expect($names)->toContain('SSESS' . substr(hash('sha256', $host), 0, 32))
@@ -610,13 +611,13 @@ test('routine cdn sync leaves caching settings alone until the site opts in', fu
         return Http::response([], 204);
     });
 
-    app(App\Services\BunnyCdnService::class)->syncDrupalDynamicPaths($site);
+    app(BunnyCdnService::class)->syncDrupalDynamicPaths($site);
 
     Http::assertNotSent(fn ($request): bool => $request->url() === 'https://api.bunny.net/pullzone/12345'
         && $request->method() === 'POST');
 
     $site->update(['bunny_cache_defaults_at' => now()]);
-    app(App\Services\BunnyCdnService::class)->syncDrupalDynamicPaths($site->fresh());
+    app(BunnyCdnService::class)->syncDrupalDynamicPaths($site->fresh());
 
     Http::assertSent(fn ($request): bool => $request->url() === 'https://api.bunny.net/pullzone/12345'
         && $request->method() === 'POST'
@@ -713,7 +714,7 @@ test('cdn cache defaults command leaves sites that already match alone', functio
         'bunny_cache_defaults_at' => now()->subDay(),
     ]);
     Environment::factory()->for($site)->create(['type' => 'production', 'slug' => 'main', 'status' => 'active']);
-    $bunny = app(App\Services\BunnyCdnService::class);
+    $bunny = app(BunnyCdnService::class);
     $live = $bunny->cachingDefaults($site) + [
         'DisableCookies' => false,
         'EdgeRules' => array_values($bunny->drupalEdgeRules()),
@@ -910,7 +911,7 @@ test('bunny log parsing counts one visitor per ip and user agent and skips bots 
         '',
     ]);
 
-    expect(app(App\Services\BunnyCdnService::class)->countVisitorsInLog($log))
+    expect(app(BunnyCdnService::class)->countVisitorsInLog($log))
         ->toBe(['unique_visitors' => 3, 'page_views' => 4]);
 });
 
@@ -1027,4 +1028,25 @@ test('usage page shows cdn billing estimate for bunny sites', function (): void 
         ->assertSee('Bunny CDN includes 100 GB a month')
         ->assertSee('26 GB over at £0.05/GB')
         ->assertSee('billed automatically: £1.30 so far');
+});
+
+test('purging urls skips one that is on no pull zone and still purges the rest', function (): void {
+    config(['lifna.bunny.enabled' => true, 'lifna.bunny.api_key' => 'test-bunny-key', 'lifna.bunny.base_url' => 'https://api.bunny.net']);
+    $site = Site::factory()->create(['bunny_cdn_enabled' => true, 'bunny_pull_zone_id' => 12345]);
+    Http::fake(fn ($request) => str_contains((string) $request->url(), rawurlencode('origin.example'))
+        ? Http::response(['Message' => 'The requested Pull Zone was not found'], 404)
+        : Http::response([], 204));
+
+    app(BunnyCdnService::class)->purgeUrls($site, ['https://origin.example/user', 'https://www.example.com/user']);
+
+    Http::assertSent(fn ($request): bool => str_contains((string) $request->url(), rawurlencode('https://www.example.com/user')));
+});
+
+test('purging urls still fails on other bunny errors', function (): void {
+    config(['lifna.bunny.enabled' => true, 'lifna.bunny.api_key' => 'test-bunny-key', 'lifna.bunny.base_url' => 'https://api.bunny.net']);
+    $site = Site::factory()->create(['bunny_cdn_enabled' => true, 'bunny_pull_zone_id' => 12345]);
+    Http::fake(fn () => Http::response(['Message' => 'Unauthorized'], 401));
+
+    expect(fn () => app(BunnyCdnService::class)->purgeUrls($site, ['https://www.example.com/user']))
+        ->toThrow(RuntimeException::class, 'Unauthorized');
 });

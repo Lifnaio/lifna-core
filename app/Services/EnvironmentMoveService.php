@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Exceptions\MoveSupersededException;
 use App\Exceptions\ServerExecutionUnavailableException;
 use App\Jobs\MoveEnvironmentJob;
 use App\Models\Action;
@@ -44,6 +45,7 @@ class EnvironmentMoveService
         private readonly CdnPurgeService $cdn,
         private readonly PodDns $dns,
         private readonly ActionRecorder $recorder,
+        private readonly OperationHeartbeat $heartbeat,
     ) {}
 
     /**
@@ -193,9 +195,16 @@ class EnvironmentMoveService
     {
         $env->refresh();
         $site = $env->site instanceof Site ? $env->site : null;
-        $source = $env->server;
         $action ??= $this->recorder->start('move', $site, $env, null, "Move {$env->name} to {$target->name}");
         $action->update(['status' => 'running', 'started_at' => $action->started_at ?? now()]);
+
+        return $this->heartbeat->during($action, fn (): bool => $this->perform($env, $target, $action, $force));
+    }
+
+    private function perform(Environment $env, Server $target, Action $action, bool $force): bool
+    {
+        $site = $env->site instanceof Site ? $env->site : null;
+        $source = $env->server;
 
         $refusal = $this->refusal($env, $target, $force, $action);
         if ($refusal !== null || ! $site instanceof Site || ! $source instanceof Server) {
@@ -216,19 +225,23 @@ class EnvironmentMoveService
         $env->update(['status' => 'syncing', 'health_message' => "Moving to {$target->name}..."]);
 
         try {
-            $action->progress(5, "Checking the code {$env->name} runs on {$source->name}...");
+            $this->step($action, 5, "Checking the code {$env->name} runs on {$source->name}...");
             $commit = $this->runningCommit($env);
 
             $state['maintenance'] = $this->setMaintenance($env, true, $action);
             $this->remember($action, $state);
 
-            $action->progress(15, "Backing up {$env->name} on {$source->name}...");
-            $backup = $this->backups->createPreSyncBackup($site, $env);
+            $this->step($action, 15, "Backing up {$env->name} on {$source->name}...");
+            // The new server checks the archive's hash, decrypts and unpacks it before restoring, so the
+            // check here waits until visitors are back rather than holding the site in maintenance mode.
+            $backup = $this->backups->createPreSyncBackup($site, $env, verify: false);
             if ($backup->status !== 'complete') {
                 throw new RuntimeException('The backup failed: ' . ($backup->notes ?: 'unknown error'));
             }
             $backup->update(['notes' => "Taken before moving {$env->name} from {$source->name} to {$target->name}."]);
             $state['backup_id'] = $backup->id;
+        } catch (MoveSupersededException) {
+            return false;
         } catch (\Throwable $e) {
             $this->abandonBeforeSwitch($env, $source, $action, $state, $e->getMessage());
 
@@ -238,7 +251,7 @@ class EnvironmentMoveService
         try {
             $state['phase'] = 'switched';
             $this->remember($action, $state);
-            $action->progress(30, "Creating {$env->name} on {$target->name}...");
+            $this->step($action, 30, "Creating {$env->name} on {$target->name}...");
             $env->update(['server_id' => $target->id, 'server_path' => null]);
             $env->setRelation('server', $target);
             if (! $this->pods->createEnvironment($site, $env)) {
@@ -246,13 +259,13 @@ class EnvironmentMoveService
             }
             $env->update(['status' => 'syncing', 'health_message' => "Moving to {$target->name}..."]);
 
-            $action->progress(50, "Checking out {$commit} and running build commands...");
+            $this->step($action, 50, "Checking out {$commit} and running build commands...");
             $this->prepareCode($env, $commit, $action);
 
-            $action->progress(70, "Restoring the database and files from backup #{$backup->id}...");
+            $this->step($action, 70, "Restoring the database and files from backup #{$backup->id}...");
             $this->podBackups->restore($backup, $env);
 
-            $action->progress(85, 'Rebuilding caches and checking health...');
+            $this->step($action, 85, 'Rebuilding caches and checking health...');
             if ($state['maintenance']) {
                 $this->setMaintenance($env, false, $action);
             }
@@ -267,12 +280,18 @@ class EnvironmentMoveService
             if ($purge['attempted']) {
                 $action->appendLog($purge['message']);
             }
+        } catch (MoveSupersededException) {
+            return false;
         } catch (\Throwable $e) {
             $this->rollBack($env, $action, $state, $e->getMessage());
 
             return false;
         }
 
+        // The old copy is the only one left if this move was closed and rolled back meanwhile.
+        if (! $action->fresh()?->isRunning()) {
+            return false;
+        }
         $state['phase'] = 'cleanup';
         $this->remember($action, $state);
         $env->update([
@@ -281,14 +300,44 @@ class EnvironmentMoveService
             'health_message' => "Moved from {$source->name} to {$target->name}. Backup #{$backup->id} holds the data as it was before the move.",
         ]);
 
-        $action->progress(95, "Removing the old copy from {$source->name}...");
-        $warning = $this->removeCopy($env, $source, $host);
+        $action->appendLog("Checking backup #{$backup->id} can be read back from storage...");
+        $warning = $this->archiveFault($backup, $source);
+        if (! $action->fresh()?->isRunning()) {
+            return true;
+        }
+        if ($warning === null) {
+            $action->progress(95, "Removing the old copy from {$source->name}...");
+            $warning = $this->removeCopy($env, $source, $host);
+        }
         $state['phase'] = 'done';
         $this->remember($action, $state);
         Log::info('[POD] Environment moved', ['environment' => $env->id, 'from' => $source->slug, 'to' => $target->slug, 'backup' => $backup->id]);
         $action->succeed("Moved {$env->name} from {$source->name} to {$target->name}." . ($warning !== null ? ' ' . $warning : ''));
 
         return true;
+    }
+
+    /** Why the old copy has to stay: the backup the move was made from is the only other copy of the data as it was. */
+    private function archiveFault(Backup $backup, Server $source): ?string
+    {
+        try {
+            $this->backups->verifyBackupIntegrity($backup->refresh());
+
+            return null;
+        } catch (\Throwable $e) {
+            Log::error('[POD] Backup taken for a move failed its check', ['backup' => $backup->id, 'error' => $e->getMessage()]);
+
+            return "Backup #{$backup->id} did not pass its check, so the old copy on {$source->name} was kept. Take a new backup before removing it.";
+        }
+    }
+
+    /** A step of an attempt that was closed meanwhile must not run, and must not mark the action running again. */
+    private function step(Action $action, int $percent, string $message): void
+    {
+        if (! $action->fresh()?->isRunning()) {
+            throw new MoveSupersededException('The move was closed while this attempt was still running.');
+        }
+        $action->progress($percent, $message);
     }
 
     /** Called when the job dies without finishing, e.g. a worker timeout: puts things back the way the phase allows. */

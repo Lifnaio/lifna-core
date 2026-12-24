@@ -10,6 +10,7 @@ use App\Models\PilotTask;
 use App\Models\ShellSession;
 use App\Services\BackupService;
 use App\Services\DeploymentService;
+use App\Services\EnvironmentMoveService;
 use App\Services\OperationHeartbeat;
 use App\Services\PilotSecurityService;
 use App\Services\ShellSessionLifecycleService;
@@ -26,7 +27,7 @@ class SweepStaleActionsCommand extends Command
 
     protected $description = 'Mark stuck pending/running actions as failed and unblock their environments';
 
-    public function handle(ShellSessionLifecycleService $shellSessions, DeploymentService $deployments, BackupService $backups, PilotSecurityService $pilot): int
+    public function handle(ShellSessionLifecycleService $shellSessions, DeploymentService $deployments, BackupService $backups, PilotSecurityService $pilot, EnvironmentMoveService $moves): int
     {
         $minutes = (int) $this->option('minutes');
         $expiredShells = $shellSessions->expireUnconnected();
@@ -43,6 +44,16 @@ class SweepStaleActionsCommand extends Command
         }
 
         $staleHeartbeat = now()->subSeconds(OperationHeartbeat::STALE_AFTER_SECONDS);
+        foreach (Action::where('type', 'move')->where('status', 'running')->where('heartbeat_at', '<', $staleHeartbeat)->get() as $action) {
+            // Taken only while the heartbeat is still stale, so a worker that beat a moment ago keeps its move.
+            $claimed = Action::whereKey($action->id)->where('status', 'running')->where('heartbeat_at', '<', $staleHeartbeat)->update(['heartbeat_at' => null]);
+            $env = $action->environment;
+            if ($claimed === 1 && $env instanceof Environment) {
+                $moves->recover($env, $action, 'The move was interrupted, most likely because the Lifna worker running it stopped.');
+                $this->line("  recovered interrupted move #{$action->id}");
+            }
+        }
+
         // A backup away from a Pod has no heartbeat, so it gets the longer wait.
         $abandoned = Backup::where('status', 'running')
             ->where(fn ($query) => $query->where('heartbeat_at', '<', $staleHeartbeat)
