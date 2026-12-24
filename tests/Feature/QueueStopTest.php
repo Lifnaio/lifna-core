@@ -174,7 +174,7 @@ test('a security update waiting for its next check shows its site, and stopping 
 
     expect($task->fresh()->state)->toBe(PilotTaskState::Cancelled)
         ->and(app(QueueBacklog::class)->find($uuid))->toBeNull()
-        ->and(DB::table('jobs')->pluck('payload')->map(fn (string $payload) => json_decode($payload, true)['displayName'])->all())->toBe([DiscardPilotEnvironmentJob::class]);
+        ->and(DB::table('jobs')->pluck('payload')->map(fn (string $payload): mixed => json_decode($payload, true)['displayName'])->all())->toBe([DiscardPilotEnvironmentJob::class]);
 });
 
 test('stopping a pod job cancels it, except a pod’s own upgrade', function (): void {
