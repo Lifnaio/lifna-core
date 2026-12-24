@@ -952,7 +952,7 @@ class BunnyCdnService
             return $existing['OrderIndex'];
         }
 
-        $index = (int) ($rule['OrderIndex'] ?? 0);
+        $index = is_int($rule['OrderIndex'] ?? null) ? $rule['OrderIndex'] : 0;
         while (isset($taken[$index])) {
             $index++;
         }
