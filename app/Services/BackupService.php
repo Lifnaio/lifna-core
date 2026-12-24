@@ -528,23 +528,51 @@ class BackupService
     {
         $checksums = [];
         foreach (['db', 'files'] as $kind) {
-            $materialized = $this->materializeForRestore($backup, $kind);
-            try {
-                $result = $kind === 'db'
-                    ? $this->validateGzip($materialized['path'])
-                    : $this->validateTar($materialized['path']);
-                if (! $result) {
-                    throw new \RuntimeException("Backup {$kind} archive failed its isolated integrity test.");
-                }
-                $checksums[] = hash_file('sha256', $materialized['encrypted_path']);
-            } finally {
-                $this->releaseMaterializedArchive($materialized);
+            $inspector = new BackupArchiveInspector;
+            $checksums[] = $this->streamArchive($backup, $kind, $inspector->push(...));
+            if (! ($kind === 'db' ? $inspector->isGzip() : $inspector->isGzippedTar())) {
+                throw new \RuntimeException("Backup {$kind} archive failed its isolated integrity test.");
             }
         }
         $backup->update([
             'integrity_checksum' => hash('sha256', implode('', $checksums)),
             'verified_at' => now(),
         ]);
+    }
+
+    /**
+     * Hands over an archive's decrypted contents a chunk at a time, straight from where it is stored.
+     * Queue workers have little disk space, so an archive must not be copied there just to read it.
+     *
+     * @param  callable(string): mixed  $consumer
+     * @return string the SHA-256 of the archive as stored
+     */
+    public function streamArchive(Backup $backup, string $kind, callable $consumer): string
+    {
+        $path = $kind === 'db' ? $backup->db_path : $backup->files_path;
+        if (is_string($path) && is_file($path)) {
+            $input = fopen($path, 'rb');
+        } else {
+            $remote = $backup->offsite_paths[$kind] ?? null;
+            if ($remote === null || $remote === '' || ! $backup->storage_disk) {
+                throw new \RuntimeException("No {$kind} archive is available for backup #{$backup->id}.");
+            }
+            $input = Storage::disk($backup->storage_disk)->readStream($remote);
+        }
+        if (! is_resource($input)) {
+            throw new \RuntimeException("Could not read the {$kind} archive of backup #{$backup->id}.");
+        }
+
+        $hash = hash_init('sha256');
+        try {
+            app(BackupArchiveCryptor::class)->readEach($input, $consumer, static function (string $stored) use ($hash): void {
+                hash_update($hash, $stored);
+            });
+        } finally {
+            fclose($input);
+        }
+
+        return hash_final($hash);
     }
 
     /**
@@ -601,56 +629,6 @@ class BackupService
     {
         foreach ($archive['temporary_paths'] as $path) {
             @unlink($path);
-        }
-    }
-
-    private function validateGzip(string $path): bool
-    {
-        return $this->inflateGzip($path) !== null;
-    }
-
-    // PharData refuses the extensionless temp files restores are decrypted to, so
-    // check the gzip stream end-to-end and the ustar magic of the first header.
-    private function validateTar(string $path): bool
-    {
-        $header = $this->inflateGzip($path, 512);
-
-        return $header !== null && substr($header, 257, 5) === 'ustar';
-    }
-
-    /**
-     * Inflates the whole file so truncation and CRC errors are caught; gzopen()
-     * would silently pass through a file that isn't gzip at all.
-     *
-     * @return string|null the first $keepBytes of payload, or null if the stream is invalid
-     */
-    private function inflateGzip(string $path, int $keepBytes = 0): ?string
-    {
-        $handle = @fopen($path, 'rb');
-        $context = inflate_init(ZLIB_ENCODING_GZIP);
-        if (! is_resource($handle) || $context === false) {
-            return null;
-        }
-
-        $head = '';
-        try {
-            while (! feof($handle)) {
-                $chunk = fread($handle, 1024 * 1024);
-                if ($chunk === false) {
-                    return null;
-                }
-                $inflated = @inflate_add($context, $chunk);
-                if ($inflated === false) {
-                    return null;
-                }
-                if (strlen($head) < $keepBytes) {
-                    $head .= substr($inflated, 0, $keepBytes - strlen($head));
-                }
-            }
-
-            return inflate_get_status($context) === ZLIB_STREAM_END ? $head : null;
-        } finally {
-            fclose($handle);
         }
     }
 
