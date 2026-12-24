@@ -560,7 +560,7 @@ class BackupService
             if ($remote === null || $remote === '' || ! $backup->storage_disk) {
                 throw new \RuntimeException("No {$kind} archive is available for backup #{$backup->id}.");
             }
-            $input = Storage::disk($backup->storage_disk)->readStream($remote);
+            $input = StoredObjectStream::open($backup->storage_disk, $remote);
         }
         if (! is_resource($input)) {
             throw new \RuntimeException("Could not read the {$kind} archive of backup #{$backup->id}.");
@@ -596,7 +596,7 @@ class BackupService
             }
             $temporaryPaths[] = $path;
             try {
-                $stream = Storage::disk($backup->storage_disk)->readStream($remote);
+                $stream = StoredObjectStream::open($backup->storage_disk, $remote);
                 if (! is_resource($stream)) {
                     throw new \RuntimeException("Could not download {$kind} archive from offsite storage.");
                 }
