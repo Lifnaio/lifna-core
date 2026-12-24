@@ -41,7 +41,8 @@
             <x-lifna::alert tone="warning" class="mt-6"
                 title="{{ count($billed) === 1 ? $billed[0]['server']->name . ' is' : count($billed) . ' servers are' }} billed through Lifna">
                 Cancelling does not delete {{ count($billed) === 1 ? 'it' : 'them' }}, and you keep paying
-                {{ \App\Services\Billing\Money::full($lifnaServersPence) }} a month before VAT until you delete
+                {{ \App\Services\Billing\Money::full($lifnaServersPence) }} a
+                month{{ app(\App\Services\Billing\PlanCatalogue::class)->chargesVat() ? ' before VAT' : '' }} until you delete
                 {{ count($billed) === 1 ? 'it' : 'them' }}.</x-lifna::alert>
         @endif
         <p class="mt-4 text-sm text-fg-muted">Lifna does not delete your websites, backups or servers because a subscription ends.</p>

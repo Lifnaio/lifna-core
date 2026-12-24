@@ -17,6 +17,7 @@ class ServerInvoiceService
     public function __construct(
         private readonly ServerFeeCalculator $calculator,
         private readonly ExchangeRates $rates,
+        private readonly PlanCatalogue $plans,
     ) {}
 
     /** @return \Illuminate\Support\Collection<array-key, mixed> */
@@ -94,7 +95,7 @@ class ServerInvoiceService
         $billedElsewhere = $payers === null ? collect() : $this->linesInvoicedElsewhere($user, $start, $payers);
         // Euro costs are converted at the rate on the day the invoice is raised, the 1st of the next month.
         $rateDay = $end->addDay()->min(now()->toImmutable()->startOfDay());
-        $vatPercent = FeeTerms::number('vat_percent');
+        $vatPercent = $this->plans->chargesVat() ? FeeTerms::number('vat_percent') : 0.0;
         $defaultPartnerCost = (int) FeeTerms::number('cover_partner_cost_pence');
 
         $lines = [];

@@ -6,23 +6,23 @@
         'team' => 'lucide:users',
         default => 'lucide:user',
     };
-    $targetType = old('target_type', $prefill['target_type'] ?? 'customer');
+    $targetType = in_array($chosen = old('target_type', $prefill['target_type'] ?? 'customer'), ['customer', 'team'], true) ? $chosen : 'customer';
     $kind = old('kind', 'free');
     $duration = old('duration', 'forever');
 @endphp
 <x-app-layout title="Billing deals (Admin)">
-    <x-page-header title="Billing deals"
-        subtitle="Give a customer, a team or a single site a free plan or a discount on the Live plan. The most specific deal wins: a site's own deal beats its team's, which beats its owner's." />
+    <x-page-header title="Billing deals" subtitle="Give a customer or a team a free plan or a discount. It comes off their Lifna plan, not their servers." />
     @include('admin.partials.tabs', ['group' => 'billing'])
 
     <div class="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,24rem)_minmax(0,1fr)]">
-        <x-card title="Give a deal" subtitle="Replaces any deal the same customer, team or site already has.">
+        <x-card title="Give a deal"
+            subtitle="Replaces any deal the same customer or team already has, and the launch price if they are still on it. A small discount can cost them more than the launch price does.">
             <form method="POST" action="{{ route('admin.billing-deals.store') }}" class="space-y-4" data-deal-form>
                 @csrf
                 <fieldset class="min-w-0">
                     <legend class="text-sm font-medium text-fg-muted">Who gets it</legend>
-                    <div class="mt-2 grid grid-cols-3 gap-2">
-                        @foreach (['customer' => ['lucide:user', 'Customer'], 'team' => ['lucide:users', 'Team'], 'site' => ['lucide:globe', 'Site']] as $value => [$icon, $label])
+                    <div class="mt-2 grid grid-cols-2 gap-2">
+                        @foreach (['customer' => ['lucide:user', 'Customer'], 'team' => ['lucide:users', 'Team']] as $value => [$icon, $label])
                             <label
                                 class="flex cursor-pointer items-center justify-center gap-1.5 rounded-control border border-line px-3 py-2 text-sm font-medium text-fg-muted hover:border-line-control has-[:checked]:border-accent has-[:checked]:bg-accent-soft has-[:checked]:text-accent-fg">
                                 <input type="radio" name="target_type" value="{{ $value }}" @checked($targetType === $value) data-deal-type
@@ -36,7 +36,6 @@
                     <x-label for="deal-target">
                         <span data-deal-field="customer">Customer email</span>
                         <span data-deal-field="team">Team slug</span>
-                        <span data-deal-field="site">Site slug</span>
                     </x-label>
                     <x-input id="deal-target" name="target" :value="old('target', $prefill['target'] ?? '')" required autocomplete="off" list="deal-{{ $targetType }}s" data-deal-target
                         :invalid="$errors->has('target')" />
@@ -48,11 +47,6 @@
                     </datalist>
                     <datalist id="deal-teams">
                         @foreach ($teams as $slug)
-                            <option value="{{ $slug }}"></option>
-                        @endforeach
-                    </datalist>
-                    <datalist id="deal-sites">
-                        @foreach ($sites as $slug)
                             <option value="{{ $slug }}"></option>
                         @endforeach
                     </datalist>
@@ -69,10 +63,11 @@
                             </label>
                         @endforeach
                     </div>
-                    <p class="mt-2 text-xs text-fg-muted" data-deal-field="free">No Live plan charge and no add-on or overage charges for the sites it covers.
+                    <p class="mt-2 text-xs text-fg-muted" data-deal-field="free">No charge for the plan. A customer still on the older per-site
+                        plan pays nothing for any of their sites, add-ons or overage.
                     </p>
                     <div class="mt-2" data-deal-field="percent">
-                        <x-label for="deal-percent">Percent off each site's Live plan</x-label>
+                        <x-label for="deal-percent">Percent off the plan each month</x-label>
                         <div class="relative">
                             <x-input id="deal-percent" name="percent_off" type="number" step="0.01" min="0.01" max="99.99" :value="old('percent_off')"
                                 class="pr-8" :invalid="$errors->has('percent_off')" />
@@ -81,7 +76,7 @@
                         <x-field-error :messages="$errors->get('percent_off')" />
                     </div>
                     <div class="mt-2" data-deal-field="fixed">
-                        <x-label for="deal-amount">Amount off each site, per month</x-label>
+                        <x-label for="deal-amount">Amount off each month</x-label>
                         <div class="relative">
                             <span class="pointer-events-none absolute inset-y-0 left-3 flex items-center text-sm text-fg-subtle">£</span>
                             <x-input id="deal-amount" name="amount_off" type="number" step="0.01" min="0.01" :value="old('amount_off')" class="pl-7"
@@ -147,7 +142,9 @@
                                                 <iconify-icon icon="{{ $targetIcon($deal) }}" class="text-fg-subtle"></iconify-icon>
                                                 {{ $deal->targetName() }}
                                             </p>
-                                            <p class="mt-0.5 text-xs capitalize text-fg-muted">{{ $deal->targetType() }}</p>
+                                            <p class="mt-0.5 text-xs text-fg-muted">
+                                                {{ $deal->targetType() === 'site' ? 'One site only, from before discounts belonged to accounts. Moving it covers all of the account’s sites.' : ucfirst($deal->targetType()) }}
+                                            </p>
                                         </td>
                                         <td class="px-5 py-3">
                                             <x-badge :tone="$kindTone($deal)">{{ $deal->label() }}</x-badge>
@@ -159,6 +156,13 @@
                                             <p>{{ $deal->created_at->format('j M Y') }}</p>
                                         </td>
                                         <td class="whitespace-nowrap px-5 py-3 text-right">
+                                            @if ($deal->targetType() === 'site')
+                                                <form method="POST" action="{{ route('admin.billing-deals.move', $deal) }}" class="mb-2">
+                                                    @csrf
+                                                    <x-button size="sm" icon="lucide:arrow-right-left">Move to its
+                                                        {{ $deal->dealable?->team_id ? 'team' : 'customer' }}</x-button>
+                                                </form>
+                                            @endif
                                             <form method="POST" action="{{ route('admin.billing-deals.end', $deal) }}">
                                                 @csrf
                                                 <x-button size="sm" variant="secondary" icon="lucide:circle-stop">End now</x-button>

@@ -16,7 +16,7 @@
                     <h2 id="card-h" class="text-sm font-semibold text-fg">
                         {{ $card ? ucfirst($workspace->pm_type ?? 'Card') . ' ending ' . $card : 'No card yet' }}</h2>
                     <p class="text-sm text-fg-muted">
-                        {{ $workspace->stripe_id ? 'Your card, company name, address and VAT number are kept by Stripe.' : 'You add a card and billing details when you choose a plan.' }}
+                        {{ $workspace->stripe_id ? 'Your card, company name, address and tax number are kept by Stripe.' : 'You add a card and billing details when you choose a plan.' }}
                     </p>
                 </div>
                 @if ($workspace->stripe_id)
@@ -41,7 +41,8 @@
                                 <th scope="col" class="px-4 py-2.5 font-medium">For</th>
                                 <th scope="col" class="px-4 py-2.5 font-medium">Date</th>
                                 <th scope="col" class="px-4 py-2.5 font-medium">Status</th>
-                                <th scope="col" class="px-4 py-2.5 text-right font-medium">Total with VAT</th>
+                                <th scope="col" class="px-4 py-2.5 text-right font-medium">
+                                    {{ app(\App\Services\Billing\PlanCatalogue::class)->chargesVat() ? 'Total with VAT' : 'Total' }}</th>
                                 <th scope="col" class="px-4 py-2.5"><span class="sr-only">Open</span></th>
                             </tr>
                         </thead>
@@ -53,7 +54,8 @@
                                     <td data-label="Date" class="px-4 py-3 text-fg-muted">{{ $invoice->date->format('j M Y') }}</td>
                                     <td data-label="Status" class="px-4 py-3"><x-lifna::badge
                                             :tone="$tones[$invoice->status] ?? 'neutral'">{{ $invoice->status === 'open' ? 'Unpaid' : ucfirst($invoice->status) }}</x-lifna::badge></td>
-                                    <td data-label="Total with VAT" class="px-4 py-3 font-mono text-xs sm:text-right">
+                                    <td data-label="{{ app(\App\Services\Billing\PlanCatalogue::class)->chargesVat() ? 'Total with VAT' : 'Total' }}"
+                                        class="px-4 py-3 font-mono text-xs sm:text-right">
                                         {{ $invoice->currency === 'GBP' ? Money::full($invoice->totalPence) : number_format($invoice->totalPence / 100, 2) . ' ' . $invoice->currency }}
                                     </td>
                                     <td class="px-4 py-3 sm:text-right">

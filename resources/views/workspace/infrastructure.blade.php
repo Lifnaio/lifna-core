@@ -70,7 +70,8 @@
             @enderror
             <p class="text-sm text-fg-muted">Servers billed through Lifna are charged at the provider’s
                 price{{ config('lifna.plans.management_fee') ? ' plus a management fee' : ', with no fee added' }}.
-                Prices in another currency are converted on the day of the invoice, so this is an estimate before VAT. A cost you enter for your own server is
+                Prices in another currency are converted on the day of the invoice, so this is an
+                estimate{{ app(\App\Services\Billing\PlanCatalogue::class)->chargesVat() ? ' before VAT' : '' }}. A cost you enter for your own server is
                 only for your totals.</p>
         @endif
     </div>

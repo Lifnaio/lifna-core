@@ -106,12 +106,24 @@ test('setup suggests what the calculator recommended and moves on as each step i
     $this->get(route('workspace.setup', ['servers' => 3, 'provider' => 'manual', 'plan' => '<script>']))->assertOk()->assertSee('Professional');
     expect(session('setup_preferences'))->toBe(['servers' => 3, 'provider' => 'manual']);
 
+    config()->set('lifna.plans.trial.card_required', false);
     $this->post(route('workspace.subscription.trial'))->assertRedirect(route('workspace.setup'));
     expect(app(WorkspaceBilling::class)->state($this->workspace))->toBe(State::Trial);
     $this->get(route('workspace.setup'))->assertOk()->assertSee('server');
 
     app(PodEnrolmentService::class)->register('one', userId: $this->owner->id, workspaceId: $this->workspace->id);
     $this->get(route('workspace.setup'))->assertRedirect(route('sites.create'));
+});
+
+test('the trial says the plan is free, a card is taken and the server is charged', function (): void {
+    config()->set('lifna.plans.trial', ['days' => 14, 'card_required' => true]);
+    openTeam($this->owner, $this->team);
+    foreach ([route('workspace.setup'), route('workspace.subscription')] as $page) {
+        $this->get($page)->assertOk()->assertSee('Try Starter free')->assertSee('data-trial-terms', false)->assertDontSee('No card needed');
+    }
+    $this->post(route('workspace.subscription.trial'))->assertRedirect('https://checkout.stripe.com/test');
+    expect($this->gateway->calls)->toBe(['checkout:starter:14:launch3']);
+    $this->get(route('pricing'))->assertSee('What does the free trial cover?');
 });
 
 test('a full workspace is told why it cannot add a server, and how to', function (): void {
@@ -170,4 +182,38 @@ test('the simulated payment pages exist only on a demo', function (): void {
     openTeam($this->owner, $this->team);
     $this->get(URL::signedRoute('demo.checkout', [$this->workspace, 'starter']))->assertNotFound();
     $this->get(URL::signedRoute('demo.portal', $this->workspace))->assertNotFound();
+});
+
+test('nothing mentions VAT while Lifna is not registered for it', function (): void {
+    config()->set('lifna.plans.tax_mode', 'none');
+    $this->get(route('pricing'))->assertOk()->assertDontSee('VAT');
+    openTeam($this->owner, $this->team);
+    $this->get(route('workspace.setup'))->assertOk()->assertDontSee('VAT');
+    startPlan($this->workspace, 'starter');
+    foreach (['workspace.overview', 'workspace.subscription', 'workspace.infrastructure'] as $page) {
+        $this->get(route($page))->assertOk()->assertDontSee('VAT');
+    }
+    $this->get(route('workspace.subscription.change', 'professional'))->assertOk()->assertDontSee('VAT');
+});
+
+test('the launch price is shown with the full price that follows it', function (): void {
+    $this->get(route('pricing'))->assertOk()
+        ->assertSeeInOrder(['£10', 'then £15 a month', '£25', 'then £35 a month', '£50', 'then £75 a month'])
+        ->assertSee('The launch price is for new customers')
+        ->assertDontSee('was £');
+    openTeam($this->owner, $this->team);
+    $this->get(route('workspace.setup'))->assertOk()->assertSee('For your first 3 months, then')->assertSee('£15 a month');
+
+    config()->set('lifna.plans.launch.months', 0);
+    $this->get(route('pricing'))->assertOk()->assertDontSee('data-launch-price', false);
+    $this->get(route('workspace.setup'))->assertOk()->assertDontSee('data-launch-price', false);
+});
+
+test('moving up during the launch price says when the full price starts', function (): void {
+    $this->travelTo('2027-01-04 10:00');
+    $this->workspace->update(['stripe_id' => 'cus_ws']);
+    app(WorkspaceSubscriptions::class)->sync(app(SubscriptionGateway::class)->put('sub_1', ['priceId' => 'price_starter', 'pricePence' => 1500, 'launchMonths' => 3, 'periodEndsAt' => now()->addMonth()]));
+    openTeam($this->owner, $this->team);
+
+    $this->get(route('workspace.subscription.change', 'professional'))->assertOk()->assertSee('£25.00')->assertSee('then £35.00 from 4 Apr 2027');
 });

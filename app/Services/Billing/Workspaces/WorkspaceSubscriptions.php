@@ -6,23 +6,32 @@ namespace App\Services\Billing\Workspaces;
 
 use App\Enums\TeamRole;
 use App\Exceptions\WorkspaceBillingException;
+use App\Models\BillingDeal;
 use App\Models\User;
 use App\Models\Workspace;
 use App\Models\WorkspaceBillingEvent;
 use App\Models\WorkspaceSubscription;
 use App\Services\Billing\Plan;
 use App\Services\Billing\PlanCatalogue;
+use App\Services\Billing\StripeCoupons;
+use App\Services\BillingDealResolver;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
 /** Starting, changing and ending a workspace's plan. Plans and prices always come from the catalogue, never the request. */
 class WorkspaceSubscriptions
 {
+    /** Kept where the coupon's id goes, because the launch price is one coupon for each plan. */
+    private const string LAUNCH = 'lifna_launch';
+
     public function __construct(
         private readonly PlanCatalogue $plans,
         private readonly SubscriptionGateway $gateway,
         private readonly WorkspaceBilling $billing,
+        private readonly BillingDealResolver $deals,
     ) {}
 
     /** Why this workspace can't start a trial, or null when it can. */
@@ -36,6 +45,27 @@ class WorkspaceSubscriptions
             DB::table('workspace_trials')->where('email_hash', $this->emailHash($by))->orWhere('workspace_id', $workspace->id)->exists() => 'You have already had a trial.',
             default => null,
         };
+    }
+
+    /**
+     * How many payments at the launch price this workspace would get, or 0. It is for new customers: whoever has had a
+     * paid plan in any workspace they own, agreed a price, or has a discount of their own pays the usual price.
+     */
+    public function launchMonths(Workspace $workspace): int
+    {
+        if ($workspace->moving_user_id !== null || $workspace->plan_starts_at !== null || $workspace->approved_price_pence !== null
+            || $workspace->approved_stripe_price_id !== null || $this->deals->forWorkspace($workspace) instanceof BillingDeal) {
+            return 0;
+        }
+        $owner = $this->owner($workspace);
+        $hadPlan = WorkspaceSubscription::query()->whereNotNull('stripe_subscription_id')->whereNotIn('status', ['incomplete', 'incomplete_expired'])
+            ->where(fn (Builder $query) => $query->where('workspace_id', $workspace->id)
+                ->when($owner instanceof User, fn (Builder $query) => $query->orWhereHas('workspace', fn (Builder $workspaces) => $workspaces
+                    ->where('user_id', $owner?->id)
+                    ->orWhereHas('team.members', fn (Builder $members) => $members->whereKey($owner?->id)->where('role', TeamRole::Owner->value)))))
+            ->exists();
+
+        return $hadPlan ? 0 : $this->plans->launchMonths();
     }
 
     /** Starts a trial with no card. It ends by itself and nothing is charged. */
@@ -80,7 +110,7 @@ class WorkspaceSubscriptions
             $trialDays = (int) ceil(now()->diffInDays($workspace->plan_starts_at));
         }
 
-        return $this->gateway->checkoutUrl($workspace, $plan, $by, $trialDays, $successUrl, $cancelUrl);
+        return $this->gateway->checkoutUrl($workspace, $plan, $by, $trialDays, $successUrl, $cancelUrl, $plan->launchPence === null ? 0 : $this->launchMonths($workspace));
     }
 
     /** What moving up would cost today, or null for a move down, which costs nothing until renewal. */
@@ -170,7 +200,7 @@ class WorkspaceSubscriptions
             $subscription ??= new WorkspaceSubscription(['workspace_id' => $workspace->id, 'stripe_subscription_id' => $state->id]);
 
             // Stripe already has the next price while a move down waits for renewal; the customer keeps what they paid for.
-            $waiting = $subscription->next_plan_at?->isFuture() === true && ! $state->endedAt instanceof \Illuminate\Support\Carbon;
+            $waiting = $subscription->next_plan_at?->isFuture() === true && ! $state->endedAt instanceof Carbon;
             if (! $waiting) {
                 $this->applyPlan($workspace, $subscription, $state);
             }
@@ -180,16 +210,23 @@ class WorkspaceSubscriptions
                 'status' => $state->status,
                 'trial_ends_at' => $state->trialEndsAt,
                 'current_period_ends_at' => $state->periodEndsAt,
-                'cancels_at' => $state->endedAt instanceof \Illuminate\Support\Carbon ? null : $state->cancelsAt,
+                'cancels_at' => $state->endedAt instanceof Carbon ? null : $state->cancelsAt,
                 'ended_at' => $state->endedAt,
                 'past_due_since' => $overdue ? ($subscription->past_due_since ?? now()) : null,
-            ])->save();
+            ]);
+            if ($isNew && $state->launchMonths > 0) {
+                $subscription->launch_ends_at = ($state->trialEndsAt ?? now())->copy()->addMonthsNoOverflow($state->launchMonths);
+            }
+            $subscription->save();
 
             if ($isNew) {
+                if ($state->status === 'trialing' && $workspace->moving_user_id === null) {
+                    $this->claimTrial($workspace, $this->owner($workspace));
+                }
                 $this->closeTrial($workspace);
                 $others = $workspace->subscriptions()->whereKeyNot($subscription->id)->whereNotNull('stripe_subscription_id')
                     ->whereNull('ended_at')->whereNotIn('status', ['incomplete', 'incomplete_expired'])->pluck('stripe_subscription_id');
-                if ($others->isNotEmpty() && ! $state->endedAt instanceof \Illuminate\Support\Carbon) {
+                if ($others->isNotEmpty() && ! $state->endedAt instanceof Carbon) {
                     // Never cancelled here: a person has to look at which one the customer meant.
                     Log::critical('Workspace has two running subscriptions', ['workspace' => $workspace->id, 'new' => $state->id, 'others' => $others->all()]);
                     $this->record($workspace, 'needs_attention', 'Has two running subscriptions in Stripe', null, "duplicate:{$state->id}");
@@ -207,8 +244,54 @@ class WorkspaceSubscriptions
         if ($workspace->moving_user_id !== null && in_array($subscription->status, ['active', 'trialing'], true) && ! $subscription->hasEnded()) {
             app(OlderPlanMove::class)->finish($workspace);
         }
+        // Checkout already carried the discount there was when it opened, which may have ended since.
+        $this->syncDiscount($workspace, $subscription->wasRecentlyCreated && $this->deals->dealsOn($workspace)->exists());
 
         return $subscription;
+    }
+
+    /**
+     * Makes the running subscription carry the discount the account has now. A failure is reported and tried again on
+     * the next sync, so it never stops the change that led here.
+     */
+    public function syncDiscount(Workspace $workspace, bool $force = false): void
+    {
+        $subscription = $workspace->subscription();
+        if (! $subscription instanceof WorkspaceSubscription || ! $subscription->isPaid() || $subscription->hasEnded()) {
+            return;
+        }
+        $deal = $this->deals->forWorkspace($workspace);
+        if (! $deal instanceof BillingDeal && $subscription->launch_ends_at !== null) {
+            $this->syncLaunchPrices($subscription, $subscription->launch_ends_at);
+
+            return;
+        }
+        if (! $force && $subscription->stripe_coupon_id === ($deal instanceof BillingDeal ? StripeCoupons::idFor($deal) : null)) {
+            return;
+        }
+        try {
+            // One discount at a time: the account's own takes the place of the launch price.
+            $subscription->update(['stripe_coupon_id' => $this->gateway->applyDiscount($subscription, $deal), 'launch_ends_at' => null]);
+        } catch (\Throwable $e) {
+            report($e);
+        }
+    }
+
+    private function syncLaunchPrices(WorkspaceSubscription $subscription, Carbon $endsAt): void
+    {
+        if ($subscription->stripe_coupon_id === self::LAUNCH) {
+            return;
+        }
+        // The day off leaves out the payment made on the end date itself, which is the first at the full price.
+        $payments = (int) floor(now()->diffInMonths($endsAt->copy()->subDay()));
+        try {
+            if ($payments > 0) {
+                $this->gateway->applyLaunchPrices($subscription, $payments);
+            }
+            $subscription->update(['stripe_coupon_id' => self::LAUNCH]);
+        } catch (\Throwable $e) {
+            report($e);
+        }
     }
 
     /** Adds a line to the history. Returns false when this reference is already there. */
@@ -303,9 +386,18 @@ class WorkspaceSubscriptions
         }
     }
 
-    private function claimTrial(Workspace $workspace, User $by): void
+    private function owner(Workspace $workspace): ?User
     {
-        DB::table('workspace_trials')->insert(['email_hash' => $this->emailHash($by), 'workspace_id' => $workspace->id, 'created_at' => now()]);
+        return $workspace->billingContacts()->first(fn (User $user): bool => $workspace->roleOf($user) === TeamRole::Owner);
+    }
+
+    private function claimTrial(Workspace $workspace, ?User $by): void
+    {
+        if (! $by instanceof User) {
+            return;
+        }
+        // Stripe reports the same trial more than once, and a checkout opened before the first trial can still finish.
+        DB::table('workspace_trials')->insertOrIgnore(['email_hash' => $this->emailHash($by), 'workspace_id' => $workspace->id, 'created_at' => now()]);
     }
 
     /** Ignores +labels, so one mailbox gets one trial. */

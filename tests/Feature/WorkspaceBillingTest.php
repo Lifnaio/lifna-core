@@ -6,6 +6,7 @@ use App\Enums\TeamRole;
 use App\Enums\WorkspaceBillingState as State;
 use App\Exceptions\WorkspaceBillingException;
 use App\Models\Agency;
+use App\Models\BillingDeal;
 use App\Models\Environment;
 use App\Models\Server;
 use App\Models\Site;
@@ -13,13 +14,17 @@ use App\Models\Team;
 use App\Models\User;
 use App\Models\Workspace;
 use App\Models\WorkspaceSubscription;
+use App\Notifications\ServerOrderedNotification;
 use App\Notifications\WorkspaceBillingNotification;
 use App\Services\Billing\PlanCatalogue;
 use App\Services\Billing\Workspaces\SubscriptionGateway;
 use App\Services\Billing\Workspaces\WorkspaceBilling;
 use App\Services\Billing\Workspaces\WorkspaceSubscriptions;
+use App\Services\BillingDealService;
 use App\Services\DeploymentService;
 use App\Services\EnvironmentService;
+use App\Services\Infrastructure\PodHostService;
+use App\Services\Infrastructure\ServerOrderService;
 use App\Services\PodEnrolmentService;
 use App\Services\TeamService;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -147,7 +152,7 @@ test('a price or allowance changed later leaves a running plan as it was sold', 
     config()->set('lifna.plans.tiers.professional.previous_stripe_price_ids', 'price_professional');
     app(WorkspaceSubscriptions::class)->sync($this->gateway->retrieve('sub_1'));
 
-    expect($subscription->refresh()->only('price_pence', 'servers', 'plan_key'))->toBe(['price_pence' => 2500, 'servers' => 5, 'plan_key' => 'professional']);
+    expect($subscription->refresh()->only('price_pence', 'servers', 'plan_key'))->toBe(['price_pence' => 3500, 'servers' => 5, 'plan_key' => 'professional']);
 });
 
 test('people still on the per-site plan are not limited or asked to choose', function (): void {
@@ -427,4 +432,202 @@ test('a team with a running plan or servers can\'t be deleted', function (): voi
 
     expect(fn () => app(TeamService::class)->delete($team, $this->user))->toThrow(InvalidArgumentException::class, 'Cancel the team');
     expect(Team::whereKey($team->id)->exists())->toBeTrue();
+});
+
+function giveAccountDeal(User|Team $account, array $terms): BillingDeal
+{
+    return app(BillingDealService::class)->give($account, $terms + ['reason' => 'Test deal'], User::factory()->create(['account_type' => 'admin']));
+}
+
+function orderedServer(User $user, int $pence): Server
+{
+    return Server::factory()->create([
+        'name' => 'server-1', 'user_id' => $user->id, 'workspace_id' => Workspace::forUser($user)->id, 'status' => 'pending', 'provider' => 'hetzner', 'ordered_at' => now(),
+        'provider_server_type' => 'cx33', 'provider_location' => 'fsn1', 'monthly_price_pence' => $pence,
+    ]);
+}
+
+test('a customer\'s discount goes on their plan, shows in the price and comes off when it ends', function (): void {
+    $subscription = subscribe($this->workspace);
+    $deal = giveAccountDeal($this->user, ['kind' => 'percent', 'percent_off' => 20]);
+
+    expect($this->gateway->calls)->toBe(['discount:lifna_percent_20'])
+        ->and($subscription->refresh()->stripe_coupon_id)->toBe('lifna_percent_20');
+    $this->actingAs($this->user)->get(route('workspace.overview'))->assertOk()->assertSee('£28.00')->assertSee('20% off');
+
+    app(BillingDealService::class)->end($deal, null);
+    expect($this->gateway->calls)->toBe(['discount:lifna_percent_20', 'discount:none'])
+        ->and($subscription->refresh()->stripe_coupon_id)->toBeNull();
+});
+
+test('a team\'s discount goes on the team\'s plan and not on its owner\'s', function (): void {
+    $team = app(TeamService::class)->create($this->user, 'Studio');
+    $workspace = Workspace::forTeam($team);
+    $subscription = subscribe($workspace, id: 'sub_team');
+    giveAccountDeal($team, ['kind' => 'free']);
+
+    expect($subscription->refresh()->stripe_coupon_id)->toBe('lifna_percent_100')
+        ->and(app(App\Services\BillingDealResolver::class)->forWorkspace($this->workspace))->toBeNull();
+});
+
+test('a discount Stripe refused is tried again on the next update', function (): void {
+    $subscription = subscribe($this->workspace);
+    $this->gateway->failure = new RuntimeException('Stripe is down');
+    giveAccountDeal($this->user, ['kind' => 'fixed', 'amount_off_pence' => 500]);
+    expect($subscription->refresh()->stripe_coupon_id)->toBeNull();
+
+    $this->gateway->failure = null;
+    app(WorkspaceSubscriptions::class)->sync($this->gateway->retrieve('sub_1'));
+    expect($subscription->refresh()->stripe_coupon_id)->toBe('lifna_discount_500_gbp');
+});
+
+test('giving a customer on a workspace plan a discount leaves how their sites are billed alone', function (): void {
+    subscribe($this->workspace);
+    $site = Site::factory()->for($this->user)->create(['billing_status' => 'server']);
+    giveAccountDeal($this->user, ['kind' => 'free']);
+
+    expect($site->refresh()->billing_status)->toBe('server')
+        ->and(app(WorkspaceBilling::class)->state($this->workspace))->toBe(State::Active);
+});
+
+test('an order waits for an admin, who is emailed, until a limit is set and the plan is paid', function (int $limit, string $status, int $pence, bool $created): void {
+    Notification::fake();
+    $admin = User::factory()->create(['account_type' => 'admin'])->assignRole(Spatie\Permission\Models\Role::findOrCreate('admin', 'web'));
+    config()->set('lifna.dedicated.auto_create_limit_pence', $limit);
+    subscribe($this->workspace, state: ['status' => $status]);
+    $server = orderedServer($this->user, $pence);
+    $hosts = $this->mock(PodHostService::class);
+    $created ? $hosts->shouldReceive('approve')->once()->with($server) : $hosts->shouldNotReceive('approve');
+
+    expect(app(ServerOrderService::class)->placed($server, $this->workspace))->toBe($created);
+    Notification::assertSentTo($admin, ServerOrderedNotification::class, fn (ServerOrderedNotification $sent): bool => ($sent->waitsBecause === null) === $created
+        && str_contains((string) $sent->toMail($admin)->subject, $created ? 'Creating a server' : 'Confirm a server order'));
+})->with([
+    'no limit set' => [0, 'active', 2000, false],
+    'paid and within the limit' => [10000, 'active', 2000, true],
+    'on a trial with a card' => [10000, 'trialing', 2000, true],
+    'payment failed' => [10000, 'past_due', 2000, false],
+    'over the limit' => [10000, 'active', 10001, false],
+]);
+
+test('an order that could not be created automatically is left for an admin', function (): void {
+    Notification::fake();
+    $admin = User::factory()->create(['account_type' => 'admin'])->assignRole(Spatie\Permission\Models\Role::findOrCreate('admin', 'web'));
+    config()->set('lifna.dedicated.auto_create_limit_pence', 10000);
+    subscribe($this->workspace);
+    $server = orderedServer($this->user, 2000);
+    $this->mock(PodHostService::class)->shouldReceive('approve')->andThrow(new RuntimeException('Sold out in fsn1'));
+
+    expect(app(ServerOrderService::class)->placed($server, $this->workspace))->toBeFalse();
+    Notification::assertSentTo($admin, ServerOrderedNotification::class, fn (ServerOrderedNotification $sent): bool => str_contains((string) $sent->waitsBecause, 'Sold out in fsn1'));
+});
+
+test('a trial with a card goes through checkout on any plan, and happens once', function (): void {
+    config()->set('lifna.plans.trial.card_required', true);
+    $service = app(WorkspaceSubscriptions::class);
+    $professional = app(PlanCatalogue::class)->find('professional');
+    $service->checkout($this->workspace, $professional, $this->user, '/a', '/b');
+    expect($this->gateway->calls)->toBe(['checkout:professional:14:launch3']);
+
+    subscribe($this->workspace, state: ['status' => 'trialing', 'trialEndsAt' => now()->addDays(14)]);
+    app(WorkspaceSubscriptions::class)->sync($this->gateway->retrieve('sub_1'));
+    $again = Workspace::forTeam(app(TeamService::class)->create($this->user, 'Second'));
+
+    expect(app(WorkspaceBilling::class)->state($this->workspace))->toBe(State::Trial)
+        ->and($service->trialRefusal($again, $this->user))->toContain('already had a trial');
+    $service->checkout($again, $professional, $this->user, '/a', '/b');
+    expect($this->gateway->calls)->toContain('checkout:professional:0');
+});
+
+test('a team\'s trial with a card counts as its owner\'s', function (): void {
+    config()->set('lifna.plans.trial.card_required', true);
+    $workspace = Workspace::forTeam(app(TeamService::class)->create($this->user, 'Studio'));
+    subscribe($workspace, state: ['status' => 'trialing', 'trialEndsAt' => now()->addDays(14)]);
+
+    expect(app(WorkspaceSubscriptions::class)->trialRefusal($this->workspace, $this->user))->toContain('already had a trial');
+});
+
+test('an order on a trial without a card always waits for an admin', function (): void {
+    config()->set('lifna.dedicated.auto_create_limit_pence', 10000);
+    app(WorkspaceSubscriptions::class)->startTrial($this->workspace, app(PlanCatalogue::class)->find('starter'), $this->user);
+
+    expect(app(ServerOrderService::class)->waitsBecause(orderedServer($this->user, 2000), $this->workspace))->toContain('card on file');
+});
+
+test('a failed payment for servers is emailed and leaves the plan alone', function (): void {
+    Notification::fake();
+    subscribe($this->workspace, state: ['status' => 'trialing', 'trialEndsAt' => now()->addDays(14)]);
+    $invoice = ['id' => 'in_1', 'customer' => 'cus_ws', 'subscription' => null, 'metadata' => ['lifna_server_invoice_id' => '7']];
+    stripeEvent('invoice.payment_failed', $invoice)->assertOk();
+    stripeEvent('invoice.payment_failed', $invoice)->assertOk();
+
+    Notification::assertSentToTimes($this->user, WorkspaceBillingNotification::class, 1);
+    expect(app(WorkspaceBilling::class)->state($this->workspace))->toBe(State::Trial);
+});
+
+test('a new customer gets the launch price at checkout, and nobody else does', function (): void {
+    config()->set('lifna.plans.trial', ['days' => 14, 'card_required' => true]);
+    $checkout = fn (Workspace $workspace): string => app(WorkspaceSubscriptions::class)->checkout($workspace, app(PlanCatalogue::class)->find('starter'), $this->user, 'https://a', 'https://b');
+
+    $checkout($this->workspace);
+    expect($this->gateway->calls)->toBe(['checkout:starter:14:launch3']);
+
+    subscribe($this->workspace, 'starter', ['status' => 'canceled', 'endedAt' => now()]);
+    $team = app(TeamService::class)->create($this->user, 'Second team');
+    $this->gateway->calls = [];
+    $checkout($this->workspace);
+    $checkout(Workspace::forTeam($team));
+    expect($this->gateway->calls)->toHaveCount(2)->each->not->toContain('launch');
+});
+
+test('an account with its own discount does not get the launch price as well', function (): void {
+    giveAccountDeal($this->user, ['kind' => 'percent', 'percent_off' => 20]);
+
+    expect(app(WorkspaceSubscriptions::class)->launchMonths($this->workspace))->toBe(0);
+});
+
+test('the launch price covers three payments after the trial and says what comes next', function (): void {
+    $this->travelTo('2027-01-04 10:00');
+    $trialEnds = now()->addDays(14);
+    $subscription = subscribe($this->workspace, 'starter', ['status' => 'trialing', 'trialEndsAt' => $trialEnds, 'periodEndsAt' => $trialEnds, 'launchMonths' => 3]);
+
+    expect($subscription->launch_ends_at?->toDateString())->toBe('2027-04-18')
+        ->and($this->gateway->calls)->toBe(['launch:3']);
+    $this->actingAs($this->user)->get(route('workspace.overview'))->assertOk()
+        ->assertSee('£10 a month from 18 Jan 2027')->assertSee('It is £15 a month from 18 Apr 2027')->assertSee('Launch price');
+
+    // Reading it again from Stripe changes nothing.
+    subscribe($this->workspace, 'starter', ['launchMonths' => 3]);
+    expect($this->gateway->calls)->toBe(['launch:3']);
+
+    $this->travelTo('2027-04-19');
+    $this->get(route('workspace.overview'))->assertOk()->assertSee('£15 a month.')->assertDontSee('Launch price');
+});
+
+test('without a trial the first payment is one of the three', function (): void {
+    subscribe($this->workspace, 'starter', ['launchMonths' => 3]);
+
+    expect($this->gateway->calls)->toBe(['launch:2']);
+});
+
+test('a discount given later replaces the launch price', function (): void {
+    $subscription = subscribe($this->workspace, 'starter', ['launchMonths' => 3]);
+    giveAccountDeal($this->user, ['kind' => 'percent', 'percent_off' => 50]);
+
+    expect($subscription->refresh()->launch_ends_at)->toBeNull()
+        ->and($subscription->stripe_coupon_id)->toBe('lifna_percent_50');
+});
+
+test('customers are emailed once, a week before the launch price ends', function (): void {
+    Notification::fake();
+    subscribe($this->workspace, 'professional', ['launchMonths' => 3]);
+    $this->artisan('lifna:workspace-billing')->assertSuccessful();
+    Notification::assertNothingSent();
+
+    $this->travel(86)->days();
+    $this->artisan('lifna:workspace-billing')->assertSuccessful();
+    $this->artisan('lifna:workspace-billing')->assertSuccessful();
+
+    Notification::assertSentToTimes($this->user, WorkspaceBillingNotification::class, 1);
+    Notification::assertSentTo($this->user, WorkspaceBillingNotification::class, fn (WorkspaceBillingNotification $mail): bool => str_contains($mail->lines[0], 'Professional costs £25 a month now, and £35 a month from'));
 });

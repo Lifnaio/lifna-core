@@ -278,3 +278,12 @@ test('each owner pays for their own days, and nobody pays for the same day twice
         ->and($second?->lines->sole()->only('days_billed', 'server_cost_pence'))->toBe(['days_billed' => 20, 'server_cost_pence' => 2000])
         ->and(ServerInvoice::sum('server_cost_pence'))->toEqual(3000);
 })->with(['to someone else' => true, 'to the same person\'s team' => false]);
+
+test('the price names VAT only when Lifna charges it', function (string $mode, bool $mentioned): void {
+    config(['lifna.plans.tax_mode' => $mode]);
+    transferTeam('Studio', $this->owner);
+    $server = Server::factory()->create(['provider' => 'hetzner', 'user_id' => $this->owner->id, 'monthly_price_pence' => 779]);
+    $page = $this->actingAs($this->owner)->get(route('servers.transfer', $server))->assertOk()->assertSee('£7.79 a month');
+
+    $mentioned ? $page->assertSee('before VAT') : $page->assertDontSee('VAT');
+})->with([['vat_rate', true], ['none', false]]);

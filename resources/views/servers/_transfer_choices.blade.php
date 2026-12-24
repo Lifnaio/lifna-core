@@ -1,4 +1,7 @@
-@php use App\Services\Billing\Money; @endphp
+@php
+    use App\Services\Billing\Money;
+    $chargesVat = app(\App\Services\Billing\PlanCatalogue::class)->chargesVat();
+@endphp
 @foreach ($choices as $choice)
     @php
         $workspace = $choice['workspace'];
@@ -8,7 +11,7 @@
                 ? ($server->costIsPassedThrough()
                     ? null
                     : 'its provider bills it, not Lifna')
-                : 'about ' . Money::full($choice['pence']) . ' a month before VAT';
+                : 'about ' . Money::full($choice['pence']) . ' a month' . ($chargesVat ? ' before VAT' : '');
     @endphp
     @if ($choice['refusal'] === null)
         <x-lifna::choice-card name="to" :value="(string) $workspace->id" :label="$workspace->name()" :description="implode(' · ', array_filter([$kind, $cost]))" :checked="old('to') === (string) $workspace->id"

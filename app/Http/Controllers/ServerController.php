@@ -24,8 +24,10 @@ use App\Services\Demo\DemoMode;
 use App\Services\Demo\DemoSeeder;
 use App\Services\Infrastructure\PodHostService;
 use App\Services\Infrastructure\ServerCatalogue;
+use App\Services\Infrastructure\ServerOrderService;
 use App\Services\Infrastructure\ServerProviderException;
 use App\Services\Infrastructure\ServerResizeService;
+use App\Services\Infrastructure\ServerSizeGuide;
 use App\Services\PodEnrolmentService;
 use App\Services\ServerTransferService;
 use App\Services\ServerUsageService;
@@ -87,7 +89,7 @@ class ServerController extends Controller
         ]);
     }
 
-    public function create(Request $request, ServerCatalogue $catalogue, PlanCatalogue $plans, WorkspaceOverview $overview): View|RedirectResponse
+    public function create(Request $request, ServerCatalogue $catalogue, PlanCatalogue $plans, WorkspaceOverview $overview, ServerSizeGuide $guide): View|RedirectResponse
     {
         abort_unless((bool) config('lifna.pod.enabled'), 404);
         $user = $this->user($request);
@@ -106,16 +108,21 @@ class ServerController extends Controller
             ]);
         }
 
+        $form = $catalogue->orderForm(FeeTerms::forWorkspace($workspace ?? $this->currentTeam->workspace($user)));
+
         return view('servers.create', [
-            ...$catalogue->orderForm(FeeTerms::forWorkspace($workspace ?? $this->currentTeam->workspace($user))),
+            ...$form,
+            'profiles' => $guide->profiles(),
+            'recommendations' => array_map($guide->recommendations(...), $form['options']),
             'planCoversManagement' => $workspace instanceof Workspace && ! config()->boolean('lifna.plans.management_fee', false),
+            'onTrial' => $workspace instanceof Workspace && $this->billing->state($workspace) === WorkspaceBillingState::Trial,
             'agency' => $this->user($request)->ownedAgency,
             'returnToSite' => $request->query('return_to') === 'sites.create',
             'suggestedNames' => ['shared' => Server::suggestName(Server::CUSTOMER_NAME, Server::ownedBy($this->user($request)))],
         ]);
     }
 
-    public function store(Request $request, PodHostService $hosts, ServerCatalogue $catalogue): RedirectResponse
+    public function store(Request $request, PodHostService $hosts, ServerCatalogue $catalogue, ServerOrderService $orders): RedirectResponse
     {
         abort_unless((bool) config('lifna.pod.enabled'), 404);
         $user = $this->user($request);
@@ -144,6 +151,10 @@ class ServerController extends Controller
                 return back()->withInput()->withErrors(['server_type' => 'That size isn\'t offered in this region. Pick another.']);
             }
             $server = $hosts->order($provider, $data['name'], (string) $data['server_type'], (string) $data['location'], $price, $user->id, providerCost: $cost, workspaceId: $workspace?->id);
+
+            if ($orders->placed($server, $workspace)) {
+                return $redirect->with('success', "Creating {$server->name}. It shows Online here in a few minutes, when it's ready for sites.");
+            }
 
             return $redirect->with('success', "Ordered {$server->name}. Lifna creates it once the order is confirmed, and it shows Online here when it's ready for sites.");
         }
@@ -362,7 +373,7 @@ class ServerController extends Controller
     private function roomiest(Workspace $workspace): ?Server
     {
         return $workspace->servers()->where('status', 'active')->get()
-            ->filter(fn (Server $server): bool => $server->canHostNewSites() && $server->usagePercent('memory') !== null)
+            ->filter(fn (Server $server): bool => $server->takesLiveSites() && $server->canHostNewSites() && $server->usagePercent('memory') !== null)
             ->sortBy(fn (Server $server): int => $server->usagePercent('memory') ?? 100)->first();
     }
 

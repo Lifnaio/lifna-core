@@ -22,7 +22,7 @@ test('workspace plans are Starter, Professional and Agency with prices still to 
     expect($plans['prices_confirmed'])->toBeFalse()
         ->and(array_keys($plans['tiers']))->toBe(['starter', 'professional', 'agency'])
         ->and(array_column($plans['tiers'], 'servers'))->toBe([1, 5, 15])
-        ->and(array_column($plans['tiers'], 'price_pence'))->toBe([1000, 2500, 5000])
+        ->and(array_column($plans['tiers'], 'price_pence'))->toBe([1500, 3500, 7500])
         ->and($plans['billing_enabled'])->toBeFalse();
 });
 
@@ -39,7 +39,7 @@ test('confirmed prices show, and only plans with a Stripe price can be bought', 
     config()->set('lifna.plans.tiers.professional.stripe_price_id', 'price_test_professional');
     $plans = collect(app(PlanCatalogue::class)->onSale())->keyBy('key');
 
-    expect($plans['starter']->priceLabel())->toBe('£10 a month')
+    expect($plans['starter']->priceLabel())->toBe('£15 a month')
         ->and($plans['professional']->purchasable())->toBeTrue()
         ->and($plans['starter']->purchasable())->toBeFalse();
 });

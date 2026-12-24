@@ -14,6 +14,9 @@
                     <span class="text-sm text-fg-muted">a month</span>
                 @endif
             </p>
+            @isset($tier['then'])
+                <p class="mt-1 text-sm" data-launch-price>{{ $tier['then'] }}</p>
+            @endisset
             <p class="mt-4 border-t border-line pt-4 text-[15px] font-medium">{{ $tier['servers'] }}</p>
             <ul class="mt-2 flex-1 space-y-1.5 text-sm text-fg-muted">
                 @foreach ($tier['list'] as $line)

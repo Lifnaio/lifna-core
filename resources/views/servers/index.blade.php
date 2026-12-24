@@ -16,7 +16,7 @@
             <x-lifna::alert tone="info" class="mb-4">
                 <p>Once the server shows <strong class="font-medium">Online</strong>, pick it for your new site. What you filled in on the new-site form is
                     kept until you go back to it.</p>
-                <x-button :href="route('sites.create', ['hosting' => 'dedicated'])" variant="secondary" iconRight="lucide:arrow-right" class="mt-3">Back to new site</x-button>
+                <x-button :href="route('sites.create')" variant="secondary" iconRight="lucide:arrow-right" class="mt-3">Back to new site</x-button>
             </x-lifna::alert>
         @endif
 

@@ -26,7 +26,7 @@ class DeploymentService
         private readonly ReleaseActivationService $releaseActivation,
         private readonly EnvironmentCommandService $commands,
         private readonly EnvironmentWorkerService $workers,
-        private readonly DeployHeartbeat $heartbeat,
+        private readonly OperationHeartbeat $heartbeat,
     ) {}
 
     /**
@@ -216,12 +216,7 @@ class DeploymentService
 
     private function runDeployment(Deployment $deployment, Environment $env, Site $site, Action $action): void
     {
-        $this->heartbeat->watch($action);
-        try {
-            $this->runDeploymentSteps($deployment, $env, $site, $action);
-        } finally {
-            $this->heartbeat->stop();
-        }
+        $this->heartbeat->during($action, fn () => $this->runDeploymentSteps($deployment, $env, $site, $action));
     }
 
     private function runDeploymentSteps(Deployment $deployment, Environment $env, Site $site, Action $action): void

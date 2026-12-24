@@ -9,8 +9,10 @@ use App\Http\Controllers\Controller;
 use App\Services\Billing\PlanCatalogue;
 use App\Services\Billing\Workspaces\WorkspaceBilling;
 use App\Services\Billing\Workspaces\WorkspaceSubscriptions;
+use App\Services\BillingDealResolver;
 use App\Services\CurrentTeam;
 use App\Services\Infrastructure\ServerCatalogue;
+use App\Services\Infrastructure\ServerSizeGuide;
 use App\Services\WorkspaceBillingService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -46,7 +48,10 @@ class SetupController extends Controller
                 'servers' => $servers,
                 'trialPlan' => $plans->onSale()[0] ?? null,
                 'trialDays' => $subscriptions->trialRefusal($workspace, $user) === null ? $plans->trialDays() : 0,
+                'trialNeedsCard' => $plans->trialNeedsCard(),
+                'launchMonths' => $subscriptions->launchMonths($workspace),
                 'taxNote' => $plans->taxNote(),
+                'deal' => app(BillingDealResolver::class)->forWorkspace($workspace),
                 'canManage' => $workspace->roleOf($user)?->canManageMembers() === true,
             ]);
         }
@@ -59,6 +64,7 @@ class SetupController extends Controller
             'onTrial' => $state === WorkspaceBillingState::Trial,
             'limit' => $billing->serverLimit($workspace),
             'provider' => $preferences['provider'] ?? null,
+            'profiles' => app(ServerSizeGuide::class)->profiles(),
             'providers' => array_filter($catalogue->providers(), fn (array $provider): bool => $provider['available']),
         ]);
     }

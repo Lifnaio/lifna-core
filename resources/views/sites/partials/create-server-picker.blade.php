@@ -1,4 +1,4 @@
-                            <div class="{{ $selectedHosting === 'dedicated' ? '' : 'hidden' }}" data-dedicated-step>
+                            <div>
                                 @if ($dedicatedServers->isNotEmpty())
                                     <fieldset>
                                         <legend class="mb-1 text-sm font-medium text-fg">Server</legend>
@@ -69,7 +69,9 @@
                                     <p class="mt-3 text-sm text-fg-muted">Need another? <x-lifna::link :href="route('servers.create', ['return_to' => 'sites.create'])" data-save-site-draft>Add a
                                             server</x-lifna::link></p>
                                 @else
-                                    <p class="text-sm text-fg-muted" data-no-servers>You have no servers yet. Add one: Lifna can create it at Hetzner or
+                                    <p class="text-sm text-fg-muted" data-no-servers>
+                                        {{ !empty($hasPreviewServers) ? 'Your servers are kept for previews and staging, and a new site needs one for its live copy.' : 'You have no servers yet.' }}
+                                        Add one: Lifna can create it at Hetzner or
                                         DigitalOcean, or you
                                         can connect an Ubuntu server you already have. Then come back and pick it here.</p>
                                     @if ($podsEnabled)

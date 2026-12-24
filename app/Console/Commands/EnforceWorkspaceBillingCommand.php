@@ -7,6 +7,7 @@ namespace App\Console\Commands;
 use App\Models\Workspace;
 use App\Models\WorkspaceSubscription;
 use App\Notifications\WorkspaceBillingNotification;
+use App\Services\Billing\Money;
 use App\Services\Billing\PlanCatalogue;
 use App\Services\Billing\Workspaces\SubscriptionGateway;
 use App\Services\Billing\Workspaces\WorkspaceBilling;
@@ -52,6 +53,15 @@ class EnforceWorkspaceBillingCommand extends Command
         return $failed === 0 ? self::SUCCESS : self::FAILURE;
     }
 
+    private function launchPrice(WorkspaceSubscription $subscription): ?string
+    {
+        $plan = app(PlanCatalogue::class)->find($subscription->plan_key);
+
+        return $subscription->onLaunchPrice() && $plan?->launchPence !== null
+            ? Money::short($subscription->price_pence - $plan->launchOffPence()) . ', the launch price. It is ' . Money::short($subscription->price_pence) . " a month from {$subscription->launch_ends_at?->format('j F Y')}"
+            : null;
+    }
+
     private function remind(Workspace $workspace, WorkspaceSubscription $subscription, WorkspaceBilling $billing, WorkspaceSubscriptions $subscriptions): void
     {
         $send = function (string $name, string $summary, WorkspaceBillingNotification $notification) use ($workspace, $subscription, $subscriptions): void {
@@ -61,9 +71,16 @@ class EnforceWorkspaceBillingCommand extends Command
         };
 
         if ($subscription->onTrial() && $subscription->trial_ends_at !== null && $subscription->trial_ends_at->lte(now()->addDays(3))) {
-            $send('trial', 'Reminded about the end of the trial', WorkspaceBillingNotification::trialEnding($workspace, $subscription->trial_ends_at, $subscription->isPaid()));
+            $send('trial', 'Reminded about the end of the trial', WorkspaceBillingNotification::trialEnding($workspace, $subscription->trial_ends_at, $subscription->isPaid(), $this->launchPrice($subscription)));
 
             return;
+        }
+
+        $plan = app(PlanCatalogue::class)->find($subscription->plan_key);
+        if ($subscription->onLaunchPrice() && $subscription->cancels_at === null && $plan?->launchPence !== null && $subscription->launch_ends_at?->lte(now()->addDays(7))) {
+            $send('launch', 'Told that the launch price is about to end', WorkspaceBillingNotification::launchEnding(
+                $workspace, $subscription->launch_ends_at, $plan->label, Money::short($subscription->price_pence - $plan->launchOffPence()), Money::short($subscription->price_pence),
+            ));
         }
 
         $pausesAt = $billing->pausesAt($subscription);

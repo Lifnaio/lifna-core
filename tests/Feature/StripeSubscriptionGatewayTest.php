@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Models\BillingDeal;
 use App\Models\User;
 use App\Models\Workspace;
 use App\Models\WorkspaceSubscription;
@@ -90,4 +91,66 @@ test('a move up asks Stripe to charge what was previewed and to change nothing i
     expect([$preview->dueNowPence, $preview->taxPence])->toBe([2710, 452])
         ->and($update)->toMatchArray(['proration_date' => $preview->prorationDate, 'payment_behavior' => 'error_if_incomplete', 'proration_behavior' => 'always_invoice'])
         ->and([$state->pricePence, $state->currency, $state->cardLastFour])->toBe([5000, 'GBP', '4242']);
+});
+
+test('checkout carries the customer\'s discount', function (): void {
+    $user = User::factory()->create();
+    $workspace = Workspace::forUser($user);
+    $workspace->update(['stripe_id' => 'cus_ws']);
+    $deal = new BillingDeal(['kind' => 'percent', 'percent_off' => 20, 'reason' => 'Early customer']);
+    $deal->dealable()->associate($user)->save();
+    $http = stripeAnswers([
+        'get /v1/tax_rates' => ['object' => 'list', 'data' => [['id' => 'txr_1', 'object' => 'tax_rate', 'display_name' => 'VAT', 'inclusive' => false, 'percentage' => 20]]],
+        'get /v1/coupons/lifna_percent_20' => ['id' => 'lifna_percent_20', 'object' => 'coupon'],
+        'post /v1/checkout/sessions' => ['id' => 'cs_1', 'object' => 'checkout.session', 'url' => 'https://checkout.stripe.com/c/1'],
+    ]);
+
+    app(StripeSubscriptionGateway::class)->checkoutUrl($workspace, app(PlanCatalogue::class)->find('agency'), $user, 0, 'https://a', 'https://b');
+
+    expect(collect($http->requests)->firstWhere(1, '/v1/checkout/sessions')[2]['discounts'])->toBe([['coupon' => 'lifna_percent_20']]);
+});
+
+test('a discount goes onto the running subscription and comes off again', function (): void {
+    $subscription = new WorkspaceSubscription(['stripe_subscription_id' => 'sub_1']);
+    $http = stripeAnswers([
+        'get /v1/coupons/lifna_percent_100' => ['id' => 'lifna_percent_100', 'object' => 'coupon'],
+        'post /v1/subscriptions/sub_1' => STRIPE_SUBSCRIPTION,
+    ]);
+    $gateway = app(StripeSubscriptionGateway::class);
+
+    expect($gateway->applyDiscount($subscription, new BillingDeal(['kind' => 'free'])))->toBe('lifna_percent_100')
+        ->and(collect($http->requests)->last()[2])->toBe(['discounts' => [['coupon' => 'lifna_percent_100']]])
+        ->and($gateway->applyDiscount($subscription, null))->toBeNull()
+        ->and(collect($http->requests)->last()[2])->toBe(['discounts' => '']);
+});
+
+test('the launch price is a coupon for one plan and a number of months', function (): void {
+    $workspace = Workspace::forUser($user = User::factory()->create());
+    $workspace->update(['stripe_id' => 'cus_ws']);
+    config()->set('lifna.plans.tax_mode', 'none');
+    $http = stripeAnswers([
+        'get /v1/prices/price_agency' => ['id' => 'price_agency', 'object' => 'price', 'product' => 'prod_agency'],
+        'get /v1/coupons/lifna_launch_2500_gbp_3m_prod_agency' => ['id' => 'lifna_launch_2500_gbp_3m_prod_agency', 'object' => 'coupon'],
+        'post /v1/checkout/sessions' => ['id' => 'cs_1', 'object' => 'checkout.session', 'url' => 'https://checkout.stripe.com/c/1'],
+    ]);
+
+    app(StripeSubscriptionGateway::class)->checkoutUrl($workspace, app(PlanCatalogue::class)->find('agency'), $user, 14, 'https://a', 'https://b', 3);
+    $session = collect($http->requests)->firstWhere(1, '/v1/checkout/sessions')[2];
+
+    expect($session['discounts'])->toBe([['coupon' => 'lifna_launch_2500_gbp_3m_prod_agency']])
+        ->and($session['subscription_data']['metadata']['lifna_launch_months'])->toBe('3');
+});
+
+test('the other plans\' launch prices are added without restarting the first', function (): void {
+    config()->set('lifna.plans.tiers.starter.stripe_price_id', 'price_starter');
+    config()->set('lifna.plans.tiers.starter.stripe_product_id', 'prod_starter');
+    $http = stripeAnswers([
+        'get /v1/subscriptions/sub_1' => [...STRIPE_SUBSCRIPTION, 'discounts' => [['id' => 'di_1', 'object' => 'discount', 'coupon' => ['id' => 'lifna_launch_2500_gbp_3m_prod_agency', 'object' => 'coupon']]]],
+        'get /v1/coupons/lifna_launch_500_gbp_3m_prod_starter' => ['id' => 'lifna_launch_500_gbp_3m_prod_starter', 'object' => 'coupon'],
+        'post /v1/subscriptions/sub_1' => STRIPE_SUBSCRIPTION,
+    ]);
+
+    app(StripeSubscriptionGateway::class)->applyLaunchPrices(new WorkspaceSubscription(['stripe_subscription_id' => 'sub_1', 'stripe_price_id' => 'price_agency']), 3);
+
+    expect(collect($http->requests)->last()[2])->toBe(['discounts' => [['discount' => 'di_1'], ['coupon' => 'lifna_launch_500_gbp_3m_prod_starter']]]);
 });

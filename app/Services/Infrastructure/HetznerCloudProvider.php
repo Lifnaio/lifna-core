@@ -212,7 +212,7 @@ class HetznerCloudProvider implements ServerProvider
      */
     public function catalogue(): array
     {
-        return Cache::remember('lifna.hetzner.catalogue', now()->addHour(), function (): array {
+        return Cache::remember('lifna.hetzner.catalogue.net', now()->addHour(), function (): array {
             $locations = $this->client()->get('/locations', ['per_page' => 50]);
             $this->assertOk($locations, 'list locations');
             $types = $this->client()->get('/server_types', ['per_page' => 50]);
@@ -239,7 +239,7 @@ class HetznerCloudProvider implements ServerProvider
                 $prices = [];
                 foreach ((array) ($row['prices'] ?? []) as $price) {
                     if (is_array($price) && is_string($price['location'] ?? null) && is_array($price['price_monthly'] ?? null)) {
-                        $prices[$price['location']] = number_format($this->number($price['price_monthly']['gross'] ?? null), 2);
+                        $prices[$price['location']] = number_format($this->number($price['price_monthly']['net'] ?? null), 2);
                     }
                 }
                 $typeRows[] = [

@@ -9,6 +9,10 @@ use Illuminate\Auth\Events\Login;
 use Illuminate\Auth\Events\Logout;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
+use Illuminate\Queue\Events\JobFailed;
+use Illuminate\Queue\Events\JobProcessed;
+use Illuminate\Queue\Events\JobProcessing;
+use Illuminate\Queue\Events\Looping;
 use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
@@ -23,8 +27,12 @@ class AppServiceProvider extends ServiceProvider
     {
         // One per process, so the digests a rollout freezes are the ones every environment gets.
         $this->app->singleton(\App\Services\RunnerImageResolver::class);
-        // One per process, so the Pod runner beats for the deploy this worker is running.
-        $this->app->singleton(\App\Services\DeployHeartbeat::class);
+        // One per process, so the Pod runner beats for whatever this worker is running.
+        $this->app->singleton(\App\Services\OperationHeartbeat::class);
+        // One per process, so it remembers when this worker last swept.
+        $this->app->singleton(\App\Services\WorkerDiskCleaner::class);
+        // One per process, so the figure taken before a job is still there after it.
+        $this->app->singleton(\App\Services\WorkerDiskReport::class);
         $this->app->bind(
             \App\Services\SiteProvisioningService::class,
             function (): \App\Services\SiteProvisioningService {
@@ -77,6 +85,15 @@ class AppServiceProvider extends ServiceProvider
         // A device gets notifications only while its owner is signed in on it. Trouble here never stops a sign-in or sign-out.
         Event::listen(Logout::class, fn (Logout $event) => $event->user instanceof User ? rescue(fn () => app(PushDeviceService::class)->pause(request(), $event->user)) : null);
         Event::listen(Login::class, fn (Login $event) => $event->user instanceof User ? rescue(fn () => app(PushDeviceService::class)->resume(request(), $event->user)) : null);
+
+        // Each queue worker clears its own disk: the scheduler may run on a different machine.
+        Event::listen(Looping::class, fn () => $this->app->make(\App\Services\WorkerDiskCleaner::class)->sweepIfDue());
+
+        Event::listen(Looping::class, fn () => $this->app->make(\App\Services\WorkerDiskReport::class)->watch());
+        // Measuring must never stop a worker from running its job.
+        Event::listen(JobProcessing::class, fn (JobProcessing $event) => rescue(fn () => $this->app->make(\App\Services\WorkerDiskReport::class)->before($event->job->resolveName())));
+        Event::listen(JobProcessed::class, fn (JobProcessed $event) => rescue(fn () => $this->app->make(\App\Services\WorkerDiskReport::class)->after($event->job->resolveName(), 'finished')));
+        Event::listen(JobFailed::class, fn (JobFailed $event) => rescue(fn () => $this->app->make(\App\Services\WorkerDiskReport::class)->after($event->job->resolveName(), 'failed')));
 
         // Register model policies
         Gate::policy(\App\Models\Site::class, \App\Policies\SitePolicy::class);

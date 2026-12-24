@@ -22,5 +22,7 @@ final readonly class StripeSubscriptionState
         public ?Carbon $endedAt,
         public ?string $cardBrand = null,
         public ?string $cardLastFour = null,
+        /** The launch-price payments checkout promised, or 0. */
+        public int $launchMonths = 0,
     ) {}
 }

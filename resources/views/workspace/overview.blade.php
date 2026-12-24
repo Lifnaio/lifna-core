@@ -5,7 +5,12 @@
     $daysLeft = $subscription?->trial_ends_at ? max(0, (int) ceil(now()->diffInDays($subscription->trial_ends_at))) : 0;
     [$tone, $label] = match ($state) {
         State::Trial => $active
-            ? ['info', 'Starts ' . $subscription->trial_ends_at->format('j M')]
+            ? [
+                'info',
+                $workspace->plan_starts_at?->isFuture()
+                    ? 'Starts ' . $subscription->trial_ends_at->format('j M')
+                    : 'Trial, ' . $daysLeft . ' ' . str('day')->plural($daysLeft) . ' left',
+            ]
             : ['info', 'Trial, ' . $daysLeft . ' ' . str('day')->plural($daysLeft) . ' left'],
         State::Grace => ['warning', $subscription?->past_due_since ? 'Payment due' : 'Ended'],
         State::Paused => ['danger', 'Paused'],
@@ -13,19 +18,41 @@
         default => $subscription?->cancels_at ? ['neutral', 'Ending'] : ['success', 'Active'],
     };
     $renews = $subscription?->current_period_ends_at?->format('j M Y');
+    $paying = $active
+        ? Money::short(
+            max(0, $subscription->price_pence - ($deal?->discountPence($subscription->price_pence) ?? 0) - ($launchEndsAt ? $plan?->launchOffPence() ?? 0 : 0)),
+        )
+        : '';
+    $then =
+        $launchEndsAt && $plan?->launchPence
+            ? ' That is the launch price. It is ' . Money::short($subscription->price_pence) . ' a month from ' . $launchEndsAt->format('j M Y') . '.'
+            : '';
     $planLine = match (true) {
         $state === State::NoPlan => 'Choose a plan, or start a trial, to add servers.',
-        $state === State::Trial && $active => Money::short($subscription->price_pence) .
+        $state === State::Trial && $active => $paying .
             ' a month from ' .
             $subscription->trial_ends_at->format('j M Y') .
-            '. Nothing is charged before then.',
+            '.' .
+            $then .
+            ' The plan costs nothing before the trial ends. Servers are charged from the day they are created.',
         $state === State::Trial => 'Your trial ends on ' . $subscription->trial_ends_at->format('j M Y') . '. Nothing is charged unless you choose a plan.',
-        $active => Money::short($subscription->price_pence) . ' a month.' . ($renews && !$subscription->cancels_at ? ' Renews on ' . $renews . '.' : ''),
+        $active => $paying . ' a month.' . $then . ($renews && !$subscription->cancels_at ? ' Renews on ' . $renews . '.' : ''),
         default => 'Ended on ' . ($subscription?->endedOn()?->format('j M Y') ?? 'an earlier date') . '.',
     };
     $lifnaRows = [];
-    if ($subscriptionPence > 0) {
-        $lifnaRows[] = ['Lifna subscription', ($nextPlan ?? $plan)?->label . ', monthly', Money::full($subscriptionPence), null];
+    if ($listPence > 0) {
+        $lifnaRows[] = ['Lifna subscription', ($nextPlan ?? $plan)?->label . ', monthly', Money::full($listPence), null];
+        if ($deal) {
+            $lifnaRows[] = [
+                'Your discount',
+                $deal->label() . ($deal->ends_at ? ', until ' . $deal->ends_at->format('j M Y') : ''),
+                Money::full($subscriptionPence - $listPence),
+                null,
+            ];
+        }
+    }
+    if ($launchOffPence > 0) {
+        $lifnaRows[] = ['Launch price', 'Until ' . $launchEndsAt->format('j M Y'), Money::full(-$launchOffPence), null];
     }
     if ($lifnaServers > 0) {
         $lifnaRows[] = [
@@ -95,7 +122,8 @@
                 @else
                     @include('workspace._rows', ['rows' => $lifnaRows])
                     <div class="flex items-baseline justify-between gap-4 border-t border-line bg-subtle/60 px-4 py-3 sm:px-5">
-                        <span class="text-sm font-medium text-fg">Estimated, before VAT</span>
+                        <span
+                            class="text-sm font-medium text-fg">{{ app(\App\Services\Billing\PlanCatalogue::class)->chargesVat() ? 'Estimated, before VAT' : 'Estimated' }}</span>
                         <span class="font-mono text-lg font-medium text-fg">{{ Money::full($subscriptionPence + $lifnaServersPence) }}</span>
                     </div>
                 @endif

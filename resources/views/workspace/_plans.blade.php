@@ -4,7 +4,12 @@
     $used = $used ?? 0;
     $suggestedKey = $suggestedKey ?? null;
     $locked = $locked ?? false;
+    $deal = $deal ?? null;
+    $freeDays = $freeDays ?? 0;
     $currentServers = $currentServers ?? 0;
+    $launchMonths = $launchMonths ?? 0;
+    $launchEndsAt = $launchEndsAt ?? null;
+    $launch = !$deal && ($launchMonths > 0 || $launchEndsAt);
 @endphp
 <ul class="grid gap-4 md:grid-cols-3">
     @foreach ($plans as $plan)
@@ -28,8 +33,20 @@
                 @endif
             </div>
             @if ($plan->price())
-                <p class="mt-3"><span class="font-mono text-2xl font-medium text-fg">{{ $plan->price() }}</span> <span class="text-sm text-fg-muted">a
-                        month</span></p>
+                <p class="mt-3"><span
+                        class="font-mono text-2xl font-medium text-fg">{{ $deal ? \App\Services\Billing\Money::short($plan->pricePence - $deal->discountPence($plan->pricePence)) : ($launch && $plan->launchPence ? \App\Services\Billing\Money::short($plan->launchPence) : $plan->price()) }}</span>
+                    <span class="text-sm text-fg-muted">a month</span>
+                </p>
+                @if ($launch && $plan->launchPence)
+                    <p class="mt-1 text-sm text-fg" data-launch-price>
+                        {{ $launchEndsAt ? 'Until ' . $launchEndsAt->format('j M Y') : 'For your first ' . $launchMonths . ' months' }}, then
+                        {{ $plan->price() }} a month</p>
+                @endif
+                @if ($deal)
+                    <p class="mt-1 text-xs font-medium text-success-fg" data-plan-discount>
+                        {{ $deal->isFree() ? 'Free' : $deal->label() }}{{ $deal->ends_at ? ' until ' . $deal->ends_at->format('j M Y') : '' }}, usually
+                        {{ $plan->price() }}</p>
+                @endif
             @else
                 <p class="mt-3 text-sm text-fg-muted">{{ $plan->priceLabel() }}</p>
             @endif
@@ -42,7 +59,8 @@
                     <x-lifna::button variant="secondary" class="mt-4 w-full" :href="route('workspace.subscription.change', $plan->key)">{{ $moveLabel }}</x-lifna::button>
                 @elseif (!$tooSmall)
                     <form method="POST" action="{{ route('workspace.subscription.checkout', $plan->key) }}" class="mt-4">
-                        <x-lifna::button :variant="$plan->key === $suggestedKey ? 'primary' : 'secondary'" class="w-full">Choose {{ $plan->label }}</x-lifna::button>
+                        <x-lifna::button :variant="$plan->key === $suggestedKey ? 'primary' : 'secondary'"
+                            class="w-full">{{ $freeDays > 0 ? 'Try ' . $plan->label . ' free' : 'Choose ' . $plan->label }}</x-lifna::button>
                         @csrf
                     </form>
                 @endif

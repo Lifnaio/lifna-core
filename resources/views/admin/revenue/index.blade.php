@@ -4,8 +4,9 @@
     $th = 'px-5 py-2 text-xs font-semibold text-fg-muted uppercase tracking-wider';
 @endphp
 <x-app-layout title="Revenue (Admin)">
-    <x-page-header title="Revenue"
-        subtitle="Dedicated server revenue per customer, ex VAT. Management fees and 24/7 cover are Lifna's; server cost is passed on to the provider.">
+    <x-page-header title="Revenue" :subtitle="'Dedicated server revenue per customer' .
+        (app(\App\Services\Billing\PlanCatalogue::class)->chargesVat() ? ', ex VAT' : '') .
+        '. Management fees and 24/7 cover are Lifna’s; server cost is passed on to the provider.'">
         <x-slot:actions>
             <x-button :href="route('admin.revenue', ['month' => $month->subMonth()->format('Y-m')])" variant="secondary" icon="lucide:chevron-left">
                 {{ $month->subMonth()->format('M Y') }}</x-button>
@@ -42,7 +43,8 @@
                             <th class="{{ $th }} text-right">Management fees</th>
                             <th class="{{ $th }} text-right">24/7 cover</th>
                             <th class="{{ $th }} text-right">Server cost</th>
-                            <th class="{{ $th }} text-right">Total ex VAT</th>
+                            <th class="{{ $th }} text-right">
+                                {{ app(\App\Services\Billing\PlanCatalogue::class)->chargesVat() ? 'Total ex VAT' : 'Total' }}</th>
                             <th class="{{ $th }} text-left">Terms</th>
                         </tr>
                     </thead>

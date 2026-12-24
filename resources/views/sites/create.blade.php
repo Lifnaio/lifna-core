@@ -5,7 +5,6 @@
     $githubConnected = auth()->user()?->hasGithubConnection();
     $phpVersions = $phpVersions ?? \App\Models\Site::phpVersionsForNewSites();
     $starters = $starters ?? config('lifna.site_starters');
-    $sharedRefusals = $sharedRefusals ?? ['new' => null, 'github' => null];
     $githubReadyServerIds = $githubReadyServerIds ?? [];
     $choices = $starters + [
         'github' => [
@@ -23,29 +22,20 @@
     $selectedPhp = old('php_version', config('lifna.default_php_version'));
     $readyForDetails = $selectedStarter !== 'github' || ($githubConnected && filled($selectedGithubRepository));
     $podsEnabled = $podsEnabled ?? false;
-    // Lifna Cloud has no pooled hosting for new sites; an install that runs sites on its own Docker host still offers it.
-    $pooledOffered = $pooledOffered ?? true;
+    // Off only on an install that runs its sites on its own Docker host.
+    $needsOwnServer = $needsOwnServer ?? true;
     $dedicatedServers = $dedicatedServers ?? collect();
-    $dedicatedFromPence = $dedicatedFromPence ?? null;
-    $sharedRefusal = $sharedRefusals[$selectedStarter === 'github' ? 'github' : 'new'] ?? null;
-    $selectedHosting = !$pooledOffered
-        ? 'dedicated'
-        : old('hosting', (request()->query('hosting') === 'dedicated' || $sharedRefusal) && $podsEnabled ? 'dedicated' : 'shared');
     $readyServers = $dedicatedServers->filter(fn($server) => $server->canHostNewSites());
     $requestedServer = $readyServers->firstWhere('id', (int) request()->query('server'));
-    // Without pooled hosting a server is always needed, so the least busy ready one is picked for you.
-    $recommendedServer = $pooledOffered ? ($readyServers->count() === 1 ? $readyServers->first() : null) : $readyServers->sortBy('environments_count')->first();
+    // The least busy ready server is picked for you.
+    $recommendedServer = $readyServers->sortBy('environments_count')->first();
     $selectedServer = (int) old('server_id', $requestedServer?->id ?? ($recommendedServer?->id ?? 0));
-    $sharedPrice = '£' . number_format(config('lifna.base_price_pence') / 100, 0);
-    $sharedHostingText = 'Shared hosting. Free while you build, ' . $sharedPrice . ' a month once you add a custom domain and go live.';
-    $openDefaults =
-        ($pooledOffered && ($selectedHosting === 'dedicated' || $sharedRefusal)) ||
-        $errors->hasAny(['hosting', 'server_id', 'php_version', 'git_default_branch', 'git_develop_branch']);
+    $openDefaults = $errors->hasAny(['php_version', 'git_default_branch', 'git_develop_branch']);
     $selectedServerName = $dedicatedServers->firstWhere('id', $selectedServer)?->name;
     // The first part still missing something. The script below keeps it in step as the form is filled in.
     $formStep = match (true) {
         !$readyForDetails => 0,
-        $selectedHosting === 'dedicated' && $selectedServerName === null => 1,
+        $needsOwnServer && $selectedServerName === null => 1,
         default => 2,
     };
 @endphp
@@ -69,7 +59,7 @@
 
         <form method="POST" action="{{ route('sites.store') }}" class="min-w-0 space-y-6" data-create-site-form>
 
-            @if ($isFirstSite)
+            @if ($isFirstSite && (!$needsOwnServer || $dedicatedServers->isNotEmpty()))
                 <x-lifna::alert tone="info" title="Quick start picked for you">
                     {{ 'We have selected Drupal CMS on a free .' . config('lifna.domain') . ' address. Give it a name and create it. You can add a custom domain later.' }}
                 </x-lifna::alert>
@@ -167,13 +157,12 @@
             </div>
 
             <div data-site-details class="space-y-6 {{ $readyForDetails ? '' : 'hidden' }}">
-                @unless ($pooledOffered)
+                @if ($needsOwnServer)
                     <x-lifna::card title="Where it runs" :level="2" data-where-it-runs
                         subtitle="Every site runs on a server of yours. Several sites can share one. Its cost is separate from your Lifna plan.">
-                        <input type="radio" name="hosting" value="dedicated" checked class="sr-only" tabindex="-1" aria-hidden="true">
                         @include('sites.partials.create-server-picker')
                     </x-lifna::card>
-                @endunless
+                @endif
 
                 <x-lifna::card title="Name" :level="2">
                     <x-lifna::label for="name">Site name</x-lifna::label>
@@ -185,24 +174,22 @@
                         are ready.</p>
                 </x-lifna::card>
 
-                <x-lifna::card :title="$pooledOffered ? 'Defaults we will use' : 'Review and costs'" :subtitle="$pooledOffered
-                    ? 'Nothing here needs a decision to get started.'
-                    : 'What will be created and what it costs. The server is billed separately from the Lifna plan.'" :level="2">
+                <x-lifna::card title="Review and costs" :subtitle="$needsOwnServer
+                    ? 'What will be created and what it costs. The server is billed separately from the Lifna plan.'
+                    : 'Nothing here needs a decision to get started.'" :level="2">
                     <dl class="divide-y divide-line text-sm">
-                        <div class="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1 py-2.5">
-                            <dt class="font-medium text-fg">Hosting</dt>
-                            <dd class="text-fg-muted sm:text-right" data-summary-hosting>
-                                {{ $selectedHosting === 'dedicated' ? 'Your server: ' . ($selectedServerName ?? 'choose one above') : $sharedHostingText }}
-                            </dd>
-                        </div>
-                        @unless ($pooledOffered)
+                        @if ($needsOwnServer)
+                            <div class="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1 py-2.5">
+                                <dt class="font-medium text-fg">Server</dt>
+                                <dd class="text-fg-muted sm:text-right" data-summary-hosting>{{ $selectedServerName ?? 'Choose one above' }}</dd>
+                            </div>
                             <div class="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1 py-2.5" data-summary-plan>
                                 <dt class="font-medium text-fg">Lifna plan</dt>
                                 <dd class="text-fg-muted sm:text-right">
                                     {{ $planIncludesSites ?? false ? 'Included. Another website adds nothing to your plan.' : (($startingPrice = app(\App\Services\Billing\PlanCatalogue::class)->startingPrice()) ? "No charge yet. Workspace plans start at {$startingPrice} a month." : 'No charge yet. Workspace plan prices are still being confirmed.') }}
                                 </dd>
                             </div>
-                        @endunless
+                        @endif
                         <div class="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1 py-2.5 {{ $selectedStarter === 'github' ? '' : 'hidden' }}"
                             data-summary-repository-row>
                             <dt class="font-medium text-fg">Repository</dt>
@@ -220,38 +207,9 @@
                     </dl>
                     <details class="mt-3" data-change-defaults @if ($openDefaults) open @endif>
                         <summary class="cursor-pointer text-sm font-medium text-fg underline-offset-4 hover:underline">
-                            {{ $pooledOffered ? 'Change hosting, PHP or branches' : 'Change PHP or branches' }}
+                            Change PHP or branches
                         </summary>
                         <div class="mt-4 space-y-5">
-                            @if ($pooledOffered)
-                                <fieldset>
-                                    <legend class="mb-1 text-sm font-medium text-fg">Hosting</legend>
-                                    <div class="grid gap-3 sm:grid-cols-2">
-                                        @foreach ([
-        'shared' => ['Shared hosting', $sharedPrice . ' / month per site', 'Runs on Lifna\'s managed servers alongside other sites. Right for most sites, and free while you build.', true],
-        'dedicated' => ['Dedicated server', $dedicatedFromPence ? 'Servers from £' . number_format($dedicatedFromPence / 100, 2) . ' / month' : 'Your own server', 'A server that runs only your sites, at the provider and in the region you pick.', $podsEnabled],
-    ] as $value => [$label, $price, $description, $enabled])
-                                            <div class="rounded-card border border-line p-3 has-[:checked]:border-fg"
-                                                data-hosting-option="{{ $value }}">
-                                                <x-lifna::radio name="hosting" :value="$value" :id="'hosting-' . $value" :label="$label" :description="$price . '. ' . $description . ($enabled ? '' : ' Coming soon.')"
-                                                    :checked="$selectedHosting === $value" :disabled="!$enabled || ($value === 'shared' && $sharedRefusal)" />
-                                                @if ($value === 'shared')
-                                                    <p class="{{ $sharedRefusal ? '' : 'hidden' }} ml-6 mt-1 text-xs font-medium text-warning-fg"
-                                                        data-shared-refusal><span data-shared-refusal-text>{{ $sharedRefusal }}</span></p>
-                                                @endif
-                                            </div>
-                                        @endforeach
-                                    </div>
-                                    @error('hosting')
-                                        <p class="mt-2 text-sm text-danger-fg">{{ $message }}</p>
-                                    @enderror
-                                </fieldset>
-                            @endif
-
-                            @if ($pooledOffered)
-                                @include('sites.partials.create-server-picker')
-                            @endif
-
                             <div class="grid gap-4 sm:grid-cols-3">
                                 <div>
                                     <x-lifna::label for="php_version">PHP version</x-lifna::label>
@@ -308,7 +266,6 @@
 
             const php = document.getElementById('php_version');
             const developBranch = document.getElementById('git_develop_branch');
-            const sharedHostingText = @json($sharedHostingText);
 
             function syncSummary() {
                 document.querySelector('[data-summary-url]').textContent = (slug.value || 'your-site') + '.' + domain;
@@ -318,50 +275,37 @@
                 document.querySelector('[data-summary-repository]').textContent = repo?.value || '';
             }
 
-            function syncHosting() {
-                const dedicated = document.querySelector('input[name="hosting"]:checked')?.value === 'dedicated';
+            function syncServer() {
                 const server = document.querySelector('input[name="server_id"]:checked');
-                toggle(document.querySelector('[data-dedicated-step]'), !dedicated);
-                document.querySelector('[data-summary-hosting]').textContent = !dedicated ? sharedHostingText :
-                    'Your server: ' + (server ? server.dataset.serverName + (server.dataset.serverCost ? ' · ' + server.dataset.serverCost : '') :
-                        'choose one above');
+                const summary = document.querySelector('[data-summary-hosting]');
+                if (!summary) return;
+                summary.textContent = server ? server.dataset.serverName + (server.dataset.serverCost ? ' · ' + server.dataset.serverCost : '') :
+                    'Choose one above';
             }
+
+            const needsServer = @json($needsOwnServer);
 
             // Which part of the form is next, so the steps above always say where you are.
             function syncStep() {
                 const isGithub = document.querySelector('input[name="starter"]:checked')?.value === 'github';
-                const needsServer = document.querySelector('input[name="hosting"]:checked')?.value === 'dedicated';
                 const step = isGithub && !repo?.value ? 0 : (needsServer && !document.querySelector('input[name="server_id"]:checked') ? 1 : 2);
                 document.querySelectorAll('[data-form-step]').forEach(el => el.hidden = Number(el.dataset.formStep) !== step);
             }
 
-            const sharedRefusals = @json($sharedRefusals);
-
-            // Shared hosting or a server may take starters but not git sites (or nothing yet), so
-            // the hosting choices follow the starting point instead of the starter being blocked.
-            function syncHostingForStarter(isGithub) {
-                const refusal = sharedRefusals[isGithub ? 'github' : 'new'];
-                const shared = document.querySelector('input[name="hosting"][value="shared"]');
-                const dedicated = document.querySelector('input[name="hosting"][value="dedicated"]');
-                if (shared) {
-                    shared.disabled = Boolean(refusal);
-                    toggle(document.querySelector('[data-shared-refusal]'), !refusal);
-                    document.querySelector('[data-shared-refusal-text]').textContent = refusal || '';
-                    if (refusal && shared.checked && dedicated && !dedicated.disabled) dedicated.checked = true;
-                    if (refusal) document.querySelector('[data-change-defaults]').open = true;
-                }
+            // A server may take starters but not git sites yet, so the choice of server follows the starting point.
+            function syncServersForStarter(isGithub) {
                 document.querySelectorAll('input[name="server_id"]').forEach(input => {
                     input.disabled = input.dataset.ready !== '1' || (isGithub && input.dataset.githubReady !== '1');
                     if (input.disabled) input.checked = false;
                 });
                 document.querySelectorAll('[data-github-unready]').forEach(el => toggle(el, !isGithub));
-                syncHosting();
+                syncServer();
             }
 
             function syncStarterUI() {
                 const starter = document.querySelector('input[name="starter"]:checked')?.value || 'drupal/cms';
                 const isGithub = starter === 'github';
-                syncHostingForStarter(isGithub);
+                syncServersForStarter(isGithub);
                 const readyForDetails = !isGithub || Boolean(repo && repo.value);
 
                 toggle(document.getElementById('github-import-step'), !isGithub);
@@ -393,8 +337,6 @@
                 };
                 pick('starter', draft.starter);
                 if (php && draft.php && [...php.options].some(o => o.value === draft.php)) php.value = draft.php;
-                pick('hosting', 'dedicated');
-                document.querySelector('[data-change-defaults]').open = true;
                 syncStarterUI();
                 syncSummary();
             }
@@ -402,8 +344,8 @@
             document.querySelectorAll('input[name="starter"]').forEach(r => r.addEventListener('change', syncStarterUI));
             [php, branch, developBranch].forEach(el => el?.addEventListener('input', syncSummary));
             php?.addEventListener('change', syncSummary);
-            document.querySelectorAll('input[name="hosting"], input[name="server_id"]').forEach(r => r.addEventListener('change', () => {
-                syncHosting();
+            document.querySelectorAll('input[name="server_id"]').forEach(r => r.addEventListener('change', () => {
+                syncServer();
                 syncStep();
             }));
             name?.addEventListener('input', () => {
@@ -502,7 +444,7 @@
             if (repo?.value) repo.dispatchEvent(new Event('change'));
             syncStarterUI();
             syncSummary();
-            syncHosting();
+            syncServer();
         })();
     </script>
 </x-app-layout>

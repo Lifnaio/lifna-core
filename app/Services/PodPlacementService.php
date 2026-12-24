@@ -25,6 +25,9 @@ class PodPlacementService
      */
     public function newSiteRefusal(string $type, ?Server $dedicated = null): ?string
     {
+        if ($dedicated instanceof Server && ! $dedicated->takesLiveSites()) {
+            return "{$dedicated->name} is kept for previews and staging. Pick another server for the live site, or add one.";
+        }
         if ($dedicated instanceof Server && ! $dedicated->canHostNewSites()) {
             return "{$dedicated->name} isn't ready to host sites yet. Pick another server, or wait until it shows Online.";
         }
@@ -34,12 +37,20 @@ class PodPlacementService
                 ? null
                 : "{$dedicated->name} needs an agent update to host this site. Re-run the Pod installer on it, then try again.";
         }
-        if (LocalDocker::enabled()) {
+        if (! $this->needsOwnServer()) {
             return null;
         }
 
-        // On Lifna Cloud every new site runs on a server of its owner's; the pooled servers only keep the sites already on them.
         return 'New sites run on a server of your own. Pick one of your servers, or add one first.';
+    }
+
+    /**
+     * Whether every new site runs on a server of its owner's. Only an install that keeps its sites on Core's own
+     * Docker host, with no Pods, works without one. The pooled servers keep the sites already on them.
+     */
+    public function needsOwnServer(): bool
+    {
+        return config('lifna.pod.enabled') || ! LocalDocker::enabled();
     }
 
     /** Whether the customer's dedicated server can take a new site of this type right now. */
@@ -74,10 +85,10 @@ class PodPlacementService
         $candidates = Server::where('provider', '!=', 'local')
             ->where('status', 'active')
             ->whereNull('revoked_at')
-            ->whereIn('pool', $pools)
             // Pooled servers handed to the account that owns the sites on them keep taking that account's
-            // new environments, so previews of sites already on the pool still find a home.
-            ->where(fn ($query) => $query->where(fn ($pooled) => $pooled->whereNull('user_id')->whereNull('agency_id'))
+            // new environments, whatever role they had in the pool: an owner with one server has nowhere
+            // else for a preview or a security update to go.
+            ->where(fn ($query) => $query->where(fn ($pooled) => $pooled->whereNull('user_id')->whereNull('agency_id')->whereIn('pool', $pools))
                 ->orWhere('user_id', $site->user_id))
             ->withCount('environments')
             ->get()
@@ -87,6 +98,7 @@ class PodPlacementService
         // The role made for this kind of environment comes first, then whichever has the fewest
         // environments and the most free memory.
         return $candidates->sortBy([
+            fn (Server $a, Server $b): int => in_array($b->pool, $pools, true) <=> in_array($a->pool, $pools, true),
             fn (Server $a, Server $b): int => ($a->pool === 'shared') <=> ($b->pool === 'shared'),
             fn (Server $a, Server $b): int => $a->environments_count <=> $b->environments_count,
             fn (Server $a, Server $b): int => ($a->usagePercent('memory') ?? 100) <=> ($b->usagePercent('memory') ?? 100),

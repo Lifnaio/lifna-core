@@ -1,7 +1,18 @@
 @php
     use App\Services\Billing\Money;
     $facts = [
-        ['Plan', $plan?->label ?? 'None', $subscription ? Money::full($subscription->price_pence) : '–', $subscription ? 'a month, before VAT' : null],
+        [
+            'Plan',
+            $plan?->label ?? 'None',
+            $subscription ? Money::full($subscription->price_pence) : '–',
+            $subscription ? (app(\App\Services\Billing\PlanCatalogue::class)->chargesVat() ? 'a month, before VAT' : 'a month') : null,
+        ],
+        [
+            'Discount',
+            $deal ? $deal->label() . ($deal->ends_at ? ', until ' . $deal->ends_at->format('j M Y') : ', no end date') : 'None',
+            $deal && $listPence > 0 ? Money::full($subscriptionPence - $listPence) : '–',
+            null,
+        ],
         ['Managed servers', 'Counting ones being created or offline', $used . ($limit !== null ? ' of ' . $limit : ''), null],
         ['Websites and environments', 'Never limited', $sites . ' / ' . $environments, null],
         ['Servers billed through Lifna', $lifnaServers . ' ' . str('server')->plural($lifnaServers), Money::full($lifnaServersPence), 'a month, estimated'],
@@ -43,7 +54,8 @@
                 </div>
                 <div class="grid gap-4 sm:grid-cols-2">
                     <div>
-                        <x-lifna::label for="price">Price a month, £ before VAT</x-lifna::label>
+                        <x-lifna::label
+                            for="price">{{ app(\App\Services\Billing\PlanCatalogue::class)->chargesVat() ? 'Price a month, £ before VAT' : 'Price a month, £' }}</x-lifna::label>
                         <x-lifna::input id="price" name="price" type="number" step="0.01" min="0.5" :value="old('price', $workspace->approved_price_pence ? number_format($workspace->approved_price_pence / 100, 2, '.', '') : '')" :error="$errors->get('price')" />
                     </div>
                     <div>

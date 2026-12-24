@@ -28,7 +28,7 @@ class DemoPaymentController extends Controller
 
     public function checkout(Request $request, Workspace $workspace, string $plan): View
     {
-        return view('demo.payment', ['workspace' => $workspace, 'plan' => $this->guard($request, $workspace, $plan), 'action' => $request->fullUrl()]);
+        return view('demo.payment', ['workspace' => $workspace, 'plan' => $this->guard($request, $workspace, $plan), 'launchMonths' => $request->integer('launch'), 'action' => $request->fullUrl()]);
     }
 
     public function pay(Request $request, Workspace $workspace, string $plan): RedirectResponse
@@ -39,7 +39,7 @@ class DemoPaymentController extends Controller
         }
         $current = $workspace->subscription();
         if (! $current instanceof WorkspaceSubscription || ! $current->isPaid() || $current->hasEnded()) {
-            $this->subscriptions->sync($this->gateway->startPaid($workspace, $target));
+            $this->subscriptions->sync($this->gateway->startPaid($workspace, $target, $request->integer('trial'), $request->integer('launch')));
             $this->subscriptions->record($workspace, 'plan_started', "Started {$target->label}", $this->person($request));
         }
 

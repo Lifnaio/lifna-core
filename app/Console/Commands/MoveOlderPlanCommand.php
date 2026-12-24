@@ -68,7 +68,7 @@ class MoveOlderPlanCommand extends Command
         $preview = $moves->preview($user);
         $money = fn (?int $pence): string => $pence === null ? 'not known' : '£' . number_format($pence / 100, 2);
         $this->newLine();
-        $this->line("<options=bold>Account {$user->id}, {$user->email}</>: {$money($preview['beforePence'])} a month now, {$money($preview['afterPence'])} after, before VAT");
+        $this->line("<options=bold>Account {$user->id}, {$user->email}</>: {$money($preview['beforePence'])} a month now, {$money($preview['afterPence'])} after" . (app(\App\Services\Billing\PlanCatalogue::class)->chargesVat() ? ', before VAT' : ''));
         foreach ($preview['steps'] as $step) {
             $this->line(($step['done'] ? '  done   ' : '  to do  ') . $step['title'] . ': ' . $step['detail']);
         }

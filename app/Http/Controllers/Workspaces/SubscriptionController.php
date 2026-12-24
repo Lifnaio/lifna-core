@@ -60,7 +60,9 @@ class SubscriptionController extends Controller
             ...$this->overview->for($workspace),
             ...$this->abilities($request, $workspace),
             'plans' => $this->plans->onSale(),
+            'launchMonths' => $this->subscriptions->launchMonths($workspace),
             'taxNote' => $this->plans->taxNote(),
+            'trialNeedsCard' => $this->plans->trialNeedsCard(),
             'trialDays' => $this->subscriptions->trialRefusal($workspace, $this->signedInUser($request)) === null ? $this->plans->trialDays() : 0,
             'history' => $workspace->billingEvents()->with('user')->whereNotIn('type', ['invoice.paid', 'invoice.payment_succeeded', 'customer.subscription.created'])->latest('id')->limit(20)->get(),
         ]);
@@ -81,6 +83,9 @@ class SubscriptionController extends Controller
         // Always the smallest plan; a bigger one starts with a purchase.
         $plan = $this->plans->onSale()[0] ?? null;
         abort_unless($plan instanceof Plan, 404);
+        if ($this->plans->trialNeedsCard()) {
+            return $this->checkout($request, $plan->key);
+        }
         $this->subscriptions->startTrial($this->workspace($request), $plan, $this->signedInUser($request));
 
         return to_route('workspace.setup')->with('success', "Your {$this->plans->trialDays()}-day trial has started.");

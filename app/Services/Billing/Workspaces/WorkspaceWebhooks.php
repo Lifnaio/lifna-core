@@ -45,8 +45,8 @@ class WorkspaceWebhooks
                 'invoice.paid' => 'An invoice for servers was paid',
                 default => null,
             };
-            if ($summary !== null) {
-                $this->subscriptions->record($workspace, $type, $summary, null, $eventId);
+            if ($summary !== null && $this->subscriptions->record($workspace, $type, $summary, null, $eventId) && $type === 'invoice.payment_failed') {
+                Notification::send($workspace->billingContacts(), WorkspaceBillingNotification::serverPaymentFailed($workspace));
             }
 
             return;

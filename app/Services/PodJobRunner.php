@@ -36,7 +36,7 @@ class PodJobRunner
     /** @return array{success: bool, result: array<string, mixed>, error: string|null, job: PodJob} */
     public function await(PodJob $job, int $waitSeconds): array
     {
-        $heartbeat = app(DeployHeartbeat::class);
+        $heartbeat = app(OperationHeartbeat::class);
         try {
             return $this->waitFor($job, $waitSeconds, $heartbeat);
         } finally {
@@ -45,7 +45,7 @@ class PodJobRunner
     }
 
     /** @return array{success: bool, result: array<string, mixed>, error: string|null, job: PodJob} */
-    private function waitFor(PodJob $job, int $waitSeconds, DeployHeartbeat $heartbeat): array
+    private function waitFor(PodJob $job, int $waitSeconds, OperationHeartbeat $heartbeat): array
     {
         $deadline = now()->addSeconds($waitSeconds);
         $job->refresh();
