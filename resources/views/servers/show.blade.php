@@ -187,6 +187,9 @@
                             icon="lucide:shield-check">{{ '24/7 cover: ' . ($server->cover_enabled ? 'on' : 'off') }}</x-lifna::dropdown-item>
                     @endif
                     <x-lifna::dropdown-item :href="route('sites.create', ['hosting' => 'dedicated', 'server' => $server->id])" icon="lucide:plus">New site on this server</x-lifna::dropdown-item>
+                    @if ($canGive)
+                        <x-lifna::dropdown-item :href="route('servers.transfer', $server)" icon="lucide:arrow-right-left">Move to a new owner</x-lifna::dropdown-item>
+                    @endif
                 </x-lifna::dropdown>
             @endunless
         </x-slot:actions>

@@ -46,6 +46,19 @@ An agreed price or allowance for one workspace is set under **Admin › Billing 
 
 Every server that isn't removed holds a place: being created, online, offline or paused. The place is taken inside a database lock when the server is saved, so the web, the API, the CLI and jobs follow one rule and two requests can't share the last place. Removing a server, or an order that fails, frees it. A full allowance never blocks a deploy, or a new site or environment on a server already there.
 
+## Moving a server to another owner
+
+**Servers › the server's menu › Move to a new owner**, or `/servers/{id}/transfer`. `App\Services\ServerTransferService` holds the rules.
+
+- To another workspace the same person manages, it moves at once. To anyone else, they get an email and it moves when they accept, within seven days. The person who holds a personal server, or an owner of the team, can give it away. A team admin can't.
+- Every site on the server goes with it, environments, variables, domains and backups included. Nothing changes on the machine.
+- The new workspace's plan needs a free place, taken under the same lock as a new server.
+- The billing period is closed and a new one opened, so each owner is invoiced for their own days.
+- It is refused while the server is an order or resizing, while a site is moving to another server, or when a site is in a third workspace or also runs on another of the customer's servers. Going to another person, it is also refused for a site on the per-site plan or linked to an agency account.
+- When the person changes, the site's older GitHub token is removed, because it is the previous owner's own. The GitHub App keeps working.
+
+Each move and offer is kept in `server_transfers`, and each site's activity shows the change of owner.
+
 ## When a plan is unpaid or over
 
 | | During the grace period | After it |
@@ -89,4 +102,4 @@ A site on Lifna's pooled servers needs a server of its owner's first. For sites 
 
 Eight additive migrations, `2026_12_23_180000` to `180700`. They create workspaces for existing server owners and link their servers. No subscription or invoice is changed.
 
-To go back: set `LIFNA_WORKSPACE_BILLING_ENABLED=false`. Allowances and pausing stop at once, and running subscriptions keep being recorded. To remove the code as well, run `php artisan migrate:rollback --step=8` before deploying the older version. Once anyone has subscribed that would delete Lifna's copy of their subscription, so cancel or export those first. Stripe keeps its own.
+To go back: set `LIFNA_WORKSPACE_BILLING_ENABLED=false`. Allowances and pausing stop at once, and running subscriptions keep being recorded. To remove the code as well, roll back `2026_12_24_000100_create_server_transfers_table` first if it is there, then run `php artisan migrate:rollback --step=8` before deploying the older version. Once anyone has subscribed that would delete Lifna's copy of their subscription, so cancel or export those first. Stripe keeps its own.

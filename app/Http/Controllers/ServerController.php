@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers;
 
 use App\Enums\WorkspaceBillingState;
+use App\Exceptions\ServerTransferException;
 use App\Models\Environment;
 use App\Models\Server;
 use App\Models\ServerUsageSample;
@@ -26,6 +27,7 @@ use App\Services\Infrastructure\ServerCatalogue;
 use App\Services\Infrastructure\ServerProviderException;
 use App\Services\Infrastructure\ServerResizeService;
 use App\Services\PodEnrolmentService;
+use App\Services\ServerTransferService;
 use App\Services\ServerUsageService;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\RedirectResponse;
@@ -38,7 +40,7 @@ class ServerController extends Controller
 {
     public function __construct(private readonly CurrentTeam $currentTeam, private readonly WorkspaceBilling $billing, private readonly ServerMonthlyPrice $prices) {}
 
-    public function index(Request $request): View
+    public function index(Request $request, ServerTransferService $transfers): View
     {
         $user = $this->user($request);
         $workspace = $this->currentTeam->workspace($user);
@@ -77,6 +79,7 @@ class ServerController extends Controller
             'sharedSites' => $sharedSites,
             'podsEnabled' => (bool) config('lifna.pod.enabled'),
             'allowance' => $byWorkspace ? ['used' => $this->billing->serversUsed($workspace), 'limit' => $this->billing->serverLimit($workspace)] : null,
+            'canGive' => $servers->filter(fn (Server $server): bool => $transfers->canGive($server, $user))->modelKeys(),
             'canManage' => ! $byWorkspace || $workspace->roleOf($user)?->canManageMembers() === true,
             'movable' => $byWorkspace && $workspace->team instanceof Team ? $this->movableTo($workspace->team, $user) : new Collection,
             'team' => $workspace->team,
@@ -174,7 +177,7 @@ class ServerController extends Controller
     }
 
     /** One server: how it is doing, how full it is, then the sites and environments it runs. */
-    public function show(Request $request, Server $server, ServerUsageService $usage): View
+    public function show(Request $request, Server $server, ServerUsageService $usage, ServerTransferService $transfers): View
     {
         abort_unless($server->isVisibleTo($this->user($request)) && ! $server->isRevoked(), 404);
 
@@ -189,6 +192,7 @@ class ServerController extends Controller
 
         return view('servers.show', [
             'canManage' => $server->isOwnedBy($this->user($request)),
+            'canGive' => $transfers->canGive($server, $this->user($request)),
             'server' => $server,
             'sites' => $environments->groupBy('site_id')->sortBy(function ($group, int|string $siteId) use ($siteNames): string {
                 $name = $siteNames->get($siteId);
@@ -314,12 +318,16 @@ class ServerController extends Controller
     }
 
     /** Hands a personal server to the current team, so its plan covers it and its members can use it. */
-    public function moveToTeam(Request $request, Server $server): RedirectResponse
+    public function moveToTeam(Request $request, Server $server, ServerTransferService $transfers): RedirectResponse
     {
         $user = $this->user($request);
         $team = $this->currentTeam->for($user);
         abort_unless($team instanceof Team && $team->roleOf($user)?->canManageMembers() === true && $this->movableTo($team, $user)->contains($server), 404);
-        $server->update(['workspace_id' => Workspace::forTeam($team)->id]);
+        try {
+            $transfers->move($server, $user, Workspace::forTeam($team));
+        } catch (ServerTransferException $e) {
+            return back()->with('error', $e->getMessage());
+        }
 
         return to_route('servers.index')->with('success', "{$server->name} now belongs to {$team->name}. Everyone in the team can put sites on it.");
     }
