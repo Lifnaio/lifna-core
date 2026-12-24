@@ -156,14 +156,14 @@ test('the plans feed gives other sites the catalogue, with no price until prices
         ->assertJsonMissing(['stripe_price_id'])->assertCookieMissing(config('session.cookie'));
 
     config()->set('lifna.plans.prices_confirmed', true);
-    $this->getJson('/plans.json')->assertJsonPath('plans.0.price_pence', 1000)->assertJsonPath('plans.2.servers', 15);
+    $this->getJson('/plans.json')->assertJsonPath('plans.0.price_pence', 1500)->assertJsonPath('plans.0.launch_price_pence', 1000)->assertJsonPath('plans.2.servers', 15);
 });
 
 test('the worked examples follow the plan prices', function (): void {
     config()->set('lifna.plans.prices_confirmed', true);
     config()->set('lifna.plans.tiers.starter.price_pence', 1100);
 
-    $this->get(route('pricing', ['provider' => 'hetzner']))->assertOk()->assertSee('Starter, £11')->assertSee('£16')->assertSee('Agency, £50')->assertSee('£110');
+    $this->get(route('pricing', ['provider' => 'hetzner']))->assertOk()->assertSee('Starter, £11')->assertSee('£16')->assertSee('Agency, £75')->assertSee('£135');
     $this->get(route('pricing', ['provider' => ['x']]))->assertOk();
 });
 

@@ -9,7 +9,9 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 
 beforeEach(function (): void {
-    Cache::forget('lifna.hetzner.catalogue');
+    Cache::forget('lifna.hetzner.catalogue.net');
+    config()->set('lifna.dedicated.provider_vat_percent', 0);
+    config()->set('lifna.dedicated.ipv4_monthly', []);
     config([
         'lifna.pod.enabled' => true,
         'lifna.pod.core_url' => 'https://app.lifna.test',
@@ -28,13 +30,13 @@ beforeEach(function (): void {
         ]]),
         'api.hetzner.test/v1/server_types*' => Http::response(['server_types' => [
             ['name' => 'cx43', 'cores' => 8, 'memory' => 16.0, 'disk' => 160, 'architecture' => 'x86', 'deprecation' => null,
-                'prices' => [['location' => 'fsn1', 'price_monthly' => ['gross' => '11.9900']], ['location' => 'hel1', 'price_monthly' => ['gross' => '11.9900']]]],
+                'prices' => [['location' => 'fsn1', 'price_monthly' => ['net' => '11.9900']], ['location' => 'hel1', 'price_monthly' => ['net' => '11.9900']]]],
             ['name' => 'cx33', 'cores' => 4, 'memory' => 8.0, 'disk' => 80, 'architecture' => 'x86', 'deprecation' => null,
-                'prices' => [['location' => 'fsn1', 'price_monthly' => ['gross' => '6.4900']]]],
+                'prices' => [['location' => 'fsn1', 'price_monthly' => ['net' => '6.4900']]]],
             ['name' => 'cx23', 'cores' => 2, 'memory' => 2.0, 'disk' => 40, 'architecture' => 'x86', 'deprecation' => null,
-                'prices' => [['location' => 'fsn1', 'price_monthly' => ['gross' => '3.4900']]]],
+                'prices' => [['location' => 'fsn1', 'price_monthly' => ['net' => '3.4900']]]],
             ['name' => 'cax21', 'cores' => 4, 'memory' => 8.0, 'disk' => 80, 'architecture' => 'arm', 'deprecation' => null,
-                'prices' => [['location' => 'fsn1', 'price_monthly' => ['gross' => '6.4900']]]],
+                'prices' => [['location' => 'fsn1', 'price_monthly' => ['net' => '6.4900']]]],
         ]]),
         'api.digitalocean.test/v2/regions*' => Http::response(['regions' => [
             ['slug' => 'lon1', 'name' => 'London 1', 'available' => true],
@@ -286,7 +288,8 @@ test('a server kept for previews is not offered for a new site, and is refused i
     expect(Site::count())->toBe(0);
 
     Server::factory()->create(['name' => 'live-box', 'pool' => 'production', 'status' => 'active', 'user_id' => $this->user->id, 'capabilities' => ['environment.ensure@1']]);
-    $this->get(route('sites.create'))->assertSee('live-box')->assertDontSee('copies-box');
+    $this->flushSession();
+    $this->actingAs($this->user)->get(route('sites.create'))->assertSee('live-box')->assertDontSee('copies-box');
 });
 
 test('no site is created on shared servers, whatever the request asks for', function (): void {
@@ -369,4 +372,15 @@ test('in a demo, connecting a server is simulated and never issues an enrolment 
     expect($server->status)->toBe('active')
         ->and($server->canHostNewSites())->toBeTrue()
         ->and(App\Models\PodEnrolmentToken::count())->toBe(0);
+});
+
+test('a server price covers the VAT and IPv4 address the provider charges Lifna', function (): void {
+    config()->set('lifna.dedicated.provider_vat_percent', 20);
+    config()->set('lifna.dedicated.ipv4_monthly', ['hetzner' => 0.50]);
+
+    $size = collect(app(ServerCatalogue::class)->options('hetzner')['sizes'])->firstWhere('name', 'cx33');
+
+    // (6.49 + 0.50) and 20% of 6.49 for backups, both with 20% VAT.
+    expect($size['cost_breakdown']['fsn1'])->toBe(['server' => 839, 'backups' => 156])
+        ->and($size['provider_cost']['fsn1'])->toBe(['minor' => 995, 'currency' => 'EUR']);
 });

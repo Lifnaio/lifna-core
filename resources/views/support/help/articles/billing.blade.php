@@ -13,6 +13,11 @@
         <li><strong>{{ $plan->label }}</strong>: {{ lcfirst($plan->serversLabel()) }}{{ $plan->price() ? ', ' . $plan->price() . ' a month' : '' }}.</li>
     @endforeach
 </ul>
+@if ($plans->pricesConfirmed() && $plans->launchMonths() > 0)
+    <p>New customers pay a lower launch price for their first {{ $plans->launchMonths() }} monthly payments. Your billing page shows the date the full price
+        starts,
+        and we email you a week before. An account with a discount of its own gets that instead.</p>
+@endif
 <p>Websites, environments and people are not charged for. {{ $plans->pricesConfirmed() ? $plans->taxNote() : 'Prices are still being confirmed.' }}
     @unless ($selling)
         Plans can't be bought yet, and nothing changes on your current subscription until you choose one.
@@ -25,7 +30,8 @@
 <h2>Servers</h2>
 <p>Several sites can share one server. A server you connect yourself is billed to you by its provider, and Lifna doesn't charge for it. A server Lifna creates
     at Hetzner or
-    DigitalOcean is billed through Lifna, on a separate monthly invoice. You see its price before you create it.</p>
+    DigitalOcean is billed through Lifna, on a separate monthly invoice, at what the provider charges Lifna
+    for the server, its IP address and daily backups, tax included. You see its price before you create it.</p>
 <p>Extra backup storage, email in volume, domains and other outside services are paid to whoever provides them.</p>
 
 @if ($selling)

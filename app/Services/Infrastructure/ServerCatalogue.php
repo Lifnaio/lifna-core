@@ -59,7 +59,7 @@ class ServerCatalogue
 
     /**
      * Regions and sizes on offer. Sizes are x86 machines with at least 4 GB of memory, cheapest first;
-     * prices are in pence per month, keyed by region, and include the provider's backups.
+     * prices are in pence per month, keyed by region, and include the provider's backups, IPv4 address and VAT.
      *
      * @return array{regions: list<array{name: string, city: string, country: string}>, sizes: list<array{name: string, label: string, family: string, cores: int, memory_gb: float, disk_gb: int, cost_pence: array<string, int>, provider_cost: array<string, array{minor: int, currency: string}>, price_pence: array<string, int>, cost_breakdown: array<string, array{server: int, backups: int}>, price_breakdown: array<string, array{server: int, backups: int, management: int}>}>}
      *
@@ -78,6 +78,10 @@ class ServerCatalogue
             $currency = isset($type['monthly_usd']) ? 'USD' : 'EUR';
             $prices = $type['monthly_usd'] ?? $type['monthly_eur'] ?? [];
             $rate = $this->rates->toGbp($currency);
+            // Lifna can't reclaim the VAT providers charge it, so that is part of what a server costs.
+            $vatPercent = config('lifna.dedicated.provider_vat_percent');
+            $vat = 1 + (is_numeric($vatPercent) ? max(0.0, (float) $vatPercent) : 0.0) / 100;
+            $ipv4 = $this->ipv4Monthly($provider);
             if ($type['architecture'] !== 'x86') {
                 continue;
             }
@@ -89,10 +93,12 @@ class ServerCatalogue
             }
             $cost = $costBreakdown = $priceBreakdown = $providerCost = [];
             foreach ($prices as $region => $price) {
-                $serverMinor = (int) round((float) str_replace(',', '', $price) * 100);
-                $providerCost[$region] = ['minor' => $serverMinor + (int) round($serverMinor * $this->backupSurchargePercent($provider) / 100), 'currency' => $currency];
+                $list = (float) str_replace(',', '', $price) * 100;
+                $serverMinor = ($list + $ipv4 * 100) * $vat;
+                $backupsMinor = $list * $vat * $this->backupSurchargePercent($provider) / 100;
+                $providerCost[$region] = ['minor' => (int) round($serverMinor + $backupsMinor), 'currency' => $currency];
                 $server = (int) round($serverMinor * $rate);
-                $backups = (int) round($server * $this->backupSurchargePercent($provider) / 100);
+                $backups = (int) round($backupsMinor * $rate);
                 $cost[$region] = $server + $backups;
                 $costBreakdown[$region] = ['server' => $server, 'backups' => $backups];
                 $priceBreakdown[$region] = $this->priceBreakdown($server, $backups, $terms);
@@ -163,7 +169,7 @@ class ServerCatalogue
     }
 
     /**
-     * What the provider charges for a size in a region each month, backups included, in its own currency.
+     * What the provider charges for a size in a region each month, with backups, IPv4 and VAT, in its own currency.
      *
      * @return array{minor: int, currency: string}|null
      *
@@ -178,6 +184,14 @@ class ServerCatalogue
         }
 
         return null;
+    }
+
+    /** What a provider bills for the server's IPv4 address on top of the server, in its own currency. */
+    private function ipv4Monthly(string $provider): float
+    {
+        $price = config("lifna.dedicated.ipv4_monthly.{$provider}");
+
+        return is_numeric($price) ? (float) $price : 0.0;
     }
 
     public function backupSurchargePercent(string $provider): int

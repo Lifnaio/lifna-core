@@ -2,13 +2,18 @@
     use App\Services\Billing\Money;
     $renews = $subscription->current_period_ends_at?->format('j M Y') ?? 'your next renewal';
     $covers = $target->servers === 1 ? 'one server' : $target->servers . ' servers';
+    $launch =
+        $target->launchPence !== null &&
+        $launchEndsAt !== null &&
+        ($subscription->current_period_ends_at === null || $launchEndsAt->gt($subscription->current_period_ends_at));
+    $then = $launch ? ', then ' . Money::full($target->pricePence) . ' from ' . $launchEndsAt->format('j M Y') : '';
     $rows = [
         ['Plan', 'From ' . ($plan?->label ?? 'your plan'), $target->label, null],
         ['Managed servers', 'You use ' . $used . ' now', $subscription->servers . ' → ' . $target->servers, null],
         [
             'Monthly price',
-            'From your renewal on ' . $renews,
-            Money::full($target->pricePence),
+            'From your renewal on ' . $renews . $then,
+            $launch ? Money::full($target->launchPence) : Money::full($target->pricePence),
             app(\App\Services\Billing\PlanCatalogue::class)->chargesVat() ? 'before VAT' : null,
         ],
         ['To pay today', null, 'Nothing', null],

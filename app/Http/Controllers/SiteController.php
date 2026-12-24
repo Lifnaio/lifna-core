@@ -186,7 +186,8 @@ class SiteController extends Controller
             ->withCount('environments')
             ->orderBy('name')
             ->get();
-        [$dedicatedServers, $previewServers] = $dedicatedServers->partition(fn (Server $server): bool => $server->takesLiveSites());
+        $hasPreviewServers = $dedicatedServers->contains(fn (Server $server): bool => ! $server->takesLiveSites());
+        $dedicatedServers = $dedicatedServers->filter(fn (Server $server): bool => $server->takesLiveSites())->values();
 
         return view('sites.create', [
             'isFirstSite' => $isFirstSite,
@@ -197,8 +198,8 @@ class SiteController extends Controller
             'starters' => Site::starters(),
             'podsEnabled' => (bool) config('lifna.pod.enabled'),
             'needsOwnServer' => $this->placement->needsOwnServer(),
-            'dedicatedServers' => $dedicatedServers->values(),
-            'hasPreviewServers' => $previewServers->isNotEmpty(),
+            'dedicatedServers' => $dedicatedServers,
+            'hasPreviewServers' => $hasPreviewServers,
             'githubReadyServerIds' => $dedicatedServers
                 ->filter(fn (Server $server): bool => $this->placement->serverCanHost($server, 'github'))
                 ->pluck('id')

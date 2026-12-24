@@ -19,6 +19,12 @@
     $subscription = $plan?->pricePublished ? $plan->pricePence : null;
     $total = $subscription === null ? null : $subscription + $cost * $servers;
     $short = fn(?int $pence): string => $pence === null ? 'Not known' : \App\Services\Billing\Money::short($pence);
+    $launchNote =
+        $feed['launch_months'] > 0 && $plan?->launchPence
+            ? 'New customers pay ' .
+                $short($plan->launchPence) .
+                " a month for {$plan->label} for the first {$feed['launch_months']} months. The figures here use the full price."
+            : null;
     $trialDays = $feed['trial_days'];
     $largest = $catalogue->largest()?->servers ?? 1;
     $data = ['feed' => $feed, 'providers' => $providers, 'fee' => $fee, 'register' => route('register'), 'enquire' => route('interest.create')];
@@ -129,6 +135,7 @@
                 </div>
             </dl>
         </div>
+        <p data-out="launch" class="mt-4 text-sm">{{ $launchNote }}</p>
         <p data-over-limit hidden class="mt-4 text-sm text-fg-muted">Our largest plan covers {{ $largest }} servers. Tell us what you need and we will
             work it out
             with you.</p>

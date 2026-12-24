@@ -17,6 +17,7 @@ use App\Services\Billing\StripeVatRate;
 use App\Services\BillingDealResolver;
 use Illuminate\Support\Carbon;
 use Laravel\Cashier\Cashier;
+use Stripe\Discount;
 use Stripe\PaymentMethod;
 use Stripe\StripeClient;
 use Stripe\Subscription;
@@ -26,7 +27,7 @@ class StripeSubscriptionGateway implements SubscriptionGateway
     public function __construct(private readonly PlanCatalogue $plans, private readonly StripeVatRate $vat, private readonly BillingDealResolver $deals, private readonly StripeCoupons $coupons) {}
 
     #[\Override]
-    public function checkoutUrl(Workspace $workspace, Plan $plan, User $by, int $trialDays, string $successUrl, string $cancelUrl): string
+    public function checkoutUrl(Workspace $workspace, Plan $plan, User $by, int $trialDays, string $successUrl, string $cancelUrl, int $launchMonths = 0): string
     {
         $data = ['metadata' => ['lifna_workspace_id' => (string) $workspace->id]];
         if ($trialDays > 0) {
@@ -45,6 +46,10 @@ class StripeSubscriptionGateway implements SubscriptionGateway
             'expires_at' => now()->addMinutes(31)->getTimestamp(),
         ];
         $coupon = $this->coupons->forDeal($this->deals->forWorkspace($workspace));
+        if ($coupon === null && $launchMonths > 0) {
+            $coupon = $this->coupons->forLaunch($plan, $launchMonths);
+            $data['metadata']['lifna_launch_months'] = (string) $launchMonths;
+        }
         if ($coupon !== null) {
             $session['discounts'] = [['coupon' => $coupon]];
         }
@@ -111,6 +116,40 @@ class StripeSubscriptionGateway implements SubscriptionGateway
         $this->stripe()->subscriptions->update((string) $subscription->stripe_subscription_id, ['discounts' => $coupon !== null ? [['coupon' => $coupon]] : '']);
 
         return $coupon;
+    }
+
+    /** Checkout takes one coupon and each is tied to one plan, so the other plans' are added once it has finished. */
+    #[\Override]
+    public function applyLaunchPrices(WorkspaceSubscription $subscription, int $payments): void
+    {
+        $current = $this->stripe()->subscriptions->retrieve((string) $subscription->stripe_subscription_id, ['expand' => ['discounts']]);
+        // Passed back by id: sending a coupon again would start its months again.
+        $discounts = $coupons = [];
+        foreach ($current->discounts as $discount) {
+            if ($discount instanceof Discount) {
+                $discounts[] = ['discount' => $discount->id];
+                $coupons[] = $discount->coupon->id;
+            }
+        }
+        $kept = count($discounts);
+        foreach ($this->plans->onSale() as $plan) {
+            if ($plan->launchPence === null) {
+                continue;
+            }
+            if ($plan->stripePriceId === null) {
+                continue;
+            }
+            if ($plan->stripePriceId === $subscription->stripe_price_id) {
+                continue;
+            }
+            $coupon = $this->coupons->forLaunch($plan, $payments);
+            if (! in_array($coupon, $coupons, true)) {
+                $discounts[] = ['coupon' => $coupon];
+            }
+        }
+        if (count($discounts) > $kept) {
+            $this->stripe()->subscriptions->update($current->id, ['discounts' => $discounts]);
+        }
     }
 
     #[\Override]
@@ -190,6 +229,7 @@ class StripeSubscriptionGateway implements SubscriptionGateway
     private function state(Subscription $stripe): StripeSubscriptionState
     {
         $price = $stripe->items->data[0]->price;
+        $months = $stripe->metadata['lifna_launch_months'] ?? null;
         $card = $stripe->default_payment_method instanceof PaymentMethod ? $stripe->default_payment_method->card?->toArray() ?? [] : [];
 
         return new StripeSubscriptionState(
@@ -205,6 +245,7 @@ class StripeSubscriptionGateway implements SubscriptionGateway
             endedAt: $this->time($stripe->ended_at),
             cardBrand: is_string($card['brand'] ?? null) ? $card['brand'] : null,
             cardLastFour: is_string($card['last4'] ?? null) ? $card['last4'] : null,
+            launchMonths: is_numeric($months) ? (int) $months : 0,
         );
     }
 

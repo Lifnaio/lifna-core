@@ -33,6 +33,13 @@ export function recommendPlan(plans, servers) {
         .sort((a, b) => (a.price_pence ?? 0) - (b.price_pence ?? 0) || a.servers - b.servers)[0] ?? null;
 }
 
+/** Said beside the estimate, which always uses the full price, or nothing when there is no launch price. */
+export function launchNote(plan, months) {
+    if (!plan?.launch_price_pence || !months) return '';
+
+    return `New customers pay ${formatPence(plan.launch_price_pence)} a month for ${plan.label} for the first ${months} months. The figures here use the full price.`;
+}
+
 /** Per server a month, as ServerFeeCalculator works it out: a share of the cost with a floor. */
 export function managementFee(costPence, fee) {
     if (!fee) return 0;

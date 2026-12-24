@@ -53,7 +53,7 @@ test('a preview compares both prices and changes nothing', function (): void {
     $preview = $this->moves->preview($this->customer);
 
     expect($preview['beforePence'])->toBe(2500)
-        ->and($preview['afterPence'])->toBe(1000)
+        ->and($preview['afterPence'])->toBe(1500)
         ->and($preview['plan']?->key)->toBe('starter')
         ->and($preview['opened'])->toBeFalse()
         ->and([Workspace::count(), $this->server->fresh()->workspace_id, $this->site->fresh()->billing_status])->toBe($before)

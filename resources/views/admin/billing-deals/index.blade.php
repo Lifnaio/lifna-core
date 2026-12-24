@@ -15,7 +15,8 @@
     @include('admin.partials.tabs', ['group' => 'billing'])
 
     <div class="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,24rem)_minmax(0,1fr)]">
-        <x-card title="Give a deal" subtitle="Replaces any deal the same customer or team already has.">
+        <x-card title="Give a deal"
+            subtitle="Replaces any deal the same customer or team already has, and the launch price if they are still on it. A small discount can cost them more than the launch price does.">
             <form method="POST" action="{{ route('admin.billing-deals.store') }}" class="space-y-4" data-deal-form>
                 @csrf
                 <fieldset class="min-w-0">

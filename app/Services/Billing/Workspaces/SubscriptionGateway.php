@@ -14,7 +14,7 @@ use App\Services\Billing\Plan;
 interface SubscriptionGateway
 {
     /** The page where the customer enters a card and confirms. Nothing is charged until they do. */
-    public function checkoutUrl(Workspace $workspace, Plan $plan, User $by, int $trialDays, string $successUrl, string $cancelUrl): string;
+    public function checkoutUrl(Workspace $workspace, Plan $plan, User $by, int $trialDays, string $successUrl, string $cancelUrl, int $launchMonths = 0): string;
 
     public function preview(WorkspaceSubscription $subscription, Plan $plan): PlanChangePreview;
 
@@ -26,6 +26,9 @@ interface SubscriptionGateway
 
     /** Takes the account's discount off every invoice from now on, or stops taking one off. Returns the coupon in use. */
     public function applyDiscount(WorkspaceSubscription $subscription, ?BillingDeal $deal): ?string;
+
+    /** Keeps the launch price through a change of plan, for this many more payments. Safe to repeat. */
+    public function applyLaunchPrices(WorkspaceSubscription $subscription, int $payments): void;
 
     public function cancelAtPeriodEnd(WorkspaceSubscription $subscription): StripeSubscriptionState;
 

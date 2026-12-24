@@ -33,16 +33,16 @@ class FakeSubscriptionGateway implements SubscriptionGateway
     public function put(string $id, array $state): StripeSubscriptionState
     {
         $this->states[$id] = array_merge($this->states[$id] ?? [
-            'customerId' => 'cus_ws', 'status' => 'active', 'priceId' => 'price_professional', 'pricePence' => 2500, 'currency' => 'GBP',
+            'customerId' => 'cus_ws', 'status' => 'active', 'priceId' => 'price_professional', 'pricePence' => 3500, 'currency' => 'GBP',
             'trialEndsAt' => null, 'periodEndsAt' => Carbon::now()->addMonth()->startOfSecond(), 'cancelsAt' => null, 'endedAt' => null,
         ], $state);
 
         return $this->retrieve($id);
     }
 
-    public function checkoutUrl(Workspace $workspace, Plan $plan, User $by, int $trialDays, string $successUrl, string $cancelUrl): string
+    public function checkoutUrl(Workspace $workspace, Plan $plan, User $by, int $trialDays, string $successUrl, string $cancelUrl, int $launchMonths = 0): string
     {
-        $this->calls[] = "checkout:{$plan->key}:{$trialDays}";
+        $this->calls[] = "checkout:{$plan->key}:{$trialDays}" . ($launchMonths > 0 ? ":launch{$launchMonths}" : '');
 
         return 'https://checkout.stripe.com/test';
     }
@@ -59,7 +59,7 @@ class FakeSubscriptionGateway implements SubscriptionGateway
 
     public function changeAtRenewal(WorkspaceSubscription $subscription, string $stripePriceId): StripeSubscriptionState
     {
-        return $this->change('renewal', $subscription, $stripePriceId, 1000);
+        return $this->change('renewal', $subscription, $stripePriceId, 1500);
     }
 
     public function applyDiscount(WorkspaceSubscription $subscription, ?BillingDeal $deal): ?string
@@ -71,6 +71,14 @@ class FakeSubscriptionGateway implements SubscriptionGateway
         $this->calls[] = 'discount:' . ($coupon ?? 'none');
 
         return $coupon;
+    }
+
+    public function applyLaunchPrices(WorkspaceSubscription $subscription, int $payments): void
+    {
+        if ($this->failure instanceof \Throwable) {
+            throw $this->failure;
+        }
+        $this->calls[] = "launch:{$payments}";
     }
 
     public function cancelAtPeriodEnd(WorkspaceSubscription $subscription): StripeSubscriptionState

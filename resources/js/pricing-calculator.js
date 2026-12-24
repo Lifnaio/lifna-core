@@ -1,4 +1,4 @@
-import { estimate, formatPence, LIMITS, toPence, wholeNumber } from './lib/pricing.js';
+import { estimate, formatPence, launchNote, LIMITS, toPence, wholeNumber } from './lib/pricing.js';
 
 const plural = (count, word) => `${count} ${word}${count === 1 ? '' : 's'}`;
 
@@ -37,6 +37,7 @@ function setUp(root) {
 
         root.querySelector('[data-over-limit]').hidden = covered;
         root.querySelector('[data-costs]').hidden = !covered;
+        out('launch').hidden = !covered;
         const link = root.querySelector('[data-continue]');
         if (!covered) {
             link.href = `${enquire}?servers=${result.servers}`;
@@ -52,6 +53,7 @@ function setUp(root) {
             show('infrastructure-label', result.servers === 1 ? 'Server, estimated' : `${result.servers} servers, estimated`);
             show('infrastructure-payee', billedBy() === 'lifna' ? 'Billed by Lifna' : 'Paid to your provider');
             root.querySelector('[data-management]').hidden = !result.management;
+            show('launch', launchNote(result.plan, feed.launch_months));
             show('management', formatPence(result.management));
             show('monthly', price(result.monthly));
             show('per-site', price(result.perSite));

@@ -14,7 +14,8 @@
                 it
                 from {{ now()->addDays($trialDays)->format('j M Y') }}, unless you cancel before then. A server Lifna creates for you isn't part of the trial:
                 it is charged to
-                the same card from the day it is created.</p>
+                the same card from the day it is
+                created.{{ $launchMonths > 0 ? ' The first ' . $launchMonths . ' payments for the plan are at the launch price.' : '' }}</p>
         @endif
         @if ($trialDays > 0 && !$trialNeedsCard && $trialPlan && $canManage)
             <section class="mt-6 flex flex-wrap items-center justify-between gap-4 rounded-card border border-line bg-surface p-5 shadow-surface"

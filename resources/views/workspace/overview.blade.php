@@ -18,16 +18,25 @@
         default => $subscription?->cancels_at ? ['neutral', 'Ending'] : ['success', 'Active'],
     };
     $renews = $subscription?->current_period_ends_at?->format('j M Y');
+    $paying = $active
+        ? Money::short(
+            max(0, $subscription->price_pence - ($deal?->discountPence($subscription->price_pence) ?? 0) - ($launchEndsAt ? $plan?->launchOffPence() ?? 0 : 0)),
+        )
+        : '';
+    $then =
+        $launchEndsAt && $plan?->launchPence
+            ? ' That is the launch price. It is ' . Money::short($subscription->price_pence) . ' a month from ' . $launchEndsAt->format('j M Y') . '.'
+            : '';
     $planLine = match (true) {
         $state === State::NoPlan => 'Choose a plan, or start a trial, to add servers.',
-        $state === State::Trial && $active => Money::short($subscription->price_pence - ($deal?->discountPence($subscription->price_pence) ?? 0)) .
+        $state === State::Trial && $active => $paying .
             ' a month from ' .
             $subscription->trial_ends_at->format('j M Y') .
-            '. The plan costs nothing before then. Servers are charged from the day they are created.',
+            '.' .
+            $then .
+            ' The plan costs nothing before the trial ends. Servers are charged from the day they are created.',
         $state === State::Trial => 'Your trial ends on ' . $subscription->trial_ends_at->format('j M Y') . '. Nothing is charged unless you choose a plan.',
-        $active => Money::short($subscription->price_pence - ($deal?->discountPence($subscription->price_pence) ?? 0)) .
-            ' a month.' .
-            ($renews && !$subscription->cancels_at ? ' Renews on ' . $renews . '.' : ''),
+        $active => $paying . ' a month.' . $then . ($renews && !$subscription->cancels_at ? ' Renews on ' . $renews . '.' : ''),
         default => 'Ended on ' . ($subscription?->endedOn()?->format('j M Y') ?? 'an earlier date') . '.',
     };
     $lifnaRows = [];
@@ -41,6 +50,9 @@
                 null,
             ];
         }
+    }
+    if ($launchOffPence > 0) {
+        $lifnaRows[] = ['Launch price', 'Until ' . $launchEndsAt->format('j M Y'), Money::full(-$launchOffPence), null];
     }
     if ($lifnaServers > 0) {
         $lifnaRows[] = [

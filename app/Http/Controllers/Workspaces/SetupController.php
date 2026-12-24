@@ -49,6 +49,7 @@ class SetupController extends Controller
                 'trialPlan' => $plans->onSale()[0] ?? null,
                 'trialDays' => $subscriptions->trialRefusal($workspace, $user) === null ? $plans->trialDays() : 0,
                 'trialNeedsCard' => $plans->trialNeedsCard(),
+                'launchMonths' => $subscriptions->launchMonths($workspace),
                 'taxNote' => $plans->taxNote(),
                 'deal' => app(BillingDealResolver::class)->forWorkspace($workspace),
                 'canManage' => $workspace->roleOf($user)?->canManageMembers() === true,

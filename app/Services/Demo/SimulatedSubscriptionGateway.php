@@ -28,13 +28,13 @@ class SimulatedSubscriptionGateway implements SubscriptionGateway
     public function __construct(private readonly PlanCatalogue $plans, private readonly BillingDealResolver $deals) {}
 
     #[\Override]
-    public function checkoutUrl(Workspace $workspace, Plan $plan, User $by, int $trialDays, string $successUrl, string $cancelUrl): string
+    public function checkoutUrl(Workspace $workspace, Plan $plan, User $by, int $trialDays, string $successUrl, string $cancelUrl, int $launchMonths = 0): string
     {
-        return URL::temporarySignedRoute('demo.checkout', now()->addMinutes(31), ['workspace' => $workspace->id, 'plan' => $plan->key, 'trial' => $trialDays]);
+        return URL::temporarySignedRoute('demo.checkout', now()->addMinutes(31), ['workspace' => $workspace->id, 'plan' => $plan->key, 'trial' => $trialDays, 'launch' => $launchMonths]);
     }
 
     /** What Stripe would report once the customer has paid. */
-    public function startPaid(Workspace $workspace, Plan $plan, int $trialDays = 0): StripeSubscriptionState
+    public function startPaid(Workspace $workspace, Plan $plan, int $trialDays = 0, int $launchMonths = 0): StripeSubscriptionState
     {
         $starts = $workspace->plan_starts_at?->isFuture() === true ? $workspace->plan_starts_at : ($trialDays > 0 ? now()->addDays($trialDays) : null);
         $workspace->update(['stripe_id' => $workspace->stripe_id ?? "cus_demo_{$workspace->id}"]);
@@ -52,6 +52,7 @@ class SimulatedSubscriptionGateway implements SubscriptionGateway
             endedAt: null,
             cardBrand: 'visa',
             cardLastFour: '4242',
+            launchMonths: $launchMonths,
         );
     }
 
@@ -65,8 +66,9 @@ class SimulatedSubscriptionGateway implements SubscriptionGateway
     public function preview(WorkspaceSubscription $subscription, Plan $plan): PlanChangePreview
     {
         $renews = $subscription->current_period_ends_at ?? now()->addMonth();
-        $share = max(0.0, min(1.0, now()->diffInSeconds($renews) / now()->diffInSeconds(now()->addMonth())));
-        $net = (int) round(max(0, $plan->pricePence - $subscription->price_pence) * $share);
+        $share = $subscription->onTrial() ? 0.0 : max(0.0, min(1.0, now()->diffInSeconds($renews) / now()->diffInSeconds(now()->addMonth())));
+        $off = fn (?Plan $of): int => $subscription->onLaunchPrice() ? $of?->launchOffPence() ?? 0 : 0;
+        $net = (int) round(max(0, $plan->pricePence - $off($plan) - $subscription->price_pence + $off($this->plans->find($subscription->plan_key))) * $share);
         $tax = $this->plans->chargesVat() ? (int) round($net * 0.2) : 0;
 
         return new PlanChangePreview($net + $tax, $tax, $plan->currency, now()->getTimestamp());
@@ -91,6 +93,9 @@ class SimulatedSubscriptionGateway implements SubscriptionGateway
     {
         return $deal instanceof BillingDeal ? StripeCoupons::idFor($deal) : null;
     }
+
+    #[\Override]
+    public function applyLaunchPrices(WorkspaceSubscription $subscription, int $payments): void {}
 
     #[\Override]
     public function cancelAtPeriodEnd(WorkspaceSubscription $subscription): StripeSubscriptionState
@@ -140,7 +145,8 @@ class SimulatedSubscriptionGateway implements SubscriptionGateway
         $deal = $this->deals->forWorkspace($workspace);
         $invoices = [];
         foreach (array_slice($rows, 0, $limit) as $index => [$date, $subscription, $label, $open]) {
-            $net = $subscription->price_pence - ($deal?->discountPence($subscription->price_pence) ?? 0);
+            $launch = $subscription->launch_ends_at?->gt($date) ? $this->plans->find($subscription->plan_key)?->launchOffPence() ?? 0 : 0;
+            $net = $subscription->price_pence - ($deal?->discountPence($subscription->price_pence) ?? 0) - $launch;
             $tax = $this->plans->chargesVat() ? (int) round($net * 0.2) : 0;
             $invoices[] = new WorkspaceInvoice(
                 number: sprintf('DEMO-%04d-%04d', $workspace->id, $total - $index),

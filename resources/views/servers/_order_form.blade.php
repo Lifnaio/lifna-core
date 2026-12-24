@@ -71,7 +71,7 @@
     $startsManual = $selectedProvider === 'manual' || $selectedProvider === null;
     $orderNote = empty($planCoversManagement)
         ? 'The server, daily backups kept for 7 days and the Lifna management fee. Billed monthly by Lifna, no setup fee.'
-        : 'The server and daily backups kept for 7 days, at the provider’s price. Billed monthly by Lifna, no setup fee.';
+        : 'The server, its IP address and daily backups kept for 7 days, at what the provider charges Lifna, tax included. Billed monthly by Lifna, no setup fee.';
 @endphp
 
 <form method="POST" action="{{ $action }}" class="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr),340px]" data-server-order
@@ -175,7 +175,7 @@
                 </x-card>
 
                 <x-card :level="2" title="Size" padding="p-0">
-                    <x-slot:subtitle>{{ $forAdmin ? 'Prices are what the provider charges Lifna each month, daily backups included.' : (!empty($planCoversManagement) ? 'The provider’s price for the server and daily backups. Managing it is part of your Lifna plan.' : 'One monthly price covering the server, daily backups and Lifna managing it for you. No setup fee.') }}</x-slot:subtitle>
+                    <x-slot:subtitle>{{ $forAdmin ? 'Prices are what the provider charges Lifna each month, with daily backups, the IP address and tax.' : (!empty($planCoversManagement) ? 'What the provider charges Lifna for the server, its IP address and daily backups, tax included. Managing it is part of your Lifna plan.' : 'One monthly price covering the server, daily backups and Lifna managing it for you. No setup fee.') }}</x-slot:subtitle>
                     @if ($profiles !== [])
                         <div class="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 px-5 pb-4" data-recommended-size>
                             <div>

@@ -10,13 +10,18 @@
     $provider = is_string($provider) ? $provider : 'own';
     $noUnits = 'No charge per website, team member or visit';
 
+    $launchMonths = $confirmed ? $catalogue->launchMonths() : 0;
+    $launchAfter = $trialDays > 0 && $catalogue->trialNeedsCard() ? ' after the trial' : '';
     $tiers = array_map(
         fn(\App\Services\Billing\Plan $plan): array => [
             'key' => $plan->key,
             'name' => $plan->label,
             'text' => $plan->description,
-            'price' => $plan->price() ?? \App\Services\Billing\Plan::PRICE_PENDING,
+            'price' =>
+                ($plan->pricePublished && $plan->launchPence ? \App\Services\Billing\Money::short($plan->launchPence) : $plan->price()) ??
+                \App\Services\Billing\Plan::PRICE_PENDING,
             'priced' => $plan->pricePublished,
+            'then' => $plan->pricePublished && $plan->launchPence ? "for your first {$launchMonths} months{$launchAfter}, then {$plan->price()} a month" : null,
             'servers' => $plan->serversLabel(),
             'featured' => $plan->key === 'professional',
             'cta' => $confirmed ? [$cta, route('register', ['plan' => $plan->key])] : ['Register interest', route('interest.create')],
@@ -104,6 +109,14 @@
                 ],
             ]
             : [],
+        ...$launchMonths > 0
+            ? [
+                [
+                    'How long does the launch price last?',
+                    "Your first {$launchMonths} monthly payments for the Lifna plan{$launchAfter}. After that you pay the full price shown beside it, and we email you a week before it changes. It is for customers who haven’t had a paid plan before. If your account has a discount of its own, you get that instead.",
+                ],
+            ]
+            : [],
         ['Are backups included?', 'Taking, checking and restoring them is. Long-term or extra storage with another company is billed by that company.'],
         [
             'Can I run Lifna myself instead?',
@@ -130,7 +143,9 @@
     <x-marketing.section id="plans" title="Plans">
         <x-marketing.tiers :items="$tiers" />
         <p class="mt-6 max-w-3xl text-sm leading-relaxed text-fg-muted">Prices are for one personal or team workspace. {{ $noUnits }}. Servers and outside
-            services are paid for separately. {{ $confirmed ? $catalogue->taxNote() : '' }}</p>
+            services are paid for separately.
+            {{ $launchMonths > 0 ? 'The launch price is for new customers and covers the Lifna plan, not servers.' : '' }}
+            {{ $confirmed ? $catalogue->taxNote() : '' }}</p>
     </x-marketing.section>
 
     @if ($confirmed)

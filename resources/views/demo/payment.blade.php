@@ -6,7 +6,9 @@
         </div>
         <div class="flex justify-between gap-4 px-4 py-3">
             <dt class="text-fg-muted">Plan</dt>
-            <dd class="text-fg">{{ $plan->label }}, {{ $plan->priceLabel() }}</dd>
+            <dd class="text-fg">{{ $plan->label }},
+                {{ $launchMonths > 0 && $plan->launchPence ? \App\Services\Billing\Money::short($plan->launchPence) . ' a month for ' . $launchMonths . ' months, then ' . $plan->priceLabel() : $plan->priceLabel() }}
+            </dd>
         </div>
     </dl>
     <form method="POST" action="{{ $action }}" class="mt-5 space-y-2">

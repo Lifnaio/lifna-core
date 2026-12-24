@@ -152,7 +152,7 @@ test('a price or allowance changed later leaves a running plan as it was sold', 
     config()->set('lifna.plans.tiers.professional.previous_stripe_price_ids', 'price_professional');
     app(WorkspaceSubscriptions::class)->sync($this->gateway->retrieve('sub_1'));
 
-    expect($subscription->refresh()->only('price_pence', 'servers', 'plan_key'))->toBe(['price_pence' => 2500, 'servers' => 5, 'plan_key' => 'professional']);
+    expect($subscription->refresh()->only('price_pence', 'servers', 'plan_key'))->toBe(['price_pence' => 3500, 'servers' => 5, 'plan_key' => 'professional']);
 });
 
 test('people still on the per-site plan are not limited or asked to choose', function (): void {
@@ -453,7 +453,7 @@ test('a customer\'s discount goes on their plan, shows in the price and comes of
 
     expect($this->gateway->calls)->toBe(['discount:lifna_percent_20'])
         ->and($subscription->refresh()->stripe_coupon_id)->toBe('lifna_percent_20');
-    $this->actingAs($this->user)->get(route('workspace.overview'))->assertOk()->assertSee('£20.00')->assertSee('20% off');
+    $this->actingAs($this->user)->get(route('workspace.overview'))->assertOk()->assertSee('£28.00')->assertSee('20% off');
 
     app(BillingDealService::class)->end($deal, null);
     expect($this->gateway->calls)->toBe(['discount:lifna_percent_20', 'discount:none'])
@@ -527,7 +527,7 @@ test('a trial with a card goes through checkout on any plan, and happens once', 
     $service = app(WorkspaceSubscriptions::class);
     $professional = app(PlanCatalogue::class)->find('professional');
     $service->checkout($this->workspace, $professional, $this->user, '/a', '/b');
-    expect($this->gateway->calls)->toBe(['checkout:professional:14']);
+    expect($this->gateway->calls)->toBe(['checkout:professional:14:launch3']);
 
     subscribe($this->workspace, state: ['status' => 'trialing', 'trialEndsAt' => now()->addDays(14)]);
     app(WorkspaceSubscriptions::class)->sync($this->gateway->retrieve('sub_1'));
@@ -563,4 +563,71 @@ test('a failed payment for servers is emailed and leaves the plan alone', functi
 
     Notification::assertSentToTimes($this->user, WorkspaceBillingNotification::class, 1);
     expect(app(WorkspaceBilling::class)->state($this->workspace))->toBe(State::Trial);
+});
+
+test('a new customer gets the launch price at checkout, and nobody else does', function (): void {
+    config()->set('lifna.plans.trial', ['days' => 14, 'card_required' => true]);
+    $checkout = fn (Workspace $workspace): string => app(WorkspaceSubscriptions::class)->checkout($workspace, app(PlanCatalogue::class)->find('starter'), $this->user, 'https://a', 'https://b');
+
+    $checkout($this->workspace);
+    expect($this->gateway->calls)->toBe(['checkout:starter:14:launch3']);
+
+    subscribe($this->workspace, 'starter', ['status' => 'canceled', 'endedAt' => now()]);
+    $team = app(TeamService::class)->create($this->user, 'Second team');
+    $this->gateway->calls = [];
+    $checkout($this->workspace);
+    $checkout(Workspace::forTeam($team));
+    expect($this->gateway->calls)->toHaveCount(2)->each->not->toContain('launch');
+});
+
+test('an account with its own discount does not get the launch price as well', function (): void {
+    giveAccountDeal($this->user, ['kind' => 'percent', 'percent_off' => 20]);
+
+    expect(app(WorkspaceSubscriptions::class)->launchMonths($this->workspace))->toBe(0);
+});
+
+test('the launch price covers three payments after the trial and says what comes next', function (): void {
+    $this->travelTo('2027-01-04 10:00');
+    $trialEnds = now()->addDays(14);
+    $subscription = subscribe($this->workspace, 'starter', ['status' => 'trialing', 'trialEndsAt' => $trialEnds, 'periodEndsAt' => $trialEnds, 'launchMonths' => 3]);
+
+    expect($subscription->launch_ends_at?->toDateString())->toBe('2027-04-18')
+        ->and($this->gateway->calls)->toBe(['launch:3']);
+    $this->actingAs($this->user)->get(route('workspace.overview'))->assertOk()
+        ->assertSee('£10 a month from 18 Jan 2027')->assertSee('It is £15 a month from 18 Apr 2027')->assertSee('Launch price');
+
+    // Reading it again from Stripe changes nothing.
+    subscribe($this->workspace, 'starter', ['launchMonths' => 3]);
+    expect($this->gateway->calls)->toBe(['launch:3']);
+
+    $this->travelTo('2027-04-19');
+    $this->get(route('workspace.overview'))->assertOk()->assertSee('£15 a month.')->assertDontSee('Launch price');
+});
+
+test('without a trial the first payment is one of the three', function (): void {
+    subscribe($this->workspace, 'starter', ['launchMonths' => 3]);
+
+    expect($this->gateway->calls)->toBe(['launch:2']);
+});
+
+test('a discount given later replaces the launch price', function (): void {
+    $subscription = subscribe($this->workspace, 'starter', ['launchMonths' => 3]);
+    giveAccountDeal($this->user, ['kind' => 'percent', 'percent_off' => 50]);
+
+    expect($subscription->refresh()->launch_ends_at)->toBeNull()
+        ->and($subscription->stripe_coupon_id)->toBe('lifna_percent_50');
+});
+
+test('customers are emailed once, a week before the launch price ends', function (): void {
+    Notification::fake();
+    subscribe($this->workspace, 'professional', ['launchMonths' => 3]);
+    $this->artisan('lifna:workspace-billing')->assertSuccessful();
+    Notification::assertNothingSent();
+
+    $this->travel(86)->days();
+    $this->artisan('lifna:workspace-billing')->assertSuccessful();
+    $this->artisan('lifna:workspace-billing')->assertSuccessful();
+
+    Notification::assertSentToTimes($this->user, WorkspaceBillingNotification::class, 1);
+    Notification::assertSentTo($this->user, WorkspaceBillingNotification::class, fn (WorkspaceBillingNotification $mail): bool => str_contains($mail->lines[0], 'Professional costs £25 a month now, and £35 a month from'));
 });

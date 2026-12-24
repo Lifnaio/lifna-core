@@ -29,6 +29,7 @@
                 'current' => $paid ? $subscription->plan_key : null,
                 'currentServers' => $paid ? $subscription->servers : 0,
                 'used' => $workspace->approved_servers !== null ? 0 : $used,
+                'launchMonths' => $paid ? 0 : $launchMonths,
                 'freeDays' => !$paid && $trialNeedsCard ? $trialDays : 0,
                 'locked' =>
                     $paid && ($subscription->next_plan_key !== null || $subscription->past_due_since !== null || $subscription->cancels_at !== null),
@@ -43,7 +44,8 @@
                     to it
                     from {{ now()->addDays($trialDays)->format('j M Y') }}, unless you cancel before then. A server Lifna creates for you isn't part of the
                     trial: it is charged to
-                    the same card from the day it is created.</p>
+                    the same card from the day it is
+                    created.{{ $launchMonths > 0 ? ' The first ' . $launchMonths . ' payments for the plan are at the launch price.' : '' }}</p>
             @endif
             @if ($trialDays > 0 && !$trialNeedsCard && $canManage)
                 <form method="POST" action="{{ route('workspace.subscription.trial') }}" class="mt-4">

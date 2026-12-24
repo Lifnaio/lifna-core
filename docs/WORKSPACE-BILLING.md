@@ -14,6 +14,7 @@ Everything here ships switched off. Prices stay off public pages and nobody can 
 | `LIFNA_PLAN_MOVES_ENABLED` | `false` | Lets an admin open the move of one customer from the per-site plan |
 | `LIFNA_PLAN_TRIAL_DAYS` | `14` | `0` turns trials off |
 | `LIFNA_PLAN_TRIAL_CARD_REQUIRED` | `true` | The trial starts at Stripe's checkout and covers the plan only. Servers are charged to the same card from the day they are created. With `false` no card is taken, so a server Lifna creates during a trial has nothing to be charged to |
+| `LIFNA_PLAN_LAUNCH_MONTHS` | `3` | Monthly payments a new customer makes at the launch price. `0` turns it off |
 | `LIFNA_PLAN_GRACE_DAYS` | `14` | Days between a plan ending or a payment failing and changes pausing |
 | `LIFNA_PLAN_MANAGEMENT_FEE` | `false` | Also charge the server management fee to workspaces on these plans |
 | `LIFNA_SERVER_AUTO_CREATE_LIMIT_PENCE` | `0` | Create an ordered server without an admin while the servers of a workspace with a plan, or a trial with a card, cost no more than this a month. `0` means an admin confirms every order. A trial without a card always waits for an admin |
@@ -23,13 +24,13 @@ Everything here ships switched off. Prices stay off public pages and nobody can 
 
 `config('lifna.plans.tiers')`, read only by `App\Services\Billing\PlanCatalogue`.
 
-| Plan | Servers | A month | Variables |
-| --- | --- | --- | --- |
-| Starter | 1 | £10 | `LIFNA_PLAN_STARTER_*` |
-| Professional | 5 | £25 | `LIFNA_PLAN_PROFESSIONAL_*` |
-| Agency | 15 | £50 | `LIFNA_PLAN_AGENCY_*` |
+| Plan | Servers | A month | Launch price | Variables |
+| --- | --- | --- | --- | --- |
+| Starter | 1 | £15 | £10 | `LIFNA_PLAN_STARTER_*` |
+| Professional | 5 | £35 | £25 | `LIFNA_PLAN_PROFESSIONAL_*` |
+| Agency | 15 | £75 | £50 | `LIFNA_PLAN_AGENCY_*` |
 
-Each has `SERVERS`, `PRICE_PENCE`, `STRIPE_PRODUCT_ID`, `STRIPE_PRICE_ID` and `PREVIOUS_STRIPE_PRICE_IDS`.
+Each has `SERVERS`, `PRICE_PENCE`, `LAUNCH_PRICE_PENCE`, `STRIPE_PRODUCT_ID`, `STRIPE_PRICE_ID` and `PREVIOUS_STRIPE_PRICE_IDS`.
 
 To change a price: create a new Stripe price, move the old ID to `PREVIOUS_STRIPE_PRICE_IDS`, and set the new ID and pence. A subscription keeps the price and allowance it was sold with, so nobody already subscribed is affected. Other sites read `/plans.json`, which holds no price until prices are published.
 
@@ -68,6 +69,14 @@ Use test mode first.
 2. Set the price IDs and `LIFNA_PLAN_TAX_MODE`.
 3. The webhook at `/stripe/webhook` needs `customer.subscription.created`, `customer.subscription.updated`, `customer.subscription.deleted`, `customer.subscription.trial_will_end`, `invoice.paid` and `invoice.payment_failed`.
 4. In the customer portal, allow card and billing detail changes and turn plan changes and cancelling off. Lifna handles those, because it checks servers first.
+
+## Launch price
+
+New customers pay `LAUNCH_PRICE_PENCE` for their first `LIFNA_PLAN_LAUNCH_MONTHS` monthly payments, counted from the first payment after the trial, then the plan's price. Anyone who has had a paid plan in a workspace they own, moves from the per-site plan, or has an agreed price doesn't get it.
+
+It is a Stripe coupon for a number of months, tied to one plan's product, which `lifna:billing-plans` doesn't need to create. Checkout applies the chosen plan's, and the others are added as the subscription starts, so a change of plan during those months gets that plan's launch price. Stripe counts the months from the start of the subscription, so keep the trial under a month or the last discounted payment falls outside them.
+
+An account discount replaces it, and it doesn't come back when that discount ends. Servers are never discounted.
 
 ## Discounts and free plans
 

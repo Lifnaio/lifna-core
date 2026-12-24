@@ -30,7 +30,7 @@ class WorkspaceOverview
     ) {}
 
     /**
-     * @return array{workspace: Workspace, state: WorkspaceBillingState, subscription: WorkspaceSubscription|null, plan: Plan|null, nextPlan: Plan|null, used: int, limit: int|null, sites: int, environments: int, pausesAt: Carbon|null, servers: list<array{server: Server, through_lifna: bool, pence: int|null, sites: int, environments: int}>, lifnaServersPence: int, lifnaServers: int, subscriptionPence: int, listPence: int, deal: BillingDeal|null}
+     * @return array{workspace: Workspace, state: WorkspaceBillingState, subscription: WorkspaceSubscription|null, plan: Plan|null, nextPlan: Plan|null, used: int, limit: int|null, sites: int, environments: int, pausesAt: Carbon|null, servers: list<array{server: Server, through_lifna: bool, pence: int|null, sites: int, environments: int}>, lifnaServersPence: int, lifnaServers: int, subscriptionPence: int, listPence: int, launchOffPence: int, launchEndsAt: Carbon|null, deal: BillingDeal|null}
      */
     public function for(Workspace $workspace): array
     {
@@ -42,6 +42,11 @@ class WorkspaceOverview
         $listPence = $subscription instanceof WorkspaceSubscription && $subscription->isPaid() && ! $subscription->hasEnded() && $subscription->cancels_at === null
             ? ($this->plans->find($subscription->next_plan_key)->pricePence ?? $subscription->price_pence)
             : 0;
+
+        $launchEndsAt = $subscription?->onLaunchPrice() === true ? $subscription->launch_ends_at : null;
+        // A booked move down can start after the launch price has ended.
+        $shown = $subscription?->next_plan_at !== null && $launchEndsAt?->lte($subscription->next_plan_at) ? null : $this->plans->find($subscription->next_plan_key ?? $subscription?->plan_key);
+        $launchOff = $launchEndsAt !== null && $listPence > 0 ? $shown?->launchOffPence() ?? 0 : 0;
 
         return [
             'workspace' => $workspace,
@@ -57,7 +62,9 @@ class WorkspaceOverview
             'servers' => $servers,
             'lifnaServersPence' => array_sum(array_column($billed, 'pence')),
             'lifnaServers' => count($billed),
-            'subscriptionPence' => $listPence - ($deal?->discountPence($listPence) ?? 0),
+            'subscriptionPence' => max(0, $listPence - ($deal?->discountPence($listPence) ?? 0) - $launchOff),
+            'launchOffPence' => $launchOff,
+            'launchEndsAt' => $launchEndsAt,
             'listPence' => $listPence,
             'deal' => $deal,
         ];

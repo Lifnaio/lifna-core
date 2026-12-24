@@ -93,6 +93,12 @@ class PlanCatalogue
         return max(0, config()->integer('lifna.plans.trial.days', 0));
     }
 
+    /** How many monthly payments a new customer makes at the launch price. */
+    public function launchMonths(): int
+    {
+        return max(0, config()->integer('lifna.plans.launch.months', 0));
+    }
+
     public function trialNeedsCard(): bool
     {
         return config()->boolean('lifna.plans.trial.card_required', false);
@@ -126,7 +132,7 @@ class PlanCatalogue
     /**
      * What other sites and the calculator may read: public plan facts, and prices only once they are published.
      *
-     * @return array{currency: string, prices_published: bool, tax_note: string|null, trial_days: int, plans: list<array{key: string, label: string, description: string, servers: int, price_pence: int|null}>}
+     * @return array{currency: string, prices_published: bool, tax_note: string|null, trial_days: int, launch_months: int, plans: list<array{key: string, label: string, description: string, servers: int, price_pence: int|null, launch_price_pence: int|null}>}
      */
     public function publicFeed(): array
     {
@@ -137,12 +143,14 @@ class PlanCatalogue
             'prices_published' => $published,
             'tax_note' => $published ? $this->taxNote() : null,
             'trial_days' => $published && $this->billingEnabled() ? $this->trialDays() : 0,
+            'launch_months' => $published ? $this->launchMonths() : 0,
             'plans' => array_map(fn (Plan $plan): array => [
                 'key' => $plan->key,
                 'label' => $plan->label,
                 'description' => $plan->description,
                 'servers' => $plan->servers,
                 'price_pence' => $plan->pricePublished ? $plan->pricePence : null,
+                'launch_price_pence' => $plan->pricePublished ? $plan->launchPence : null,
             ], $this->onSale()),
         ];
     }
@@ -156,6 +164,7 @@ class PlanCatalogue
     private function plan(string $key, array $tier): Plan
     {
         $pence = is_numeric($tier['price_pence'] ?? null) ? (int) $tier['price_pence'] : 0;
+        $launch = is_numeric($tier['launch_price_pence'] ?? null) ? (int) $tier['launch_price_pence'] : 0;
         $text = fn (string $field): ?string => is_string($tier[$field] ?? null) && $tier[$field] !== '' ? $tier[$field] : null;
 
         return new Plan(
@@ -171,6 +180,7 @@ class PlanCatalogue
             stripeProductId: $text('stripe_product_id'),
             stripePriceId: $text('stripe_price_id'),
             previousStripePriceIds: array_values(array_filter(array_map(trim(...), explode(',', $text('previous_stripe_price_ids') ?? '')))),
+            launchPence: $this->launchMonths() > 0 && $launch > 0 && $launch < $pence ? $launch : null,
         );
     }
 }

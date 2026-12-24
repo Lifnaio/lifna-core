@@ -60,6 +60,7 @@ class SubscriptionController extends Controller
             ...$this->overview->for($workspace),
             ...$this->abilities($request, $workspace),
             'plans' => $this->plans->onSale(),
+            'launchMonths' => $this->subscriptions->launchMonths($workspace),
             'taxNote' => $this->plans->taxNote(),
             'trialNeedsCard' => $this->plans->trialNeedsCard(),
             'trialDays' => $this->subscriptions->trialRefusal($workspace, $this->signedInUser($request)) === null ? $this->plans->trialDays() : 0,

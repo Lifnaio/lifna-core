@@ -42,12 +42,16 @@ return [
         // Days after a failed payment (or an ended trial or plan) before new servers, sites and environments and
         // automatic deployments are paused. Running sites, backups, security checks and certificates never stop.
         'grace_days' => (int) env('LIFNA_PLAN_GRACE_DAYS', 14),
+        // What a new customer pays for their first months, counted from the first payment. An account discount replaces it.
+        // Months 0 turns it off. Wait until nobody is on a launch price before changing one, because their pages read it here.
+        'launch' => ['months' => (int) env('LIFNA_PLAN_LAUNCH_MONTHS', 3)],
         'tiers' => [
             'starter' => [
                 'label' => 'Starter',
                 'description' => 'For one server and the sites on it.',
                 'servers' => (int) env('LIFNA_PLAN_STARTER_SERVERS', 1),
-                'price_pence' => (int) env('LIFNA_PLAN_STARTER_PRICE_PENCE', 1000),
+                'price_pence' => (int) env('LIFNA_PLAN_STARTER_PRICE_PENCE', 1500),
+                'launch_price_pence' => (int) env('LIFNA_PLAN_STARTER_LAUNCH_PRICE_PENCE', 1000),
                 'stripe_product_id' => env('LIFNA_PLAN_STARTER_STRIPE_PRODUCT_ID'),
                 'stripe_price_id' => env('LIFNA_PLAN_STARTER_STRIPE_PRICE_ID'),
                 // Earlier Stripe prices of this plan, comma separated, so subscriptions sold at them are still recognised.
@@ -58,7 +62,8 @@ return [
                 'label' => 'Professional',
                 'description' => 'For several servers, or sites you want to keep apart.',
                 'servers' => (int) env('LIFNA_PLAN_PROFESSIONAL_SERVERS', 5),
-                'price_pence' => (int) env('LIFNA_PLAN_PROFESSIONAL_PRICE_PENCE', 2500),
+                'price_pence' => (int) env('LIFNA_PLAN_PROFESSIONAL_PRICE_PENCE', 3500),
+                'launch_price_pence' => (int) env('LIFNA_PLAN_PROFESSIONAL_LAUNCH_PRICE_PENCE', 2500),
                 'stripe_product_id' => env('LIFNA_PLAN_PROFESSIONAL_STRIPE_PRODUCT_ID'),
                 'stripe_price_id' => env('LIFNA_PLAN_PROFESSIONAL_STRIPE_PRICE_ID'),
                 'previous_stripe_price_ids' => env('LIFNA_PLAN_PROFESSIONAL_PREVIOUS_STRIPE_PRICE_IDS', ''),
@@ -68,7 +73,8 @@ return [
                 'label' => 'Agency',
                 'description' => 'For a portfolio of sites across many servers.',
                 'servers' => (int) env('LIFNA_PLAN_AGENCY_SERVERS', 15),
-                'price_pence' => (int) env('LIFNA_PLAN_AGENCY_PRICE_PENCE', 5000),
+                'price_pence' => (int) env('LIFNA_PLAN_AGENCY_PRICE_PENCE', 7500),
+                'launch_price_pence' => (int) env('LIFNA_PLAN_AGENCY_LAUNCH_PRICE_PENCE', 5000),
                 'stripe_product_id' => env('LIFNA_PLAN_AGENCY_STRIPE_PRODUCT_ID'),
                 'stripe_price_id' => env('LIFNA_PLAN_AGENCY_STRIPE_PRICE_ID'),
                 'previous_stripe_price_ids' => env('LIFNA_PLAN_AGENCY_PREVIOUS_STRIPE_PRICE_IDS', ''),
@@ -446,6 +452,11 @@ return [
         // shown includes them: Hetzner charges 20% of the server price, DigitalOcean daily backups 30%.
         'provider_backups' => (bool) env('LIFNA_PROVIDER_BACKUPS', true),
         'backup_surcharge_percent' => ['hetzner' => 20, 'digitalocean' => 30],
+        // Both providers add UK VAT to their list prices. Lifna passes it on while it can't reclaim it; 0 once it is VAT
+        // registered.
+        'provider_vat_percent' => (float) env('LIFNA_PROVIDER_VAT_PERCENT', 20),
+        // Hetzner bills a server's IPv4 address on its own, in euros before VAT. DigitalOcean includes it.
+        'ipv4_monthly' => ['hetzner' => (float) env('LIFNA_HETZNER_IPV4_MONTHLY_EUR', 0.50)],
         // Orders from a workspace with a plan, or a trial with a card on file, are created without an admin while all its
         // servers together cost no more than this a month. 0 means an admin confirms every order.
         'auto_create_limit_pence' => (int) env('LIFNA_SERVER_AUTO_CREATE_LIMIT_PENCE', 0),

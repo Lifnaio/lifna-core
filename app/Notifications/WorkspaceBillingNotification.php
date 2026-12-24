@@ -52,12 +52,21 @@ class WorkspaceBillingNotification extends Notification implements ShouldQueue
         ], 'Open billing');
     }
 
-    public static function trialEnding(Workspace $workspace, Carbon $on, bool $charged): self
+    public static function trialEnding(Workspace $workspace, Carbon $on, bool $charged, ?string $price = null): self
     {
         return new self("Your Lifna trial ends on {$on->format('j F')}", [
             "The trial for {$workspace->name()} ends on {$on->format('j F Y')}.",
-            $charged ? 'Your card is charged for the first month of your plan that day. Servers are charged separately, as they were during the trial. Cancel before then if you do not want to carry on.' : 'Nothing is charged unless you choose a plan.',
+            $charged ? 'Your card is charged for the first month of your plan that day' . ($price === null ? '' : ": {$price}") . '. Servers are charged separately, as they were during the trial. Cancel before then if you do not want to carry on.' : 'Nothing is charged unless you choose a plan.',
         ], $charged ? 'Review your plan' : 'Choose a plan');
+    }
+
+    public static function launchEnding(Workspace $workspace, Carbon $on, string $plan, string $launch, string $full): self
+    {
+        return new self("Your Lifna plan is {$full} a month from {$on->format('j F')}", [
+            "The launch price for {$workspace->name()} ends soon. {$plan} costs {$launch} a month now, and {$full} a month from {$on->format('j F Y')}.",
+            'Servers are charged separately, and their price is not affected.',
+            'There is nothing to do if you want to carry on. To change or cancel your plan, open billing before then.',
+        ], 'Review your plan');
     }
 
     /** @return list<string> */
