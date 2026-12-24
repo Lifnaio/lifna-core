@@ -20,6 +20,8 @@ class WorkerDiskReport
     /** @var array<string, int>|null */
     private ?array $before = null;
 
+    public function __construct(private readonly ?string $tempDirectory = null) {}
+
     private bool $watching = false;
 
     /** Called from the worker's loop, so jobs run inline by a web request or a command are not measured. */
@@ -59,10 +61,11 @@ class WorkerDiskReport
     /** @return array<string, int> bytes used under each directory, and bytes free where temporary files go */
     public function measure(): array
     {
-        $free = @disk_free_space(sys_get_temp_dir());
+        $temp = $this->tempDirectory ?? sys_get_temp_dir();
+        $free = @disk_free_space($temp);
 
         return [
-            'temp' => $this->size(sys_get_temp_dir()),
+            'temp' => $this->size($temp),
             'storage' => $this->size(storage_path()),
             'free' => $free === false ? 0 : (int) $free,
         ];
@@ -90,7 +93,12 @@ class WorkerDiskReport
         $bytes = 0;
         $entries = 0;
         try {
-            $files = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($directory, \FilesystemIterator::SKIP_DOTS));
+            $files = new \RecursiveIteratorIterator(
+                new \RecursiveDirectoryIterator($directory, \FilesystemIterator::SKIP_DOTS),
+                \RecursiveIteratorIterator::LEAVES_ONLY,
+                // A folder another user owns is skipped, not the end of the count.
+                \RecursiveIteratorIterator::CATCH_GET_CHILD,
+            );
             foreach ($files as $file) {
                 if (! $file instanceof \SplFileInfo || ++$entries > self::MAX_ENTRIES) {
                     break;
