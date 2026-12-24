@@ -368,7 +368,7 @@ test('bunny cdn sync gives new edge rules order indexes no other rule on the pul
 
     $sent = collect(Http::recorded())
         ->map(fn (array $pair) => $pair[0])
-        ->filter(fn ($request): bool => $request->method() === 'POST' && str_ends_with($request->url(), '/edgerules/addOrUpdate'))
+        ->filter(fn ($request): bool => $request->method() === 'POST' && str_ends_with((string) $request->url(), '/edgerules/addOrUpdate'))
         ->mapWithKeys(fn ($request): array => [$request['Description'] => $request['OrderIndex']]);
 
     expect($sent->keys()->all())->toContain('Lifna forwarded host', 'Lifna Drupal HTML browser cache bypass')
