@@ -101,7 +101,7 @@ class SiteAddonService
             : ['level' => 'warning', 'message' => $message . ' Stripe billing sync is pending.'];
     }
 
-    /** Meilisearch is one flat-priced subscription item: quantity 1 while it's on. */
+    /** Meilisearch is one flat-priced item on the earlier per-site plan. On a customer's own server it only uses the server's memory. */
     public function syncMeilisearch(Site $site): bool
     {
         $priceId = config('lifna.meilisearch.stripe_price_id');
@@ -109,7 +109,7 @@ class SiteAddonService
         return $this->syncStripeQuantity(
             $site->fresh(['user']) ?? $site,
             is_string($priceId) && $priceId !== '' ? $priceId : null,
-            $site->meilisearch_enabled ? 1 : 0,
+            $site->meilisearch_enabled && $site->usesPerSitePlan() ? 1 : 0,
         );
     }
 
@@ -121,7 +121,7 @@ class SiteAddonService
         return $this->syncStripeQuantity(
             $site->fresh(['user']) ?? $site,
             is_string($priceId) && $priceId !== '' ? $priceId : null,
-            $site->rabbitmq_enabled ? 1 : 0,
+            $site->rabbitmq_enabled && $site->usesPerSitePlan() ? 1 : 0,
         );
     }
 

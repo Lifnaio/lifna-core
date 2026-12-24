@@ -9,7 +9,9 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 
 beforeEach(function (): void {
-    Cache::forget('lifna.hetzner.catalogue');
+    Cache::forget('lifna.hetzner.catalogue.net');
+    config()->set('lifna.dedicated.provider_vat_percent', 0);
+    config()->set('lifna.dedicated.ipv4_monthly', []);
     config([
         'lifna.pod.enabled' => true,
         'lifna.pod.core_url' => 'https://app.lifna.test',
@@ -28,13 +30,13 @@ beforeEach(function (): void {
         ]]),
         'api.hetzner.test/v1/server_types*' => Http::response(['server_types' => [
             ['name' => 'cx43', 'cores' => 8, 'memory' => 16.0, 'disk' => 160, 'architecture' => 'x86', 'deprecation' => null,
-                'prices' => [['location' => 'fsn1', 'price_monthly' => ['gross' => '11.9900']], ['location' => 'hel1', 'price_monthly' => ['gross' => '11.9900']]]],
+                'prices' => [['location' => 'fsn1', 'price_monthly' => ['net' => '11.9900']], ['location' => 'hel1', 'price_monthly' => ['net' => '11.9900']]]],
             ['name' => 'cx33', 'cores' => 4, 'memory' => 8.0, 'disk' => 80, 'architecture' => 'x86', 'deprecation' => null,
-                'prices' => [['location' => 'fsn1', 'price_monthly' => ['gross' => '6.4900']]]],
+                'prices' => [['location' => 'fsn1', 'price_monthly' => ['net' => '6.4900']]]],
             ['name' => 'cx23', 'cores' => 2, 'memory' => 2.0, 'disk' => 40, 'architecture' => 'x86', 'deprecation' => null,
-                'prices' => [['location' => 'fsn1', 'price_monthly' => ['gross' => '3.4900']]]],
+                'prices' => [['location' => 'fsn1', 'price_monthly' => ['net' => '3.4900']]]],
             ['name' => 'cax21', 'cores' => 4, 'memory' => 8.0, 'disk' => 80, 'architecture' => 'arm', 'deprecation' => null,
-                'prices' => [['location' => 'fsn1', 'price_monthly' => ['gross' => '6.4900']]]],
+                'prices' => [['location' => 'fsn1', 'price_monthly' => ['net' => '6.4900']]]],
         ]]),
         'api.digitalocean.test/v2/regions*' => Http::response(['regions' => [
             ['slug' => 'lon1', 'name' => 'London 1', 'available' => true],
@@ -171,6 +173,20 @@ test('customers pick a provider, region and size on the add a server page', func
         ->assertSee('name="return_to" value="sites.create"', false);
 });
 
+test('the order form asks what will run on the server and recommends a size for each answer', function (): void {
+    $html = (string) $this->actingAs($this->user)->get(route('servers.create'))->assertOk()
+        ->assertSee('What will you run on it?')
+        ->assertSee('One or two small sites')
+        ->getContent();
+
+    preg_match('/const recommendations = JSON\.parse\(\'(.*?)\'\)|const recommendations = (\{.*?\});/s', $html, $found);
+    $json = ($found[1] ?? '') !== '' ? json_decode('"' . $found[1] . '"') : $found[2];
+    expect(json_decode((string) $json, true)['hetzner'])->toMatchArray([
+        'fsn1' => ['small' => 'cx33', 'several' => 'cx33', 'shop' => 'cx43', 'large' => 'cx43'],
+        'hel1' => ['small' => 'cx43', 'several' => 'cx43', 'shop' => 'cx43', 'large' => 'cx43'],
+    ]);
+});
+
 test('ordering a server records it for approval at the quoted price without creating anything at the provider', function (): void {
     $this->actingAs($this->user)->post(route('servers.store'), [
         'provider' => 'hetzner', 'server_type' => 'cx43', 'location' => 'hel1', 'return_to' => 'sites.create',
@@ -204,17 +220,17 @@ test('customers can cancel an order before it is approved', function (): void {
     expect($order->fresh()->isRevoked())->toBeTrue();
 });
 
-test('the new site page offers shared hosting at the per-site price and the customer\'s ready servers', function (): void {
-    config(['lifna.base_price_pence' => 2500]);
+test('the new site page offers only the customer\'s servers, even where Core could run sites itself', function (): void {
+    config(['lifna.docker.enabled' => true]);
     Server::factory()->create(['name' => 'Ready box', 'status' => 'active', 'user_id' => $this->user->id, 'capabilities' => ['environment.ensure@1']]);
     Server::factory()->create(['name' => 'Ordered box', 'provider' => 'hetzner', 'status' => 'pending', 'user_id' => $this->user->id, 'ordered_at' => now()]);
     Server::factory()->create(['name' => 'Not mine', 'status' => 'active', 'user_id' => User::factory()->create()->id]);
 
-    $this->actingAs($this->user)->get(route('sites.create', ['hosting' => 'dedicated']))
+    $this->actingAs($this->user)->get(route('sites.create'))
         ->assertOk()
-        ->assertSee('Shared hosting')
-        ->assertSee('£25 / month per site')
-        ->assertSee('Servers from £32.79 / month')
+        ->assertSee('Where it runs')
+        ->assertDontSee('Shared hosting')
+        ->assertDontSee('name="hosting"', false)
         ->assertSee('Ready box')
         ->assertSee('Ordered box')
         ->assertSee('Order received')
@@ -251,10 +267,39 @@ test('a dedicated site needs one of the customer\'s own servers that is ready', 
     expect(Site::where('slug', 'acme')->exists())->toBeFalse();
 });
 
-test('sites are shared by default', function (): void {
-    $this->actingAs($this->user)->post(route('sites.store'), ['starter' => 'drupal/cms', 'name' => 'Acme', 'slug' => 'acme'])->assertRedirect();
+test('a first site is told to add a server, not that everything is ready', function (): void {
+    $this->actingAs($this->user)->get(route('sites.create'))->assertOk()
+        ->assertSee('You have no servers yet')
+        ->assertDontSee('Give it a name and create it');
 
-    expect(Site::where('slug', 'acme')->sole())->hosting->toBe('shared')->server_id->toBeNull();
+    Server::factory()->create(['status' => 'active', 'user_id' => $this->user->id, 'capabilities' => ['environment.ensure@1']]);
+    $this->actingAs($this->user)->get(route('sites.create'))->assertSee('Give it a name and create it');
+});
+
+test('a server kept for previews is not offered for a new site, and is refused if asked for', function (): void {
+    $previews = Server::factory()->create(['name' => 'copies-box', 'pool' => 'preview', 'status' => 'active', 'user_id' => $this->user->id, 'capabilities' => ['environment.ensure@1', 'database.ensure@1']]);
+    $this->actingAs($this->user)->get(route('sites.create'))->assertOk()
+        ->assertDontSee('copies-box')
+        ->assertSee('Your servers are kept for previews and staging')
+        ->assertDontSee('You have no servers yet');
+    $this->get(route('servers.show', $previews))->assertOk()->assertDontSee('New site on this server');
+    $this->post(route('sites.store'), ['starter' => 'drupal/cms', 'name' => 'Acme', 'slug' => 'acme', 'type' => 'new', 'server_id' => $previews->id])
+        ->assertSessionHasErrors(['server_id' => 'copies-box is kept for previews and staging. Pick another server for the live site, or add one.']);
+    expect(Site::count())->toBe(0);
+
+    Server::factory()->create(['name' => 'live-box', 'pool' => 'production', 'status' => 'active', 'user_id' => $this->user->id, 'capabilities' => ['environment.ensure@1']]);
+    $this->flushSession();
+    $this->actingAs($this->user)->get(route('sites.create'))->assertSee('live-box')->assertDontSee('copies-box');
+});
+
+test('no site is created on shared servers, whatever the request asks for', function (): void {
+    config(['lifna.docker.enabled' => true]);
+    Server::factory()->create(['pool' => 'shared', 'status' => 'active', 'capabilities' => ['environment.ensure@1', 'database.ensure@1']]);
+
+    $this->actingAs($this->user)->post(route('sites.store'), ['starter' => 'drupal/cms', 'name' => 'Acme', 'slug' => 'acme', 'hosting' => 'shared'])
+        ->assertSessionHasErrors(['server_id' => 'Pick one of your servers for this site, or order one first.']);
+
+    expect(Site::count())->toBe(0);
 });
 
 test('each customer price breaks down into server, daily backups and lifna management that add up to the total', function (): void {
@@ -327,4 +372,15 @@ test('in a demo, connecting a server is simulated and never issues an enrolment 
     expect($server->status)->toBe('active')
         ->and($server->canHostNewSites())->toBeTrue()
         ->and(App\Models\PodEnrolmentToken::count())->toBe(0);
+});
+
+test('a server price covers the VAT and IPv4 address the provider charges Lifna', function (): void {
+    config()->set('lifna.dedicated.provider_vat_percent', 20);
+    config()->set('lifna.dedicated.ipv4_monthly', ['hetzner' => 0.50]);
+
+    $size = collect(app(ServerCatalogue::class)->options('hetzner')['sizes'])->firstWhere('name', 'cx33');
+
+    // (6.49 + 0.50) and 20% of 6.49 for backups, both with 20% VAT.
+    expect($size['cost_breakdown']['fsn1'])->toBe(['server' => 839, 'backups' => 156])
+        ->and($size['provider_cost']['fsn1'])->toBe(['minor' => 995, 'currency' => 'EUR']);
 });

@@ -10,8 +10,10 @@ use Stripe\StripeClient;
 
 class ServerInvoiceSender
 {
+    public function __construct(private readonly StripeVatRate $vat) {}
+
     /**
-     * Raises the invoice in Stripe, one item per server cost, fee and cover, with VAT as Stripe's own tax
+     * Raises the invoice in Stripe, one item per server cost, fee and cover, with any VAT as Stripe's own tax
      * line, and charges the customer's saved card. Returns false while the customer has no Stripe account.
      */
     public function send(ServerInvoice $invoice): bool
@@ -19,7 +21,7 @@ class ServerInvoiceSender
         if ($invoice->stripe_invoice_id !== null) {
             return true;
         }
-        $customerId = $invoice->user?->stripe_id;
+        $customerId = $invoice->workspace_id !== null ? $invoice->workspace?->stripe_id : $invoice->user?->stripe_id;
         if ($customerId === null) {
             return false;
         }
@@ -30,7 +32,8 @@ class ServerInvoiceSender
             'customer' => $customerId,
             'collection_method' => 'charge_automatically',
             'pending_invoice_items_behavior' => 'exclude',
-            'default_tax_rates' => [$this->vatRateId((float) $invoice->vat_percent)],
+            ...$this->card($invoice, $customerId),
+            ...(float) $invoice->vat_percent > 0 ? ['default_tax_rates' => [$this->vat->id((float) $invoice->vat_percent)]] : [],
             'description' => "Dedicated servers, {$month}",
             'metadata' => ['lifna_server_invoice_id' => (string) $invoice->id],
         ]);
@@ -68,22 +71,22 @@ class ServerInvoiceSender
         return true;
     }
 
-    private function vatRateId(float $percent): string
+    /**
+     * Checkout saves the card on the plan's subscription, where an invoice of its own doesn't look. A default card on
+     * the customer wins, because that is what the customer portal changes.
+     *
+     * @return array{default_payment_method?: string}
+     */
+    private function card(ServerInvoice $invoice, string $customerId): array
     {
-        $stripe = $this->stripe();
-        foreach ($stripe->taxRates->all(['active' => true, 'limit' => 100])->data as $rate) {
-            if ($rate->display_name === 'VAT' && ! $rate->inclusive && abs((float) $rate->percentage - $percent) < 0.001) {
-                return $rate->id;
-            }
+        $subscriptionId = $invoice->workspace?->subscriptions()->whereNotNull('stripe_subscription_id')->latest('id')->value('stripe_subscription_id');
+        if (! is_string($subscriptionId) || data_get($this->stripe()->customers->retrieve($customerId)->toArray(), 'invoice_settings.default_payment_method') !== null) {
+            return [];
         }
+        $card = $this->stripe()->subscriptions->retrieve($subscriptionId)->default_payment_method;
+        $id = is_string($card) ? $card : $card?->id;
 
-        return $stripe->taxRates->create([
-            'display_name' => 'VAT',
-            'percentage' => $percent,
-            'inclusive' => false,
-            'country' => 'GB',
-            'jurisdiction' => 'GB',
-        ])->id;
+        return $id === null ? [] : ['default_payment_method' => $id];
     }
 
     private function stripe(): StripeClient

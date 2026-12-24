@@ -99,6 +99,7 @@
             'Count environments rather than sites. A site with production, a test copy and two previews is four Drupal installations on the same server. By default each may use up to 2 GB before it is stopped from taking more.',
             'Start with a modest size, run a normal week, then look at the peaks. A server that Lifna created can move up later.',
         ]" :link="['How a server grows', route('marketing.cloud') . '#growing']" />
+        <x-marketing.cost-link provider="hetzner" />
     </x-marketing.section>
 
     <x-marketing.section :n="4" id="security" title="What Lifna does to the server" alt>

@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\Site;
 use App\Models\Team;
 use App\Models\User;
+use App\Models\Workspace;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Contracts\Session\Session;
 use Illuminate\Database\Eloquent\Builder;
@@ -22,6 +23,13 @@ class CurrentTeam
 
         // Re-check membership on every request: the person may have been removed since they switched.
         return $id ? $user->teams()->whereKey($id)->first() : null;
+    }
+
+    public function workspace(User $user): Workspace
+    {
+        $team = $this->for($user);
+
+        return $team instanceof Team ? Workspace::forTeam($team) : Workspace::forUser($user);
     }
 
     public function switch(User $user, ?Team $team): void

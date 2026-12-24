@@ -100,6 +100,8 @@
                                     link</x-lifna::dropdown-item>
                                 <x-lifna::dropdown-item icon="lucide:key-round" data-submit-form="user-reset-password-{{ $user->id }}">Set temporary
                                     password</x-lifna::dropdown-item>
+                                <x-lifna::dropdown-item :href="route('admin.billing-deals', ['target_type' => 'customer', 'target' => $user->email])" icon="lucide:badge-percent">Give a
+                                    discount…</x-lifna::dropdown-item>
                                 @if ($user->hasTwoFactorEnabled())
                                     <x-lifna::dropdown-item icon="lucide:shield-off" onclick="openConfirmModal('user-reset-2fa-{{ $user->id }}')">Reset
                                         two-factor…</x-lifna::dropdown-item>

@@ -6,11 +6,13 @@ use App\Http\Controllers\Admin\AdminBillingDealController;
 use App\Http\Controllers\Admin\AdminDashboardController;
 use App\Http\Controllers\Admin\AdminEnvironmentMoveController;
 use App\Http\Controllers\Admin\AdminInterestRegistrationController;
+use App\Http\Controllers\Admin\AdminOlderPlanController;
 use App\Http\Controllers\Admin\AdminRevenueController;
 use App\Http\Controllers\Admin\AdminServerController;
 use App\Http\Controllers\Admin\AdminSiteController;
 use App\Http\Controllers\Admin\AdminSupportController;
 use App\Http\Controllers\Admin\AdminUserController;
+use App\Http\Controllers\Admin\AdminWorkspaceController;
 use App\Http\Controllers\Agency\AgencyDashboardController;
 use App\Http\Controllers\Agency\AgencyMarkupController;
 use App\Http\Controllers\Agency\AgencyTeamController;
@@ -27,6 +29,7 @@ use App\Http\Controllers\CompromisedPasswordController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DashboardOverviewController;
 use App\Http\Controllers\DataExportController;
+use App\Http\Controllers\Demo\DemoPaymentController;
 use App\Http\Controllers\DeploymentController;
 use App\Http\Controllers\EnvironmentController;
 use App\Http\Controllers\EnvironmentPerformanceController;
@@ -49,6 +52,7 @@ use App\Http\Controllers\SupportTicketController;
 use App\Http\Controllers\Teams;
 use App\Http\Controllers\TwoFactorController;
 use App\Http\Controllers\WorkspaceController;
+use App\Http\Controllers\Workspaces;
 use App\Services\MarketingPages;
 use Illuminate\Support\Facades\Route;
 
@@ -72,6 +76,14 @@ Route::get('/drupal-cms-hosting', fn () => view('marketing.drupal-cms'))->name('
 Route::get('/drupal-cloud-hosting', fn () => view('marketing.cloud'))->name('marketing.cloud');
 Route::get('/affordable-drupal-hosting', fn () => view('marketing.affordable'))->name('marketing.affordable');
 Route::get('/drupal-hosting-for-agencies', fn () => view('marketing.agencies'))->name('marketing.agencies');
+Route::get('/drupal-commerce-hosting', fn () => view('marketing.commerce'))->name('marketing.commerce');
+Route::get('/drupal-hosting-for-freelancers', fn () => view('marketing.freelancers'))->name('marketing.freelancers');
+Route::get('/bring-your-own-server', fn () => view('marketing.own-server'))->name('marketing.own-server');
+Route::permanentRedirect('/drupal-hosting-for-developers', '/drupal-hosting-for-freelancers');
+Route::permanentRedirect('/drupal-hosting', '/');
+// The public plan facts for other Lifna sites. No session, and no price until prices are published.
+Route::withoutMiddleware('web')->get('/plans.json', fn (App\Services\Billing\PlanCatalogue $plans) => response()
+    ->json($plans->publicFeed())->setPublic()->setMaxAge(300)->header('Access-Control-Allow-Origin', '*'))->name('plans.feed');
 Route::get('/drupal-hosting-providers', fn () => view('marketing.providers'))->name('marketing.providers');
 Route::get('/self-hosted-drupal', fn () => view('marketing.self-hosted'))->name('marketing.self-hosted');
 Route::get('/drupal-preview-environments', fn () => view('marketing.previews'))->name('marketing.previews');
@@ -193,11 +205,34 @@ Route::middleware(['auth', 'not_blocked', 'password.safe', 'two_factor'])->group
     Route::get('/workspace/usage', [WorkspaceController::class, 'usage'])->name('workspace.usage');
     Route::get('/workspace/billing', [WorkspaceController::class, 'billing'])->name('workspace.billing');
     Route::post('/workspace/billing/portal', [WorkspaceController::class, 'billingPortal'])->middleware('throttle:10,1')->name('workspace.billing.portal');
+    // Stripe's pages, simulated. They answer 404 unless this is a demo install.
+    Route::middleware(['signed', 'throttle:30,1'])->group(function (): void {
+        Route::get('/demo/checkout/{workspace}/{plan}', [DemoPaymentController::class, 'checkout'])->name('demo.checkout');
+        Route::post('/demo/checkout/{workspace}/{plan}', [DemoPaymentController::class, 'pay']);
+        Route::get('/demo/portal/{workspace}', [DemoPaymentController::class, 'portal'])->name('demo.portal');
+        Route::post('/demo/portal/{workspace}', [DemoPaymentController::class, 'settle']);
+    });
+    Route::get('/workspace/overview', [Workspaces\SubscriptionController::class, 'overview'])->name('workspace.overview');
+    Route::get('/workspace/infrastructure', [Workspaces\SubscriptionController::class, 'infrastructure'])->name('workspace.infrastructure');
+    Route::get('/workspace/setup', Workspaces\SetupController::class)->name('workspace.setup');
+    Route::get('/workspace/subscription', [Workspaces\SubscriptionController::class, 'show'])->name('workspace.subscription');
+    Route::get('/workspace/subscription/cancel', [Workspaces\SubscriptionController::class, 'confirmCancel'])->name('workspace.subscription.cancel');
+    Route::middleware('throttle:30,1,workspace-plan')->group(function (): void {
+        Route::post('/workspace/subscription/cancel', [Workspaces\SubscriptionController::class, 'cancel'])->name('workspace.subscription.cancel.store');
+        Route::post('/workspace/subscription/keep', [Workspaces\SubscriptionController::class, 'keep'])->name('workspace.subscription.keep');
+        Route::post('/workspace/subscription/trial', [Workspaces\SubscriptionController::class, 'trial'])->name('workspace.subscription.trial');
+        Route::post('/workspace/subscription/portal', [Workspaces\SubscriptionController::class, 'portal'])->name('workspace.subscription.portal');
+        Route::post('/workspace/subscription/start/{plan}', [Workspaces\SubscriptionController::class, 'checkout'])->name('workspace.subscription.checkout');
+        Route::get('/workspace/subscription/change/{plan}', [Workspaces\SubscriptionController::class, 'preview'])->name('workspace.subscription.change');
+        Route::post('/workspace/subscription/change/{plan}', [Workspaces\SubscriptionController::class, 'change'])->name('workspace.subscription.change.store');
+    });
 
     // Customers' own servers
     Route::get('/servers', [ServerController::class, 'index'])->name('servers.index');
     Route::get('/servers/create', [ServerController::class, 'create'])->name('servers.create');
     Route::post('/servers', [ServerController::class, 'store'])->middleware('throttle:10,1')->name('servers.store');
+    Route::patch('/servers/{server}/own-cost', [ServerController::class, 'ownCost'])->name('servers.own-cost');
+    Route::post('/servers/{server}/team', [ServerController::class, 'moveToTeam'])->name('servers.team');
     Route::get('/servers/{server}', [ServerController::class, 'show'])->name('servers.show');
     Route::delete('/servers/{server}', [ServerController::class, 'destroy'])->name('servers.destroy');
     Route::get('/servers/{server}/size', [ServerController::class, 'size'])->name('servers.size');
@@ -393,17 +428,20 @@ Route::middleware(['auth', 'not_blocked', 'password.safe', 'two_factor'])->group
     Route::middleware('agency')->prefix('agency')->name('agency.')->group(function (): void {
         Route::get('/dashboard', AgencyDashboardController::class)->name('dashboard');
         Route::get('/tasks', [ClientTaskController::class, 'index'])->name('tasks.index');
-        Route::post('/tasks', [ClientTaskController::class, 'store'])->name('tasks.store');
-        Route::post('/tasks/{task}/spin-up', [ClientTaskController::class, 'spinUp'])->name('tasks.spin-up');
         Route::post('/tasks/{task}/approve', [ClientTaskController::class, 'approve'])->name('tasks.approve');
         Route::post('/tasks/{task}/archive', [ClientTaskController::class, 'archive'])->name('tasks.archive');
-        Route::post('/client-task-suggestions', ClientTaskSuggestionController::class)
-            ->middleware('throttle:10,1')
-            ->name('client-task-suggestions.store');
-        Route::post('/team', [AgencyTeamController::class, 'store'])->name('team.store');
         Route::delete('/team/{membership}', [AgencyTeamController::class, 'destroy'])->name('team.destroy');
-        Route::post('/sites/{slug}/markup', [AgencyMarkupController::class, 'setMarkup'])->name('markup');
-        Route::post('/discount/apply', [AgencyMarkupController::class, 'applyForDiscount'])->name('discount.apply');
+        // Client access is no longer offered, so these stay closed unless an install turns it back on.
+        Route::middleware('feature:client_access')->group(function (): void {
+            Route::post('/tasks', [ClientTaskController::class, 'store'])->name('tasks.store');
+            Route::post('/tasks/{task}/spin-up', [ClientTaskController::class, 'spinUp'])->name('tasks.spin-up');
+            Route::post('/client-task-suggestions', ClientTaskSuggestionController::class)
+                ->middleware('throttle:10,1')
+                ->name('client-task-suggestions.store');
+            Route::post('/team', [AgencyTeamController::class, 'store'])->name('team.store');
+            Route::post('/sites/{slug}/markup', [AgencyMarkupController::class, 'setMarkup'])->name('markup');
+            Route::post('/discount/apply', [AgencyMarkupController::class, 'applyForDiscount'])->name('discount.apply');
+        });
     });
 
     // Admin routes
@@ -415,7 +453,6 @@ Route::middleware(['auth', 'not_blocked', 'password.safe', 'two_factor'])->group
         Route::delete('/interest/{registration}/spam', [AdminInterestRegistrationController::class, 'unmarkSpam'])->name('interest.not-spam');
         Route::delete('/interest/{registration}', [AdminInterestRegistrationController::class, 'destroy'])->name('interest.destroy');
         Route::get('/sites', [AdminSiteController::class, 'index'])->name('sites');
-        Route::patch('/sites/{site}/billing-exemption', [AdminSiteController::class, 'updateBillingExemption'])->name('sites.billing-exemption');
         Route::get('/sites/{site}/delete', [AdminSiteController::class, 'confirmDelete'])->name('sites.confirm-delete');
         Route::delete('/sites/{site}', [AdminSiteController::class, 'destroy'])->name('sites.destroy');
         Route::post('/environments/{environment}/move', [AdminEnvironmentMoveController::class, 'store'])->name('environments.move');
@@ -429,10 +466,19 @@ Route::middleware(['auth', 'not_blocked', 'password.safe', 'two_factor'])->group
         Route::get('/users/{user}/delete', [AdminUserController::class, 'confirmDelete'])->name('users.confirm-delete');
         Route::delete('/users/{user}', [AdminUserController::class, 'destroy'])->name('users.destroy');
         Route::get('/agencies', [AdminSiteController::class, 'agencies'])->name('agencies');
+        Route::get('/workspaces', [AdminWorkspaceController::class, 'index'])->name('workspaces');
+        Route::get('/workspaces/{workspace}', [AdminWorkspaceController::class, 'show'])->name('workspaces.show');
+        Route::put('/workspaces/{workspace}/terms', [AdminWorkspaceController::class, 'terms'])->name('workspaces.terms');
+        Route::post('/workspaces/{workspace}/sync', [AdminWorkspaceController::class, 'sync'])->middleware('throttle:20,1')->name('workspaces.sync');
+        Route::get('/older-plans', [AdminOlderPlanController::class, 'index'])->name('older-plans');
+        Route::get('/older-plans/{user}', [AdminOlderPlanController::class, 'show'])->name('older-plans.show');
+        Route::post('/older-plans/{user}/agreement', [AdminOlderPlanController::class, 'agree'])->name('older-plans.agree');
+        Route::post('/older-plans/{user}/open', [AdminOlderPlanController::class, 'open'])->name('older-plans.open');
         Route::get('/revenue', [AdminRevenueController::class, 'index'])->name('revenue');
         Route::get('/billing-deals', [AdminBillingDealController::class, 'index'])->name('billing-deals');
         Route::post('/billing-deals', [AdminBillingDealController::class, 'store'])->name('billing-deals.store');
         Route::post('/billing-deals/{deal}/end', [AdminBillingDealController::class, 'end'])->name('billing-deals.end');
+        Route::post('/billing-deals/{deal}/move', [AdminBillingDealController::class, 'move'])->name('billing-deals.move');
         Route::put('/revenue/customers/{user}/terms', [AdminRevenueController::class, 'updateTerms'])->name('revenue.terms');
         Route::get('/servers', [AdminServerController::class, 'index'])->name('servers');
         Route::get('/servers/create', [AdminServerController::class, 'create'])->name('servers.create');

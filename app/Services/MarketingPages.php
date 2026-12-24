@@ -16,13 +16,16 @@ class MarketingPages
         'Drupal hosting' => [
             ['welcome', 'Drupal hosting'],
             ['marketing.drupal-cms', 'Drupal CMS hosting'],
+            ['marketing.commerce', 'Drupal Commerce hosting'],
             ['marketing.cloud', 'Drupal cloud hosting'],
             ['marketing.affordable', 'Affordable Drupal hosting'],
             ['marketing.agencies', 'Drupal hosting for agencies'],
+            ['marketing.freelancers', 'Drupal hosting for freelancers'],
         ],
         'Your infrastructure' => [
             ['marketing.how-it-works', 'How Lifna works'],
             ['marketing.providers', 'Cloud providers'],
+            ['marketing.own-server', 'Connect your own server'],
             ['marketing.self-hosted', 'Self-hosted Drupal management'],
             ['pricing', 'Pricing'],
         ],

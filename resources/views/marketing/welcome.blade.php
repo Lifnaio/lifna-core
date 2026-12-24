@@ -1,5 +1,6 @@
 @php
     $offer = app(\App\Services\MarketingOffer::class);
+    $from = app(\App\Services\Billing\PlanCatalogue::class)->startingPrice();
     $previewEnvs = config('lifna.max_preview_environments');
     $phpVersions = implode(', ', config('lifna.supported_php_versions'));
 
@@ -155,8 +156,9 @@
         'provider' => ['@type' => 'Organization', 'name' => 'Lifna', 'url' => 'https://lifna.io'],
         'url' => app(\App\Services\MarketingPages::class)->canonical('/'),
     ]">
-    <x-marketing.hero eyebrow="Drupal hosting on your terms" title="Drupal on your own cloud server, without the server work."
-        lead="Choose a server and put your Drupal sites on it. Lifna deploys them from Git, backs them up and prepares their security updates. You decide what goes live."
+    <x-marketing.hero eyebrow="Low-cost, low-faff Drupal hosting" title="Drupal on your own cloud server, without the server work." :lead="'Choose a server and put your Drupal sites on it. Lifna deploys them from Git, backs them up and prepares their security updates' .
+        ($from ? ', from ' . $from . ' a month plus the server' : '') .
+        '. You decide what goes live.'"
         note="Connect a server you create yourself, or let Lifna create one at Hetzner or DigitalOcean.">
         <x-slot:actions>
             <x-lifna::button size="lg" :href="route('register')">Create an account</x-lifna::button>
@@ -200,10 +202,11 @@
         <x-marketing.prose :paragraphs="[]" :link="['Compare Hetzner and DigitalOcean', route('marketing.providers')]" />
     </x-marketing.section>
 
-    <x-marketing.section :n="3" id="cost" title="A cost you can work out">
+    <x-marketing.section :n="3" id="cost" title="Your servers. Your websites. One simple subscription.">
         <x-marketing.prose :paragraphs="[
-            'You pay for the server, and a Lifna subscription based on how many production sites you run. There is no charge per visit, and adding a second site doesn’t mean paying for a second server.',
-        ]" :link="['How the plans work', route('pricing')]" />
+            'You pay for the server, and a Lifna subscription based on how many servers it manages. There is no charge per visit or per website, and adding a second site doesn’t mean paying for a second server.',
+        ]" />
+        <x-marketing.cost-link />
     </x-marketing.section>
 
     <x-marketing.section :n="4" id="roadmap" title="Coming next for performance" alt

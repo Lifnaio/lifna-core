@@ -166,17 +166,16 @@
                         <td data-actions class="px-4 py-3 sm:text-right max-sm:absolute max-sm:right-2 max-sm:top-2 max-sm:!w-auto">
                             <x-lifna::dropdown :id="'site-menu-' . $site->id" icon="lucide:ellipsis" :ariaLabel="'Actions for ' . $site->name" align="right" size="sm" variant="ghost">
                                 <x-lifna::dropdown-item :href="route('sites.show', $site->slug)" icon="lucide:eye">Open site</x-lifna::dropdown-item>
-                                <x-lifna::dropdown-item :icon="$site->isBillingExempt() ? 'lucide:credit-card' : 'lucide:badge-pound-sterling'"
-                                    data-submit-form="site-billing-{{ $site->id }}">{{ $site->isBillingExempt() ? 'Charge normally' : 'Make free' }}</x-lifna::dropdown-item>
+                                <x-lifna::dropdown-item :href="route(
+                                    'admin.billing-deals',
+                                    $site->team
+                                        ? ['target_type' => 'team', 'target' => $site->team->slug]
+                                        : ['target_type' => 'customer', 'target' => $site->user?->email],
+                                )" icon="lucide:badge-percent">Discount for this
+                                    {{ $site->team ? 'team' : 'customer' }}…</x-lifna::dropdown-item>
                                 <x-lifna::dropdown-separator />
                                 <x-lifna::dropdown-item :href="route('admin.sites.confirm-delete', $site)" icon="lucide:trash-2" :danger="true">Delete site…</x-lifna::dropdown-item>
                             </x-lifna::dropdown>
-                            <form id="site-billing-{{ $site->id }}" method="POST" action="{{ route('admin.sites.billing-exemption', $site) }}"
-                                class="hidden">
-                                @csrf
-                                @method('PATCH')
-                                <input type="hidden" name="billing_exempt" value="{{ $site->isBillingExempt() ? '0' : '1' }}">
-                            </form>
                         </td>
                     </tr>
                 @empty

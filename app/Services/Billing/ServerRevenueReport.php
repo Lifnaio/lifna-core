@@ -21,14 +21,20 @@ class ServerRevenueReport
     public function forMonth(CarbonImmutable $month): array
     {
         $start = $month->startOfMonth();
-        $sent = ServerInvoice::with('lines')->whereDate('period_start', $start->toDateString())->where('status', '!=', 'draft')->get()->keyBy('user_id');
+        $sent = ServerInvoice::with('lines')->whereDate('period_start', $start->toDateString())->where('status', '!=', 'draft')->get()->groupBy('user_id');
         $userIds = $this->invoices->customersBilledIn($start)->merge($sent->keys())->unique();
 
         $rows = [];
         foreach (User::whereIn('id', $userIds)->orderBy('name')->get() as $user) {
-            $invoice = $sent->get($user->id);
-            $totals = $invoice !== null
-                ? [...$invoice->only(['server_cost_pence', 'management_fee_pence', 'cover_pence', 'subtotal_pence']), 'lines' => $invoice->lines->all()]
+            $invoices = $sent->get($user->id);
+            $totals = $invoices !== null
+                ? [
+                    'server_cost_pence' => $invoices->reduce(fn (int $sum, ServerInvoice $invoice): int => $sum + $invoice->server_cost_pence, 0),
+                    'management_fee_pence' => $invoices->reduce(fn (int $sum, ServerInvoice $invoice): int => $sum + $invoice->management_fee_pence, 0),
+                    'cover_pence' => $invoices->reduce(fn (int $sum, ServerInvoice $invoice): int => $sum + $invoice->cover_pence, 0),
+                    'subtotal_pence' => $invoices->reduce(fn (int $sum, ServerInvoice $invoice): int => $sum + $invoice->subtotal_pence, 0),
+                    'lines' => $invoices->flatMap(fn (ServerInvoice $invoice) => $invoice->lines)->all(),
+                ]
                 : $this->invoices->calculate($user, $start);
             if ($totals['lines'] === []) {
                 continue;
@@ -46,13 +52,13 @@ class ServerRevenueReport
                 'terms' => FeeTerms::for($user),
                 'negotiated' => $user->management_fee_percent !== null || $user->management_fee_minimum_pence !== null || $user->cover_margin_percent !== null,
                 'servers' => count($servers),
-                'server_cost_pence' => (int) $totals['server_cost_pence'],
-                'management_fee_pence' => (int) $totals['management_fee_pence'],
+                'server_cost_pence' => $totals['server_cost_pence'],
+                'management_fee_pence' => $totals['management_fee_pence'],
                 'minimum_lines' => $minimumLines,
-                'cover_pence' => (int) $totals['cover_pence'],
-                'subtotal_pence' => (int) $totals['subtotal_pence'],
+                'cover_pence' => $totals['cover_pence'],
+                'subtotal_pence' => $totals['subtotal_pence'],
                 'status' => match (true) {
-                    $invoice !== null => 'Invoiced',
+                    $invoices !== null => 'Invoiced',
                     $start->isSameMonth(now()) => 'Projected',
                     default => 'Not invoiced yet',
                 },
