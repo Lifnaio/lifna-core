@@ -103,6 +103,10 @@ beforeEach(function (): void {
 
         public function run(Server $server, string $operation, array $params, ?Environment $environment = null, int $timeoutSeconds = 600, bool $idempotent = true): array
         {
+            // The real dispatcher's placement rule, which the old copy's removal has to satisfy too.
+            if ($environment instanceof Environment && $environment->server_id !== $server->id) {
+                throw new InvalidArgumentException("Environment {$environment->id} is not hosted on {$server->slug}.");
+            }
             $this->calls[] = ['server' => $server->slug, 'operation' => $operation, 'params' => $params];
             $job = new PodJob(['job_id' => 'test', 'operation' => $operation]);
             if (isset($this->failures["{$server->slug} {$operation}"])) {

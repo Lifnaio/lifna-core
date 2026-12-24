@@ -196,7 +196,8 @@ class PodSiteProvisioningService extends SiteProvisioningService
             'site' => $this->siteOf($env)->slug,
             'containers' => [$spec['container'], $this->meilisearchContainerNameFor($env), $this->rabbitmqContainerNameFor($env)],
             'volumes' => [$spec['volume'], $this->meilisearchVolumeNameFor($env), $this->rabbitmqVolumeNameFor($env), $this->mirror->volumeFor($spec['volume'])],
-        ], $env, 300);
+            // No environment on the job: after a move it is hosted elsewhere, and a Pod refuses jobs for environments it doesn't host.
+        ], null, 300);
         if (! $run['success']) {
             Log::error('[POD] Removing environment copy failed', ['environment' => $env->id, 'server' => $server->slug, 'error' => $run['error']]);
         }
