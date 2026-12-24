@@ -88,7 +88,7 @@
     <x-marketing.section :n="3" id="owning-the-server" title="Whose account is the server in?">
         <x-marketing.prose :paragraphs="[
             'You can create the server yourself, at any provider, and connect it with one command. The account is yours, and the provider bills you.',
-            'Or Lifna can create it at Hetzner Cloud or DigitalOcean. That server is in Lifna’s provider account, for your sites only, and you pay for it through Lifna with a management fee. Having Lifna create servers in your own account is in development.',
+            'Or Lifna can create it at Hetzner Cloud or DigitalOcean. That server is in Lifna’s provider account, for your sites only, and you pay for it through Lifna at the price you saw before ordering. Having Lifna create servers in your own account is in development.',
         ]" :link="['Compare the provider options', route('marketing.providers')]" />
         <x-marketing.features :columns="3" :items="[
             [

@@ -18,7 +18,7 @@ class PodEnrolmentService
 
     public function __construct(private readonly ServerUsageService $usage) {}
 
-    public function register(string $name, string $pool = 'shared', ?int $agencyId = null, string $provider = 'manual'): Server
+    public function register(string $name, string $pool = 'shared', ?int $agencyId = null, string $provider = 'manual', ?int $userId = null, ?int $workspaceId = null): Server
     {
         if (! in_array($pool, Server::POOLS, true)) {
             throw new \InvalidArgumentException("Unknown server pool {$pool}.");
@@ -34,6 +34,9 @@ class PodEnrolmentService
             'provider' => $provider,
             'status' => 'pending',
             'agency_id' => $agencyId,
+            // Set as it is created, so a plan with no room refuses it before anything else happens.
+            'user_id' => $userId,
+            'workspace_id' => $workspaceId,
         ]);
     }
 

@@ -68,9 +68,9 @@ test('a server page offers a new site on that server, and the new site form pick
     $this->actingAs($user)
         ->get(route('servers.show', $server))
         ->assertOk()
-        ->assertSee(route('sites.create', ['hosting' => 'dedicated', 'server' => $server->id]));
+        ->assertSee(route('sites.create', ['server' => $server->id]));
 
-    $form = $this->actingAs($user)->get(route('sites.create', ['hosting' => 'dedicated', 'server' => $server->id]))->assertOk()->getContent();
+    $form = $this->actingAs($user)->get(route('sites.create', ['server' => $server->id]))->assertOk()->getContent();
     expect(preg_match('/name="server_id" value="' . $server->id . '"[^>]*checked/s', (string) $form))->toBe(1);
 });
 

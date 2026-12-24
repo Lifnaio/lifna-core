@@ -59,24 +59,29 @@ class ServerCatalogue
 
     /**
      * Regions and sizes on offer. Sizes are x86 machines with at least 4 GB of memory, cheapest first;
-     * prices are in pence per month, keyed by region, and include the provider's backups.
+     * prices are in pence per month, keyed by region, and include the provider's backups, IPv4 address and VAT.
      *
      * @return array{regions: list<array{name: string, city: string, country: string}>, sizes: list<array{name: string, label: string, family: string, cores: int, memory_gb: float, disk_gb: int, cost_pence: array<string, int>, provider_cost: array<string, array{minor: int, currency: string}>, price_pence: array<string, int>, cost_breakdown: array<string, array{server: int, backups: int}>, price_breakdown: array<string, array{server: int, backups: int, management: int}>}>}
      *
      * @throws ServerProviderException
      */
-    public function options(string $provider): array
+    public function options(string $provider, ?FeeTerms $terms = null): array
     {
         if (! $this->available($provider)) {
             throw new ServerProviderException(($this->providers()[$provider]['label'] ?? $provider) . ' is not available yet.');
         }
 
+        $terms ??= FeeTerms::defaults();
         $catalogue = $this->driver($provider)->catalogue();
         $sizes = [];
         foreach ($catalogue['server_types'] as $type) {
             $currency = isset($type['monthly_usd']) ? 'USD' : 'EUR';
             $prices = $type['monthly_usd'] ?? $type['monthly_eur'] ?? [];
             $rate = $this->rates->toGbp($currency);
+            // Lifna can't reclaim the VAT providers charge it, so that is part of what a server costs.
+            $vatPercent = config('lifna.dedicated.provider_vat_percent');
+            $vat = 1 + (is_numeric($vatPercent) ? max(0.0, (float) $vatPercent) : 0.0) / 100;
+            $ipv4 = $this->ipv4Monthly($provider);
             if ($type['architecture'] !== 'x86') {
                 continue;
             }
@@ -88,13 +93,15 @@ class ServerCatalogue
             }
             $cost = $costBreakdown = $priceBreakdown = $providerCost = [];
             foreach ($prices as $region => $price) {
-                $serverMinor = (int) round((float) str_replace(',', '', $price) * 100);
-                $providerCost[$region] = ['minor' => $serverMinor + (int) round($serverMinor * $this->backupSurchargePercent($provider) / 100), 'currency' => $currency];
+                $list = (float) str_replace(',', '', $price) * 100;
+                $serverMinor = ($list + $ipv4 * 100) * $vat;
+                $backupsMinor = $list * $vat * $this->backupSurchargePercent($provider) / 100;
+                $providerCost[$region] = ['minor' => (int) round($serverMinor + $backupsMinor), 'currency' => $currency];
                 $server = (int) round($serverMinor * $rate);
-                $backups = (int) round($server * $this->backupSurchargePercent($provider) / 100);
+                $backups = (int) round($backupsMinor * $rate);
                 $cost[$region] = $server + $backups;
                 $costBreakdown[$region] = ['server' => $server, 'backups' => $backups];
-                $priceBreakdown[$region] = $this->priceBreakdown($server, $backups);
+                $priceBreakdown[$region] = $this->priceBreakdown($server, $backups, $terms);
             }
             $sizes[] = [
                 'name' => $type['name'],
@@ -105,7 +112,7 @@ class ServerCatalogue
                 'disk_gb' => $type['disk_gb'],
                 'cost_pence' => $cost,
                 'provider_cost' => $providerCost,
-                'price_pence' => array_map($this->customerPrice(...), $cost),
+                'price_pence' => array_map(fn (int $pence): int => $this->customerPrice($pence, $terms), $cost),
                 'cost_breakdown' => $costBreakdown,
                 'price_breakdown' => $priceBreakdown,
             ];
@@ -124,7 +131,7 @@ class ServerCatalogue
      *
      * @return array{providers: array<string, array{label: string, icon: string, blurb: string, available: bool}>, options: array<string, array{regions: list<array{name: string, city: string, country: string}>, sizes: list<array{name: string, label: string, family: string, cores: int, memory_gb: float, disk_gb: int, cost_pence: array<string, int>, provider_cost: array<string, array{minor: int, currency: string}>, price_pence: array<string, int>, cost_breakdown: array<string, array{server: int, backups: int}>, price_breakdown: array<string, array{server: int, backups: int, management: int}>}>}>, catalogueError: ?string, defaults: array<string, array{location: mixed, server_type: mixed}>}
      */
-    public function orderForm(): array
+    public function orderForm(?FeeTerms $terms = null): array
     {
         $options = [];
         $error = null;
@@ -133,7 +140,7 @@ class ServerCatalogue
                 continue;
             }
             try {
-                $options[$key] = $this->options($key);
+                $options[$key] = $this->options($key, $terms);
             } catch (ServerProviderException $e) {
                 $error = $e->getMessage();
             }
@@ -150,9 +157,9 @@ class ServerCatalogue
      *
      * @throws ServerProviderException
      */
-    public function quote(string $provider, string $size, string $region): ?int
+    public function quote(string $provider, string $size, string $region, ?FeeTerms $terms = null): ?int
     {
-        foreach ($this->options($provider)['sizes'] as $option) {
+        foreach ($this->options($provider, $terms)['sizes'] as $option) {
             if ($option['name'] === $size) {
                 return $option['price_pence'][$region] ?? null;
             }
@@ -162,7 +169,7 @@ class ServerCatalogue
     }
 
     /**
-     * What the provider charges for a size in a region each month, backups included, in its own currency.
+     * What the provider charges for a size in a region each month, with backups, IPv4 and VAT, in its own currency.
      *
      * @return array{minor: int, currency: string}|null
      *
@@ -177,6 +184,14 @@ class ServerCatalogue
         }
 
         return null;
+    }
+
+    /** What a provider bills for the server's IPv4 address on top of the server, in its own currency. */
+    private function ipv4Monthly(string $provider): float
+    {
+        $price = config("lifna.dedicated.ipv4_monthly.{$provider}");
+
+        return is_numeric($price) ? (float) $price : 0.0;
     }
 
     public function backupSurchargePercent(string $provider): int
@@ -195,17 +210,17 @@ class ServerCatalogue
      *
      * @return array{server: int, backups: int, management: int}
      */
-    public function priceBreakdown(int $serverCostPence, int $backupCostPence): array
+    public function priceBreakdown(int $serverCostPence, int $backupCostPence, ?FeeTerms $terms = null): array
     {
         return [
             'server' => $serverCostPence,
             'backups' => $backupCostPence,
-            'management' => $this->fees->managementFee($serverCostPence + $backupCostPence, FeeTerms::defaults())['fee_pence'],
+            'management' => $this->fees->managementFee($serverCostPence + $backupCostPence, $terms ?? FeeTerms::defaults())['fee_pence'],
         ];
     }
 
-    public function customerPrice(int $costPence): int
+    public function customerPrice(int $costPence, ?FeeTerms $terms = null): int
     {
-        return $costPence + $this->fees->managementFee($costPence, FeeTerms::defaults())['fee_pence'];
+        return $costPence + $this->fees->managementFee($costPence, $terms ?? FeeTerms::defaults())['fee_pence'];
     }
 }

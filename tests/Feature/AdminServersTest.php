@@ -13,7 +13,9 @@ beforeEach(function (): void {
     Role::firstOrCreate(['name' => 'admin', 'guard_name' => 'web']);
     $this->admin = User::factory()->create(['account_type' => 'admin']);
     $this->admin->assignRole('admin');
-    Cache::forget('lifna.hetzner.catalogue');
+    Cache::forget('lifna.hetzner.catalogue.net');
+    config()->set('lifna.dedicated.provider_vat_percent', 0);
+    config()->set('lifna.dedicated.ipv4_monthly', []);
     config([
         'lifna.pod.enabled' => true,
         'lifna.pod.core_url' => 'https://app.lifna.test',
@@ -28,9 +30,9 @@ beforeEach(function (): void {
         ]]),
         'api.hetzner.test/v1/server_types*' => Http::response(['server_types' => [
             ['name' => 'cx43', 'cores' => 8, 'memory' => 16.0, 'disk' => 160, 'architecture' => 'x86', 'deprecation' => null,
-                'prices' => [['location' => 'fsn1', 'price_monthly' => ['gross' => '11.9900']]]],
+                'prices' => [['location' => 'fsn1', 'price_monthly' => ['net' => '11.9900']]]],
             ['name' => 'cx33', 'cores' => 4, 'memory' => 8.0, 'disk' => 80, 'architecture' => 'x86', 'deprecation' => null,
-                'prices' => [['location' => 'fsn1', 'price_monthly' => ['gross' => '6.4900']]]],
+                'prices' => [['location' => 'fsn1', 'price_monthly' => ['net' => '6.4900']]]],
             ['name' => 'cx11', 'cores' => 1, 'memory' => 2.0, 'disk' => 20, 'architecture' => 'x86', 'deprecation' => ['announced' => '2024-01-01']],
         ]]),
         'api.hetzner.test/v1/firewalls*' => Http::sequence()->push(['firewalls' => []])->push(['firewall' => ['id' => 41]], 201)->whenEmpty(Http::response(['firewalls' => [['id' => 41]]])),

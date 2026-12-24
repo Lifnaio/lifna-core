@@ -13,6 +13,7 @@ beforeEach(function (): void {
     $this->admin->assignRole('admin');
     config([
         'lifna.exchange_rates_url' => 'https://rates.test/v1',
+        'lifna.plans.tax_mode' => 'vat_rate',
         'lifna.server_billing' => [
             'management_percent' => 15,
             'management_minimum_pence' => 2500,

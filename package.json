@@ -4,6 +4,7 @@
     "type": "module",
     "scripts": {
         "test:shell": "node --test tests/js/shell-modal.test.cjs",
+        "test:pricing": "node --test tests/js/pricing.test.mjs",
         "dev": "vite",
         "build": "vite build",
         "lint:js": "eslint .",

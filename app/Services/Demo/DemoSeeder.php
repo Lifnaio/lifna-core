@@ -16,6 +16,7 @@ use App\Models\Server;
 use App\Models\Site;
 use App\Models\Team;
 use App\Models\User;
+use App\Services\Billing\PlanCatalogue;
 use App\Services\PerformanceService;
 use App\Services\PodSiteProvisioningService;
 use App\Services\TeamService;
@@ -51,7 +52,11 @@ class DemoSeeder
     /** @var list<DemoAccount> */
     private array $accounts = [];
 
-    public function __construct(private readonly TeamService $teams) {}
+    public function __construct(
+        private readonly TeamService $teams,
+        private readonly PlanCatalogue $catalogue,
+        private readonly DemoWorkspaces $workspaces,
+    ) {}
 
     public static function alreadySeeded(): bool
     {
@@ -82,10 +87,17 @@ class DemoSeeder
             $support->assignRole('admin');
 
             $team = $this->team($owner, $admin, $developer, $viewer);
+            // This account is on the older per-site plan, whose servers came before workspace plans.
+            $billing = $this->catalogue->billingEnabled();
+            config(['lifna.plans.billing_enabled' => false]);
             $server = $this->server($owner);
             $this->sites($owner, $team, $server, $developer);
             $this->agency($agencyOwner, $client);
             $this->support($owner, $support);
+            config(['lifna.plans.billing_enabled' => $billing]);
+            if ($billing) {
+                $this->workspaces->seed($this->account('Workspace plans: switch workspace to change billing state', 'billing', 'Nadia Frost', 'customer'));
+            }
             $this->interest();
         });
 

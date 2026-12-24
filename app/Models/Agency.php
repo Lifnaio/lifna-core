@@ -33,7 +33,8 @@ class Agency extends Model
         return $this->belongsTo(User::class, 'owner_id');
     }
 
-    public function memberships()
+    /** @return HasMany<AgencyMembership, $this> */
+    public function memberships(): HasMany
     {
         return $this->hasMany(AgencyMembership::class);
     }

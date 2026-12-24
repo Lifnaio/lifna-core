@@ -8,6 +8,9 @@ use App\Models\Environment;
 use App\Models\Server;
 use App\Models\Site;
 use App\Models\User;
+use App\Models\Workspace;
+use App\Services\Billing\PlanCatalogue;
+use App\Services\Billing\Workspaces\WorkspaceSubscriptions;
 use App\Services\Demo\DemoIsolation;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 
@@ -16,6 +19,13 @@ uses(RefreshDatabase::class);
 function stepsServer(User $owner, array $attributes = []): Server
 {
     return Server::factory()->create($attributes + ['user_id' => $owner->id, 'pool' => 'dedicated', 'provider' => 'manual', 'status' => 'active']);
+}
+
+/** Demos run workspace billing, so a person needs a plan before a server. */
+function startDemoTrial(User $user): void
+{
+    config()->set('lifna.plans.trial.card_required', false);
+    app(WorkspaceSubscriptions::class)->startTrial(Workspace::forUser($user), app(PlanCatalogue::class)->onSale()[0], $user);
 }
 
 function currentStep(string $html): ?string
@@ -46,6 +56,7 @@ test('a demo site is placed on the server that was picked and waits for its inst
     config(['lifna.demo.enabled' => true, 'lifna.pod.enabled' => true]);
     DemoIsolation::apply();
     $user = User::factory()->create();
+    startDemoTrial($user);
     $server = stepsServer($user);
     $site = Site::factory()->for($user)->create(['status' => 'provisioning', 'hosting' => 'dedicated', 'server_id' => $server->id]);
 
@@ -61,8 +72,10 @@ test('a demo site is placed on the server that was picked and waits for its inst
 test('a demo cannot pick a provider and says which ones Lifna supports and which are only planned', function (): void {
     config(['lifna.demo.enabled' => true, 'lifna.pod.enabled' => true, 'lifna.hetzner.api_token' => 'real-token', 'lifna.digitalocean.api_token' => 'real-token']);
     DemoIsolation::apply();
+    $user = User::factory()->create();
+    startDemoTrial($user);
 
-    $this->actingAs(User::factory()->create())->get(route('servers.create'))->assertOk()
+    $this->actingAs($user)->get(route('servers.create'))->assertOk()
         ->assertSeeInOrder(['Your own server', 'Simulated in this demo', 'Not available to pick', 'Hetzner Cloud', 'Off in this demo', 'Amazon Web Services', 'Planned'])
         ->assertDontSee('name="provider" value="hetzner"', false);
 });

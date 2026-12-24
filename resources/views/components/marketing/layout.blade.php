@@ -51,6 +51,7 @@
     <x-favicon />
     {{-- Each app passes the entry points it builds; head holds anything else it needs, such as its icon loader. --}}
     @vite($assets)
+    @stack('marketing-scripts')
     {{ $head ?? '' }}
     @if ($schema)
         <script type="application/ld+json">{!! json_encode(['@context' => 'https://schema.org', ...$schema], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) !!}</script>

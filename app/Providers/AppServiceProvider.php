@@ -65,6 +65,8 @@ class AppServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
+        $this->app->bind(\App\Services\Billing\Workspaces\SubscriptionGateway::class, \App\Services\Billing\Workspaces\StripeSubscriptionGateway::class);
+
         if (\App\Services\Demo\DemoMode::enabled()) {
             \App\Services\Demo\DemoIsolation::apply();
         }

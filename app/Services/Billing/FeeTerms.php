@@ -4,7 +4,10 @@ declare(strict_types=1);
 
 namespace App\Services\Billing;
 
+use App\Enums\WorkspaceBillingState;
 use App\Models\User;
+use App\Models\Workspace;
+use App\Services\Billing\Workspaces\WorkspaceBilling;
 
 final readonly class FeeTerms
 {
@@ -28,6 +31,24 @@ final readonly class FeeTerms
         $value = config("lifna.server_billing.{$key}");
 
         return is_numeric($value) ? (float) $value : 0.0;
+    }
+
+    /**
+     * Terms for servers in a workspace on a plan. The plan pays for managing them, so there is no management fee
+     * unless config says otherwise. Cover is still extra.
+     */
+    public static function forWorkspace(?Workspace $workspace, ?User $user = null): self
+    {
+        $terms = $user instanceof User ? self::for($user) : self::defaults();
+        $waived = $workspace instanceof Workspace && ! config()->boolean('lifna.plans.management_fee', false)
+            && app(WorkspaceBilling::class)->state($workspace) !== WorkspaceBillingState::NotApplied;
+
+        return $waived ? $terms->withoutManagementFee() : $terms;
+    }
+
+    public function withoutManagementFee(): self
+    {
+        return new self(0.0, 0, $this->coverMarginPercent);
     }
 
     /**

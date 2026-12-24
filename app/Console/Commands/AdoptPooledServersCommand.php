@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Console\Commands;
 
+use App\Exceptions\WorkspaceBillingException;
 use App\Models\Environment;
 use App\Models\Server;
 use App\Models\Site;
@@ -68,7 +69,14 @@ class AdoptPooledServersCommand extends Command
             }
 
             if ($this->option('apply')) {
-                $server->forceFill(['user_id' => $owner->id])->save();
+                try {
+                    $server->forceFill(['user_id' => $owner->id])->save();
+                } catch (WorkspaceBillingException $e) {
+                    $refused++;
+                    $this->warn("  Skipped: {$e->getMessage()}");
+
+                    continue;
+                }
                 $this->info("  Now owned by {$owner->email}.");
             } else {
                 $this->line("  Would be owned by {$owner->email}.");

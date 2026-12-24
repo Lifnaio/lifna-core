@@ -4,12 +4,16 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Enums\TeamRole;
+use App\Enums\WorkspaceBillingState;
 use App\Services\Billing\ServerBillingService;
+use App\Services\Billing\Workspaces\WorkspaceBilling;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Facades\DB;
 
 /**
  * A host that runs tenant workloads: the control plane's own Docker host, or a Pod server.
@@ -32,6 +36,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property string|null $public_ipv6
  * @property string $status
  * @property int|null $agency_id
+ * @property int|null $workspace_id
  * @property array<string, mixed>|null $capabilities
  * @property array<string, mixed>|null $capacity
  * @property string|null $pod_public_key
@@ -70,7 +75,7 @@ class Server extends Model
     ];
 
     protected $fillable = [
-        'name', 'slug', 'pool', 'provider', 'ordered_at', 'monthly_price_pence', 'monthly_cost_minor', 'cost_currency', 'cover_enabled', 'cover_partner_cost_pence', 'status', 'agency_id', 'user_id',
+        'name', 'slug', 'pool', 'provider', 'ordered_at', 'monthly_price_pence', 'monthly_cost_minor', 'cost_currency', 'cover_enabled', 'cover_partner_cost_pence', 'status', 'agency_id', 'user_id', 'workspace_id', 'own_cost_pence',
         'provider_server_id', 'provider_location', 'provider_server_type', 'public_ipv4', 'public_ipv6',
         'capabilities', 'capacity', 'pod_public_key', 'pod_version', 'agent_upgrade', 'reboot_required', 'alerts', 'ssh_host_key',
         'last_heartbeat_at', 'revoked_at',
@@ -95,14 +100,33 @@ class Server extends Model
             'autoscale_enabled' => 'boolean',
             'autoscale_window_hour' => 'integer',
             'monthly_cost_minor' => 'integer',
+            'own_cost_pence' => 'integer',
             'cover_enabled' => 'boolean',
             'cover_partner_cost_pence' => 'integer',
         ];
     }
 
+    /** One transaction, so the plan's last free place can't be taken twice between the check and the write. */
+    #[\Override]
+    public function save(array $options = []): bool
+    {
+        return DB::transaction(fn (): bool => parent::save($options));
+    }
+
     #[\Override]
     protected static function booted(): void
     {
+        static::saving(function (self $server): void {
+            if ($server->workspace_id === null && $server->isCustomerOwned()) {
+                $owner = $server->user_id ?? Agency::whereKey($server->agency_id)->value('owner_id');
+                $server->workspace_id = $owner !== null ? Workspace::firstOrCreate(['user_id' => $owner])->id : null;
+            }
+            $hadPlace = $server->exists && $server->getOriginal('workspace_id') === $server->workspace_id
+                && $server->getOriginal('status') !== 'revoked' && $server->getOriginal('revoked_at') === null;
+            if ($server->workspace_id !== null && WorkspaceBilling::holdsPlace($server) && ! $hadPlace) {
+                app(WorkspaceBilling::class)->claimServer($server->workspace_id);
+            }
+        });
         static::saved(fn (self $server) => app(ServerBillingService::class)->sync($server));
         static::deleting(fn (self $server) => app(ServerBillingService::class)->stop($server));
     }
@@ -176,6 +200,12 @@ class Server extends Model
             && in_array('environment.ensure@1', $this->capabilities ?? [], true);
     }
 
+    /** A server kept for previews and staging takes copies of a site, never a new site's live copy. */
+    public function takesLiveSites(): bool
+    {
+        return ! in_array($this->pool, ['preview', 'build'], true);
+    }
+
     /** Why this server can't take a new site yet, in words for its owner; null when it can. */
     public function newSiteBlocker(): ?string
     {
@@ -230,8 +260,17 @@ class Server extends Model
         };
     }
 
+    /** A server in a team's workspace belongs to the team, whoever added it. */
+    public function team(): ?Team
+    {
+        return $this->workspace?->team;
+    }
+
     public function acceptsSite(Site $site): bool
     {
+        if ($this->workspace?->team_id !== null) {
+            return $site->team_id === $this->workspace->team_id;
+        }
         if ($this->user_id !== null) {
             return $site->user_id === $this->user_id;
         }
@@ -244,8 +283,23 @@ class Server extends Model
 
     public function isOwnedBy(User $user): bool
     {
+        $team = $this->team();
+        if ($team instanceof Team) {
+            return $team->roleOf($user)?->canManageMembers() === true;
+        }
+
         return $this->user_id === $user->id
             || ($this->agency_id !== null && $this->agency_id === $user->ownedAgency?->id);
+    }
+
+    /** Everyone in a team sees its servers; only owners and admins change them. */
+    public function isVisibleTo(User $user): bool
+    {
+        if ($this->isOwnedBy($user)) {
+            return true;
+        }
+
+        return $this->team()?->hasMember($user) === true;
     }
 
     /**
@@ -256,8 +310,33 @@ class Server extends Model
     {
         $agencyId = $user->ownedAgency?->id;
 
-        return $query->where(fn (Builder $q) => $q->where('user_id', $user->id)
-            ->when($agencyId !== null, fn (Builder $inner) => $inner->orWhere('agency_id', $agencyId)));
+        $teamWorkspaces = Workspace::query()->whereNotNull('team_id')->select('id');
+        $managed = Workspace::query()->whereIn('team_id', $user->teams()->wherePivotIn('role', [TeamRole::Owner->value, TeamRole::Admin->value])->select('teams.id'))->select('id');
+
+        return $query->where(fn (Builder $q) => $q
+            ->where(fn (Builder $own) => $own
+                ->where(fn (Builder $by) => $by->where('user_id', $user->id)->when($agencyId !== null, fn (Builder $inner) => $inner->orWhere('agency_id', $agencyId)))
+                ->where(fn (Builder $personal) => $personal->whereNull('workspace_id')->orWhereNotIn('workspace_id', $teamWorkspaces)))
+            ->orWhereIn('workspace_id', $managed));
+    }
+
+    /**
+     * Servers a new site in this workspace can go on: the workspace's own, and the person's personal ones, which could
+     * always run their team sites. A team on a plan only keeps the personal servers already running its sites.
+     *
+     * @param  Builder<Server>  $query
+     * @return Builder<Server>
+     */
+    public function scopeUsableIn(Builder $query, Workspace $workspace, User $user): Builder
+    {
+        $teamWorkspaces = Workspace::query()->whereNotNull('team_id')->select('id');
+        $onlyInUse = $workspace->team_id !== null && app(WorkspaceBilling::class)->state($workspace) !== WorkspaceBillingState::NotApplied;
+
+        return $query->where('status', '!=', 'revoked')->where(fn (Builder $q) => $q
+            ->where('workspace_id', $workspace->id)
+            ->orWhere(fn (Builder $own) => $own->where('user_id', $user->id)
+                ->when($onlyInUse, fn (Builder $used) => $used->whereHas('environments', fn (Builder $environment) => $environment->whereHas('site', fn (Builder $site) => $site->where('team_id', $workspace->team_id))))
+                ->where(fn (Builder $personal) => $personal->whereNull('workspace_id')->orWhereNotIn('workspace_id', $teamWorkspaces))));
     }
 
     /** Lifna names every server after its role, e.g. "shared-3"; nobody picks or edits the name. */
@@ -351,6 +430,12 @@ class Server extends Model
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
+    }
+
+    /** @return BelongsTo<Workspace, $this> */
+    public function workspace(): BelongsTo
+    {
+        return $this->belongsTo(Workspace::class);
     }
 
     /** @return BelongsTo<Agency, $this> */

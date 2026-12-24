@@ -1,5 +1,6 @@
 @php
     $siteContext = $siteContext ?? null;
+    $canAdd = $siteContext !== null || config('lifna.features.client_access');
     $taskRoute = fn(string $name, array $parameters = []) => $siteContext
         ? route('sites.tasks.' . $name, array_merge([$siteContext->slug], $parameters))
         : route('agency.tasks.' . $name, $parameters);
@@ -8,12 +9,14 @@
 <x-app-layout title="Client Tasks">
     <x-page-header title="Client tasks" :subtitle="$siteContext ? 'Draft, test, approve, and archive work for ' . $siteContext->name . '.' : 'Draft, test, approve, and archive client work.'">
         <x-slot:actions>
-            <x-button :href="$taskRoute('index', ['tab' => 'new']) . '#new-task'" icon="lucide:plus">New task</x-button>
+            @if ($canAdd)
+                <x-button :href="$taskRoute('index', ['tab' => 'new']) . '#new-task'" icon="lucide:plus">New task</x-button>
+            @endif
         </x-slot:actions>
     </x-page-header>
 
     <x-lifna::tabs label="Tasks" class="mb-6">
-        @foreach ([['current', 'Current', $currentTasks->count()], ['archived', 'Archived', $archivedTasks->count()], ['new', 'New task', null]] as [$tab, $label, $count])
+        @foreach (array_filter([['current', 'Current', $currentTasks->count()], ['archived', 'Archived', $archivedTasks->count()], $canAdd ? ['new', 'New task', null] : null]) as [$tab, $label, $count])
             <x-lifna::tab :href="$taskRoute('index', ['tab' => $tab]) . ($tab === 'new' ? '#new-task' : '')" :active="$activeTab === $tab" :count="$count">{{ $label }}</x-lifna::tab>
         @endforeach
     </x-lifna::tabs>
@@ -65,10 +68,12 @@
                                 </div>
                                 <div class="flex flex-wrap items-center gap-2 lg:justify-end">
                                     @if ($site && $env && $env->status === 'draft' && !$task->isArchived())
-                                        <form method="POST" action="{{ $taskRoute('spin-up', [$task]) }}">
-                                            @csrf
-                                            <x-button size="sm" icon="lucide:play">Spin up</x-button>
-                                        </form>
+                                        @if ($canAdd)
+                                            <form method="POST" action="{{ $taskRoute('spin-up', [$task]) }}">
+                                                @csrf
+                                                <x-button size="sm" icon="lucide:play">Spin up</x-button>
+                                            </form>
+                                        @endif
                                     @elseif ($site && $env)
                                         <x-button :href="route('environments.show', [$site->slug, $env->slug])" size="sm" variant="secondary" icon="lucide:external-link">Open environment</x-button>
                                     @endif
