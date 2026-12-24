@@ -1,5 +1,11 @@
 @php
-    $tabs = ['profile' => 'Profile', 'security' => 'Sign-in and security', 'connected' => 'Connected apps', 'privacy' => 'Privacy and data'];
+    $tabs = [
+        'profile' => 'Profile',
+        'security' => 'Sign-in and security',
+        'notifications' => 'Notifications',
+        'connected' => 'Connected apps',
+        'privacy' => 'Privacy and data',
+    ];
     $row = 'flex flex-wrap items-center justify-between gap-3 p-4';
     $openDialog = match (old('_form')) {
         'password' => 'change-password',
@@ -141,6 +147,8 @@
                     </x-slot:footer>
                 </x-lifna::dialog>
             @endif
+        @elseif ($tab === 'notifications')
+            @include('account.partials.notifications')
         @elseif ($tab === 'connected')
             @php
                 $githubConfigured = config('lifna.github.client_id') && config('lifna.github.client_secret');

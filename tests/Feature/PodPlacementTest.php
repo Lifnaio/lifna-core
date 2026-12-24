@@ -135,3 +135,18 @@ test('a pooled server handed to the owner of the sites on it keeps taking their 
     expect($placement->choose($env)?->id)->toBe($adopted->id)
         ->and($placement->choose(placeableEnvironment('preview')))->toBeNull();
 });
+
+test('an owner\'s only server takes their previews and security updates whatever its pooled role was', function (): void {
+    $preview = placeableEnvironment('preview');
+    $own = placementPod(['pool' => 'production', 'user_id' => $preview->site->user_id]);
+    $update = Environment::factory()->for($preview->site)->create(['type' => 'update', 'slug' => 'security-1', 'server_id' => null, 'server_path' => null]);
+    $placement = app(PodPlacementService::class);
+
+    expect($placement->choose($preview)?->id)->toBe($own->id)
+        ->and($placement->choose($update)?->id)->toBe($own->id)
+        // Lifna's own production servers still never take a preview.
+        ->and($placement->choose(placeableEnvironment('preview')))->toBeNull();
+
+    $previews = placementPod(['pool' => 'preview', 'user_id' => $preview->site->user_id]);
+    expect($placement->choose($preview)?->id)->toBe($previews->id);
+});

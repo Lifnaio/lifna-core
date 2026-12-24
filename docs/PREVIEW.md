@@ -72,6 +72,7 @@ Database: Laravel MySQL Flex with scale to zero on, idle timeout 5 minutes. With
 | `LIFNA_DEMO_REGISTRATION` | `false` (`true` only while testing sign-up) |
 | `LIFNA_DEMO_EMAIL_DOMAIN` | `demo.lifna.test` |
 | `LIFNA_DEMO_TWO_FACTOR` | `false` (the default). Demo mode skips the authenticator requirement so testers can switch between accounts, whatever `LIFNA_TWO_FACTOR_REQUIRED` says. Set `true` to test the two-factor journey |
+| `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | Optional, to test push notifications on real devices. A pair made only for this preview with `php artisan lifna:push-keys`. See [PUSH-NOTIFICATIONS.md](PUSH-NOTIFICATIONS.md#testing-on-a-demo-preview) |
 | `LIFNA_POD_ENABLED` | `true` (servers and dedicated hosting are simulated) |
 | `LIFNA_LOCAL_DOCKER` | `false` |
 | `CACHE_STORE` | `database` |

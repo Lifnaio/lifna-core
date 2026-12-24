@@ -187,7 +187,8 @@ class PodSiteProvisioningService extends SiteProvisioningService
             'site' => $this->siteOf($env)->slug,
             'containers' => [$spec['container'], $this->meilisearchContainerNameFor($env), $this->rabbitmqContainerNameFor($env)],
             'volumes' => [$spec['volume'], $this->meilisearchVolumeNameFor($env), $this->rabbitmqVolumeNameFor($env), $this->mirror->volumeFor($spec['volume'])],
-        ], $env, 300);
+            // No environment on the job: after a move it is hosted elsewhere, and a Pod refuses jobs for environments it doesn't host.
+        ], null, 300);
         if (! $run['success']) {
             Log::error('[POD] Removing environment copy failed', ['environment' => $env->id, 'server' => $server->slug, 'error' => $run['error']]);
         }
@@ -585,28 +586,7 @@ class PodSiteProvisioningService extends SiteProvisioningService
             if ($snapshot->status !== 'complete') {
                 return ['success' => false, 'output' => 'The backup this export is cut from failed: ' . trim((string) $snapshot->notes), 'exit_code' => 1];
             }
-            $archive = $backups->materializeForRestore($snapshot, $kind);
-            try {
-                $input = fopen($archive['path'], 'rb');
-                if ($input === false) {
-                    return ['success' => false, 'output' => 'Could not read the backup this export is cut from.', 'exit_code' => 1];
-                }
-                try {
-                    while (! feof($input)) {
-                        $chunk = fread($input, 1024 * 1024);
-                        if ($chunk === false) {
-                            return ['success' => false, 'output' => 'Could not read the backup this export is cut from.', 'exit_code' => 1];
-                        }
-                        if ($chunk !== '') {
-                            $consumer($chunk);
-                        }
-                    }
-                } finally {
-                    fclose($input);
-                }
-            } finally {
-                $backups->releaseMaterializedArchive($archive);
-            }
+            $backups->streamArchive($snapshot, $kind, $consumer);
         } finally {
             $backups->discardBackup($snapshot);
         }

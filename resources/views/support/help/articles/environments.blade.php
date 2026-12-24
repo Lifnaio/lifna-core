@@ -27,7 +27,7 @@
 <h2>Environment settings</h2>
 <p><strong>Environment settings</strong>, further down its page, controls how it deploys and runs:</p>
 <ul>
-    <li><strong>Releases</strong>: on every push, or by hand. See <a href="{{ route('support.help.show', 'deployments') }}">Deploys</a>.</li>
+    <li><strong>Releases</strong>: on every push, or manual. See <a href="{{ route('support.help.show', 'deployments') }}">Deploys</a>.</li>
     <li><strong>Copied from</strong>: the environment it takes commands and variables from.</li>
     <li><strong>PHP version</strong>, and a custom domain for test environments.</li>
     <li>Variables, workers, jobs and commands are in the site's <strong>Settings</strong>, where you pick the environment.</li>

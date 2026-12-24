@@ -94,9 +94,7 @@ class DataExportController extends Controller
         $this->authorizeExport($export);
         abort_if(in_array($export->status, ['pending', 'processing'], true), 409);
         $site = $export->site()->firstOrFail();
-        if ($export->file_path && is_file($export->file_path)) {
-            abort_unless(\Illuminate\Support\Facades\File::delete($export->file_path), 500, 'Unable to delete export.');
-        }
+        abort_unless($this->exportService->deleteFile($export), 500, 'Unable to delete export.');
         app(\App\Services\ActionRecorder::class)
             ->start('audit', $site, $export->environment()->first(), auth()->user(), 'Deleted data export')
             ->succeed('Export deleted.');

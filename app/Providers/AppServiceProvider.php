@@ -2,9 +2,18 @@
 
 namespace App\Providers;
 
+use App\Models\Server;
 use App\Models\User;
+use App\Services\Notifications\PushDeviceService;
+use Illuminate\Auth\Events\Login;
+use Illuminate\Auth\Events\Logout;
+use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Http\Request;
+use Illuminate\Queue\Events\Looping;
 use Illuminate\Support\Facades\Blade;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 use Lifnaio\LifnaUi\LifnaUiServiceProvider;
 
@@ -15,6 +24,10 @@ class AppServiceProvider extends ServiceProvider
     {
         // One per process, so the digests a rollout freezes are the ones every environment gets.
         $this->app->singleton(\App\Services\RunnerImageResolver::class);
+        // One per process, so the Pod runner beats for whatever this worker is running.
+        $this->app->singleton(\App\Services\OperationHeartbeat::class);
+        // One per process, so it remembers when this worker last swept.
+        $this->app->singleton(\App\Services\WorkerDiskCleaner::class);
         $this->app->bind(
             \App\Services\SiteProvisioningService::class,
             function (): \App\Services\SiteProvisioningService {
@@ -47,6 +60,13 @@ class AppServiceProvider extends ServiceProvider
             \App\Services\Demo\DemoIsolation::apply();
         }
 
+        // Plain throttle:N,1 counts every route from one address together, so Pods sharing an address, or
+        // one Pod polling for jobs, used up the limit for check-ins and enrolment.
+        $podId = fn (Request $request): string => ($pod = $request->attributes->get('pod_server')) instanceof Server ? (string) $pod->id : (string) $request->ip();
+        RateLimiter::for('pod-enrol', fn (Request $request): Limit => Limit::perMinute(10)->by((string) $request->ip()));
+        RateLimiter::for('pod-heartbeat', fn (Request $request): Limit => Limit::perMinute(30)->by($podId($request)));
+        RateLimiter::for('pod-jobs', fn (Request $request): Limit => Limit::perMinute(240)->by($podId($request)));
+
         Gate::define('admin', fn (User $user): bool => $user->hasRole('admin'));
 
         // Shared components also answer to their bare names (<x-button>), so the
@@ -54,6 +74,13 @@ class AppServiceProvider extends ServiceProvider
         foreach (LifnaUiServiceProvider::componentPaths() as $path) {
             Blade::anonymousComponentPath($path);
         }
+
+        // A device gets notifications only while its owner is signed in on it. Trouble here never stops a sign-in or sign-out.
+        Event::listen(Logout::class, fn (Logout $event) => $event->user instanceof User ? rescue(fn () => app(PushDeviceService::class)->pause(request(), $event->user)) : null);
+        Event::listen(Login::class, fn (Login $event) => $event->user instanceof User ? rescue(fn () => app(PushDeviceService::class)->resume(request(), $event->user)) : null);
+
+        // Each queue worker clears its own disk: the scheduler may run on a different machine.
+        Event::listen(Looping::class, fn () => $this->app->make(\App\Services\WorkerDiskCleaner::class)->sweepIfDue());
 
         // Register model policies
         Gate::policy(\App\Models\Site::class, \App\Policies\SitePolicy::class);

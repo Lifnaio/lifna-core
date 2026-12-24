@@ -19,8 +19,11 @@ use App\Services\PodJobRunner;
 use App\Services\PodJobService;
 use App\Services\RoutingSiteProvisioningService;
 use App\Services\SiteProvisioningService;
+use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Sleep;
 use Spatie\Permission\Models\Role;
 
 const MOVE_COMMIT = '1111111111111111111111111111111111111111';
@@ -49,6 +52,16 @@ function moveTestFilesTarball(): string
 
 beforeEach(function (): void {
     Storage::fake('s3');
+    Sleep::fake();
+    $this->certificateErrors = 0;
+    $this->connectionError = 'cURL error 60: SSL certificate problem: self-signed certificate';
+    Http::fake(['*' => function (): mixed {
+        if ($this->certificateErrors-- > 0) {
+            throw new ConnectionException($this->connectionError);
+        }
+
+        return Http::response('ok');
+    }]);
     config([
         'lifna.pod.enabled' => true,
         'lifna.backup.enabled' => true,
@@ -88,10 +101,20 @@ beforeEach(function (): void {
 
         public string $gitStatus = '';
 
+        /** @var array<string, Closure(): void> operation => what happens elsewhere while the Pod runs it */
+        public array $meanwhile = [];
+
         public function run(Server $server, string $operation, array $params, ?Environment $environment = null, int $timeoutSeconds = 600, bool $idempotent = true, int $operationVersion = 1): array
         {
+            // The real dispatcher's placement rule, which the old copy's removal has to satisfy too.
+            if ($environment instanceof Environment && $environment->server_id !== $server->id) {
+                throw new InvalidArgumentException("Environment {$environment->id} is not hosted on {$server->slug}.");
+            }
             $this->calls[] = ['server' => $server->slug, 'operation' => $operation, 'params' => $params];
             $job = new PodJob(['job_id' => 'test', 'operation' => $operation]);
+            if (isset($this->meanwhile[$operation])) {
+                ($this->meanwhile[$operation])();
+            }
             if (isset($this->failures["{$server->slug} {$operation}"])) {
                 return ['success' => false, 'result' => [], 'error' => $this->failures["{$server->slug} {$operation}"], 'job' => $job];
             }
@@ -272,6 +295,120 @@ test('a failed restore puts the environment back on its old pod and removes the 
     expect($action->status)->toBe('failed')->and($action->message)->toContain('back on production-1');
 });
 
+test('a move restarts the new copy when its certificate was not issued, so the router asks again', function (): void {
+    config(['lifna.pod.domain' => 'pods.example']);
+    $this->certificateErrors = 1;
+
+    expect(app(EnvironmentMoveService::class)->move($this->env, $this->target))->toBeTrue();
+
+    expect($this->runner->on('pod-b'))->toContain('environment.stop')->toContain('environment.start')
+        ->and($this->runner->on('pod-a'))->not->toContain('environment.stop')
+        ->and($this->env->fresh()->server_id)->toBe($this->target->id);
+    Http::assertSent(fn ($request): bool => $request->url() === rtrim((string) $this->env->fresh()->url, '/') . '/');
+});
+
+test('a move does not restart a copy whose certificate is valid or cannot be checked from here', function (): void {
+    config(['lifna.pod.domain' => 'pods.example']);
+    $this->certificateErrors = 10;
+    $this->connectionError = 'cURL error 28: Connection timed out';
+
+    expect(app(EnvironmentMoveService::class)->move($this->env, $this->target))->toBeTrue();
+
+    expect($this->runner->on('pod-b'))->not->toContain('environment.stop');
+});
+
+test('a move goes back to the old pod when the new one never gets a certificate', function (): void {
+    config(['lifna.pod.domain' => 'pods.example']);
+    $this->certificateErrors = 10;
+
+    expect(app(EnvironmentMoveService::class)->move($this->env, $this->target))->toBeFalse();
+
+    expect($this->env->fresh()->server_id)->toBe($this->source->id)
+        ->and(collect($this->dns->calls)->last(fn (array $c): bool => $c[0] === 'point')[2])->toBe('pod-a')
+        ->and(Action::where('type', 'move')->sole()->status)->toBe('failed');
+});
+
+test('the backup is checked after visitors are back, not while the site waits in maintenance mode', function (): void {
+    $this->runner->meanwhile['environment.restore'] = function (): void {
+        $this->verifiedBeforeRestore = Backup::sole()->verified_at !== null;
+    };
+
+    expect(app(EnvironmentMoveService::class)->move($this->env, $this->target))->toBeTrue();
+
+    expect($this->verifiedBeforeRestore)->toBeFalse()
+        ->and(Backup::sole()->verified_at)->not->toBeNull()
+        ->and($this->runner->on('pod-a'))->toContain('resources.remove');
+});
+
+test('the old copy is kept when the backup the move was made from cannot be read back', function (): void {
+    $this->runner->meanwhile['environment.restore'] = function (): void {
+        foreach (Backup::sole()->offsite_paths as $path) {
+            Storage::disk('s3')->put($path, 'not an archive');
+        }
+    };
+
+    expect(app(EnvironmentMoveService::class)->move($this->env, $this->target))->toBeTrue();
+
+    $action = Action::where('type', 'move')->sole();
+    expect($action->status)->toBe('success')
+        ->and($action->message)->toContain('did not pass its check')->toContain('old copy on production-1 was kept')
+        ->and($this->env->fresh()->server_id)->toBe($this->target->id)
+        ->and($this->runner->on('pod-a'))->not->toContain('resources.remove');
+});
+
+test('a move whose worker died before the switch is recovered within minutes', function (): void {
+    $action = Action::create([
+        'site_id' => $this->site->id, 'environment_id' => $this->env->id, 'type' => 'move', 'status' => 'running', 'started_at' => now()->subMinutes(5),
+        'heartbeat_at' => now()->subMinutes(3),
+        'metadata' => ['phase' => 'preparing', 'source_server_id' => $this->source->id, 'target_server_id' => $this->target->id, 'maintenance' => true],
+    ]);
+    $this->env->update(['status' => 'syncing']);
+
+    $this->artisan('lifna:sweep-stale-actions', ['--minutes' => 35])->assertExitCode(0);
+
+    expect($action->fresh()->status)->toBe('failed')
+        ->and($action->fresh()->message)->toContain('before anything changed')->toContain('worker running it stopped')
+        ->and($this->env->fresh()->status)->toBe('active')
+        ->and($this->env->fresh()->server_id)->toBe($this->source->id)
+        ->and($this->runner->drushOn('pod-a'))->toContain('state:set system.maintenance_mode 0 --input-format=integer');
+});
+
+test('a move that is alive, or between waits on a Pod, is left running', function (?int $secondsAgo): void {
+    $action = Action::create([
+        'site_id' => $this->site->id, 'environment_id' => $this->env->id, 'type' => 'move', 'status' => 'running', 'started_at' => now()->subMinutes(20),
+        'heartbeat_at' => $secondsAgo === null ? null : now()->subSeconds($secondsAgo),
+        'metadata' => ['phase' => 'preparing', 'source_server_id' => $this->source->id, 'target_server_id' => $this->target->id, 'maintenance' => true],
+    ]);
+
+    $this->artisan('lifna:sweep-stale-actions', ['--minutes' => 35])->assertExitCode(0);
+
+    expect($action->fresh()->status)->toBe('running')
+        ->and($this->runner->calls)->toBe([]);
+})->with(['beat 30 seconds ago' => [30], 'no heartbeat' => [null]]);
+
+test('an attempt that was closed during its backup stops without switching or undoing anything', function (): void {
+    $this->runner->meanwhile['environment.backup'] = fn () => Action::where('type', 'move')->sole()->fail('Closed by recovery.');
+
+    expect(app(EnvironmentMoveService::class)->move($this->env, $this->target))->toBeFalse();
+
+    $action = Action::where('type', 'move')->sole();
+    expect($action->status)->toBe('failed')
+        ->and($action->message)->toBe('Closed by recovery.')
+        ->and($this->env->fresh()->server_id)->toBe($this->source->id)
+        ->and($this->runner->on('pod-b'))->toBe([])
+        ->and($this->runner->drushOn('pod-a'))->not->toContain('state:set system.maintenance_mode 0 --input-format=integer');
+});
+
+test('an attempt that was closed during its restore does not remove the old copy', function (): void {
+    $this->runner->meanwhile['environment.restore'] = fn () => Action::where('type', 'move')->sole()->fail('Closed by recovery.');
+
+    expect(app(EnvironmentMoveService::class)->move($this->env, $this->target))->toBeFalse();
+
+    expect(Action::where('type', 'move')->sole()->status)->toBe('failed')
+        ->and($this->runner->on('pod-a'))->not->toContain('resources.remove')
+        ->and($this->runner->on('pod-b'))->not->toContain('resources.remove');
+});
+
 test('a failed create on the new pod rolls back without touching the old copy', function (): void {
     $this->runner->failures['pod-b environment.ensure'] = 'image pull failed';
 
@@ -292,6 +429,16 @@ test('a checkout with uncommitted changes is refused before anything changes', f
         ->and(Backup::count())->toBe(0)
         ->and($this->runner->on('pod-b'))->toBe([])
         ->and(Action::where('type', 'move')->sole()->message)->toContain('composer.json')->not->toContain('settings.php');
+});
+
+test('scaffold example files that composer rewrites do not block a move, but a real change beside them does', function (): void {
+    $this->runner->gitStatus = " M public_html/sites/example.settings.local.php\n M web/sites/development.services.yml\n";
+    expect(app(EnvironmentMoveService::class)->move($this->env, $this->target))->toBeTrue();
+
+    $this->runner->gitStatus = " M public_html/sites/example.settings.local.php\n M public_html/sites/sites.php\n";
+    $this->env->refresh()->update(['status' => 'active']);
+    expect(app(EnvironmentMoveService::class)->move($this->env->fresh(), $this->source))->toBeFalse()
+        ->and(Action::where('type', 'move')->latest('id')->first()?->message)->toContain('sites/sites.php')->not->toContain('example.settings');
 });
 
 test('a move that dies after the switch is rolled back by the job', function (): void {
@@ -317,7 +464,7 @@ test('moves are refused when they cannot be done safely', function (string $case
         'role made for previews' => $this->target->update(['pool' => 'preview']),
         'agent without restores' => $this->target->update(['capabilities' => array_values(array_diff(MOVE_CAPABILITIES, ['environment.restore@1']))]),
         'pod not active' => $this->target->update(['status' => 'offline']),
-        'customer server for a shared site' => $this->target->update(['user_id' => $this->site->user_id]),
+        'another customer\'s server' => $this->target->update(['user_id' => User::factory()->create()->id]),
         'backups not configured' => config(['lifna.backup_offsite.disk' => null]),
         'already moving' => Action::create(['site_id' => $this->site->id, 'environment_id' => $this->env->id, 'type' => 'move', 'status' => 'running']),
         'environment busy' => $this->env->update(['status' => 'deploying']),
@@ -331,7 +478,7 @@ test('moves are refused when they cannot be done safely', function (string $case
     ['role made for previews', 'not production'],
     ['agent without restores', 'agent update'],
     ['pod not active', "isn't ready"],
-    ['customer server for a shared site', "customer's own server"],
+    ['another customer\'s server', "customer's own server"],
     ['backups not configured', 'LIFNA_BACKUP_OFFSITE_DISK'],
     ['already moving', 'already being moved'],
     ['environment busy', 'Wait until it is active'],
@@ -349,6 +496,12 @@ test('a dedicated site only moves between servers its owner has', function (): v
     expect(app(EnvironmentMoveService::class)->refusal($this->env->fresh(), $this->target))->toContain('another server they own');
 
     $this->target->update(['user_id' => $this->site->user_id]);
+    expect(app(EnvironmentMoveService::class)->refusal($this->env->fresh(), $this->target->fresh()))->toBeNull();
+});
+
+test('a pooled site can move onto a server that became its owner\'s', function (): void {
+    $this->target->update(['user_id' => $this->site->user_id]);
+
     expect(app(EnvironmentMoveService::class)->refusal($this->env->fresh(), $this->target->fresh()))->toBeNull();
 });
 

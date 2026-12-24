@@ -15,7 +15,7 @@ class DataExportRequest extends Model
 
     protected $fillable = [
         'user_id', 'site_id', 'environment_id', 'type', 'status',
-        'download_token', 'file_path', 'file_size', 'expires_at',
+        'download_token', 'storage_disk', 'file_path', 'file_size', 'expires_at',
         'downloaded_at', 'gdpr_warning_shown', 'encrypted_key', 'stage', 'failure_reason',
     ];
 

@@ -8,11 +8,11 @@
         aria-hidden="true">{{ mb_substr($author, 0, 1) }}</span>
     <span>By
         @if ($href)
-            <a href="{{ $href }}" class="text-fg-muted underline decoration-line-strong underline-offset-4 hover:decoration-fg">{{ $author }}</a>,
+            <a href="{{ $href }}" class="text-fg-muted underline decoration-line-strong underline-offset-4 hover:decoration-fg">{{ $author }}</a>
         @else
-            <span class="text-fg-muted">{{ $author }}</span>,
+            <span class="text-fg-muted">{{ $author }}</span>
         @endif
-        {{ $role }}
+        — {{ $role }}
     </span>
     <span aria-hidden="true">·</span>
     <span>Checked <time datetime="{{ $date($checked)->toDateString() }}">{{ $date($checked)->format('j M Y') }}</time></span>

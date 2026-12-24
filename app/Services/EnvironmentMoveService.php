@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Exceptions\MoveSupersededException;
 use App\Exceptions\ServerExecutionUnavailableException;
 use App\Jobs\MoveEnvironmentJob;
 use App\Models\Action;
@@ -13,8 +14,11 @@ use App\Models\Server;
 use App\Models\Site;
 use App\Models\User;
 use App\Services\Infrastructure\PodDns;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Sleep;
 use RuntimeException;
 
 /**
@@ -25,6 +29,10 @@ use RuntimeException;
 class EnvironmentMoveService
 {
     private const string MAINTENANCE_ON = 'state:set system.maintenance_mode 1 --input-format=integer';
+
+    private const int CERTIFICATE_RETRIES = 2;
+
+    private const int CERTIFICATE_WAIT_SECONDS = 20;
 
     private const string MAINTENANCE_OFF = 'state:set system.maintenance_mode 0 --input-format=integer';
 
@@ -37,6 +45,7 @@ class EnvironmentMoveService
         private readonly CdnPurgeService $cdn,
         private readonly PodDns $dns,
         private readonly ActionRecorder $recorder,
+        private readonly OperationHeartbeat $heartbeat,
     ) {}
 
     /**
@@ -102,7 +111,8 @@ class EnvironmentMoveService
         if (! $target->canHostNewSites()) {
             return "{$target->name} isn't ready to host sites.";
         }
-        if ($site->isDedicated() ? ! $target->isCustomerOwned() || ! $target->acceptsSite($site) : $target->isCustomerOwned()) {
+        // A pooled site may follow its owner onto a server that became theirs; it never lands on anyone else's.
+        if ($site->isDedicated() ? ! $target->isCustomerOwned() || ! $target->acceptsSite($site) : $target->isCustomerOwned() && ! $target->acceptsSite($site)) {
             return $site->isDedicated()
                 ? "{$site->name} runs on its owner's own server, so it can only move to another server they own."
                 : "{$target->name} is a customer's own server.";
@@ -185,9 +195,16 @@ class EnvironmentMoveService
     {
         $env->refresh();
         $site = $env->site instanceof Site ? $env->site : null;
-        $source = $env->server;
         $action ??= $this->recorder->start('move', $site, $env, null, "Move {$env->name} to {$target->name}");
         $action->update(['status' => 'running', 'started_at' => $action->started_at ?? now()]);
+
+        return $this->heartbeat->during($action, fn (): bool => $this->perform($env, $target, $action, $force));
+    }
+
+    private function perform(Environment $env, Server $target, Action $action, bool $force): bool
+    {
+        $site = $env->site instanceof Site ? $env->site : null;
+        $source = $env->server;
 
         $refusal = $this->refusal($env, $target, $force, $action);
         if ($refusal !== null || ! $site instanceof Site || ! $source instanceof Server) {
@@ -208,19 +225,23 @@ class EnvironmentMoveService
         $env->update(['status' => 'syncing', 'health_message' => "Moving to {$target->name}..."]);
 
         try {
-            $action->progress(5, "Checking the code {$env->name} runs on {$source->name}...");
+            $this->step($action, 5, "Checking the code {$env->name} runs on {$source->name}...");
             $commit = $this->runningCommit($env);
 
             $state['maintenance'] = $this->setMaintenance($env, true, $action);
             $this->remember($action, $state);
 
-            $action->progress(15, "Backing up {$env->name} on {$source->name}...");
-            $backup = $this->backups->createPreSyncBackup($site, $env);
+            $this->step($action, 15, "Backing up {$env->name} on {$source->name}...");
+            // The new server checks the archive's hash, decrypts and unpacks it before restoring, so the
+            // check here waits until visitors are back rather than holding the site in maintenance mode.
+            $backup = $this->backups->createPreSyncBackup($site, $env, verify: false);
             if ($backup->status !== 'complete') {
                 throw new RuntimeException('The backup failed: ' . ($backup->notes ?: 'unknown error'));
             }
             $backup->update(['notes' => "Taken before moving {$env->name} from {$source->name} to {$target->name}."]);
             $state['backup_id'] = $backup->id;
+        } catch (MoveSupersededException) {
+            return false;
         } catch (\Throwable $e) {
             $this->abandonBeforeSwitch($env, $source, $action, $state, $e->getMessage());
 
@@ -230,7 +251,7 @@ class EnvironmentMoveService
         try {
             $state['phase'] = 'switched';
             $this->remember($action, $state);
-            $action->progress(30, "Creating {$env->name} on {$target->name}...");
+            $this->step($action, 30, "Creating {$env->name} on {$target->name}...");
             $env->update(['server_id' => $target->id, 'server_path' => null]);
             $env->setRelation('server', $target);
             if (! $this->pods->createEnvironment($site, $env)) {
@@ -238,13 +259,13 @@ class EnvironmentMoveService
             }
             $env->update(['status' => 'syncing', 'health_message' => "Moving to {$target->name}..."]);
 
-            $action->progress(50, "Checking out {$commit} and running build commands...");
+            $this->step($action, 50, "Checking out {$commit} and running build commands...");
             $this->prepareCode($env, $commit, $action);
 
-            $action->progress(70, "Restoring the database and files from backup #{$backup->id}...");
+            $this->step($action, 70, "Restoring the database and files from backup #{$backup->id}...");
             $this->podBackups->restore($backup, $env);
 
-            $action->progress(85, 'Rebuilding caches and checking health...');
+            $this->step($action, 85, 'Rebuilding caches and checking health...');
             if ($state['maintenance']) {
                 $this->setMaintenance($env, false, $action);
             }
@@ -254,16 +275,23 @@ class EnvironmentMoveService
                 throw new RuntimeException($this->text($health['message']));
             }
             $this->syncWorkers($env, $action);
+            $this->ensureCertificate($site, $env, $target, $action);
             $purge = $this->cdn->purgeAfterProductionChange($env);
             if ($purge['attempted']) {
                 $action->appendLog($purge['message']);
             }
+        } catch (MoveSupersededException) {
+            return false;
         } catch (\Throwable $e) {
             $this->rollBack($env, $action, $state, $e->getMessage());
 
             return false;
         }
 
+        // The old copy is the only one left if this move was closed and rolled back meanwhile.
+        if (! $action->fresh()?->isRunning()) {
+            return false;
+        }
         $state['phase'] = 'cleanup';
         $this->remember($action, $state);
         $env->update([
@@ -272,14 +300,44 @@ class EnvironmentMoveService
             'health_message' => "Moved from {$source->name} to {$target->name}. Backup #{$backup->id} holds the data as it was before the move.",
         ]);
 
-        $action->progress(95, "Removing the old copy from {$source->name}...");
-        $warning = $this->removeCopy($env, $source, $host);
+        $action->appendLog("Checking backup #{$backup->id} can be read back from storage...");
+        $warning = $this->archiveFault($backup, $source);
+        if (! $action->fresh()?->isRunning()) {
+            return true;
+        }
+        if ($warning === null) {
+            $action->progress(95, "Removing the old copy from {$source->name}...");
+            $warning = $this->removeCopy($env, $source, $host);
+        }
         $state['phase'] = 'done';
         $this->remember($action, $state);
         Log::info('[POD] Environment moved', ['environment' => $env->id, 'from' => $source->slug, 'to' => $target->slug, 'backup' => $backup->id]);
         $action->succeed("Moved {$env->name} from {$source->name} to {$target->name}." . ($warning !== null ? ' ' . $warning : ''));
 
         return true;
+    }
+
+    /** Why the old copy has to stay: the backup the move was made from is the only other copy of the data as it was. */
+    private function archiveFault(Backup $backup, Server $source): ?string
+    {
+        try {
+            $this->backups->verifyBackupIntegrity($backup->refresh());
+
+            return null;
+        } catch (\Throwable $e) {
+            Log::error('[POD] Backup taken for a move failed its check', ['backup' => $backup->id, 'error' => $e->getMessage()]);
+
+            return "Backup #{$backup->id} did not pass its check, so the old copy on {$source->name} was kept. Take a new backup before removing it.";
+        }
+    }
+
+    /** A step of an attempt that was closed meanwhile must not run, and must not mark the action running again. */
+    private function step(Action $action, int $percent, string $message): void
+    {
+        if (! $action->fresh()?->isRunning()) {
+            throw new MoveSupersededException('The move was closed while this attempt was still running.');
+        }
+        $action->progress($percent, $message);
     }
 
     /** Called when the job dies without finishing, e.g. a worker timeout: puts things back the way the phase allows. */
@@ -322,10 +380,12 @@ class EnvironmentMoveService
         if (! $status['success']) {
             throw new RuntimeException('Could not check its checkout for changes: ' . trim($this->text($status['output'])));
         }
-        // Lifna rewrites settings.php under sites/default itself, so those changes come back on the new copy.
+        // Lifna rewrites settings.php under sites/default itself, and composer's Drupal scaffolding rewrites the
+        // example files beside it to match the installed core, so both come back on the new copy.
         $changed = collect(preg_split('/\R/', rtrim($this->text($status['output']))) ?: [])
             ->map(fn (string $line): string => trim(substr($line, 3)))
-            ->filter(fn (string $path): bool => $path !== '' && ! str_contains($path, 'sites/default/'))
+            ->filter(fn (string $path): bool => $path !== '' && ! str_contains($path, 'sites/default/')
+                && preg_match('#(^|/)sites/(example\.[^/]+|development\.services\.yml)$#', $path) !== 1)
             ->values();
         if ($changed->isNotEmpty()) {
             throw new RuntimeException('Its checkout has changes that are not committed, which a move would lose: ' . $changed->take(5)->implode(', ') . '. Commit or discard them first.');
@@ -383,6 +443,48 @@ class EnvironmentMoveService
 
             return false;
         }
+    }
+
+    /**
+     * The Pod's router asks for a certificate once, when the container appears, and does not ask
+     * again after a failed attempt until the container changes. A stop and start makes it ask again.
+     */
+    private function ensureCertificate(Site $site, Environment $env, Server $target, Action $action): void
+    {
+        $host = (string) parse_url((string) $env->url, PHP_URL_HOST);
+        if ($host === '' || parse_url((string) $env->url, PHP_URL_SCHEME) !== 'https' || ! $target->public_ipv4) {
+            return;
+        }
+
+        for ($attempt = 0; $attempt <= self::CERTIFICATE_RETRIES; $attempt++) {
+            if ($attempt > 0) {
+                $action->appendLog("{$target->name} has no valid certificate for {$host} yet; restarting {$env->name} so its router asks again ({$attempt} of " . self::CERTIFICATE_RETRIES . ')...');
+                $this->pods->pauseEnvironment($env);
+                $started = $this->pods->resumeEnvironment($site, $env);
+                if (! $started['success']) {
+                    throw new RuntimeException('Restarting it to get a certificate failed: ' . $this->text($started['output'] ?? ''));
+                }
+                Sleep::for(self::CERTIFICATE_WAIT_SECONDS)->seconds();
+            }
+            if ($this->certificateValid($host, $target->public_ipv4)) {
+                return;
+            }
+        }
+
+        throw new RuntimeException("{$target->name} could not get a valid certificate for {$host}.");
+    }
+
+    /** Only a certificate error counts as invalid, so a server this app cannot reach directly never fails a move. */
+    private function certificateValid(string $host, string $ip): bool
+    {
+        try {
+            // Pinned to the new server, because DNS here may still answer with the old one.
+            Http::timeout(15)->withOptions(['allow_redirects' => false, 'curl' => [CURLOPT_RESOLVE => ["{$host}:443:{$ip}"]]])->get("https://{$host}/");
+        } catch (ConnectionException $e) {
+            return preg_match('/cURL error 60\b|certificate/i', $e->getMessage()) !== 1;
+        }
+
+        return true;
     }
 
     private function syncWorkers(Environment $env, Action $action): void

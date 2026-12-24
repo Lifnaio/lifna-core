@@ -12,7 +12,7 @@
     $pendingCount = count($pendingKeys);
     $previewsExist = $settingsEnvironments->contains(fn($e) => $e->type === 'preview');
 @endphp
-<x-partials.environment-picker :environments="$settingsEnvironments" :env="$env" :keep="['tab' => 'variables']" :siteWide="true" label="Variables for" :note="$staged ? 'Released by hand, so saved changes wait for the next release.' : null" />
+<x-partials.environment-picker :environments="$settingsEnvironments" :env="$env" :keep="['tab' => 'variables']" :siteWide="true" label="Variables for" :note="$staged ? 'Releases are manual, so saved changes wait for the next one.' : null" />
 
 @if ($env && $pendingCount > 0)
     <x-lifna::alert tone="warning" :title="$pendingCount . ' ' . Str::plural('change', $pendingCount) . ' waiting for the next release'" :live="false" class="mb-5" data-env-pending>
@@ -37,58 +37,64 @@
         @csrf
         <input type="hidden" name="replace" value="1">
 
-        <div class="flex flex-wrap items-center justify-between gap-2">
-            <h2 id="env-vars-label" class="flex items-center gap-2 text-sm font-semibold text-fg">
-                {{ $env ? $env->label() . "'s own variables" : 'Site-wide variables' }}
-                <x-lifna::badge>{{ $variables['count'] }} set</x-lifna::badge>
-            </h2>
-            <div class="flex gap-2">
-                @if ($variables['count'] > 0)
-                    <x-lifna::button size="sm" variant="secondary" icon="lucide:eye" type="button" data-env-reveal>Reveal values</x-lifna::button>
+        <x-lifna::card data-env-card>
+            <div class="space-y-3">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <h2 id="env-vars-label" class="flex items-center gap-2 text-sm font-semibold text-fg">
+                        {{ $env ? $env->label() . "'s own variables" : 'Site-wide variables' }}
+                        <x-lifna::badge>{{ $variables['count'] }} set</x-lifna::badge>
+                    </h2>
+                    <div class="flex gap-2">
+                        @if ($variables['count'] > 0)
+                            <x-lifna::button size="sm" variant="secondary" icon="lucide:eye" type="button" data-env-reveal>Reveal values</x-lifna::button>
+                        @endif
+                        <x-lifna::button size="sm" variant="ghost" icon="lucide:download" type="button" data-env-download>Download .env</x-lifna::button>
+                    </div>
+                </div>
+
+                @if ($errors->bulk->any())
+                    <x-lifna::alert tone="danger" title="Nothing was saved" :live="false" data-env-server-errors>
+                        <ul class="list-inside list-disc space-y-0.5">
+                            @foreach ($errors->bulk->all() as $message)
+                                <li>{{ $message }}</li>
+                            @endforeach
+                        </ul>
+                    </x-lifna::alert>
                 @endif
-                <x-lifna::button size="sm" variant="ghost" icon="lucide:download" type="button" data-env-download>Download .env</x-lifna::button>
+
+                <div class="relative overflow-hidden rounded-card bg-terminal font-mono text-sm leading-6 ring-1 ring-terminal-line focus-within:ring-2 focus-within:ring-accent"
+                    data-env-editor>
+                    <div class="pointer-events-none absolute inset-y-0 left-0 w-12 bg-terminal-header" aria-hidden="true"></div>
+                    <div class="relative min-h-[12rem] py-3">
+                        <div data-env-rows aria-hidden="true" class="text-terminal-fg"></div>
+                        <textarea id="env-vars-text" name="env_text" aria-labelledby="env-vars-label" aria-describedby="env-vars-hint" spellcheck="false" autocapitalize="off"
+                            autocomplete="off" data-env-text placeholder="# Paste a .env file or type KEY=value lines"
+                            class="absolute inset-y-0 left-12 right-0 block resize-none overflow-hidden whitespace-pre-wrap break-words border-0 bg-transparent px-4 py-3 font-mono text-sm leading-6 text-transparent caret-terminal-fg selection:bg-accent-solid/40 placeholder:text-terminal-muted focus:outline-none focus:ring-0">{{ $variables['text'] }}</textarea>
+                    </div>
+                </div>
+                <div data-env-errors aria-live="polite" class="hidden rounded-lg border border-danger-line bg-danger-soft p-3 text-sm text-danger-fg"></div>
+                <p id="env-vars-hint" class="text-xs text-fg-muted">Values show as {{ \App\Services\EnvVariableBulkEditor::MASK }} until you choose Reveal
+                    values, and
+                    are only
+                    sent to your browser then. Lines left as {{ \App\Services\EnvVariableBulkEditor::MASK }} keep their saved value. Delete a line to remove
+                    that
+                    variable;
+                    you confirm removals before anything changes.</p>
+
+                <div class="flex flex-wrap items-center justify-end gap-3">
+                    <span class="text-sm text-fg-muted" data-env-status role="status" aria-live="polite"></span>
+                    <x-lifna::button variant="ghost" type="button" data-env-reset>Undo edits</x-lifna::button>
+                    <x-lifna::button variant="secondary" icon="lucide:list-checks" type="button" data-env-review disabled>Review changes</x-lifna::button>
+                </div>
             </div>
-        </div>
-
-        @if ($errors->bulk->any())
-            <x-lifna::alert tone="danger" title="Nothing was saved" :live="false" data-env-server-errors>
-                <ul class="list-inside list-disc space-y-0.5">
-                    @foreach ($errors->bulk->all() as $message)
-                        <li>{{ $message }}</li>
-                    @endforeach
-                </ul>
-            </x-lifna::alert>
-        @endif
-
-        <div class="relative overflow-hidden rounded-card bg-terminal font-mono text-sm leading-6 ring-1 ring-terminal-line focus-within:ring-2 focus-within:ring-accent"
-            data-env-editor>
-            <div class="pointer-events-none absolute inset-y-0 left-0 w-12 bg-terminal-header" aria-hidden="true"></div>
-            <div class="relative min-h-[12rem] py-3">
-                <div data-env-rows aria-hidden="true" class="text-terminal-fg"></div>
-                <textarea id="env-vars-text" name="env_text" aria-labelledby="env-vars-label" aria-describedby="env-vars-hint" spellcheck="false" autocapitalize="off"
-                    autocomplete="off" data-env-text placeholder="# Paste a .env file or type KEY=value lines"
-                    class="absolute inset-y-0 left-12 right-0 block resize-none overflow-hidden whitespace-pre-wrap break-words border-0 bg-transparent px-4 py-3 font-mono text-sm leading-6 text-transparent caret-terminal-fg selection:bg-accent-solid/40 placeholder:text-terminal-muted focus:outline-none focus:ring-0">{{ $variables['text'] }}</textarea>
-            </div>
-        </div>
-        <div data-env-errors aria-live="polite" class="hidden rounded-lg border border-danger-line bg-danger-soft p-3 text-sm text-danger-fg"></div>
-        <p id="env-vars-hint" class="text-xs text-fg-muted">Values show as {{ \App\Services\EnvVariableBulkEditor::MASK }} until you choose Reveal values, and
-            are only
-            sent to your browser then. Lines left as {{ \App\Services\EnvVariableBulkEditor::MASK }} keep their saved value. Delete a line to remove that
-            variable;
-            you confirm removals before anything changes.</p>
-
-        <div class="flex flex-wrap items-center justify-end gap-3">
-            <span class="text-sm text-fg-muted" data-env-status role="status" aria-live="polite"></span>
-            <x-lifna::button variant="ghost" type="button" data-env-reset>Undo edits</x-lifna::button>
-            <x-lifna::button variant="secondary" icon="lucide:list-checks" type="button" data-env-review disabled>Review changes</x-lifna::button>
-        </div>
+        </x-lifna::card>
 
         <x-lifna::card padding="p-0" class="hidden" data-env-review-panel tabindex="-1" aria-labelledby="env-review-h">
             <div class="border-b border-line px-4 py-3">
                 <h3 id="env-review-h" class="text-sm font-semibold text-fg">Review changes</h3>
                 <p class="text-xs text-fg-muted">Nothing is saved until you confirm.
                     @if ($staged)
-                        {{ $env->label() }} is released by hand, so the change waits for the next release.
+                        Releases to {{ $env->label() }} are manual, so the change waits for the next one.
                     @endif
                 </p>
             </div>

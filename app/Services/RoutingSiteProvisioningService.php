@@ -95,6 +95,10 @@ class RoutingSiteProvisioningService extends SiteProvisioningService
         if ($podHosted->isNotEmpty()) {
             $this->pod->deleteSite($site);
         }
+        // Without Docker there is nothing of the site's here, and asking for it would fail a deletion whose Pod data has already gone.
+        if (! LocalDocker::enabled()) {
+            return true;
+        }
 
         return $this->local->deleteSite($site);
     }

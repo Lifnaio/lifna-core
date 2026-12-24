@@ -156,6 +156,15 @@ test('a pod backup is sealed per backup, stored offsite only and verified', func
         ->and($sent['params']['key'])->not->toBe(config('lifna.backup.encryption_key'));
 });
 
+test('checking a pod backup never copies its archives to the worker disk', function (): void {
+    $env = podSiteEnvironment();
+    $service = $this->partialMock(BackupService::class, function ($mock): void {
+        $mock->shouldNotReceive('materializeForRestore');
+    });
+
+    expect($service->createAutomatedBackup($env->site, $env)->verified_at)->not->toBeNull();
+});
+
 test('each pod backup has its own key, so one archive cannot open another', function (): void {
     $cryptor = app(BackupArchiveCryptor::class);
     expect($cryptor->podArchiveKey(1))->not->toBe($cryptor->podArchiveKey(2));
@@ -204,6 +213,19 @@ test('a failed pod backup records why, so the backups page can show it', functio
     expect($backup->status)->toBe('failed')
         ->and($backup->failure_reason)->toBe('The Pod could not take the backup: db archive: exit 1: drush: command not found');
 });
+
+test('a missing database reported by an agent with the faulty check points at the agent', function (string $version, bool $blamesAgent): void {
+    $this->pod->failWith = 'this environment has no MariaDB database yet; finish the Drupal installer first';
+    $env = podSiteEnvironment();
+    $env->server->update(['pod_version' => $version]);
+
+    $backup = app(BackupService::class)->createAutomatedBackup($env->site, $env->fresh());
+
+    expect($backup->status)->toBe('failed')
+        ->and(str_contains((string) $backup->failure_reason, 'needs updating to v0.3.5'))->toBe($blamesAgent)
+        ->and(str_contains((string) $backup->failure_reason, 'finish the Drupal installer'))->toBe(! $blamesAgent)
+        ->and(PodBackupService::isLastingFailure((string) $backup->failure_reason))->toBeTrue();
+})->with([['0.3.4', true], ['v0.3.3', true], ['0.3.5', false], ['0.4.0', false], ['0.3.4-dev', false]]);
 
 test('a long pod error still marks the backup failed', function (): void {
     $this->pod->failWith = 'db archive: exit 1: ' . str_repeat('x', 2000);
@@ -295,7 +317,7 @@ test('back up now explains why a pod environment cannot be backed up', function 
     $this->actingAs($env->site->user)
         ->get(route('sites.backups', [$env->site->slug, 'env' => $env->slug]))
         ->assertSee('Backups are not running for this environment');
-    Queue::assertNothingPushed();
+    Queue::assertNotPushed(CreateBackupJob::class);
 });
 
 test('presigned transfer urls name the bucket object and carry no credentials beyond the signature', function (): void {
@@ -342,6 +364,51 @@ test('a database export from a pod is cut from a fresh backup that is discarded 
     } finally {
         File::deleteDirectory($exportsPath);
     }
+});
+
+test('without local docker a finished export moves to shared storage and downloads from there', function (): void {
+    Queue::fake();
+    $exportsPath = storage_path('framework/testing/exports-' . Str::random(8));
+    config()->set(['lifna.exports_path' => $exportsPath, 'lifna.docker.enabled' => false]);
+    $env = podSiteEnvironment();
+    $user = User::factory()->create();
+    $env->site->update(['user_id' => $user->id]);
+
+    try {
+        $export = app(DataExportService::class)->createExport($user, $env->site, $env, 'site_db', queue: false);
+
+        expect($export->status)->toBe('ready')
+            ->and($export->storage_disk)->toBe('s3')
+            ->and($export->file_path)->toStartWith("lifna-exports/{$env->site_id}/export-{$export->id}-")
+            ->and($export->file_size)->toBeGreaterThan(0)
+            ->and(File::allFiles($exportsPath))->toBe([]);
+        Storage::disk('s3')->assertExists($export->file_path);
+
+        $response = $this->actingAs($user)->get($export->downloadUrl())->assertOk();
+        expect(gzdecode($response->streamedContent()))->toBe('SQLite format 3 rows');
+
+        DataExportRequest::whereKey($export->id)->update(['expires_at' => now()->subMinute()]);
+        app(DataExportService::class)->expireOldExports();
+        Storage::disk('s3')->assertMissing($export->file_path);
+        expect($export->fresh()->status)->toBe('expired');
+    } finally {
+        File::deleteDirectory($exportsPath);
+    }
+});
+
+test('deleting an export removes it from shared storage', function (): void {
+    $env = podSiteEnvironment();
+    $user = User::factory()->create();
+    $env->site->update(['user_id' => $user->id]);
+    Storage::disk('s3')->put('lifna-exports/1/export-1-a.encrypted', 'sealed');
+    $export = DataExportRequest::create([
+        'user_id' => $user->id, 'site_id' => $env->site_id, 'environment_id' => $env->id, 'type' => 'site_db', 'status' => 'ready',
+        'storage_disk' => 's3', 'file_path' => 'lifna-exports/1/export-1-a.encrypted', 'expires_at' => now()->addHour(),
+    ]);
+
+    $this->actingAs($user)->delete(route('exports.destroy', $export))->assertRedirect();
+
+    Storage::disk('s3')->assertMissing('lifna-exports/1/export-1-a.encrypted');
 });
 
 test('a pod export that cannot take its backup fails with the reason', function (): void {

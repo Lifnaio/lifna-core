@@ -340,9 +340,10 @@ return [
         'core_url' => env('LIFNA_POD_CORE_URL', env('APP_URL')),
         // lifna-pod release tag (e.g. v0.1.0) that provider-created Pods install; "latest" follows the newest published release.
         'agent_version' => env('LIFNA_POD_AGENT_VERSION', 'latest'),
-        // Oldest agent this Core works with: v0.3.3 added environment.refresh-runner@1, which runner rollouts need.
+        // Oldest agent this Core works with: v0.3.3 added environment.refresh-runner@1 for runner rollouts,
+        // and v0.3.5 fixed a database check that failed backups of healthy sites.
         // A LIFNA_POD_AGENT_VERSION pinned below it is raised to it, so a stale pin can't strand Pods.
-        'agent_minimum_version' => 'v0.3.3',
+        'agent_minimum_version' => 'v0.3.5',
         // Upgrade running Pods to agent_version by themselves (they roll back if the new agent can't check in).
         'auto_upgrade' => (bool) env('LIFNA_POD_AUTO_UPGRADE', true),
         // Where new Pods download the agent from; Lifna checks the version is published there before creating one.
@@ -495,6 +496,16 @@ return [
         'refresh_token_ttl_days' => (int) env('LIFNA_MCP_REFRESH_TOKEN_TTL_DAYS', 30),
         'reads_per_minute' => (int) env('LIFNA_MCP_READS_PER_MINUTE', 60),
         'writes_per_minute' => (int) env('LIFNA_MCP_WRITES_PER_MINUTE', 10),
+    ],
+
+    // Web Push (docs/PUSH-NOTIFICATIONS.md). Without all three VAPID values push is off; the count on an installed app's icon still works.
+    'push' => [
+        'public_key' => env('VAPID_PUBLIC_KEY'),
+        'private_key' => env('VAPID_PRIVATE_KEY'),
+        // An https: or mailto: address a push service can use to reach whoever runs this installation.
+        'subject' => env('VAPID_SUBJECT') ?: env('APP_URL'),
+        // Browsers hand us these addresses and we call them, so nothing else is accepted.
+        'hosts' => ['fcm.googleapis.com', '*.push.apple.com', '*.notify.windows.com', '*.push.services.mozilla.com'],
     ],
 
     // Demonstration data and mock integrations for preview installs (Laravel Cloud PR previews).

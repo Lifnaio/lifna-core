@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Notifications\QueuedResetPasswordNotification;
+use App\Services\Notifications\PushDeviceService;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
@@ -31,6 +32,21 @@ class User extends Authenticatable
         'password', 'remember_token', 'github_token', 'github_refresh_token',
         'two_factor_secret', 'two_factor_recovery_codes',
     ];
+
+    #[\Override]
+    protected static function booted(): void
+    {
+        // Here rather than in each controller, so every way of blocking someone or changing a password is covered.
+        static::updated(function (User $user): void {
+            $devices = app(PushDeviceService::class);
+            if ($user->wasChanged('blocked_at') && $user->isBlocked()) {
+                $devices->removeAll($user);
+            } elseif ($user->wasChanged('password')) {
+                $devices->removeAll($user, $devices->current(request(), $user));
+            }
+        });
+        static::deleted(fn (User $user) => app(PushDeviceService::class)->removeAll($user));
+    }
 
     #[\Override]
     protected function casts(): array
@@ -64,6 +80,12 @@ class User extends Authenticatable
             ->as('membership')
             ->withPivot('role')
             ->withTimestamps();
+    }
+
+    /** @return \Illuminate\Database\Eloquent\Relations\HasMany<PushDevice, $this> */
+    public function pushDevices(): \Illuminate\Database\Eloquent\Relations\HasMany
+    {
+        return $this->hasMany(PushDevice::class);
     }
 
     /** @return HasOne<Agency, $this> */

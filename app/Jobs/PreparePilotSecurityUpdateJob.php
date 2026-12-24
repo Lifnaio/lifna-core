@@ -18,6 +18,7 @@ use App\Services\DatabaseSanitizerService;
 use App\Services\DependencyCheckService;
 use App\Services\GitHubService;
 use App\Services\JavaScriptSecurityFixer;
+use App\Services\OperationHeartbeat;
 use App\Services\PilotEnvironmentService;
 use App\Services\PodBackupService;
 use App\Services\Repositories\RepositoryProvider;
@@ -62,6 +63,11 @@ class PreparePilotSecurityUpdateJob implements ShouldBeUnique, ShouldQueue
         return "pilot-security-task:{$this->taskId}";
     }
 
+    public static function lockName(int $taskId): string
+    {
+        return 'pilot-preparation:' . $taskId;
+    }
+
     public function retryUntil(): \DateTimeInterface
     {
         return now()->addHours(self::CI_MAX_WAIT_HOURS + 6);
@@ -69,14 +75,15 @@ class PreparePilotSecurityUpdateJob implements ShouldBeUnique, ShouldQueue
 
     public function handle(RepositoryProviderFactory $providers, SiteProvisioningService $provisioner, BackupService $backups): void
     {
-        $lock = Cache::lock('pilot-preparation:' . $this->taskId, $this->timeout + 60);
+        $lock = Cache::lock(self::lockName($this->taskId), $this->timeout + 60);
         if (! $lock->get()) {
             $this->release(60);
 
             return;
         }
         try {
-            $this->prepare($providers, $provisioner, $backups);
+            $task = PilotTask::findOrFail($this->taskId);
+            app(OperationHeartbeat::class)->during($task, fn () => $this->prepare($providers, $provisioner, $backups));
         } finally {
             $lock->release();
         }
@@ -578,7 +585,13 @@ class PreparePilotSecurityUpdateJob implements ShouldBeUnique, ShouldQueue
 
         $snapshot = $backups->createPreSyncBackup($site, $source);
         if ($snapshot->status !== 'complete') {
-            $reason = trim((string) $snapshot->notes);
+            $reason = trim((string) ($snapshot->failure_reason ?: $snapshot->notes));
+            if (PodBackupService::isLastingFailure($reason)) {
+                // The commit is already pushed, so the run page can still show it. It never goes on to
+                // review from here: green CI could merge it without its database updates being tried.
+                $this->recordCodeChanges($task, $provisioner, $target);
+                throw new PilotNeedsReviewException("The updated packages are on branch {$task->branch}, but Lifna could not test them because it could not copy production. {$reason} Fix that, then rerun this update.");
+            }
             throw new RuntimeException('Production data sync failed: source snapshot did not complete (' . $snapshot->status . ')' . ($reason !== '' ? ': ' . $reason : '.'));
         }
         $pods = app(PodBackupService::class);

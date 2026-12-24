@@ -94,61 +94,68 @@
     </x-lifna::tabs>
 
     <div class="space-y-6">
+        @if ($report['problem'])
+<x-lifna::alert tone="warning" :live="false" :title="$report['problem']['title']" data-usage-problem="{{ $report['problem']['state'] }}">
+                {{ $report['problem']['message'] }}
+                </x-lifna::alert>
+        @endif
+
         <x-lifna::stats :items="$usageStats" data-usage-stats />
 
         <div class="grid gap-4 lg:grid-cols-2">
             @if ($counted)
-<x-lifna::chart type="bar" title="Visitors per day" :level="2" height="h-32" missing="Not counted" :axis="true" data-usage-chart="visitors" :labels="$labels"
-                    :series="[['label' => 'Visitors', 'values' => array_column($traffic['series'], 'visitors'), 'tone' => 'accent']]" :stats="array_values(
-                array_filter([
-                    $traffic['peak']
-                        ? [
-                            'label' => 'Peak',
-                            'value' => number_format($traffic['peak']['visitors']) . ' · ' . \Carbon\Carbon::parse($traffic['peak']['date'])->format('j M'),
-                        ]
-                        : null,
-                    $traffic['month_visitors'] !== null ? ['label' => 'This month', 'value' => number_format($traffic['month_visitors'])] : null,
-                ]),
-            )"
-                description="Unique visitors each day. Someone who comes back on another day counts again. Days with no count are left empty." />
-            <x-lifna::chart type="bar" title="Bandwidth per day" :level="2" height="h-32" missing="Not measured" :axis="true"
-                data-usage-chart="bandwidth" :labels="$labels" :format="$size" :series="[['label' => 'Bandwidth', 'values' => array_column($traffic['series'], 'bandwidth_bytes'), 'tone' => 'grey']]" :stats="$bandwidthStats"
-                description="Data sent to visitors each day." />
-        @else
-            <section aria-labelledby="usage-traffic-h" class="rounded-card border border-line bg-surface p-4 lg:col-span-2" data-usage-traffic-empty>
-                <h2 id="usage-traffic-h" class="text-sm font-semibold text-fg">Traffic</h2>
-                <p class="mt-1 text-sm text-fg-muted">
-                    {{ $site->productionEnvironment?->hasGoneLive() ? 'No traffic has been counted in the ' . $rangeLabel . '. Counts arrive once a day from the production web server.' : 'Traffic is counted once Production is live. Nothing has been released to Production yet.' }}
-                </p>
-            </section>
-        @endif
+                <x-lifna::chart type="bar" title="Visitors per day" :level="2" height="h-32" missing="Not counted" :axis="true"
+                    data-usage-chart="visitors" :labels="$labels" :series="[['label' => 'Visitors', 'values' => array_column($traffic['series'], 'visitors'), 'tone' => 'ink']]" :stats="array_values(
+                        array_filter([
+                            $traffic['peak']
+                                ? [
+                                    'label' => 'Peak',
+                                    'value' =>
+                                        number_format($traffic['peak']['visitors']) . ' · ' . \Carbon\Carbon::parse($traffic['peak']['date'])->format('j M'),
+                                ]
+                                : null,
+                            $traffic['month_visitors'] !== null ? ['label' => 'This month', 'value' => number_format($traffic['month_visitors'])] : null,
+                        ]),
+                    )"
+                    description="Unique visitors each day. Someone who comes back on another day counts again. Days with no count are left empty." />
+                <x-lifna::chart type="bar" title="Bandwidth per day" :level="2" height="h-32" missing="Not measured" :axis="true"
+                    data-usage-chart="bandwidth" :labels="$labels" :format="$size" :series="[['label' => 'Bandwidth', 'values' => array_column($traffic['series'], 'bandwidth_bytes'), 'tone' => 'ink']]" :stats="$bandwidthStats"
+                    description="Data sent to visitors each day." />
+            @else
+                <section aria-labelledby="usage-traffic-h" class="rounded-card border border-line bg-surface p-4 lg:col-span-2" data-usage-traffic-empty>
+                    <h2 id="usage-traffic-h" class="text-sm font-semibold text-fg">Traffic</h2>
+                    <p class="mt-1 text-sm text-fg-muted">
+                        {{ $site->productionEnvironment?->hasGoneLive() ? 'No traffic has been counted in the ' . $rangeLabel . '. ' . ($site->hasBunnyCdn() ? 'Counts come from Bunny CDN\'s logs.' : 'Counts come from the production web server\'s log.') : 'Traffic is counted once Production is live. Nothing has been released to Production yet.' }}
+                    </p>
+                </section>
+            @endif
 
-        @if ($storage['series'] !== [])
-            <x-lifna::chart type="bar" title="Storage" :level="2" height="h-32" :axis="true" data-usage-chart="storage" :format="$size"
-                :totals="false" :labels="array_map(fn(array $day): string => \Carbon\Carbon::parse($day['date'])->format('D j M'), $storage['series'])" :series="[
-                    ['label' => 'Database', 'values' => array_column($storage['series'], 'db_bytes'), 'tone' => 'accent'],
-                    ['label' => 'Files', 'values' => array_column($storage['series'], 'files_bytes'), 'tone' => 'faint'],
-                ]" :stats="[['label' => 'Now', 'value' => $size($storage['total_bytes'])]]"
-                description="Database and files of every environment, measured once a day." />
-        @else
-            <section aria-labelledby="usage-storage-h" class="rounded-card border border-line bg-surface p-4" data-usage-storage-empty>
-                <h2 id="usage-storage-h" class="text-sm font-semibold text-fg">Storage</h2>
-                <p class="mt-1 text-sm text-fg-muted">Not measured in the {{ $rangeLabel }}. The first measurement lands within a day of the site being
-                    created.</p>
-            </section>
-        @endif
+            @if ($storage['series'] !== [])
+                <x-lifna::chart type="bar" title="Storage" :level="2" height="h-32" :axis="true" data-usage-chart="storage"
+                    :format="$size" :totals="false" :labels="array_map(fn(array $day): string => \Carbon\Carbon::parse($day['date'])->format('D j M'), $storage['series'])" :series="[
+                        ['label' => 'Database', 'values' => array_column($storage['series'], 'db_bytes'), 'tone' => 'ink'],
+                        ['label' => 'Files', 'values' => array_column($storage['series'], 'files_bytes'), 'tone' => 'faint'],
+                    ]" :stats="[['label' => 'Now', 'value' => $size($storage['total_bytes'])]]"
+                    description="Database and files of every environment, measured once a day." />
+            @else
+                <section aria-labelledby="usage-storage-h" class="rounded-card border border-line bg-surface p-4" data-usage-storage-empty>
+                    <h2 id="usage-storage-h" class="text-sm font-semibold text-fg">Storage</h2>
+                    <p class="mt-1 text-sm text-fg-muted">Not measured in the {{ $rangeLabel }}. Lifna measures storage every hour once the site is running.
+                    </p>
+                </section>
+            @endif
 
-        <x-lifna::chart type="bar" title="Deployments per day" :level="2" height="h-32" :axis="true" data-usage-chart="deployments"
-            :totals="true" :format="fn($v) => number_format((float) $v)" :labels="array_map(fn(array $day): string => \Carbon\Carbon::parse($day['date'])->format('D j M'), $deploys['series'])" :series="[
-                ['label' => 'Succeeded', 'values' => array_column($deploys['series'], 'success'), 'tone' => 'success'],
-                ['label' => 'Failed', 'values' => array_column($deploys['series'], 'failed'), 'tone' => 'danger'],
-            ]" :stats="array_values(
-                array_filter([
-                    $duration($deploys['average_seconds']) ? ['label' => 'Average', 'value' => $duration($deploys['average_seconds'])] : null,
-                    $deploys['other'] > 0 ? ['label' => 'Waiting or cancelled', 'value' => (string) $deploys['other']] : null,
-                ]),
-            )"
-            description="Every deployment attempt on every environment, including failed ones." />
+            <x-lifna::chart type="bar" title="Deployments per day" :level="2" height="h-32" :axis="true" empty="No finished deployments"
+                data-usage-chart="deployments" :totals="true" :format="fn($v) => number_format((float) $v)" :labels="array_map(fn(array $day): string => \Carbon\Carbon::parse($day['date'])->format('D j M'), $deploys['series'])" :series="[
+                    ['label' => 'Succeeded', 'values' => array_column($deploys['series'], 'success'), 'tone' => 'success'],
+                    ['label' => 'Failed', 'values' => array_column($deploys['series'], 'failed'), 'tone' => 'danger'],
+                ]" :stats="array_values(
+                    array_filter([
+                        $duration($deploys['average_seconds']) ? ['label' => 'Average', 'value' => $duration($deploys['average_seconds'])] : null,
+                        $deploys['other'] > 0 ? ['label' => 'Waiting or cancelled', 'value' => (string) $deploys['other']] : null,
+                    ]),
+                )"
+                description="Every deployment attempt on every environment, including failed ones." />
         </div>
 
         @if ($cdnEstimate && $cdnEstimate['enabled'])
@@ -157,14 +164,21 @@
                     $cdnNote =
                         'Bunny CDN includes ' .
                         number_format($cdnEstimate['included_gb']) .
-                        ' GB a month. This month: ' .
-                        $size($cdnEstimate['bandwidth_bytes']) .
-                        ' used, ' .
-                        number_format($cdnEstimate['billable_gb']) .
-                        ' GB over at £' .
-                        number_format($cdnEstimate['price_pence_per_gb'] / 100, 2) .
-                        '/GB, billed automatically' .
-                        ($cdnEstimate['exempt'] ? ' (this site is exempt).' : ': £' . number_format($cdnEstimate['overage_pence'] / 100, 2) . ' so far.');
+                        ' GB a month. ' .
+                        ($cdnEstimate['bandwidth_bytes'] > 0 || $site->currentUsage?->visits > 0
+                            ? 'This month: ' .
+                                $size($cdnEstimate['bandwidth_bytes']) .
+                                ' used, ' .
+                                number_format($cdnEstimate['billable_gb']) .
+                                ' GB over at £' .
+                                number_format($cdnEstimate['price_pence_per_gb'] / 100, 2) .
+                                '/GB, billed automatically' .
+                                ($cdnEstimate['exempt']
+                                    ? ' (this site is exempt).'
+                                    : ': £' . number_format($cdnEstimate['overage_pence'] / 100, 2) . ' so far.')
+                            : 'Anything over is £' .
+                                number_format($cdnEstimate['price_pence_per_gb'] / 100, 2) .
+                                '/GB, billed automatically: this month\'s use has not been measured yet.');
                 @endphp
                 {{ $cdnNote }}
             </p>
