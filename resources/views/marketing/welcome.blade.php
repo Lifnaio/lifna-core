@@ -91,8 +91,84 @@
         ['title' => 'CLI and MCP server', 'text' => 'Work from your terminal or an AI assistant: brew install lifnaio/tap/lifna', 'status' => 'available'],
     ];
 
+    $servers = [
+        [
+            'cells' => [
+                'Run several sites on one server',
+                'Each site gets its own containers, database and private network. They share the server’s memory, processor and disk.',
+            ],
+            'status' => 'available',
+        ],
+        [
+            'cells' => [
+                'Use more than one server',
+                'Give a large site a server to itself and let smaller ones share. You choose the server when you create a site.',
+            ],
+            'status' => 'available',
+        ],
+        [
+            'cells' => [
+                'Put a new site on the quietest server',
+                'Lifna selects the ready server with the fewest environments on it. You can pick a different one.',
+            ],
+            'status' => 'available',
+        ],
+        [
+            'cells' => [
+                'See when a server is filling up',
+                'Its page shows processor, memory and disk use over the last day, and says when it needs more room.',
+            ],
+            'status' => 'available',
+        ],
+        [
+            'cells' => [
+                'Change a server’s size',
+                'For servers Lifna created for you. The sites stay on it, and are offline for a few minutes while it restarts.',
+            ],
+            'status' => 'available',
+        ],
+        [
+            'cells' => [
+                'Let a server grow by itself',
+                'Turn on auto resize and a server Lifna created moves up one size after a day short of memory or processor. You set the hour and the largest size.',
+            ],
+            'status' => 'available',
+        ],
+    ];
+
     // New Relic is switched off until per-account setup ships; both stay labelled Planned until then.
     $roadmap = [
+        [
+            'title' => 'Production and staging apart',
+            'text' =>
+                'Keep live sites on one server and their staging and preview environments on another. Today a site and all its environments share one server.',
+            'status' => $offer->status('split_environments_across_servers'),
+        ],
+        [
+            'title' => 'Move a site between your servers',
+            'text' => 'Start the move yourself when a site outgrows its server or a new server has more room.',
+            'status' => $offer->status('customer_moves_site'),
+        ],
+        [
+            'title' => 'Balance sites across servers',
+            'text' => 'With two or more production servers, have sites moved from the busy one to the quiet one.',
+            'status' => $offer->status('server_balancing'),
+        ],
+        [
+            'title' => 'Auto scaling',
+            'text' => 'Add servers when traffic rises and remove them when it falls. Auto resize, which makes one server bigger, already works.',
+            'status' => $offer->status('multi_server_scaling'),
+        ],
+        [
+            'title' => 'MySQL and Redis servers',
+            'text' => 'Give databases and caches a server of their own, away from the one serving pages.',
+            'status' => $offer->status('dedicated_service_servers'),
+        ],
+        [
+            'title' => 'Worker servers',
+            'text' => 'Run queues and scheduled jobs on a separate server, so heavy jobs don’t slow down visitors.',
+            'status' => $offer->status('dedicated_service_servers'),
+        ],
         [
             'logos' => ['newrelic'],
             'title' => 'New Relic',
@@ -206,9 +282,17 @@
         ]" :link="['How the plans work', route('pricing')]" />
     </x-marketing.section>
 
-    <x-marketing.section :n="4" id="roadmap" title="Coming next for performance" alt
-        intro="Every site already gets response times, its slowest pages and PHP errors. Next come the profiling tools your team may already use.">
-        <x-marketing.features :items="$roadmap" :columns="2" />
+    <x-marketing.section :n="4" id="servers" title="What you can do with your servers" alt
+        intro="Start with one server and add more when you need them. These all work today.">
+        <x-marketing.table :cols="['What you can do', 'How it works', 'Status']" :rows="$servers" />
+        <x-marketing.prose :paragraphs="[
+            'Some things you can’t do yet: keep a site’s staging on a different server from its production, move a site to another of your servers yourself, or spread one site over several servers.',
+        ]" :link="['See what’s planned', '#roadmap']" />
+    </x-marketing.section>
+
+    <x-marketing.section :n="5" id="roadmap" title="Coming next"
+        intro="None of these work yet. They are what we plan to build for servers and performance.">
+        <x-marketing.features :items="$roadmap" :columns="4" />
     </x-marketing.section>
 
     <section class="border-t border-line bg-surface">
