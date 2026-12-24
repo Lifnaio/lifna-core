@@ -107,6 +107,11 @@ class BunnyCdnService
                 'exactPath' => str_ends_with(parse_url($url, PHP_URL_PATH) ?: '', '/'),
             ]), []);
 
+            // Bunny answers 404 for a URL on no pull zone, such as the origin's own hostname: nothing is cached there.
+            if ($response->status() === 404) {
+                continue;
+            }
+
             if (! $response->successful()) {
                 throw new RuntimeException($this->errorMessage($response, "Bunny URL purge failed for {$url}."));
             }

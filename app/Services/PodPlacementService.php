@@ -74,10 +74,10 @@ class PodPlacementService
         $candidates = Server::where('provider', '!=', 'local')
             ->where('status', 'active')
             ->whereNull('revoked_at')
-            ->whereIn('pool', $pools)
             // Pooled servers handed to the account that owns the sites on them keep taking that account's
-            // new environments, so previews of sites already on the pool still find a home.
-            ->where(fn ($query) => $query->where(fn ($pooled) => $pooled->whereNull('user_id')->whereNull('agency_id'))
+            // new environments, whatever role they had in the pool: an owner with one server has nowhere
+            // else for a preview or a security update to go.
+            ->where(fn ($query) => $query->where(fn ($pooled) => $pooled->whereNull('user_id')->whereNull('agency_id')->whereIn('pool', $pools))
                 ->orWhere('user_id', $site->user_id))
             ->withCount('environments')
             ->get()
@@ -87,6 +87,7 @@ class PodPlacementService
         // The role made for this kind of environment comes first, then whichever has the fewest
         // environments and the most free memory.
         return $candidates->sortBy([
+            fn (Server $a, Server $b): int => in_array($b->pool, $pools, true) <=> in_array($a->pool, $pools, true),
             fn (Server $a, Server $b): int => ($a->pool === 'shared') <=> ($b->pool === 'shared'),
             fn (Server $a, Server $b): int => $a->environments_count <=> $b->environments_count,
             fn (Server $a, Server $b): int => ($a->usagePercent('memory') ?? 100) <=> ($b->usagePercent('memory') ?? 100),

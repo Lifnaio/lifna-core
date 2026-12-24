@@ -11,6 +11,7 @@ use Illuminate\Auth\Events\Logout;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Queue\Events\JobExceptionOccurred;
+use Illuminate\Queue\Events\JobFailed;
 use Illuminate\Queue\Events\JobProcessed;
 use Illuminate\Queue\Events\JobProcessing;
 use Illuminate\Queue\Events\Looping;
@@ -34,6 +35,8 @@ class AppServiceProvider extends ServiceProvider
         $this->app->singleton(\App\Services\WorkerDiskCleaner::class);
         // One per process, so the Pod runner knows which queued job this worker is on.
         $this->app->singleton(QueueJobStopper::class);
+        // One per process, so the figure taken before a job is still there after it.
+        $this->app->singleton(\App\Services\WorkerDiskReport::class);
         $this->app->bind(
             \App\Services\SiteProvisioningService::class,
             function (): \App\Services\SiteProvisioningService {
@@ -92,6 +95,11 @@ class AppServiceProvider extends ServiceProvider
         Event::listen(JobProcessing::class, fn (JobProcessing $event) => $this->app->make(QueueJobStopper::class)->started($event->job));
         Event::listen(JobProcessed::class, fn (JobProcessed $event) => $this->app->make(QueueJobStopper::class)->finished($event->job));
         Event::listen(JobExceptionOccurred::class, fn (JobExceptionOccurred $event) => $this->app->make(QueueJobStopper::class)->failed($event->job, $event->exception));
+        Event::listen(Looping::class, fn () => $this->app->make(\App\Services\WorkerDiskReport::class)->watch());
+        // Measuring must never stop a worker from running its job.
+        Event::listen(JobProcessing::class, fn (JobProcessing $event) => rescue(fn () => $this->app->make(\App\Services\WorkerDiskReport::class)->before($event->job->resolveName())));
+        Event::listen(JobProcessed::class, fn (JobProcessed $event) => rescue(fn () => $this->app->make(\App\Services\WorkerDiskReport::class)->after($event->job->resolveName(), 'finished')));
+        Event::listen(JobFailed::class, fn (JobFailed $event) => rescue(fn () => $this->app->make(\App\Services\WorkerDiskReport::class)->after($event->job->resolveName(), 'failed')));
 
         // Register model policies
         Gate::policy(\App\Models\Site::class, \App\Policies\SitePolicy::class);

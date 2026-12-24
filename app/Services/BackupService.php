@@ -49,9 +49,10 @@ class BackupService
         return $this->createBackup($site, $env, 'pre_deploy');
     }
 
-    public function createPreSyncBackup(Site $site, Environment $env): Backup
+    /** $verify false leaves the archive check to the caller, for when a site is waiting in maintenance mode. */
+    public function createPreSyncBackup(Site $site, Environment $env, bool $verify = true): Backup
     {
-        return $this->createBackup($site, $env, 'pre_sync');
+        return $this->createBackup($site, $env, 'pre_sync', verify: $verify);
     }
 
     public function createExportSnapshot(Site $site, Environment $env): Backup
@@ -59,14 +60,14 @@ class BackupService
         return $this->createBackup($site, $env, 'export');
     }
 
-    private function createBackup(Site $site, Environment $env, string $type, ?User $user = null): Backup
+    private function createBackup(Site $site, Environment $env, string $type, ?User $user = null, bool $verify = true): Backup
     {
         $backup = $this->createBackupRecord($site, $env, $type, $user, 'running');
 
-        return $this->runBackup($backup);
+        return $this->runBackup($backup, verify: $verify);
     }
 
-    public function runBackup(Backup $backup, ?Action $action = null): Backup
+    public function runBackup(Backup $backup, ?Action $action = null, bool $verify = true): Backup
     {
         $backup->loadMissing(['site.user', 'environment']);
         $site = $backup->site;
@@ -79,7 +80,7 @@ class BackupService
         $action?->progress(10, "Creating {$backup->type} backup for {$env->name}...");
 
         try {
-            app(OperationHeartbeat::class)->during($backup, fn () => $this->performBackup($backup, $site, $env));
+            app(OperationHeartbeat::class)->during($backup, fn () => $this->performBackup($backup, $site, $env, $verify));
             $action?->succeed("Backup #{$backup->id} completed.");
         } catch (\Throwable $e) {
             $backup->update([
@@ -129,13 +130,15 @@ class BackupService
         return $backup;
     }
 
-    private function performBackup(Backup $backup, Site $site, Environment $env): void
+    private function performBackup(Backup $backup, Site $site, Environment $env, bool $verify = true): void
     {
         $pods = app(PodBackupService::class);
         if ($pods->handles($env)) {
             $pods->backup($backup, $site, $env);
             // Proves the archives in storage decrypt and unpack before anyone relies on them.
-            $this->verifyBackupIntegrity($backup->refresh());
+            if ($verify) {
+                $this->verifyBackupIntegrity($backup->refresh());
+            }
             $site->update(['last_backup_at' => now()]);
 
             return;
@@ -557,7 +560,7 @@ class BackupService
             if ($remote === null || $remote === '' || ! $backup->storage_disk) {
                 throw new \RuntimeException("No {$kind} archive is available for backup #{$backup->id}.");
             }
-            $input = Storage::disk($backup->storage_disk)->readStream($remote);
+            $input = StoredObjectStream::open($backup->storage_disk, $remote);
         }
         if (! is_resource($input)) {
             throw new \RuntimeException("Could not read the {$kind} archive of backup #{$backup->id}.");
@@ -593,7 +596,7 @@ class BackupService
             }
             $temporaryPaths[] = $path;
             try {
-                $stream = Storage::disk($backup->storage_disk)->readStream($remote);
+                $stream = StoredObjectStream::open($backup->storage_disk, $remote);
                 if (! is_resource($stream)) {
                     throw new \RuntimeException("Could not download {$kind} archive from offsite storage.");
                 }
