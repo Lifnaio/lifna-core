@@ -32,9 +32,18 @@
                 @endif
             </section>
         </div>
-        <x-lifna::disclosure class="mt-6" title="What size of server do I need?" summary="At least 2 CPU cores and 4 GB of memory">How many websites a server
-            can run depends on their
-            traffic and size. Start small: Lifna shows how full it is, and you can move up a size later.</x-lifna::disclosure>
+        <x-lifna::disclosure class="mt-6" title="What size of server do I need?" summary="At least 2 CPU cores and 4 GB of memory">
+            <div class="px-4 py-4 text-sm text-fg-muted sm:px-5">
+                <ul class="space-y-1.5" data-size-guide>
+                    @foreach ($profiles as $profile)
+                        <li><span class="font-medium text-fg">{{ $profile['label'] }}:</span> {{ $profile['cores'] }} CPU cores and {{ $profile['memory_gb'] }}
+                            GB
+                            of memory</li>
+                    @endforeach
+                </ul>
+                <p class="mt-3">These are starting points. Lifna shows how full a server is, and one Lifna created can move up a size later.</p>
+            </div>
+        </x-lifna::disclosure>
         <p class="mt-4 text-sm text-fg-muted"><x-lifna::link :href="route('sites.index')">Do this later</x-lifna::link></p>
     </div>
 </x-app-layout>

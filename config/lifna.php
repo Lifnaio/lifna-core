@@ -444,6 +444,9 @@ return [
         // shown includes them: Hetzner charges 20% of the server price, DigitalOcean daily backups 30%.
         'provider_backups' => (bool) env('LIFNA_PROVIDER_BACKUPS', true),
         'backup_surcharge_percent' => ['hetzner' => 20, 'digitalocean' => 30],
+        // Orders from a workspace with a paid plan are created without an admin while all its servers together cost no
+        // more than this a month. 0 means an admin confirms every order. Trials are always confirmed by hand.
+        'auto_create_limit_pence' => (int) env('LIFNA_SERVER_AUTO_CREATE_LIMIT_PENCE', 0),
     ],
     // Dedicated server billing: a management fee of a share of the server's cost with a floor, and an
     // optional 24/7 cover add-on priced at the support partner's cost plus a margin. Customers can have

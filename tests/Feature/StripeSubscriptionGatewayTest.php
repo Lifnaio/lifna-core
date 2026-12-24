@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Models\BillingDeal;
 use App\Models\User;
 use App\Models\Workspace;
 use App\Models\WorkspaceSubscription;
@@ -90,4 +91,35 @@ test('a move up asks Stripe to charge what was previewed and to change nothing i
     expect([$preview->dueNowPence, $preview->taxPence])->toBe([2710, 452])
         ->and($update)->toMatchArray(['proration_date' => $preview->prorationDate, 'payment_behavior' => 'error_if_incomplete', 'proration_behavior' => 'always_invoice'])
         ->and([$state->pricePence, $state->currency, $state->cardLastFour])->toBe([5000, 'GBP', '4242']);
+});
+
+test('checkout carries the customer\'s discount', function (): void {
+    $user = User::factory()->create();
+    $workspace = Workspace::forUser($user);
+    $workspace->update(['stripe_id' => 'cus_ws']);
+    $deal = new BillingDeal(['kind' => 'percent', 'percent_off' => 20, 'reason' => 'Early customer']);
+    $deal->dealable()->associate($user)->save();
+    $http = stripeAnswers([
+        'get /v1/tax_rates' => ['object' => 'list', 'data' => [['id' => 'txr_1', 'object' => 'tax_rate', 'display_name' => 'VAT', 'inclusive' => false, 'percentage' => 20]]],
+        'get /v1/coupons/lifna_percent_20' => ['id' => 'lifna_percent_20', 'object' => 'coupon'],
+        'post /v1/checkout/sessions' => ['id' => 'cs_1', 'object' => 'checkout.session', 'url' => 'https://checkout.stripe.com/c/1'],
+    ]);
+
+    app(StripeSubscriptionGateway::class)->checkoutUrl($workspace, app(PlanCatalogue::class)->find('agency'), $user, 0, 'https://a', 'https://b');
+
+    expect(collect($http->requests)->firstWhere(1, '/v1/checkout/sessions')[2]['discounts'])->toBe([['coupon' => 'lifna_percent_20']]);
+});
+
+test('a discount goes onto the running subscription and comes off again', function (): void {
+    $subscription = new WorkspaceSubscription(['stripe_subscription_id' => 'sub_1']);
+    $http = stripeAnswers([
+        'get /v1/coupons/lifna_percent_100' => ['id' => 'lifna_percent_100', 'object' => 'coupon'],
+        'post /v1/subscriptions/sub_1' => STRIPE_SUBSCRIPTION,
+    ]);
+    $gateway = app(StripeSubscriptionGateway::class);
+
+    expect($gateway->applyDiscount($subscription, new BillingDeal(['kind' => 'free'])))->toBe('lifna_percent_100')
+        ->and(collect($http->requests)->last()[2])->toBe(['discounts' => [['coupon' => 'lifna_percent_100']]])
+        ->and($gateway->applyDiscount($subscription, null))->toBeNull()
+        ->and(collect($http->requests)->last()[2])->toBe(['discounts' => '']);
 });

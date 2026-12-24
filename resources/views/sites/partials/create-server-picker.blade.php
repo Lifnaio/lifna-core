@@ -1,4 +1,4 @@
-                            <div class="{{ $selectedHosting === 'dedicated' ? '' : 'hidden' }}" data-dedicated-step>
+                            <div>
                                 @if ($dedicatedServers->isNotEmpty())
                                     <fieldset>
                                         <legend class="mb-1 text-sm font-medium text-fg">Server</legend>

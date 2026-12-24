@@ -2,6 +2,12 @@
     use App\Services\Billing\Money;
     $facts = [
         ['Plan', $plan?->label ?? 'None', $subscription ? Money::full($subscription->price_pence) : '–', $subscription ? 'a month, before VAT' : null],
+        [
+            'Discount',
+            $deal ? $deal->label() . ($deal->ends_at ? ', until ' . $deal->ends_at->format('j M Y') : ', no end date') : 'None',
+            $deal && $listPence > 0 ? Money::full($subscriptionPence - $listPence) : '–',
+            null,
+        ],
         ['Managed servers', 'Counting ones being created or offline', $used . ($limit !== null ? ' of ' . $limit : ''), null],
         ['Websites and environments', 'Never limited', $sites . ' / ' . $environments, null],
         ['Servers billed through Lifna', $lifnaServers . ' ' . str('server')->plural($lifnaServers), Money::full($lifnaServersPence), 'a month, estimated'],

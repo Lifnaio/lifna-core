@@ -453,7 +453,6 @@ Route::middleware(['auth', 'not_blocked', 'password.safe', 'two_factor'])->group
         Route::delete('/interest/{registration}/spam', [AdminInterestRegistrationController::class, 'unmarkSpam'])->name('interest.not-spam');
         Route::delete('/interest/{registration}', [AdminInterestRegistrationController::class, 'destroy'])->name('interest.destroy');
         Route::get('/sites', [AdminSiteController::class, 'index'])->name('sites');
-        Route::patch('/sites/{site}/billing-exemption', [AdminSiteController::class, 'updateBillingExemption'])->name('sites.billing-exemption');
         Route::get('/sites/{site}/delete', [AdminSiteController::class, 'confirmDelete'])->name('sites.confirm-delete');
         Route::delete('/sites/{site}', [AdminSiteController::class, 'destroy'])->name('sites.destroy');
         Route::post('/environments/{environment}/move', [AdminEnvironmentMoveController::class, 'store'])->name('environments.move');
@@ -479,6 +478,7 @@ Route::middleware(['auth', 'not_blocked', 'password.safe', 'two_factor'])->group
         Route::get('/billing-deals', [AdminBillingDealController::class, 'index'])->name('billing-deals');
         Route::post('/billing-deals', [AdminBillingDealController::class, 'store'])->name('billing-deals.store');
         Route::post('/billing-deals/{deal}/end', [AdminBillingDealController::class, 'end'])->name('billing-deals.end');
+        Route::post('/billing-deals/{deal}/move', [AdminBillingDealController::class, 'move'])->name('billing-deals.move');
         Route::put('/revenue/customers/{user}/terms', [AdminRevenueController::class, 'updateTerms'])->name('revenue.terms');
         Route::get('/servers', [AdminServerController::class, 'index'])->name('servers');
         Route::get('/servers/create', [AdminServerController::class, 'create'])->name('servers.create');

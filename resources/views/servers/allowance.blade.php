@@ -33,7 +33,7 @@
                     {{ $paused ? 'Your websites, backups and security checks carry on, and you can deploy.' : 'You can still add websites and deploy.' . ($roomiest ? ' ' . $roomiest->name . ' has the most room, with ' . $free . '% of its memory free.' : '') }}
                 </p>
                 @unless ($paused)
-                    <x-lifna::button class="mt-4" variant="secondary" :href="route('sites.create', array_filter(['hosting' => 'dedicated', 'server' => $roomiest?->id]))">New site</x-lifna::button>
+                    <x-lifna::button class="mt-4" variant="secondary" :href="route('sites.create', array_filter(['server' => $roomiest?->id]))">New site</x-lifna::button>
                 @endunless
             </div>
         </section>

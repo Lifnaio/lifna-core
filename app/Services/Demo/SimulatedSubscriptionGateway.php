@@ -4,15 +4,18 @@ declare(strict_types=1);
 
 namespace App\Services\Demo;
 
+use App\Models\BillingDeal;
 use App\Models\User;
 use App\Models\Workspace;
 use App\Models\WorkspaceSubscription;
 use App\Services\Billing\Plan;
 use App\Services\Billing\PlanCatalogue;
+use App\Services\Billing\StripeCoupons;
 use App\Services\Billing\Workspaces\PlanChangePreview;
 use App\Services\Billing\Workspaces\StripeSubscriptionState;
 use App\Services\Billing\Workspaces\SubscriptionGateway;
 use App\Services\Billing\Workspaces\WorkspaceInvoice;
+use App\Services\BillingDealResolver;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\URL;
 
@@ -22,7 +25,7 @@ use Illuminate\Support\Facades\URL;
  */
 class SimulatedSubscriptionGateway implements SubscriptionGateway
 {
-    public function __construct(private readonly PlanCatalogue $plans) {}
+    public function __construct(private readonly PlanCatalogue $plans, private readonly BillingDealResolver $deals) {}
 
     #[\Override]
     public function checkoutUrl(Workspace $workspace, Plan $plan, User $by, int $trialDays, string $successUrl, string $cancelUrl): string
@@ -83,6 +86,12 @@ class SimulatedSubscriptionGateway implements SubscriptionGateway
     }
 
     #[\Override]
+    public function applyDiscount(WorkspaceSubscription $subscription, ?BillingDeal $deal): ?string
+    {
+        return $deal instanceof BillingDeal ? StripeCoupons::idFor($deal) : null;
+    }
+
+    #[\Override]
     public function cancelAtPeriodEnd(WorkspaceSubscription $subscription): StripeSubscriptionState
     {
         return $this->state($subscription, ['cancelsAt' => $subscription->current_period_ends_at]);
@@ -127,13 +136,15 @@ class SimulatedSubscriptionGateway implements SubscriptionGateway
         }
         usort($rows, fn (array $a, array $b): int => $b[0] <=> $a[0]);
         $total = count($rows);
+        $deal = $this->deals->forWorkspace($workspace);
         $invoices = [];
         foreach (array_slice($rows, 0, $limit) as $index => [$date, $subscription, $label, $open]) {
-            $tax = $this->plans->taxMode() === 'none' ? 0 : (int) round($subscription->price_pence * 0.2);
+            $net = $subscription->price_pence - ($deal?->discountPence($subscription->price_pence) ?? 0);
+            $tax = $this->plans->taxMode() === 'none' ? 0 : (int) round($net * 0.2);
             $invoices[] = new WorkspaceInvoice(
                 number: sprintf('DEMO-%04d-%04d', $workspace->id, $total - $index),
                 date: Carbon::instance($date),
-                totalPence: $subscription->price_pence + $tax,
+                totalPence: $net + $tax,
                 currency: $subscription->currency,
                 status: $open ? 'open' : 'paid',
                 url: null,

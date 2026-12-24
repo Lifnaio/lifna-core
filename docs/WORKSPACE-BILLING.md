@@ -16,6 +16,7 @@ Everything here ships switched off. Prices stay off public pages and nobody can 
 | `LIFNA_PLAN_TRIAL_CARD_REQUIRED` | `false` | |
 | `LIFNA_PLAN_GRACE_DAYS` | `14` | Days between a plan ending or a payment failing and changes pausing |
 | `LIFNA_PLAN_MANAGEMENT_FEE` | `false` | Also charge the server management fee to workspaces on these plans |
+| `LIFNA_SERVER_AUTO_CREATE_LIMIT_PENCE` | `0` | Create an ordered server without an admin while a paid workspace's servers cost no more than this a month. `0` means an admin confirms every order. Trials always wait for an admin |
 | `LIFNA_CLIENT_ACCESS_ENABLED` | `false` | The older agency client accounts. Off keeps records readable and stops anything new |
 
 ## The catalogue
@@ -68,6 +69,12 @@ Use test mode first.
 3. The webhook at `/stripe/webhook` needs `customer.subscription.created`, `customer.subscription.updated`, `customer.subscription.deleted`, `customer.subscription.trial_will_end`, `invoice.paid` and `invoice.payment_failed`.
 4. In the customer portal, allow card and billing detail changes and turn plan changes and cancelling off. Lifna handles those, because it checks servers first.
 
+## Discounts and free plans
+
+A deal belongs to a customer or a team, never to one site. Give one under Admin, Billing, Billing deals. On a workspace plan it goes onto the Stripe subscription as a coupon, from checkout or as soon as the deal is given, and it comes off when the deal ends. Servers are not discounted.
+
+Deals given to a single site before this keep working, and still come before the account's own. **Move to its customer** (or team) on the same page gives the account the same deal with the same end date, then ends the matching deals on its sites. The deal then covers all of the account's sites.
+
 ## Customers on the per-site plan
 
 They stay on it, at the same price, until each one agrees to move. Nothing is moved in bulk.
@@ -87,6 +94,6 @@ A site on Lifna's pooled servers needs a server of its owner's first. For sites 
 
 ## Migrations and rollback
 
-Eight additive migrations, `2026_12_23_180000` to `180700`. They create workspaces for existing server owners and link their servers. No subscription or invoice is changed.
+Nine additive migrations, `2026_12_23_180000` to `180700` and `2026_12_24_180000`. They create workspaces for existing server owners and link their servers. No subscription or invoice is changed.
 
-To go back: set `LIFNA_WORKSPACE_BILLING_ENABLED=false`. Allowances and pausing stop at once, and running subscriptions keep being recorded. To remove the code as well, run `php artisan migrate:rollback --step=8` before deploying the older version. Once anyone has subscribed that would delete Lifna's copy of their subscription, so cancel or export those first. Stripe keeps its own.
+To go back: set `LIFNA_WORKSPACE_BILLING_ENABLED=false`. Allowances and pausing stop at once, and running subscriptions keep being recorded. To remove the code as well, run `php artisan migrate:rollback --step=9` before deploying the older version. Once anyone has subscribed that would delete Lifna's copy of their subscription, so cancel or export those first. Stripe keeps its own.

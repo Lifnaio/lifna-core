@@ -25,6 +25,9 @@
             ),
         ],
     );
+    // Customers say what they will run and get a size picked for them. Operators pick from the list.
+    $profiles = $profiles ?? [];
+    $selectedProfile = array_key_exists((string) old('sites_for'), $profiles) ? old('sites_for') : \App\Services\Infrastructure\ServerSizeGuide::DEFAULT;
     $tile =
         'flex h-full items-start gap-3 rounded-control border border-line-control bg-surface p-3 transition-colors hover:border-fg-subtle peer-checked:border-fg peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-accent';
     // A provider can be picked only when this install can create servers there. Everything else is listed apart, saying why.
@@ -66,6 +69,9 @@
         ($simulated ? 'Simulated in this demo: no machine is contacted. ' : '') .
         'Any Ubuntu 22.04 or 24.04 server with root access, from any provider. Connect it with one command.';
     $startsManual = $selectedProvider === 'manual' || $selectedProvider === null;
+    $orderNote = empty($planCoversManagement)
+        ? 'The server, daily backups kept for 7 days and the Lifna management fee. Billed monthly by Lifna, no setup fee.'
+        : 'The server and daily backups kept for 7 days, at the provider’s price. Billed monthly by Lifna, no setup fee.';
 @endphp
 
 <form method="POST" action="{{ $action }}" class="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr),340px]" data-server-order
@@ -120,6 +126,25 @@
             @endif
         </x-card>
 
+        @if ($profiles !== [] && $offered->isNotEmpty())
+            <div data-size-guide @if ($startsManual) hidden @endif>
+                <x-card :level="2" title="What will you run on it?"
+                    subtitle="We pick a size to suit. It is a starting point, and you can move up a size later.">
+                    <fieldset>
+                        <legend class="sr-only">What will you run on it?</legend>
+                        <div class="grid gap-3 sm:grid-cols-2">
+                            @foreach ($profiles as $value => $profile)
+                                <div class="rounded-card border border-line p-3 has-[:checked]:border-fg" data-size-profile="{{ $value }}">
+                                    <x-lifna::radio name="sites_for" :value="$value" :id="'sites-for-' . $value" :label="$profile['label']" :description="$profile['description']"
+                                        :checked="$selectedProfile === $value" />
+                                </div>
+                            @endforeach
+                        </div>
+                    </fieldset>
+                </x-card>
+            </div>
+        @endif
+
         @foreach ($options as $key => $offer)
             @php($selectedLocation = old('location', $defaults[$key]['location'] ?? null))
             @php($selectedType = old('server_type', $defaults[$key]['server_type'] ?? null))
@@ -151,39 +176,58 @@
 
                 <x-card :level="2" title="Size" padding="p-0">
                     <x-slot:subtitle>{{ $forAdmin ? 'Prices are what the provider charges Lifna each month, daily backups included.' : (!empty($planCoversManagement) ? 'The provider’s price for the server and daily backups. Managing it is part of your Lifna plan.' : 'One monthly price covering the server, daily backups and Lifna managing it for you. No setup fee.') }}</x-slot:subtitle>
-                    <fieldset>
-                        <legend class="sr-only">Size</legend>
-                        <ul class="divide-y divide-line">
-                            @foreach ($offer['sizes'] as $size)
-                                @php($memory = rtrim(rtrim(number_format($size['memory_gb'], 1), '0'), '.'))
-                                <li>
-                                    <label
-                                        class="group flex cursor-pointer items-center gap-4 px-5 py-3 transition-colors hover:bg-subtle has-[:checked]:bg-subtle has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-50"
-                                        data-size-option="{{ $size['name'] }}" data-prices='@json($size[$priceKey])'>
-                                        <input type="radio" data-name="server_type" value="{{ $size['name'] }}"
-                                            class="h-4 w-4 border-line-control bg-surface text-fg focus:ring-2 focus:ring-accent/25"
-                                            @checked($selectedType === $size['name'])>
-                                        <span class="w-16 flex-shrink-0 whitespace-nowrap font-mono text-sm font-semibold text-fg">{{ $size['label'] }}</span>
-                                        <span class="min-w-0 flex-1">
-                                            <span class="grid grid-cols-3 gap-2 text-sm text-fg-muted sm:max-w-sm">
-                                                <span><strong class="font-semibold text-fg">{{ $size['cores'] }}</strong> vCPU</span>
-                                                <span><strong class="font-semibold text-fg">{{ $memory }}</strong> GB RAM</span>
-                                                <span><strong class="font-semibold text-fg">{{ $size['disk_gb'] }}</strong> GB disk</span>
+                    @if ($profiles !== [])
+                        <div class="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 px-5 pb-4" data-recommended-size>
+                            <div>
+                                <p class="flex flex-wrap items-center gap-2 text-sm font-semibold text-fg"><span data-chosen-specs></span>
+                                    <x-lifna::badge tone="success" data-chosen-badge>Recommended</x-lifna::badge>
+                                </p>
+                                <p class="mt-0.5 text-xs text-fg-muted" data-chosen-name></p>
+                            </div>
+                            <p class="text-sm text-fg-muted"><span class="font-mono text-lg text-fg" data-chosen-price></span> a month</p>
+                        </div>
+                    @endif
+                    <details class="group/sizes" @if ($profiles === [] || $errors->has('server_type') || old('server_type')) open @endif>
+                        <summary
+                            class="{{ $profiles === [] ? 'hidden' : '' }} cursor-pointer border-t border-line px-5 py-3 text-sm font-medium text-fg underline-offset-4 hover:underline">
+                            Choose a different size</summary>
+                        <fieldset>
+                            <legend class="sr-only">Size</legend>
+                            <ul class="divide-y divide-line">
+                                @foreach ($offer['sizes'] as $size)
+                                    @php($memory = rtrim(rtrim(number_format($size['memory_gb'], 1), '0'), '.'))
+                                    <li>
+                                        <label
+                                            class="group flex cursor-pointer items-center gap-4 px-5 py-3 transition-colors hover:bg-subtle has-[:checked]:bg-subtle has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-50"
+                                            data-size-option="{{ $size['name'] }}" data-prices='@json($size[$priceKey])'>
+                                            <input type="radio" data-name="server_type" value="{{ $size['name'] }}"
+                                                class="h-4 w-4 border-line-control bg-surface text-fg focus:ring-2 focus:ring-accent/25"
+                                                @checked($selectedType === $size['name'])>
+                                            <span
+                                                class="w-16 flex-shrink-0 whitespace-nowrap font-mono text-sm font-semibold text-fg">{{ $size['label'] }}</span>
+                                            <span class="min-w-0 flex-1">
+                                                <span class="grid grid-cols-3 gap-2 text-sm text-fg-muted sm:max-w-sm">
+                                                    <span><strong class="font-semibold text-fg">{{ $size['cores'] }}</strong> vCPU</span>
+                                                    <span><strong class="font-semibold text-fg">{{ $memory }}</strong> GB RAM</span>
+                                                    <span><strong class="font-semibold text-fg">{{ $size['disk_gb'] }}</strong> GB disk</span>
+                                                </span>
+                                                <span class="mt-0.5 block text-xs text-fg-muted">{{ $size['family'] }}<span class="font-medium text-success-fg"
+                                                        data-size-recommended hidden> · Recommended</span></span>
                                             </span>
-                                            <span class="mt-0.5 block text-xs text-fg-muted">{{ $size['family'] }}</span>
-                                        </span>
-                                        <span class="text-right">
-                                            <span class="block text-sm font-semibold text-fg" data-size-price></span>
-                                            <span class="block text-xs text-fg-muted" data-size-per>{{ $forAdmin ? 'per month' : 'per month, all in' }}</span>
-                                        </span>
-                                    </label>
-                                </li>
-                            @endforeach
-                        </ul>
-                        @error('server_type')
-                            <p class="px-5 pb-3 text-sm text-danger-fg">{{ $message }}</p>
-                        @enderror
-                    </fieldset>
+                                            <span class="text-right">
+                                                <span class="block text-sm font-semibold text-fg" data-size-price></span>
+                                                <span class="block text-xs text-fg-muted"
+                                                    data-size-per>{{ $forAdmin ? 'per month' : 'per month, all in' }}</span>
+                                            </span>
+                                        </label>
+                                    </li>
+                                @endforeach
+                            </ul>
+                            @error('server_type')
+                                <p class="px-5 pb-3 text-sm text-danger-fg">{{ $message }}</p>
+                            @enderror
+                        </fieldset>
+                    </details>
                 </x-card>
             </div>
         @endforeach
@@ -293,10 +337,9 @@
                 <x-button :href="$cancelUrl" variant="ghost" class="w-full justify-center">Cancel</x-button>
             </div>
             @if (!$forAdmin)
-                <p class="mt-3 text-xs text-fg-muted" data-summary-cloud @if ($startsManual) hidden @endif>Lifna confirms each order before the
-                    server is created. You can cancel any time
-                    before
-                    then.</p>
+                <p class="mt-3 text-xs text-fg-muted" data-summary-cloud @if ($startsManual) hidden @endif>
+                    {{ config('lifna.dedicated.auto_create_limit_pence') > 0 ? 'Your server is usually ready within a few minutes. Orders on a trial, and larger ones, are confirmed by Lifna first.' : 'Lifna confirms each order before the server is created. You can cancel any time before then.' }}
+                </p>
             @endif
         </x-card>
         @unless ($forAdmin)
@@ -344,11 +387,13 @@
             cloud: ['Create Pod', 'What the provider charges Lifna each month. Shared Pods carry no Lifna fee.'],
             manual: ['Get install command', 'Billed by whoever runs the server.'],
         } : {
-            cloud: ['Order server',
-                'The server, daily backups kept for 7 days and the Lifna management fee. Billed monthly by Lifna, no setup fee.'
-            ],
+            cloud: ['Order server', @json($orderNote)],
             manual: ['Get install command', 'You pay your provider directly for the server.'],
         };
+
+        const recommendations = @json($recommendations ?? (object) []);
+        // The size follows the answer above until someone picks one themselves.
+        let sizeChosenByHand = @json(old('server_type') !== null);
 
         const sync = () => {
             const provider = form.querySelector('input[name="provider"]:checked')?.value || 'manual';
@@ -366,7 +411,7 @@
                 // Each provider has its own region and size radios; only the shown set carries the field names.
                 el.querySelectorAll('[data-name]').forEach((input) => active ? input.name = input.dataset.name : input.removeAttribute('name'));
             });
-            form.querySelectorAll('[data-summary-cloud]').forEach((el) => el.hidden = !isCloud);
+            form.querySelectorAll('[data-summary-cloud], [data-size-guide]').forEach((el) => el.hidden = !isCloud);
             text('[data-summary-provider]', isCloud ? providers[provider] : (forAdmin ? 'A server we run' : 'Your own server'));
             text('[data-submit-label]', copy[isCloud ? 'cloud' : 'manual'][0]);
             text('[data-summary-caption]', copy[isCloud ? 'cloud' : 'manual'][1]);
@@ -387,6 +432,13 @@
                 label.querySelector('[data-size-price]').textContent = price === undefined ? 'Not offered' : money(price);
                 label.querySelector('[data-size-per]').hidden = price === undefined;
             });
+            const recommended = recommendations[provider]?.[region]?.[form.querySelector('input[name="sites_for"]:checked')?.value];
+            fields.querySelectorAll('[data-size-option]').forEach((label) => {
+                label.querySelector('[data-size-recommended]').hidden = label.dataset.sizeOption !== recommended;
+            });
+            if (recommended && !sizeChosenByHand) {
+                fields.querySelector(`input[name="server_type"][value="${CSS.escape(recommended)}"]`).checked = true;
+            }
             let size = fields.querySelector('input[name="server_type"]:checked');
             if (!size) {
                 size = fields.querySelector('input[name="server_type"]:not(:disabled)');
@@ -397,12 +449,21 @@
             text('[data-summary-size]', sizeInfo ? sizeInfo.label : 'Pick a size');
             text('[data-summary-specs]', sizeInfo ? sizeInfo.specs : '');
             text('[data-summary-price]', sizeInfo && sizeInfo.prices[region] !== undefined ? money(sizeInfo.prices[region]) : '—');
+            text('[data-chosen-specs]', sizeInfo ? sizeInfo.specs : 'Pick a size');
+            text('[data-chosen-name]', sizeInfo ? `${sizeInfo.label} at ${providers[provider]}` : '');
+            text('[data-chosen-price]', sizeInfo && sizeInfo.prices[region] !== undefined ? money(sizeInfo.prices[region]) : '—');
+            form.querySelectorAll('[data-chosen-badge]').forEach((el) => el.hidden = !size || size.value !== recommended);
             const lines = sizeInfo ? sizeInfo.breakdown[region] : null;
             form.querySelectorAll('[data-line]').forEach((el) => el.textContent = lines ? money(lines[el.dataset.line]) : '—');
             text('[data-summary-per]', '/ month');
         };
 
-        form.addEventListener('change', sync);
+        form.addEventListener('change', (event) => {
+            if (event.target.dataset.name === 'server_type') sizeChosenByHand = true;
+            // A new answer, or a provider with sizes of its own, asks for a fresh recommendation.
+            if (['sites_for', 'provider'].includes(event.target.name)) sizeChosenByHand = false;
+            sync();
+        });
         sync();
     })();
 </script>

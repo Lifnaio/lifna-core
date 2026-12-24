@@ -4,6 +4,7 @@
     $used = $used ?? 0;
     $suggestedKey = $suggestedKey ?? null;
     $locked = $locked ?? false;
+    $deal = $deal ?? null;
     $currentServers = $currentServers ?? 0;
 @endphp
 <ul class="grid gap-4 md:grid-cols-3">
@@ -28,8 +29,15 @@
                 @endif
             </div>
             @if ($plan->price())
-                <p class="mt-3"><span class="font-mono text-2xl font-medium text-fg">{{ $plan->price() }}</span> <span class="text-sm text-fg-muted">a
-                        month</span></p>
+                <p class="mt-3"><span
+                        class="font-mono text-2xl font-medium text-fg">{{ $deal ? \App\Services\Billing\Money::short($plan->pricePence - $deal->discountPence($plan->pricePence)) : $plan->price() }}</span>
+                    <span class="text-sm text-fg-muted">a month</span>
+                </p>
+                @if ($deal)
+                    <p class="mt-1 text-xs font-medium text-success-fg" data-plan-discount>
+                        {{ $deal->isFree() ? 'Free' : $deal->label() }}{{ $deal->ends_at ? ' until ' . $deal->ends_at->format('j M Y') : '' }}, usually
+                        {{ $plan->price() }}</p>
+                @endif
             @else
                 <p class="mt-3 text-sm text-fg-muted">{{ $plan->priceLabel() }}</p>
             @endif

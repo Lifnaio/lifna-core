@@ -5,13 +5,16 @@ declare(strict_types=1);
 namespace App\Services\Billing\Workspaces;
 
 use App\Exceptions\WorkspaceBillingException;
+use App\Models\BillingDeal;
 use App\Models\User;
 use App\Models\Workspace;
 use App\Models\WorkspaceSubscription;
 use App\Services\Billing\FeeTerms;
 use App\Services\Billing\Plan;
 use App\Services\Billing\PlanCatalogue;
+use App\Services\Billing\StripeCoupons;
 use App\Services\Billing\StripeVatRate;
+use App\Services\BillingDealResolver;
 use Illuminate\Support\Carbon;
 use Laravel\Cashier\Cashier;
 use Stripe\PaymentMethod;
@@ -20,7 +23,7 @@ use Stripe\Subscription;
 
 class StripeSubscriptionGateway implements SubscriptionGateway
 {
-    public function __construct(private readonly PlanCatalogue $plans, private readonly StripeVatRate $vat) {}
+    public function __construct(private readonly PlanCatalogue $plans, private readonly StripeVatRate $vat, private readonly BillingDealResolver $deals, private readonly StripeCoupons $coupons) {}
 
     #[\Override]
     public function checkoutUrl(Workspace $workspace, Plan $plan, User $by, int $trialDays, string $successUrl, string $cancelUrl): string
@@ -41,6 +44,10 @@ class StripeSubscriptionGateway implements SubscriptionGateway
             // An old tab must not start a second subscription days later.
             'expires_at' => now()->addMinutes(31)->getTimestamp(),
         ];
+        $coupon = $this->coupons->forDeal($this->deals->forWorkspace($workspace));
+        if ($coupon !== null) {
+            $session['discounts'] = [['coupon' => $coupon]];
+        }
         if ($this->plans->taxMode() === 'stripe_tax') {
             $session['automatic_tax'] = ['enabled' => true];
         } elseif ($this->plans->taxMode() === 'vat_rate') {
@@ -95,6 +102,15 @@ class StripeSubscriptionGateway implements SubscriptionGateway
             'proration_behavior' => 'none',
             'expand' => ['default_payment_method'],
         ]));
+    }
+
+    #[\Override]
+    public function applyDiscount(WorkspaceSubscription $subscription, ?BillingDeal $deal): ?string
+    {
+        $coupon = $this->coupons->forDeal($deal);
+        $this->stripe()->subscriptions->update((string) $subscription->stripe_subscription_id, ['discounts' => $coupon !== null ? [['coupon' => $coupon]] : '']);
+
+        return $coupon;
     }
 
     #[\Override]

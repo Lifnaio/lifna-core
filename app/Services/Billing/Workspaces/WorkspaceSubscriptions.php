@@ -6,12 +6,15 @@ namespace App\Services\Billing\Workspaces;
 
 use App\Enums\TeamRole;
 use App\Exceptions\WorkspaceBillingException;
+use App\Models\BillingDeal;
 use App\Models\User;
 use App\Models\Workspace;
 use App\Models\WorkspaceBillingEvent;
 use App\Models\WorkspaceSubscription;
 use App\Services\Billing\Plan;
 use App\Services\Billing\PlanCatalogue;
+use App\Services\Billing\StripeCoupons;
+use App\Services\BillingDealResolver;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -23,6 +26,7 @@ class WorkspaceSubscriptions
         private readonly PlanCatalogue $plans,
         private readonly SubscriptionGateway $gateway,
         private readonly WorkspaceBilling $billing,
+        private readonly BillingDealResolver $deals,
     ) {}
 
     /** Why this workspace can't start a trial, or null when it can. */
@@ -207,8 +211,31 @@ class WorkspaceSubscriptions
         if ($workspace->moving_user_id !== null && in_array($subscription->status, ['active', 'trialing'], true) && ! $subscription->hasEnded()) {
             app(OlderPlanMove::class)->finish($workspace);
         }
+        // Checkout already carried the discount there was when it opened, which may have ended since.
+        $this->syncDiscount($workspace, $subscription->wasRecentlyCreated && $this->deals->dealsOn($workspace)->exists());
 
         return $subscription;
+    }
+
+    /**
+     * Makes the running subscription carry the discount the account has now. A failure is reported and tried again on
+     * the next sync, so it never stops the change that led here.
+     */
+    public function syncDiscount(Workspace $workspace, bool $force = false): void
+    {
+        $subscription = $workspace->subscription();
+        if (! $subscription instanceof WorkspaceSubscription || ! $subscription->isPaid() || $subscription->hasEnded()) {
+            return;
+        }
+        $deal = $this->deals->forWorkspace($workspace);
+        if (! $force && $subscription->stripe_coupon_id === ($deal instanceof BillingDeal ? StripeCoupons::idFor($deal) : null)) {
+            return;
+        }
+        try {
+            $subscription->update(['stripe_coupon_id' => $this->gateway->applyDiscount($subscription, $deal)]);
+        } catch (\Throwable $e) {
+            report($e);
+        }
     }
 
     /** Adds a line to the history. Returns false when this reference is already there. */

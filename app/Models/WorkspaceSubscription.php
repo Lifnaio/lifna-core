@@ -19,6 +19,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property string $status
  * @property string|null $stripe_subscription_id
  * @property string|null $stripe_price_id
+ * @property string|null $stripe_coupon_id
  * @property \Illuminate\Support\Carbon|null $trial_ends_at
  * @property \Illuminate\Support\Carbon|null $current_period_ends_at
  * @property \Illuminate\Support\Carbon|null $cancels_at
@@ -31,7 +32,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 class WorkspaceSubscription extends Model
 {
     protected $fillable = [
-        'workspace_id', 'plan_key', 'price_pence', 'currency', 'servers', 'status', 'stripe_subscription_id', 'stripe_price_id',
+        'workspace_id', 'plan_key', 'price_pence', 'currency', 'servers', 'status', 'stripe_subscription_id', 'stripe_price_id', 'stripe_coupon_id',
         'trial_ends_at', 'current_period_ends_at', 'cancels_at', 'ended_at', 'past_due_since', 'next_plan_key', 'next_plan_at',
     ];
 

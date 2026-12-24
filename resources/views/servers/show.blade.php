@@ -186,7 +186,7 @@
                         <x-lifna::dropdown-item :href="route('servers.size', $server)"
                             icon="lucide:shield-check">{{ '24/7 cover: ' . ($server->cover_enabled ? 'on' : 'off') }}</x-lifna::dropdown-item>
                     @endif
-                    <x-lifna::dropdown-item :href="route('sites.create', ['hosting' => 'dedicated', 'server' => $server->id])" icon="lucide:plus">New site on this server</x-lifna::dropdown-item>
+                    <x-lifna::dropdown-item :href="route('sites.create', ['server' => $server->id])" icon="lucide:plus">New site on this server</x-lifna::dropdown-item>
                 </x-lifna::dropdown>
             @endunless
         </x-slot:actions>
@@ -216,7 +216,7 @@
                     :level="3">
                     @unless ($ordered)
                         <x-slot:action>
-                            <x-lifna::button variant="secondary" icon="lucide:plus" :href="route('sites.create', ['hosting' => 'dedicated', 'server' => $server->id])">New site on this server</x-lifna::button>
+                            <x-lifna::button variant="secondary" icon="lucide:plus" :href="route('sites.create', ['server' => $server->id])">New site on this server</x-lifna::button>
                         </x-slot:action>
                     @endunless
                 </x-lifna::empty-state>

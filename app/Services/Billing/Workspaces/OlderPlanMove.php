@@ -109,8 +109,14 @@ class OlderPlanMove
         if ($homeless > 0) {
             $after[] = ['A server of their own', "For {$homeless} " . str('site')->plural($homeless) . ' on shared hosting. The price depends on what they choose', null];
         }
-        if ($discounted) {
-            $after[] = ['Discount', 'Does not carry over. Agree this with the customer', null];
+        // A discount on the account goes on to the new plan. One that is on a site, or an agency's, stays behind.
+        $deal = $workspace instanceof Workspace ? $this->deals->forWorkspace($workspace) : null;
+        if ($deal instanceof BillingDeal && $planPence !== null) {
+            $off = $deal->discountPence($planPence);
+            $after[] = ['Discount', $deal->label(), -$off];
+            $planPence -= $off;
+        } elseif ($discounted) {
+            $after[] = ['Discount', 'Does not carry over. Move it to the account under Billing deals, or agree this with the customer', null];
         }
 
         [$startsAt, $known, $subscribed] = $this->paidUntil($user);

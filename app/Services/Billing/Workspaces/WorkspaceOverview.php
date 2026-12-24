@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services\Billing\Workspaces;
 
 use App\Enums\WorkspaceBillingState;
+use App\Models\BillingDeal;
 use App\Models\Environment;
 use App\Models\Server;
 use App\Models\Site;
@@ -13,6 +14,7 @@ use App\Models\WorkspaceSubscription;
 use App\Services\Billing\Plan;
 use App\Services\Billing\PlanCatalogue;
 use App\Services\Billing\ServerMonthlyPrice;
+use App\Services\BillingDealResolver;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Carbon;
@@ -24,10 +26,11 @@ class WorkspaceOverview
         private readonly WorkspaceBilling $billing,
         private readonly PlanCatalogue $plans,
         private readonly ServerMonthlyPrice $prices,
+        private readonly BillingDealResolver $deals,
     ) {}
 
     /**
-     * @return array{workspace: Workspace, state: WorkspaceBillingState, subscription: WorkspaceSubscription|null, plan: Plan|null, nextPlan: Plan|null, used: int, limit: int|null, sites: int, environments: int, pausesAt: Carbon|null, servers: list<array{server: Server, through_lifna: bool, pence: int|null, sites: int, environments: int}>, lifnaServersPence: int, lifnaServers: int, subscriptionPence: int}
+     * @return array{workspace: Workspace, state: WorkspaceBillingState, subscription: WorkspaceSubscription|null, plan: Plan|null, nextPlan: Plan|null, used: int, limit: int|null, sites: int, environments: int, pausesAt: Carbon|null, servers: list<array{server: Server, through_lifna: bool, pence: int|null, sites: int, environments: int}>, lifnaServersPence: int, lifnaServers: int, subscriptionPence: int, listPence: int, deal: BillingDeal|null}
      */
     public function for(Workspace $workspace): array
     {
@@ -35,6 +38,10 @@ class WorkspaceOverview
         $servers = $this->servers($workspace);
         $billed = array_filter($servers, fn (array $row): bool => $row['through_lifna']);
         $sites = $this->sites($workspace);
+        $deal = $this->deals->forWorkspace($workspace);
+        $listPence = $subscription instanceof WorkspaceSubscription && $subscription->isPaid() && ! $subscription->hasEnded() && $subscription->cancels_at === null
+            ? ($this->plans->find($subscription->next_plan_key)->pricePence ?? $subscription->price_pence)
+            : 0;
 
         return [
             'workspace' => $workspace,
@@ -50,9 +57,9 @@ class WorkspaceOverview
             'servers' => $servers,
             'lifnaServersPence' => array_sum(array_column($billed, 'pence')),
             'lifnaServers' => count($billed),
-            'subscriptionPence' => $subscription instanceof WorkspaceSubscription && $subscription->isPaid() && ! $subscription->hasEnded() && $subscription->cancels_at === null
-                ? ($this->plans->find($subscription->next_plan_key)->pricePence ?? $subscription->price_pence)
-                : 0,
+            'subscriptionPence' => $listPence - ($deal?->discountPence($listPence) ?? 0),
+            'listPence' => $listPence,
+            'deal' => $deal,
         ];
     }
 

@@ -171,6 +171,20 @@ test('customers pick a provider, region and size on the add a server page', func
         ->assertSee('name="return_to" value="sites.create"', false);
 });
 
+test('the order form asks what will run on the server and recommends a size for each answer', function (): void {
+    $html = (string) $this->actingAs($this->user)->get(route('servers.create'))->assertOk()
+        ->assertSee('What will you run on it?')
+        ->assertSee('One or two small sites')
+        ->getContent();
+
+    preg_match('/const recommendations = JSON\.parse\(\'(.*?)\'\)|const recommendations = (\{.*?\});/s', $html, $found);
+    $json = ($found[1] ?? '') !== '' ? json_decode('"' . $found[1] . '"') : $found[2];
+    expect(json_decode((string) $json, true)['hetzner'])->toMatchArray([
+        'fsn1' => ['small' => 'cx33', 'several' => 'cx33', 'shop' => 'cx43', 'large' => 'cx43'],
+        'hel1' => ['small' => 'cx43', 'several' => 'cx43', 'shop' => 'cx43', 'large' => 'cx43'],
+    ]);
+});
+
 test('ordering a server records it for approval at the quoted price without creating anything at the provider', function (): void {
     $this->actingAs($this->user)->post(route('servers.store'), [
         'provider' => 'hetzner', 'server_type' => 'cx43', 'location' => 'hel1', 'return_to' => 'sites.create',
@@ -204,17 +218,17 @@ test('customers can cancel an order before it is approved', function (): void {
     expect($order->fresh()->isRevoked())->toBeTrue();
 });
 
-test('the new site page offers shared hosting at the per-site price and the customer\'s ready servers', function (): void {
-    config(['lifna.base_price_pence' => 2500]);
+test('the new site page offers only the customer\'s servers, even where Core could run sites itself', function (): void {
+    config(['lifna.docker.enabled' => true]);
     Server::factory()->create(['name' => 'Ready box', 'status' => 'active', 'user_id' => $this->user->id, 'capabilities' => ['environment.ensure@1']]);
     Server::factory()->create(['name' => 'Ordered box', 'provider' => 'hetzner', 'status' => 'pending', 'user_id' => $this->user->id, 'ordered_at' => now()]);
     Server::factory()->create(['name' => 'Not mine', 'status' => 'active', 'user_id' => User::factory()->create()->id]);
 
-    $this->actingAs($this->user)->get(route('sites.create', ['hosting' => 'dedicated']))
+    $this->actingAs($this->user)->get(route('sites.create'))
         ->assertOk()
-        ->assertSee('Shared hosting')
-        ->assertSee('£25 / month per site')
-        ->assertSee('Servers from £32.79 / month')
+        ->assertSee('Where it runs')
+        ->assertDontSee('Shared hosting')
+        ->assertDontSee('name="hosting"', false)
         ->assertSee('Ready box')
         ->assertSee('Ordered box')
         ->assertSee('Order received')
@@ -251,10 +265,14 @@ test('a dedicated site needs one of the customer\'s own servers that is ready', 
     expect(Site::where('slug', 'acme')->exists())->toBeFalse();
 });
 
-test('sites are shared by default', function (): void {
-    $this->actingAs($this->user)->post(route('sites.store'), ['starter' => 'drupal/cms', 'name' => 'Acme', 'slug' => 'acme'])->assertRedirect();
+test('no site is created on shared servers, whatever the request asks for', function (): void {
+    config(['lifna.docker.enabled' => true]);
+    Server::factory()->create(['pool' => 'shared', 'status' => 'active', 'capabilities' => ['environment.ensure@1', 'database.ensure@1']]);
 
-    expect(Site::where('slug', 'acme')->sole())->hosting->toBe('shared')->server_id->toBeNull();
+    $this->actingAs($this->user)->post(route('sites.store'), ['starter' => 'drupal/cms', 'name' => 'Acme', 'slug' => 'acme', 'hosting' => 'shared'])
+        ->assertSessionHasErrors(['server_id' => 'Pick one of your servers for this site, or order one first.']);
+
+    expect(Site::count())->toBe(0);
 });
 
 test('each customer price breaks down into server, daily backups and lifna management that add up to the total', function (): void {

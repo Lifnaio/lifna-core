@@ -4,10 +4,12 @@ declare(strict_types=1);
 
 namespace Tests\Support;
 
+use App\Models\BillingDeal;
 use App\Models\User;
 use App\Models\Workspace;
 use App\Models\WorkspaceSubscription;
 use App\Services\Billing\Plan;
+use App\Services\Billing\StripeCoupons;
 use App\Services\Billing\Workspaces\PlanChangePreview;
 use App\Services\Billing\Workspaces\StripeSubscriptionState;
 use App\Services\Billing\Workspaces\SubscriptionGateway;
@@ -58,6 +60,17 @@ class FakeSubscriptionGateway implements SubscriptionGateway
     public function changeAtRenewal(WorkspaceSubscription $subscription, string $stripePriceId): StripeSubscriptionState
     {
         return $this->change('renewal', $subscription, $stripePriceId, 1000);
+    }
+
+    public function applyDiscount(WorkspaceSubscription $subscription, ?BillingDeal $deal): ?string
+    {
+        if ($this->failure instanceof \Throwable) {
+            throw $this->failure;
+        }
+        $coupon = $deal instanceof BillingDeal ? StripeCoupons::idFor($deal) : null;
+        $this->calls[] = 'discount:' . ($coupon ?? 'none');
+
+        return $coupon;
     }
 
     public function cancelAtPeriodEnd(WorkspaceSubscription $subscription): StripeSubscriptionState

@@ -14,7 +14,6 @@ use App\Models\SiteDomain;
 use App\Models\Team;
 use App\Models\User;
 use App\Models\Workspace;
-use App\Services\Billing\FeeTerms;
 use App\Services\Billing\Workspaces\WorkspaceBilling;
 use App\Services\BillingService;
 use App\Services\CurrentTeam;
@@ -27,7 +26,6 @@ use App\Services\EnvironmentWorkerService;
 use App\Services\EnvVariableBulkEditor;
 use App\Services\EnvVariableOverview;
 use App\Services\GitHubService;
-use App\Services\Infrastructure\ServerCatalogue;
 use App\Services\LifnaManagedCron;
 use App\Services\LocalDocker;
 use App\Services\PodPlacementService;
@@ -63,7 +61,6 @@ class SiteController extends Controller
         private readonly BillingService $billingService,
         private readonly GitHubService $github,
         private readonly PodPlacementService $placement,
-        private readonly ServerCatalogue $catalogue,
     ) {}
 
     public function index(Request $request, CurrentTeam $currentTeam)
@@ -197,35 +194,16 @@ class SiteController extends Controller
             'githubInstallUrl' => $this->github->installUrl(),
             'phpVersions' => Site::phpVersionsForNewSites(),
             'starters' => Site::starters(),
-            'sharedRefusals' => [
-                'new' => $this->placement->newSiteRefusal('new'),
-                'github' => $this->placement->newSiteRefusal('github'),
-            ],
             'podsEnabled' => (bool) config('lifna.pod.enabled'),
-            'pooledOffered' => LocalDocker::enabled(),
+            'needsOwnServer' => $this->placement->needsOwnServer(),
             'dedicatedServers' => $dedicatedServers,
             'githubReadyServerIds' => $dedicatedServers
                 ->filter(fn (Server $server): bool => $this->placement->serverCanHost($server, 'github'))
                 ->pluck('id')
                 ->all(),
-            'dedicatedFromPence' => $this->dedicatedFromPence(FeeTerms::forWorkspace($workspace)),
             'planIncludesSites' => ! in_array(app(WorkspaceBilling::class)->state($workspace), [WorkspaceBillingState::NotApplied, WorkspaceBillingState::NoPlan], true),
             'changesPaused' => app(WorkspaceBilling::class)->changeRefusal($workspace),
         ]);
-    }
-
-    /** The cheapest dedicated server a customer can order today, to show next to the shared price. */
-    private function dedicatedFromPence(FeeTerms $terms): ?int
-    {
-        if (! config('lifna.pod.enabled')) {
-            return null;
-        }
-        $prices = collect($this->catalogue->orderForm($terms)['options'])
-            ->flatMap(fn (array $offer): array => $offer['sizes'])
-            ->flatMap(fn (array $size): array => array_values($size['price_pence']));
-        $cheapest = $prices->min();
-
-        return is_int($cheapest) ? $cheapest : null;
     }
 
     public function store(Request $request, CurrentTeam $currentTeam)
@@ -253,17 +231,14 @@ class SiteController extends Controller
             'git_develop_branch' => ['nullable', 'string', 'max:100'],
             'drupal_package' => ['nullable', Rule::in(array_keys(Site::starters()))],
             'php_version' => ['nullable', Rule::in(Site::phpVersionsForNewSites())],
-            'hosting' => ['nullable', Rule::in(['shared', 'dedicated'])],
-            'server_id' => ['nullable', 'required_if:hosting,dedicated', 'integer'],
+            'server_id' => [Rule::requiredIf($this->placement->needsOwnServer()), 'nullable', 'integer'],
         ], [
-            'server_id.required_if' => 'Pick one of your servers for this site, or order one first.',
+            'server_id.required' => 'Pick one of your servers for this site, or order one first.',
         ]);
 
         $dedicated = null;
-        if (($validated['hosting'] ?? 'shared') === 'dedicated') {
-            $dedicated = config('lifna.pod.enabled')
-                ? Server::whereKey($validated['server_id'])->usableIn($currentTeam->workspace($user), $user)->first()
-                : null;
+        if ($this->placement->needsOwnServer()) {
+            $dedicated = Server::whereKey($validated['server_id'])->usableIn($currentTeam->workspace($user), $user)->first();
             if (! $dedicated instanceof Server) {
                 return back()->withInput()->withErrors(['server_id' => 'Choose one of your servers.']);
             }
@@ -273,7 +248,7 @@ class SiteController extends Controller
 
         $refusal = $this->placement->newSiteRefusal($validated['type'], $dedicated);
         if ($refusal !== null) {
-            return back()->withInput()->withErrors([$dedicated instanceof Server ? 'server_id' : 'hosting' => $refusal]);
+            return back()->withInput()->withErrors(['server_id' => $refusal]);
         }
 
         $gitRemoteUrl = null;

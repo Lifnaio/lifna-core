@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Billing\Workspaces;
 
+use App\Models\BillingDeal;
 use App\Models\User;
 use App\Models\Workspace;
 use App\Models\WorkspaceSubscription;
@@ -22,6 +23,9 @@ interface SubscriptionGateway
 
     /** Sets the price of the next invoice and charges or refunds nothing today. */
     public function changeAtRenewal(WorkspaceSubscription $subscription, string $stripePriceId): StripeSubscriptionState;
+
+    /** Takes the account's discount off every invoice from now on, or stops taking one off. Returns the coupon in use. */
+    public function applyDiscount(WorkspaceSubscription $subscription, ?BillingDeal $deal): ?string;
 
     public function cancelAtPeriodEnd(WorkspaceSubscription $subscription): StripeSubscriptionState;
 

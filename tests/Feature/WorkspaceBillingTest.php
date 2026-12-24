@@ -6,6 +6,7 @@ use App\Enums\TeamRole;
 use App\Enums\WorkspaceBillingState as State;
 use App\Exceptions\WorkspaceBillingException;
 use App\Models\Agency;
+use App\Models\BillingDeal;
 use App\Models\Environment;
 use App\Models\Server;
 use App\Models\Site;
@@ -13,13 +14,17 @@ use App\Models\Team;
 use App\Models\User;
 use App\Models\Workspace;
 use App\Models\WorkspaceSubscription;
+use App\Notifications\ServerOrderedNotification;
 use App\Notifications\WorkspaceBillingNotification;
 use App\Services\Billing\PlanCatalogue;
 use App\Services\Billing\Workspaces\SubscriptionGateway;
 use App\Services\Billing\Workspaces\WorkspaceBilling;
 use App\Services\Billing\Workspaces\WorkspaceSubscriptions;
+use App\Services\BillingDealService;
 use App\Services\DeploymentService;
 use App\Services\EnvironmentService;
+use App\Services\Infrastructure\PodHostService;
+use App\Services\Infrastructure\ServerOrderService;
 use App\Services\PodEnrolmentService;
 use App\Services\TeamService;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -427,4 +432,92 @@ test('a team with a running plan or servers can\'t be deleted', function (): voi
 
     expect(fn () => app(TeamService::class)->delete($team, $this->user))->toThrow(InvalidArgumentException::class, 'Cancel the team');
     expect(Team::whereKey($team->id)->exists())->toBeTrue();
+});
+
+function giveAccountDeal(User|Team $account, array $terms): BillingDeal
+{
+    return app(BillingDealService::class)->give($account, $terms + ['reason' => 'Test deal'], User::factory()->create(['account_type' => 'admin']));
+}
+
+function orderedServer(User $user, int $pence): Server
+{
+    return Server::factory()->create([
+        'name' => 'server-1', 'user_id' => $user->id, 'workspace_id' => Workspace::forUser($user)->id, 'status' => 'pending', 'provider' => 'hetzner', 'ordered_at' => now(),
+        'provider_server_type' => 'cx33', 'provider_location' => 'fsn1', 'monthly_price_pence' => $pence,
+    ]);
+}
+
+test('a customer\'s discount goes on their plan, shows in the price and comes off when it ends', function (): void {
+    $subscription = subscribe($this->workspace);
+    $deal = giveAccountDeal($this->user, ['kind' => 'percent', 'percent_off' => 20]);
+
+    expect($this->gateway->calls)->toBe(['discount:lifna_percent_20'])
+        ->and($subscription->refresh()->stripe_coupon_id)->toBe('lifna_percent_20');
+    $this->actingAs($this->user)->get(route('workspace.overview'))->assertOk()->assertSee('£20.00')->assertSee('20% off');
+
+    app(BillingDealService::class)->end($deal, null);
+    expect($this->gateway->calls)->toBe(['discount:lifna_percent_20', 'discount:none'])
+        ->and($subscription->refresh()->stripe_coupon_id)->toBeNull();
+});
+
+test('a team\'s discount goes on the team\'s plan and not on its owner\'s', function (): void {
+    $team = app(TeamService::class)->create($this->user, 'Studio');
+    $workspace = Workspace::forTeam($team);
+    $subscription = subscribe($workspace, id: 'sub_team');
+    giveAccountDeal($team, ['kind' => 'free']);
+
+    expect($subscription->refresh()->stripe_coupon_id)->toBe('lifna_percent_100')
+        ->and(app(App\Services\BillingDealResolver::class)->forWorkspace($this->workspace))->toBeNull();
+});
+
+test('a discount Stripe refused is tried again on the next update', function (): void {
+    $subscription = subscribe($this->workspace);
+    $this->gateway->failure = new RuntimeException('Stripe is down');
+    giveAccountDeal($this->user, ['kind' => 'fixed', 'amount_off_pence' => 500]);
+    expect($subscription->refresh()->stripe_coupon_id)->toBeNull();
+
+    $this->gateway->failure = null;
+    app(WorkspaceSubscriptions::class)->sync($this->gateway->retrieve('sub_1'));
+    expect($subscription->refresh()->stripe_coupon_id)->toBe('lifna_discount_500_gbp');
+});
+
+test('giving a customer on a workspace plan a discount leaves how their sites are billed alone', function (): void {
+    subscribe($this->workspace);
+    $site = Site::factory()->for($this->user)->create(['billing_status' => 'server']);
+    giveAccountDeal($this->user, ['kind' => 'free']);
+
+    expect($site->refresh()->billing_status)->toBe('server')
+        ->and(app(WorkspaceBilling::class)->state($this->workspace))->toBe(State::Active);
+});
+
+test('an order waits for an admin, who is emailed, until a limit is set and the plan is paid', function (int $limit, string $status, int $pence, bool $created): void {
+    Notification::fake();
+    $admin = User::factory()->create(['account_type' => 'admin'])->assignRole(Spatie\Permission\Models\Role::findOrCreate('admin', 'web'));
+    config()->set('lifna.dedicated.auto_create_limit_pence', $limit);
+    subscribe($this->workspace, state: ['status' => $status]);
+    $server = orderedServer($this->user, $pence);
+    $hosts = $this->mock(PodHostService::class);
+    $created ? $hosts->shouldReceive('approve')->once()->with($server) : $hosts->shouldNotReceive('approve');
+
+    expect(app(ServerOrderService::class)->placed($server, $this->workspace))->toBe($created);
+    Notification::assertSentTo($admin, ServerOrderedNotification::class, fn (ServerOrderedNotification $sent): bool => ($sent->waitsBecause === null) === $created
+        && str_contains((string) $sent->toMail($admin)->subject, $created ? 'Creating a server' : 'Confirm a server order'));
+})->with([
+    'no limit set' => [0, 'active', 2000, false],
+    'paid and within the limit' => [10000, 'active', 2000, true],
+    'on a trial' => [10000, 'trialing', 2000, false],
+    'payment failed' => [10000, 'past_due', 2000, false],
+    'over the limit' => [10000, 'active', 10001, false],
+]);
+
+test('an order that could not be created automatically is left for an admin', function (): void {
+    Notification::fake();
+    $admin = User::factory()->create(['account_type' => 'admin'])->assignRole(Spatie\Permission\Models\Role::findOrCreate('admin', 'web'));
+    config()->set('lifna.dedicated.auto_create_limit_pence', 10000);
+    subscribe($this->workspace);
+    $server = orderedServer($this->user, 2000);
+    $this->mock(PodHostService::class)->shouldReceive('approve')->andThrow(new RuntimeException('Sold out in fsn1'));
+
+    expect(app(ServerOrderService::class)->placed($server, $this->workspace))->toBeFalse();
+    Notification::assertSentTo($admin, ServerOrderedNotification::class, fn (ServerOrderedNotification $sent): bool => str_contains((string) $sent->waitsBecause, 'Sold out in fsn1'));
 });
