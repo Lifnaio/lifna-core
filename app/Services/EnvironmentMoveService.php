@@ -232,7 +232,9 @@ class EnvironmentMoveService
             $this->remember($action, $state);
 
             $this->step($action, 15, "Backing up {$env->name} on {$source->name}...");
-            $backup = $this->backups->createPreSyncBackup($site, $env);
+            // The new server checks the archive's hash, decrypts and unpacks it before restoring, so the
+            // check here waits until visitors are back rather than holding the site in maintenance mode.
+            $backup = $this->backups->createPreSyncBackup($site, $env, verify: false);
             if ($backup->status !== 'complete') {
                 throw new RuntimeException('The backup failed: ' . ($backup->notes ?: 'unknown error'));
             }
@@ -298,14 +300,35 @@ class EnvironmentMoveService
             'health_message' => "Moved from {$source->name} to {$target->name}. Backup #{$backup->id} holds the data as it was before the move.",
         ]);
 
-        $this->step($action, 95, "Removing the old copy from {$source->name}...");
-        $warning = $this->removeCopy($env, $source, $host);
+        $action->appendLog("Checking backup #{$backup->id} can be read back from storage...");
+        $warning = $this->archiveFault($backup, $source);
+        if (! $action->fresh()?->isRunning()) {
+            return true;
+        }
+        if ($warning === null) {
+            $action->progress(95, "Removing the old copy from {$source->name}...");
+            $warning = $this->removeCopy($env, $source, $host);
+        }
         $state['phase'] = 'done';
         $this->remember($action, $state);
         Log::info('[POD] Environment moved', ['environment' => $env->id, 'from' => $source->slug, 'to' => $target->slug, 'backup' => $backup->id]);
         $action->succeed("Moved {$env->name} from {$source->name} to {$target->name}." . ($warning !== null ? ' ' . $warning : ''));
 
         return true;
+    }
+
+    /** Why the old copy has to stay: the backup the move was made from is the only other copy of the data as it was. */
+    private function archiveFault(Backup $backup, Server $source): ?string
+    {
+        try {
+            $this->backups->verifyBackupIntegrity($backup->refresh());
+
+            return null;
+        } catch (\Throwable $e) {
+            Log::error('[POD] Backup taken for a move failed its check', ['backup' => $backup->id, 'error' => $e->getMessage()]);
+
+            return "Backup #{$backup->id} did not pass its check, so the old copy on {$source->name} was kept. Take a new backup before removing it.";
+        }
     }
 
     /** A step of an attempt that was closed meanwhile must not run, and must not mark the action running again. */

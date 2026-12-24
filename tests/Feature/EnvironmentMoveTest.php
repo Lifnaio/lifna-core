@@ -328,6 +328,34 @@ test('a move goes back to the old pod when the new one never gets a certificate'
         ->and(Action::where('type', 'move')->sole()->status)->toBe('failed');
 });
 
+test('the backup is checked after visitors are back, not while the site waits in maintenance mode', function (): void {
+    $this->runner->meanwhile['environment.restore'] = function (): void {
+        $this->verifiedBeforeRestore = Backup::sole()->verified_at !== null;
+    };
+
+    expect(app(EnvironmentMoveService::class)->move($this->env, $this->target))->toBeTrue();
+
+    expect($this->verifiedBeforeRestore)->toBeFalse()
+        ->and(Backup::sole()->verified_at)->not->toBeNull()
+        ->and($this->runner->on('pod-a'))->toContain('resources.remove');
+});
+
+test('the old copy is kept when the backup the move was made from cannot be read back', function (): void {
+    $this->runner->meanwhile['environment.restore'] = function (): void {
+        foreach (Backup::sole()->offsite_paths as $path) {
+            Storage::disk('s3')->put($path, 'not an archive');
+        }
+    };
+
+    expect(app(EnvironmentMoveService::class)->move($this->env, $this->target))->toBeTrue();
+
+    $action = Action::where('type', 'move')->sole();
+    expect($action->status)->toBe('success')
+        ->and($action->message)->toContain('did not pass its check')->toContain('old copy on production-1 was kept')
+        ->and($this->env->fresh()->server_id)->toBe($this->target->id)
+        ->and($this->runner->on('pod-a'))->not->toContain('resources.remove');
+});
+
 test('a move whose worker died before the switch is recovered within minutes', function (): void {
     $action = Action::create([
         'site_id' => $this->site->id, 'environment_id' => $this->env->id, 'type' => 'move', 'status' => 'running', 'started_at' => now()->subMinutes(5),
