@@ -131,6 +131,34 @@ test('site owner can purge bunny cdn cache', function (): void {
         && $request->hasHeader('AccessKey', 'test-bunny-key'));
 });
 
+test('a failed edge rule sync still purges the bunny cache', function (): void {
+    config([
+        'lifna.bunny.enabled' => true,
+        'lifna.bunny.api_key' => 'test-bunny-key',
+        'lifna.bunny.base_url' => 'https://api.bunny.net',
+    ]);
+
+    $site = Site::factory()->create([
+        'bunny_cdn_enabled' => true,
+        'bunny_pull_zone_id' => 12345,
+        'bunny_cdn_hostname' => 'acme.b-cdn.net',
+    ]);
+
+    Http::fake(fn ($request) => match (true) {
+        $request->method() === 'GET' => Http::response(['DisableCookies' => false, 'EdgeRules' => []]),
+        str_ends_with((string) $request->url(), '/edgerules/addOrUpdate') => Http::response(['Message' => 'Order index must be unique'], 400),
+        default => Http::response([], 204),
+    });
+
+    $result = app(App\Services\CdnPurgeService::class)->purgeSite($site);
+
+    Http::assertSent(fn ($request): bool => $request->url() === 'https://api.bunny.net/pullzone/12345/purgeCache');
+    expect($result['attempted'])->toBeTrue()
+        ->and($result['success'])->toBeFalse()
+        ->and($result['message'])->toContain('Bunny CDN cache purged, but the edge rule sync failed')
+        ->and($site->fresh()->bunny_last_error)->not->toBeNull();
+});
+
 test('tenant purge webhook clears bunny cdn without exposing bunny key to drupal', function (): void {
     config([
         'lifna.bunny.enabled' => true,
