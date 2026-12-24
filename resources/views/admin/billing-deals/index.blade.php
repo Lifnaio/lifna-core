@@ -142,7 +142,7 @@
                                                 {{ $deal->targetName() }}
                                             </p>
                                             <p class="mt-0.5 text-xs text-fg-muted">
-                                                {{ $deal->targetType() === 'site' ? 'One site only, from before discounts belonged to accounts' : ucfirst($deal->targetType()) }}
+                                                {{ $deal->targetType() === 'site' ? 'One site only, from before discounts belonged to accounts. Moving it covers all of the account’s sites.' : ucfirst($deal->targetType()) }}
                                             </p>
                                         </td>
                                         <td class="px-5 py-3">

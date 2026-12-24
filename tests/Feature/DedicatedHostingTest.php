@@ -265,6 +265,15 @@ test('a dedicated site needs one of the customer\'s own servers that is ready', 
     expect(Site::where('slug', 'acme')->exists())->toBeFalse();
 });
 
+test('a first site is told to add a server, not that everything is ready', function (): void {
+    $this->actingAs($this->user)->get(route('sites.create'))->assertOk()
+        ->assertSee('You have no servers yet')
+        ->assertDontSee('Give it a name and create it');
+
+    Server::factory()->create(['status' => 'active', 'user_id' => $this->user->id, 'capabilities' => ['environment.ensure@1']]);
+    $this->actingAs($this->user)->get(route('sites.create'))->assertSee('Give it a name and create it');
+});
+
 test('no site is created on shared servers, whatever the request asks for', function (): void {
     config(['lifna.docker.enabled' => true]);
     Server::factory()->create(['pool' => 'shared', 'status' => 'active', 'capabilities' => ['environment.ensure@1', 'database.ensure@1']]);

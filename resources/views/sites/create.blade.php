@@ -59,7 +59,7 @@
 
         <form method="POST" action="{{ route('sites.store') }}" class="min-w-0 space-y-6" data-create-site-form>
 
-            @if ($isFirstSite)
+            @if ($isFirstSite && (!$needsOwnServer || $dedicatedServers->isNotEmpty()))
                 <x-lifna::alert tone="info" title="Quick start picked for you">
                     {{ 'We have selected Drupal CMS on a free .' . config('lifna.domain') . ' address. Give it a name and create it. You can add a custom domain later.' }}
                 </x-lifna::alert>
