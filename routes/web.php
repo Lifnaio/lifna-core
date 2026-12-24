@@ -251,6 +251,7 @@ Route::middleware(['auth', 'not_blocked', 'password.safe', 'two_factor'])->group
     Route::get('/sites/{slug}/domains', [SiteController::class, 'domains'])->name('sites.domains');
     Route::post('/sites/{slug}/domain', [SiteController::class, 'addDomain'])->name('sites.domain');
     Route::post('/sites/{slug}/domain/verify', [SiteController::class, 'verifyDomain'])->name('sites.domain.verify');
+    Route::post('/sites/{slug}/domains/verify', [SiteController::class, 'verifyWaitingDomains'])->name('sites.domains.verify-waiting');
     Route::post('/sites/{slug}/domains/{domain}/verify', [SiteController::class, 'verifySiteDomain'])->name('sites.domains.verify');
     Route::post('/sites/{slug}/domains/{domain}/primary', [SiteController::class, 'setPrimaryDomain'])->name('sites.domains.primary');
     Route::delete('/sites/{slug}/domains/{domain}', [SiteController::class, 'removeSiteDomain'])->name('sites.domains.remove');

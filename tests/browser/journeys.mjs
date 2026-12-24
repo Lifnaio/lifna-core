@@ -261,8 +261,9 @@ await journey('Add and remove a custom domain', async () => {
     const slug = sharedSlug();
     const domain = `journey-${Date.now()}.example.org`;
     await go(page, `/sites/${slug}/domains`);
+    await page.click('[data-lifna-open=add-domain]');
     await page.fill('input[name=custom_domain]', domain);
-    await submit(page, 'button:has-text("Add domain")');
+    await submit(page, '#add-domain button[type=submit]');
     if ((await page.locator('#main').innerText()).includes('add a payment method')) {
         throw new Blocked('the account has no payment method, and the app asked for one as it should');
     }

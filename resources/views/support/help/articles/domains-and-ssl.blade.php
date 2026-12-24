@@ -5,17 +5,17 @@
 <ol>
     <li>Open <strong>Domains</strong> in the site sidebar. On the earlier per-site plan, <a href="{{ route('support.help.show', 'billing') }}">activate Live</a>
         first if you're asked to.</li>
-    <li>Enter the domain, such as <code>www.example.com</code>, and choose <strong>Add domain</strong>.</li>
-    <li>At your DNS provider, add the record shown on the page: a <strong>CNAME</strong> to your site's <code>lifna.io</code>
-        address.</li>
-    <li>Choose <strong>Check again</strong>. Lifna also checks every 30 minutes, so you can come back later.</li>
+    <li>Choose <strong>Add domain</strong> and enter the domain, such as <code>www.example.com</code>. Add <code>example.com</code> too if you want both.</li>
+    <li>At your DNS provider, add the records shown on the page. Copy the type, name and value exactly as they appear.</li>
+    <li>Choose <strong>Check now</strong>. Lifna also checks every 30 minutes, so you can come back later.</li>
 </ol>
-<p>A root domain such as <code>example.com</code> can't usually have a CNAME. Use your provider's ALIAS, ANAME or CNAME flattening record instead.</p>
+<p>A root domain such as <code>example.com</code> can't usually have a CNAME. Use your provider's ALIAS or ANAME record instead. On Cloudflare, add a CNAME and set
+    it to DNS only.</p>
 
 <h2>Certificates and redirects</h2>
-<p>Each domain shows a DNS status and an SSL status. Once DNS is verified, the certificate is issued automatically, usually within a few minutes. The first
-    domain you add becomes the primary one. When the primary domain is verified, the <code>lifna.io</code> address and your other domains redirect to it. Choose
-    <strong>Make primary</strong> in another verified domain's menu to change it.
+<p>Each domain shows one status. Once DNS is connected, the certificate is issued automatically, usually within a few minutes. The first domain you add becomes the
+    primary one. When the primary domain is connected, the <code>lifna.io</code> address and your other domains redirect to it. Choose
+    <strong>Make primary</strong> in another connected domain's menu to change it.
 </p>
 
 <h2>Test environments</h2>
@@ -25,7 +25,7 @@
 
 <h2>If verification fails</h2>
 <ul>
-    <li>DNS changes can take time to spread. Wait, then choose <strong>Check again</strong>.</li>
+    <li>DNS changes can take time to spread. Wait, then choose <strong>Check now</strong>.</li>
     <li>Check there isn't an old A or AAAA record for the same name.</li>
     <li>If your DNS provider proxies traffic, such as Cloudflare's orange cloud, switch it to DNS only until the certificate is issued.</li>
 </ul>
