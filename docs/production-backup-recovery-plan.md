@@ -66,8 +66,8 @@ off. A successful restore into a non-production environment records
 recorded by hand.
 
 `verified_at` records an isolated archive test: encrypted data is authenticated,
-decrypted to a temporary file, and the gzip/tar payload is read without touching a
-tenant database or volume. It is not a substitute for the disposable-environment
+decrypted as it is read, and the gzip/tar payload is checked without touching a
+tenant database or volume or writing a copy to disk. It is not a substitute for the disposable-environment
 restore exercise above; record that exercise in `restore_tested_at` only after Drupal
 health has passed.
 
