@@ -294,6 +294,16 @@ test('a checkout with uncommitted changes is refused before anything changes', f
         ->and(Action::where('type', 'move')->sole()->message)->toContain('composer.json')->not->toContain('settings.php');
 });
 
+test('scaffold example files that composer rewrites do not block a move, but a real change beside them does', function (): void {
+    $this->runner->gitStatus = " M public_html/sites/example.settings.local.php\n M web/sites/development.services.yml\n";
+    expect(app(EnvironmentMoveService::class)->move($this->env, $this->target))->toBeTrue();
+
+    $this->runner->gitStatus = " M public_html/sites/example.settings.local.php\n M public_html/sites/sites.php\n";
+    $this->env->refresh()->update(['status' => 'active']);
+    expect(app(EnvironmentMoveService::class)->move($this->env->fresh(), $this->source))->toBeFalse()
+        ->and(Action::where('type', 'move')->latest('id')->first()?->message)->toContain('sites/sites.php')->not->toContain('example.settings');
+});
+
 test('a move that dies after the switch is rolled back by the job', function (): void {
     $action = Action::create([
         'site_id' => $this->site->id, 'environment_id' => $this->env->id, 'type' => 'move', 'status' => 'running',

@@ -323,10 +323,12 @@ class EnvironmentMoveService
         if (! $status['success']) {
             throw new RuntimeException('Could not check its checkout for changes: ' . trim($this->text($status['output'])));
         }
-        // Lifna rewrites settings.php under sites/default itself, so those changes come back on the new copy.
+        // Lifna rewrites settings.php under sites/default itself, and composer's Drupal scaffolding rewrites the
+        // example files beside it to match the installed core, so both come back on the new copy.
         $changed = collect(preg_split('/\R/', rtrim($this->text($status['output']))) ?: [])
             ->map(fn (string $line): string => trim(substr($line, 3)))
-            ->filter(fn (string $path): bool => $path !== '' && ! str_contains($path, 'sites/default/'))
+            ->filter(fn (string $path): bool => $path !== '' && ! str_contains($path, 'sites/default/')
+                && preg_match('#(^|/)sites/(example\.[^/]+|development\.services\.yml)$#', $path) !== 1)
             ->values();
         if ($changed->isNotEmpty()) {
             throw new RuntimeException('Its checkout has changes that are not committed, which a move would lose: ' . $changed->take(5)->implode(', ') . '. Commit or discard them first.');
