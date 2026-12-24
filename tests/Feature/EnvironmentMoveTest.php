@@ -101,6 +101,9 @@ beforeEach(function (): void {
 
         public string $gitStatus = '';
 
+        /** @var array<string, Closure(): void> operation => what happens elsewhere while the Pod runs it */
+        public array $meanwhile = [];
+
         public function run(Server $server, string $operation, array $params, ?Environment $environment = null, int $timeoutSeconds = 600, bool $idempotent = true): array
         {
             // The real dispatcher's placement rule, which the old copy's removal has to satisfy too.
@@ -109,6 +112,9 @@ beforeEach(function (): void {
             }
             $this->calls[] = ['server' => $server->slug, 'operation' => $operation, 'params' => $params];
             $job = new PodJob(['job_id' => 'test', 'operation' => $operation]);
+            if (isset($this->meanwhile[$operation])) {
+                ($this->meanwhile[$operation])();
+            }
             if (isset($this->failures["{$server->slug} {$operation}"])) {
                 return ['success' => false, 'result' => [], 'error' => $this->failures["{$server->slug} {$operation}"], 'job' => $job];
             }
@@ -320,6 +326,59 @@ test('a move goes back to the old pod when the new one never gets a certificate'
     expect($this->env->fresh()->server_id)->toBe($this->source->id)
         ->and(collect($this->dns->calls)->last(fn (array $c): bool => $c[0] === 'point')[2])->toBe('pod-a')
         ->and(Action::where('type', 'move')->sole()->status)->toBe('failed');
+});
+
+test('a move whose worker died before the switch is recovered within minutes', function (): void {
+    $action = Action::create([
+        'site_id' => $this->site->id, 'environment_id' => $this->env->id, 'type' => 'move', 'status' => 'running', 'started_at' => now()->subMinutes(5),
+        'heartbeat_at' => now()->subMinutes(3),
+        'metadata' => ['phase' => 'preparing', 'source_server_id' => $this->source->id, 'target_server_id' => $this->target->id, 'maintenance' => true],
+    ]);
+    $this->env->update(['status' => 'syncing']);
+
+    $this->artisan('lifna:sweep-stale-actions', ['--minutes' => 35])->assertExitCode(0);
+
+    expect($action->fresh()->status)->toBe('failed')
+        ->and($action->fresh()->message)->toContain('before anything changed')->toContain('worker running it stopped')
+        ->and($this->env->fresh()->status)->toBe('active')
+        ->and($this->env->fresh()->server_id)->toBe($this->source->id)
+        ->and($this->runner->drushOn('pod-a'))->toContain('state:set system.maintenance_mode 0 --input-format=integer');
+});
+
+test('a move that is alive, or between waits on a Pod, is left running', function (?int $secondsAgo): void {
+    $action = Action::create([
+        'site_id' => $this->site->id, 'environment_id' => $this->env->id, 'type' => 'move', 'status' => 'running', 'started_at' => now()->subMinutes(20),
+        'heartbeat_at' => $secondsAgo === null ? null : now()->subSeconds($secondsAgo),
+        'metadata' => ['phase' => 'preparing', 'source_server_id' => $this->source->id, 'target_server_id' => $this->target->id, 'maintenance' => true],
+    ]);
+
+    $this->artisan('lifna:sweep-stale-actions', ['--minutes' => 35])->assertExitCode(0);
+
+    expect($action->fresh()->status)->toBe('running')
+        ->and($this->runner->calls)->toBe([]);
+})->with(['beat 30 seconds ago' => [30], 'no heartbeat' => [null]]);
+
+test('an attempt that was closed during its backup stops without switching or undoing anything', function (): void {
+    $this->runner->meanwhile['environment.backup'] = fn () => Action::where('type', 'move')->sole()->fail('Closed by recovery.');
+
+    expect(app(EnvironmentMoveService::class)->move($this->env, $this->target))->toBeFalse();
+
+    $action = Action::where('type', 'move')->sole();
+    expect($action->status)->toBe('failed')
+        ->and($action->message)->toBe('Closed by recovery.')
+        ->and($this->env->fresh()->server_id)->toBe($this->source->id)
+        ->and($this->runner->on('pod-b'))->toBe([])
+        ->and($this->runner->drushOn('pod-a'))->not->toContain('state:set system.maintenance_mode 0 --input-format=integer');
+});
+
+test('an attempt that was closed during its restore does not remove the old copy', function (): void {
+    $this->runner->meanwhile['environment.restore'] = fn () => Action::where('type', 'move')->sole()->fail('Closed by recovery.');
+
+    expect(app(EnvironmentMoveService::class)->move($this->env, $this->target))->toBeFalse();
+
+    expect(Action::where('type', 'move')->sole()->status)->toBe('failed')
+        ->and($this->runner->on('pod-a'))->not->toContain('resources.remove')
+        ->and($this->runner->on('pod-b'))->not->toContain('resources.remove');
 });
 
 test('a failed create on the new pod rolls back without touching the old copy', function (): void {
