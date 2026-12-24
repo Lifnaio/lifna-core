@@ -16,8 +16,12 @@ use App\Services\OperationHeartbeat;
 use App\Services\PodJobRunner;
 use App\Services\PodJobService;
 use App\Services\SiteProvisioningService;
+use Illuminate\Queue\MaxAttemptsExceededException;
 use Illuminate\Queue\TimeoutExceededException;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Sleep;
 
 /** @return array{User, Site, Environment, Action, Deployment} */
@@ -72,8 +76,99 @@ test('both deploy jobs get the same time limit and are never run twice', functio
     expect($release->timeout)->toBe($deploy->timeout)->and($release->tries)->toBe(1)->and($deploy->tries)->toBe(1);
 });
 
-test('a deploy whose worker died before changing the site is closed within minutes', function (): void {
+test('a deploy whose worker died before changing the site starts again', function (): void {
+    [$user, $site, $env, $action, $deployment] = runningDeploy(action: ['heartbeat_at' => now()->subMinutes(3)]);
+    $deployment->update(['commit_hash' => 'abc', 'triggered_by' => $user->id]);
+    Queue::fake();
+
+    $this->artisan('lifna:sweep-stale-actions', ['--minutes' => 35])->assertExitCode(0);
+
+    expect($action->fresh()->status)->toBe('pending')
+        ->and($action->fresh()->message)->toContain('Starting again')
+        ->and($deployment->fresh()->status)->toBe('cancelled');
+    Notification::assertNothingSent();
+    $job = Queue::pushed(DeployEnvironmentJob::class)->sole();
+    $job->handle(app(DeploymentService::class));
+
+    $again = Deployment::latest('id')->first();
+    expect($again->id)->not->toBe($deployment->id)
+        ->and($again->status)->toBe('success')
+        ->and($again->commit_hash)->toBe('abc')
+        ->and($again->triggered_by)->toBe($user->id)
+        ->and($action->fresh()->status)->toBe('success')
+        ->and($env->fresh()->status)->toBe('active');
+});
+
+test('a deploy whose worker died during the health check is finished by another', function (): void {
+    [$user, $site, $env] = runningDeploy();
+    Action::query()->delete();
+    Deployment::query()->delete();
+    $provisioner = new class extends MockSiteProvisioningService
+    {
+        public bool $killed = true;
+
+        /** @var list<Collection<int, stdClass>> What a worker killed during the health check leaves in the database. */
+        public array $left = [];
+
+        /** @var list<string> */
+        public array $drush = [];
+
+        public function runHealthCheck(Environment $env): array
+        {
+            if ($this->killed) {
+                DB::table('actions')->update(['heartbeat_at' => now()->subMinutes(3)]);
+                $this->left = [DB::table('actions')->get(), DB::table('deployments')->get(), DB::table('environments')->get()];
+            }
+
+            return parent::runHealthCheck($env);
+        }
+
+        public function runDrushCommand(Environment $env, string $command): array
+        {
+            $this->drush[] = $command;
+
+            return parent::runDrushCommand($env, $command);
+        }
+    };
+    app()->instance(SiteProvisioningService::class, $provisioner);
+    app(DeploymentService::class)->deploy($site, $env, 'main', $user, commitHash: 'abc');
+    foreach (['actions', 'deployments', 'environments'] as $i => $table) {
+        $provisioner->left[$i]->each(fn (object $row) => DB::table($table)->where('id', $row->id)->update((array) $row));
+    }
+    $provisioner->killed = false;
+    $provisioner->drush = [];
+    $action = Action::where('type', 'deploy')->sole();
+    expect($action->status)->toBe('running')->and(Deployment::sole()->status)->toBe('pending');
+
+    $this->artisan('lifna:sweep-stale-actions', ['--minutes' => 35])->assertExitCode(0);
+
+    $deployment = Deployment::sole();
+    expect($deployment->status)->toBe('success')
+        ->and(collect($deployment->steps)->pluck('step')->all())->toContain('drush_updb', 'health_check')
+        ->and($action->fresh()->status)->toBe('success')
+        ->and($env->fresh()->status)->toBe('active')
+        ->and($provisioner->drush)->not->toContain('updb -y');
+    Notification::assertNothingSent();
+});
+
+test('a deploy waits for the Pod to finish the step its dead worker started', function (): void {
     [, , $env, $action, $deployment] = runningDeploy(action: ['heartbeat_at' => now()->subMinutes(3)]);
+    $pod = Server::factory()->create(['capabilities' => ['git.fetch@1']]);
+    $env->update(['server_id' => $pod->id]);
+    app(PodJobService::class)->dispatch($pod, 'git.fetch', [], $env->fresh())->update(['status' => 'running', 'lease_expires_at' => now()->addMinute()]);
+    Queue::fake();
+
+    $this->artisan('lifna:sweep-stale-actions', ['--minutes' => 35])->assertExitCode(0);
+    Queue::assertNothingPushed();
+    expect($action->fresh()->status)->toBe('running')->and($deployment->fresh()->status)->toBe('pending');
+
+    PodJob::query()->update(['status' => 'succeeded']);
+    $this->artisan('lifna:sweep-stale-actions', ['--minutes' => 35])->assertExitCode(0);
+    Queue::assertPushedOn('deployments', DeployEnvironmentJob::class);
+});
+
+test('a deploy that keeps losing its worker stops and asks', function (): void {
+    [, , $env, $action, $deployment] = runningDeploy(['resumes' => 2], ['heartbeat_at' => now()->subMinutes(3)]);
 
     $this->artisan('lifna:sweep-stale-actions', ['--minutes' => 35])->assertExitCode(0);
 
@@ -82,6 +177,29 @@ test('a deploy whose worker died before changing the site is closed within minut
         ->and($deployment->fresh()->status)->toBe('failed')
         ->and($env->fresh()->status)->toBe('active')
         ->and($env->fresh()->health_ok)->toBeTrue();
+});
+
+test('the dead worker\'s job coming back does not close the deploy that replaced it', function (): void {
+    [$user, $site, $env, $action] = runningDeploy(['resumes' => 1]);
+
+    (new DeployEnvironmentJob($site, $env, 'main', $user, 'manual', $action->id))->failed(new MaxAttemptsExceededException('attempted too many times'));
+
+    expect($action->fresh()->status)->toBe('running');
+});
+
+test('a worker that comes back after its deploy was taken over changes nothing', function (): void {
+    [$user, $site, $env, $action] = runningDeploy();
+    $site->update(['type' => 'github', 'git_remote_url' => 'https://github.com/acme/site.git']);
+    $provisioner = provisionerWatchingGit(function (array $args) use ($action): void {
+        if ($args[0] === 'fetch') {
+            $current = $action->fresh();
+            $current->update(['status' => 'pending', 'metadata' => [...$current->metadata, 'resumes' => 1]]);
+        }
+    });
+
+    app(DeploymentService::class)->deploy($site, $env, 'main', $user, actionId: $action->id);
+
+    expect($provisioner->git)->not->toContain('reset')->and($action->fresh()->status)->toBe('pending');
 });
 
 test('a deploy whose worker died while changing the site says to check it', function (): void {
