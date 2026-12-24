@@ -958,8 +958,10 @@ class SiteController extends Controller
             $env->update([
                 'php_version' => $validated['php_version'],
             ]);
-
             if (blank($env->server_path)) {
+                continue;
+            }
+            if ($environments->waitsForNextStart($env)) {
                 continue;
             }
 

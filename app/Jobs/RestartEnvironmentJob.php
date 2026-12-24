@@ -5,6 +5,7 @@ namespace App\Jobs;
 use App\Models\Action;
 use App\Models\Environment;
 use App\Models\Site;
+use App\Services\EnvironmentService;
 use App\Services\SiteProvisioningService;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -40,7 +41,7 @@ class RestartEnvironmentJob implements ShouldQueue
         public readonly string $failureMessage,
     ) {}
 
-    public function handle(SiteProvisioningService $provisioner): void
+    public function handle(SiteProvisioningService $provisioner, EnvironmentService $environments): void
     {
         $action = Action::find($this->actionId);
         $env = Environment::find($this->environmentId);
@@ -49,6 +50,12 @@ class RestartEnvironmentJob implements ShouldQueue
         }
         if (! $env instanceof Environment || blank($env->server_path)) {
             $action->fail('The environment no longer exists, so there was nothing to restart.');
+
+            return;
+        }
+
+        if ($environments->waitsForNextStart($env)) {
+            $action->succeed("{$env->name} was not restarted. It gets the new settings when its preview next starts.");
 
             return;
         }

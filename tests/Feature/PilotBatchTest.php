@@ -214,7 +214,7 @@ test('manual startup refuses mismatched environments without stopping them', fun
     $task->update(['state' => PilotTaskState::ReadyForReview, 'environment_id' => $environment->id]);
     $action = app(App\Services\ActionRecorder::class)->start('restart', $site, $environment, null, 'Start preview');
     $provisioner = Mockery::mock(SiteProvisioningService::class);
-    $provisioner->shouldNotReceive('resumeEnvironment');
+    $provisioner->shouldNotReceive('createEnvironment');
     $provisioner->shouldNotReceive('pauseEnvironment');
     expect(fn () => (new StartPilotEnvironmentJob($task->id, $action->id))->handle($provisioner, app(App\Services\TraefikRouter::class)))->toThrow(RuntimeException::class);
     expect($environment->refresh()->status)->toBe('active');
