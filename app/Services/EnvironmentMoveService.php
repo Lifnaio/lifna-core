@@ -102,7 +102,8 @@ class EnvironmentMoveService
         if (! $target->canHostNewSites()) {
             return "{$target->name} isn't ready to host sites.";
         }
-        if ($site->isDedicated() ? ! $target->isCustomerOwned() || ! $target->acceptsSite($site) : $target->isCustomerOwned()) {
+        // A pooled site may follow its owner onto a server that became theirs; it never lands on anyone else's.
+        if ($site->isDedicated() ? ! $target->isCustomerOwned() || ! $target->acceptsSite($site) : $target->isCustomerOwned() && ! $target->acceptsSite($site)) {
             return $site->isDedicated()
                 ? "{$site->name} runs on its owner's own server, so it can only move to another server they own."
                 : "{$target->name} is a customer's own server.";

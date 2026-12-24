@@ -317,7 +317,7 @@ test('moves are refused when they cannot be done safely', function (string $case
         'role made for previews' => $this->target->update(['pool' => 'preview']),
         'agent without restores' => $this->target->update(['capabilities' => array_values(array_diff(MOVE_CAPABILITIES, ['environment.restore@1']))]),
         'pod not active' => $this->target->update(['status' => 'offline']),
-        'customer server for a shared site' => $this->target->update(['user_id' => $this->site->user_id]),
+        'another customer\'s server' => $this->target->update(['user_id' => User::factory()->create()->id]),
         'backups not configured' => config(['lifna.backup_offsite.disk' => null]),
         'already moving' => Action::create(['site_id' => $this->site->id, 'environment_id' => $this->env->id, 'type' => 'move', 'status' => 'running']),
         'environment busy' => $this->env->update(['status' => 'deploying']),
@@ -331,7 +331,7 @@ test('moves are refused when they cannot be done safely', function (string $case
     ['role made for previews', 'not production'],
     ['agent without restores', 'agent update'],
     ['pod not active', "isn't ready"],
-    ['customer server for a shared site', "customer's own server"],
+    ['another customer\'s server', "customer's own server"],
     ['backups not configured', 'LIFNA_BACKUP_OFFSITE_DISK'],
     ['already moving', 'already being moved'],
     ['environment busy', 'Wait until it is active'],
@@ -349,6 +349,12 @@ test('a dedicated site only moves between servers its owner has', function (): v
     expect(app(EnvironmentMoveService::class)->refusal($this->env->fresh(), $this->target))->toContain('another server they own');
 
     $this->target->update(['user_id' => $this->site->user_id]);
+    expect(app(EnvironmentMoveService::class)->refusal($this->env->fresh(), $this->target->fresh()))->toBeNull();
+});
+
+test('a pooled site can move onto a server that became its owner\'s', function (): void {
+    $this->target->update(['user_id' => $this->site->user_id]);
+
     expect(app(EnvironmentMoveService::class)->refusal($this->env->fresh(), $this->target->fresh()))->toBeNull();
 });
 
