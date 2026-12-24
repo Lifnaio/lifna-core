@@ -19,8 +19,11 @@ use App\Services\PodJobRunner;
 use App\Services\PodJobService;
 use App\Services\RoutingSiteProvisioningService;
 use App\Services\SiteProvisioningService;
+use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Sleep;
 use Spatie\Permission\Models\Role;
 
 const MOVE_COMMIT = '1111111111111111111111111111111111111111';
@@ -49,6 +52,16 @@ function moveTestFilesTarball(): string
 
 beforeEach(function (): void {
     Storage::fake('s3');
+    Sleep::fake();
+    $this->certificateErrors = 0;
+    $this->connectionError = 'cURL error 60: SSL certificate problem: self-signed certificate';
+    Http::fake(['*' => function (): mixed {
+        if ($this->certificateErrors-- > 0) {
+            throw new ConnectionException($this->connectionError);
+        }
+
+        return Http::response('ok');
+    }]);
     config([
         'lifna.pod.enabled' => true,
         'lifna.backup.enabled' => true,
@@ -270,6 +283,39 @@ test('a failed restore puts the environment back on its old pod and removes the 
 
     $action = Action::where('type', 'move')->sole();
     expect($action->status)->toBe('failed')->and($action->message)->toContain('back on production-1');
+});
+
+test('a move restarts the new copy when its certificate was not issued, so the router asks again', function (): void {
+    config(['lifna.pod.domain' => 'pods.example']);
+    $this->certificateErrors = 1;
+
+    expect(app(EnvironmentMoveService::class)->move($this->env, $this->target))->toBeTrue();
+
+    expect($this->runner->on('pod-b'))->toContain('environment.stop')->toContain('environment.start')
+        ->and($this->runner->on('pod-a'))->not->toContain('environment.stop')
+        ->and($this->env->fresh()->server_id)->toBe($this->target->id);
+    Http::assertSent(fn ($request): bool => $request->url() === rtrim((string) $this->env->fresh()->url, '/') . '/');
+});
+
+test('a move does not restart a copy whose certificate is valid or cannot be checked from here', function (): void {
+    config(['lifna.pod.domain' => 'pods.example']);
+    $this->certificateErrors = 10;
+    $this->connectionError = 'cURL error 28: Connection timed out';
+
+    expect(app(EnvironmentMoveService::class)->move($this->env, $this->target))->toBeTrue();
+
+    expect($this->runner->on('pod-b'))->not->toContain('environment.stop');
+});
+
+test('a move goes back to the old pod when the new one never gets a certificate', function (): void {
+    config(['lifna.pod.domain' => 'pods.example']);
+    $this->certificateErrors = 10;
+
+    expect(app(EnvironmentMoveService::class)->move($this->env, $this->target))->toBeFalse();
+
+    expect($this->env->fresh()->server_id)->toBe($this->source->id)
+        ->and(collect($this->dns->calls)->last(fn (array $c): bool => $c[0] === 'point')[2])->toBe('pod-a')
+        ->and(Action::where('type', 'move')->sole()->status)->toBe('failed');
 });
 
 test('a failed create on the new pod rolls back without touching the old copy', function (): void {

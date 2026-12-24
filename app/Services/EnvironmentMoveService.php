@@ -13,8 +13,11 @@ use App\Models\Server;
 use App\Models\Site;
 use App\Models\User;
 use App\Services\Infrastructure\PodDns;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Sleep;
 use RuntimeException;
 
 /**
@@ -25,6 +28,10 @@ use RuntimeException;
 class EnvironmentMoveService
 {
     private const string MAINTENANCE_ON = 'state:set system.maintenance_mode 1 --input-format=integer';
+
+    private const int CERTIFICATE_RETRIES = 2;
+
+    private const int CERTIFICATE_WAIT_SECONDS = 20;
 
     private const string MAINTENANCE_OFF = 'state:set system.maintenance_mode 0 --input-format=integer';
 
@@ -255,6 +262,7 @@ class EnvironmentMoveService
                 throw new RuntimeException($this->text($health['message']));
             }
             $this->syncWorkers($env, $action);
+            $this->ensureCertificate($site, $env, $target, $action);
             $purge = $this->cdn->purgeAfterProductionChange($env);
             if ($purge['attempted']) {
                 $action->appendLog($purge['message']);
@@ -386,6 +394,48 @@ class EnvironmentMoveService
 
             return false;
         }
+    }
+
+    /**
+     * The Pod's router asks for a certificate once, when the container appears, and does not ask
+     * again after a failed attempt until the container changes. A stop and start makes it ask again.
+     */
+    private function ensureCertificate(Site $site, Environment $env, Server $target, Action $action): void
+    {
+        $host = (string) parse_url((string) $env->url, PHP_URL_HOST);
+        if ($host === '' || parse_url((string) $env->url, PHP_URL_SCHEME) !== 'https' || ! $target->public_ipv4) {
+            return;
+        }
+
+        for ($attempt = 0; $attempt <= self::CERTIFICATE_RETRIES; $attempt++) {
+            if ($attempt > 0) {
+                $action->appendLog("{$target->name} has no valid certificate for {$host} yet; restarting {$env->name} so its router asks again ({$attempt} of " . self::CERTIFICATE_RETRIES . ')...');
+                $this->pods->pauseEnvironment($env);
+                $started = $this->pods->resumeEnvironment($site, $env);
+                if (! $started['success']) {
+                    throw new RuntimeException('Restarting it to get a certificate failed: ' . $this->text($started['output'] ?? ''));
+                }
+                Sleep::for(self::CERTIFICATE_WAIT_SECONDS)->seconds();
+            }
+            if ($this->certificateValid($host, $target->public_ipv4)) {
+                return;
+            }
+        }
+
+        throw new RuntimeException("{$target->name} could not get a valid certificate for {$host}.");
+    }
+
+    /** Only a certificate error counts as invalid, so a server this app cannot reach directly never fails a move. */
+    private function certificateValid(string $host, string $ip): bool
+    {
+        try {
+            // Pinned to the new server, because DNS here may still answer with the old one.
+            Http::timeout(15)->withOptions(['allow_redirects' => false, 'curl' => [CURLOPT_RESOLVE => ["{$host}:443:{$ip}"]]])->get("https://{$host}/");
+        } catch (ConnectionException $e) {
+            return preg_match('/cURL error 60\b|certificate/i', $e->getMessage()) !== 1;
+        }
+
+        return true;
     }
 
     private function syncWorkers(Environment $env, Action $action): void
