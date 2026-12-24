@@ -9,11 +9,13 @@
     <li>At your DNS provider, add the records shown on the page. Copy the type, name and value exactly as they appear.</li>
     <li>Choose <strong>Check now</strong>. Lifna also checks every 30 minutes, so you can come back later.</li>
 </ol>
-<p>A root domain such as <code>example.com</code> can't usually have a CNAME. Use your provider's ALIAS or ANAME record instead. On Cloudflare, add a CNAME and set
+<p>A root domain such as <code>example.com</code> can't usually have a CNAME. Use your provider's ALIAS or ANAME record instead. On Cloudflare, add a CNAME and
+    set
     it to DNS only.</p>
 
 <h2>Certificates and redirects</h2>
-<p>Each domain shows one status. Once DNS is connected, the certificate is issued automatically, usually within a few minutes. The first domain you add becomes the
+<p>Each domain shows one status. Once DNS is connected, the certificate is issued automatically, usually within a few minutes. The first domain you add becomes
+    the
     primary one. When the primary domain is connected, the <code>lifna.io</code> address and your other domains redirect to it. Choose
     <strong>Make primary</strong> in another connected domain's menu to change it.
 </p>

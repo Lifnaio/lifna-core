@@ -24,12 +24,19 @@
     $lastChecked = $waiting->pluck('last_checked_at')->filter()->max();
     $records = $needsAddress
         ? collect()
-        : $waiting->map(fn($domain) => ['domain' => $domain->domain, 'found' => $domain->check_error] + $verifier->dnsRecord($domain->domain, $verifier->expectedSiteTarget($site)));
+        : $waiting->map(
+            fn($domain) => ['domain' => $domain->domain, 'found' => $domain->check_error] +
+                $verifier->dnsRecord($domain->domain, $verifier->expectedSiteTarget($site)),
+        );
     $rootRecord = $records->firstWhere('root', true);
     $statusOf = fn($domain): array => match (true) {
         $domain->domain_status !== 'verified' => ['warning', 'Waiting for DNS', null],
         $domain->ssl_status === 'active' => ['success', 'Connected', 'HTTPS certificate active'],
-        $domain->ssl_status === 'failed' => ['danger', 'Certificate failed', 'DNS is connected, but the HTTPS certificate could not be issued. Choose Check again to retry.'],
+        $domain->ssl_status === 'failed' => [
+            'danger',
+            'Certificate failed',
+            'DNS is connected, but the HTTPS certificate could not be issued. Choose Check again to retry.',
+        ],
         default => ['running', 'Issuing the certificate', 'DNS is connected. HTTPS usually follows within a few minutes.'],
     };
     $canAdd = !$site->isFree();
@@ -39,11 +46,7 @@
     $notLive = $production && !$deployedOnce && $production->drupal_installed_at === null;
     $reach = match (true) {
         !$production => null,
-        $notLive => [
-            'neutral',
-            'Production is not live yet',
-            'You can connect domains now. Visitors see an error page until the first deployment succeeds.',
-        ],
+        $notLive => ['neutral', 'Production is not live yet', 'You can connect domains now. Visitors see an error page until the first deployment succeeds.'],
         $production->last_health_check_at === null => [
             'neutral',
             'Production has not been checked yet',
@@ -81,7 +84,8 @@
     @if ($waiting->isNotEmpty())
         <x-lifna::card :level="2" class="mb-5" data-dns-waiting :title="$waiting->count() === 1 ? 'Connect ' . $waiting->first()->domain : 'Connect ' . $waiting->count() . ' domains'" :subtitle="$needsAddress
             ? 'Lifna first needs to set up the address your domains point at. It takes a few seconds.'
-            : ($waiting->count() === 1 ? 'Add this record' : 'Add these records') . ' wherever you manage DNS for the domain. HTTPS is set up for you afterwards.'">
+            : ($waiting->count() === 1 ? 'Add this record' : 'Add these records') .
+                ' wherever you manage DNS for the domain. HTTPS is set up for you afterwards.'">
             @if ($needsAddress)
                 <form method="POST" action="{{ route('sites.cdn.enable', $site->slug) }}">
                     @csrf
@@ -249,7 +253,8 @@
                 <x-lifna::label for="new-domain">Domain</x-lifna::label>
                 <x-lifna::input id="new-domain" name="custom_domain" :value="old('custom_domain')" placeholder="www.example.com" required autocomplete="off"
                     autocapitalize="none" spellcheck="false" inputmode="url" :error="$errors->get('custom_domain')" />
-                <p class="mt-2 text-xs text-fg-muted">To use both example.com and www.example.com, add each one. The first you add is the primary, and the others
+                <p class="mt-2 text-xs text-fg-muted">To use both example.com and www.example.com, add each one. The first you add is the primary, and the
+                    others
                     redirect to it.</p>
             </form>
             <x-slot:footer>
@@ -305,7 +310,8 @@
                     <x-lifna::button variant="secondary" icon="lucide:cloud" type="submit">Turn on the CDN</x-lifna::button>
                 </form>
             </div>
-            <p class="mt-3 text-xs text-fg-muted">Turning it on changes the address your domains point at. A connected domain keeps working, and uses the CDN once
+            <p class="mt-3 text-xs text-fg-muted">Turning it on changes the address your domains point at. A connected domain keeps working, and uses the CDN
+                once
                 you update its DNS record.</p>
         @else
             <p class="flex items-center gap-1.5 text-fg-muted"><x-lifna::status-dot tone="neutral" label="Off" />The CDN is not available on this Lifna
