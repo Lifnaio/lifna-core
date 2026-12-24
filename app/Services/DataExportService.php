@@ -1090,7 +1090,7 @@ MD;
             $site = $request->site()->first();
             $filename = 'lifna-export-' . $request->id . ($request->type === 'site_db' ? ($site?->usesMariadb() ? '.sql.gz' : '.sqlite.gz') : '.tar.gz');
             $response = response()->streamDownload(function () use ($path, $disk, $key): void {
-                $input = $disk ? Storage::disk($disk)->readStream($path) : fopen($path, 'rb');
+                $input = $disk ? StoredObjectStream::open($disk, $path) : fopen($path, 'rb');
                 $output = fopen('php://output', 'wb');
                 if (! is_resource($input) || $output === false) {
                     throw new \RuntimeException('Export unavailable.');
