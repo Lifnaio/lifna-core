@@ -20,14 +20,17 @@
     <div class="grid gap-5 lg:grid-cols-[minmax(0,1fr)_20rem]">
         <div class="min-w-0 space-y-5">
             <x-card title="Size" padding="p-0">
-                <x-slot:subtitle>Prices are the server and its daily backups at cost, plus Lifna's management fee. Resizing restarts the server, so its sites
-                    are offline for a few
-                    minutes.</x-slot:subtitle>
+                <x-slot:subtitle>Prices are the server and its daily backups at
+                    cost{{ $chargesManagement ? ', plus Lifna\'s management fee' : '. Your plan covers managing it' }}. Resizing restarts the server, so its
+                    sites are offline for a few minutes.</x-slot:subtitle>
                 @if ($catalogueError)
                     <div class="p-5">
                         <x-alert tone="warning">{{ $catalogueError }}</x-alert>
                     </div>
                 @else
+                    <p class="border-b border-line px-5 pb-4 text-sm text-fg-muted" data-size-note>A server's disk can't shrink, so sizes with a smaller disk
+                        than
+                        this one's aren't listed. To use one, add a new server and move the sites to it.</p>
                     <form method="POST" action="{{ route('servers.resize', $server) }}">
                         @csrf
                         <fieldset @disabled(!$server->canResize())>
@@ -67,8 +70,7 @@
                             @error('server_type')
                                 <p class="px-5 pt-3 text-sm text-danger-fg">{{ $message }}</p>
                             @enderror
-                            <div class="flex flex-col gap-3 border-t border-line px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
-                                <p class="text-xs text-fg-muted">The disk never shrinks, so smaller sizes need a disk at least as big as this server's.</p>
+                            <div class="flex flex-col gap-3 border-t border-line px-5 py-4 sm:flex-row sm:items-center sm:justify-end">
                                 <x-button type="submit" icon="lucide:scaling" :disabled="!$server->canResize()">Resize server</x-button>
                             </div>
                         </fieldset>

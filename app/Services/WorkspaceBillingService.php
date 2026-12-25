@@ -104,6 +104,31 @@ class WorkspaceBillingService
         return true;
     }
 
+    /**
+     * Brings the saved card in line with the person's default one in Stripe. Cards are added and removed in Stripe's
+     * portal, and Lifna only hears of it if its webhook is sent customer.updated.
+     */
+    public function refreshCard(User $user): void
+    {
+        if (! $user->hasStripeId()) {
+            return;
+        }
+
+        try {
+            $customer = $this->stripe()->customers->retrieve((string) $user->stripe_id, ['expand' => ['invoice_settings.default_payment_method']]);
+        } catch (\Throwable $e) {
+            report($e);
+
+            return;
+        }
+
+        $card = $customer->invoice_settings->default_payment_method ?? null;
+        $user->forceFill([
+            'pm_type' => $card->card->brand ?? $card->type ?? null,
+            'pm_last_four' => $card->card->last4 ?? null,
+        ])->save();
+    }
+
     public function portalErrorMessage(\Throwable $e): string
     {
         if (! $e instanceof ApiErrorException) {

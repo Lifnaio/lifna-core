@@ -51,8 +51,7 @@ class SiteCardSummary
     {
         return match ($site->billing_status) {
             'active' => 'Live plan, billed per site',
-            'exempt' => 'No billing',
-            'server' => 'No per-site charge',
+            'exempt', 'server' => 'No per-site charge',
             'past_due' => 'Payment failed',
             'restricted' => 'Restricted',
             'suspended' => 'Suspended',

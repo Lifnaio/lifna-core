@@ -83,7 +83,7 @@ class WorkspaceSpendService
         $billable = in_array($site->billing_status, LivePlanSubscriptionService::BILLABLE_STATUSES, true);
 
         [$plan, $label, $tone] = match (true) {
-            $exempt => ['included', 'Free plan', 'success'],
+            $exempt => ['included', 'No site charge', 'neutral'],
             $site->isServerBilled() => ['server', 'On your server', 'neutral'],
             $billable && $site->billing_status !== 'active' => ['live', 'Payment due', 'warning'],
             $billable => ['live', 'Live, per site', 'neutral'],

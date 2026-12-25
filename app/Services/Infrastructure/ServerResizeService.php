@@ -8,6 +8,7 @@ use App\Jobs\ResizeServerJob;
 use App\Models\Server;
 use App\Models\User;
 use App\Notifications\ServerResizedNotification;
+use App\Services\Billing\FeeTerms;
 use App\Services\ServerUsageService;
 use Illuminate\Support\Facades\Log;
 
@@ -34,7 +35,7 @@ class ServerResizeService
     {
         $region = (string) $server->provider_location;
         $all = [];
-        foreach ($this->catalogue->options($server->provider)['sizes'] as $size) {
+        foreach ($this->catalogue->options($server->provider, FeeTerms::forWorkspace($server->workspace))['sizes'] as $size) {
             if (! isset($size['price_pence'][$region])) {
                 continue;
             }
@@ -110,7 +111,7 @@ class ServerResizeService
         $from = (string) $server->provider_server_type;
 
         try {
-            $price = $this->catalogue->quote($server->provider, $target, (string) $server->provider_location);
+            $price = $this->catalogue->quote($server->provider, $target, (string) $server->provider_location, FeeTerms::forWorkspace($server->workspace));
             $cost = $this->catalogue->providerCost($server->provider, $target, (string) $server->provider_location);
             $this->catalogue->driver($server->provider)->resizeServer($server, $target);
         } catch (\Throwable $e) {

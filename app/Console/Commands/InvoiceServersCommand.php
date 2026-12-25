@@ -31,17 +31,19 @@ class InvoiceServersCommand extends Command
 
         $failed = 0;
         foreach (User::whereIn('id', $invoices->customersBilledIn($month))->get() as $user) {
-            try {
-                $invoice = $invoices->build($user, $month);
-                if (! $invoice instanceof ServerInvoice) {
-                    continue;
+            foreach ($invoices->payers($user, $month) as $payer) {
+                try {
+                    $invoice = $invoices->build($user, $month, $payer);
+                    if (! $invoice instanceof ServerInvoice) {
+                        continue;
+                    }
+                    $sent = ! $this->option('draft') && $sender->send($invoice);
+                    $this->line(sprintf('%s: £%s %s', $user->email, number_format($invoice->total_pence / 100, 2), $sent ? 'sent' : 'draft'));
+                } catch (\Throwable $e) {
+                    report($e);
+                    $this->error("{$user->email}: {$e->getMessage()}");
+                    $failed++;
                 }
-                $sent = ! $this->option('draft') && $sender->send($invoice);
-                $this->line(sprintf('%s: £%s %s', $user->email, number_format($invoice->total_pence / 100, 2), $sent ? 'sent' : 'draft'));
-            } catch (\Throwable $e) {
-                report($e);
-                $this->error("{$user->email}: {$e->getMessage()}");
-                $failed++;
             }
         }
 

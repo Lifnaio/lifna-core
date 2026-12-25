@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\HasBillingDeals;
 use App\Notifications\QueuedResetPasswordNotification;
 use App\Services\Notifications\PushDeviceService;
 use Illuminate\Database\Eloquent\Collection;
@@ -18,7 +19,7 @@ use Spatie\Permission\Traits\HasRoles;
 
 class User extends Authenticatable
 {
-    use Billable, HasFactory, HasRoles, Notifiable, SoftDeletes;
+    use Billable, HasBillingDeals, HasFactory, HasRoles, Notifiable, SoftDeletes;
 
     protected $fillable = [
         'name', 'email', 'email_verified_at', 'password', 'account_type', 'company_name', 'phone', 'country',
@@ -67,7 +68,8 @@ class User extends Authenticatable
         ];
     }
 
-    public function sites()
+    /** @return \Illuminate\Database\Eloquent\Relations\HasMany<Site, $this> */
+    public function sites(): \Illuminate\Database\Eloquent\Relations\HasMany
     {
         return $this->hasMany(Site::class);
     }

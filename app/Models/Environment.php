@@ -140,6 +140,16 @@ class Environment extends Model
         return $this->deploy_mode === 'manual';
     }
 
+    /** A push waits for someone to press Deploy: by choice, or because the workspace's plan is unpaid. */
+    public function holdsAutomaticDeploys(): bool
+    {
+        if ($this->isManualDeploy()) {
+            return true;
+        }
+
+        return $this->site instanceof Site && app(\App\Services\Billing\Workspaces\WorkspaceBilling::class)->pausesAutomaticDeploys($this->site);
+    }
+
     public function usesArtifactDeploys(): bool
     {
         return $this->deploy_strategy === 'artifact';

@@ -69,6 +69,7 @@
     <x-marketing.section :n="1" id="needs" title="What Drupal CMS needs from a host"
         intro="Drupal CMS is easier to use than plain Drupal, but it still needs the same things underneath.">
         <x-marketing.table :cols="['It needs', 'What Lifna does', 'Status']" :rows="$needs" />
+        <x-marketing.cost-link />
     </x-marketing.section>
 
     <x-marketing.section :n="2" id="choose" title="Drupal CMS, Commerce Kickstart or plain Drupal?" alt

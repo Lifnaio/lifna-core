@@ -4,13 +4,9 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\Agency;
-use App\Models\BillingDeal;
 use App\Models\Environment;
 use App\Models\Site;
 use App\Models\UsageRecord;
-use App\Models\User;
-use App\Services\BillingDealResolver;
-use App\Services\BillingDealService;
 use App\Services\DeletionService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -27,7 +23,7 @@ class AdminSiteController extends Controller
         $problem = fn ($query) => $query->where('status', '!=', 'paused')
             ->where(fn ($inner) => $inner->where('status', 'failed')->orWhere('health_ok', false));
 
-        $sites = Site::with(['user', 'agency'])
+        $sites = Site::with(['user', 'team', 'agency'])
             ->when($search !== '', fn ($query) => $query->where(fn ($inner) => $inner
                 ->where('name', 'like', '%' . $search . '%')
                 ->orWhere('slug', 'like', '%' . $search . '%')
@@ -65,38 +61,6 @@ class AdminSiteController extends Controller
         ];
 
         return view('admin.sites.index', ['sites' => $sites, 'stats' => $stats, 'search' => $search, 'health' => $health]);
-    }
-
-    public function updateBillingExemption(Request $request, Site $site, BillingDealService $deals, BillingDealResolver $resolver): RedirectResponse
-    {
-        $validated = $request->validate([
-            'billing_exempt' => ['required', 'boolean'],
-        ]);
-        $admin = $request->user();
-        abort_unless($admin instanceof User, 403);
-
-        if ((bool) $validated['billing_exempt']) {
-            $deals->give($site, ['kind' => 'free', 'reason' => 'Made free from the admin Sites list'], $admin);
-        } else {
-            $own = $deals->activeDealOn($site);
-            if ($own instanceof BillingDeal) {
-                $deals->end($own, $admin);
-            }
-
-            $inherited = $resolver->effectiveFor($site->refresh());
-            if ($inherited?->isFree()) {
-                return redirect()->back(fallback: route('admin.sites'))
-                    ->with('error', "{$site->name} is free through a deal on its {$inherited->targetType()}. End or change that deal under Billing deals.");
-            }
-
-            $deals->apply([$site]);
-        }
-
-        $state = $site->refresh()->isBillingExempt() ? 'is now free' : 'is back on standard billing';
-
-        return redirect()
-            ->back(fallback: route('admin.sites'))
-            ->with('success', "{$site->name} {$state}.");
     }
 
     public function confirmDelete(Site $site): View

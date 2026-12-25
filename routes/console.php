@@ -104,6 +104,9 @@ Schedule::command('lifna:cleanup-tenants')->hourly()->withoutOverlapping(120)->w
 // Advance failed-payment grace ladder daily at 1 AM
 Schedule::command('lifna:enforce-billing-states')->dailyAt('01:00')->withoutOverlapping(720);
 
+// Compare workspace plans with Stripe, in case an event was missed, and send trial and payment reminders
+Schedule::command('lifna:workspace-billing')->dailyAt('08:15')->withoutOverlapping(720)->onOneServer();
+
 // Expire release artifacts beyond the rollback policy; live and in-flight releases are kept
 Schedule::command('lifna:prune-releases')->dailyAt('04:30')->withoutOverlapping(720)->onOneServer();
 

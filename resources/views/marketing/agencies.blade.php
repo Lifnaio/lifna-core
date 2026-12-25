@@ -1,11 +1,9 @@
 @php
-    $offer = app(\App\Services\MarketingOffer::class);
-
     $roles = [
         ['cells' => ['Owner', 'Everything, including other owners and deleting the team', 'Directors']],
         ['cells' => ['Admin', 'Members, invitations and every site, including deleting one', 'Operations leads']],
         ['cells' => ['Developer', 'Create sites, deploy, and change settings and variables', 'Developers and trusted freelancers']],
-        ['cells' => ['Viewer', 'Read only', 'Account managers, and clients in a team of their own']],
+        ['cells' => ['Viewer', 'Read only', 'Account managers and project leads']],
     ];
 
     $arrange = [
@@ -16,10 +14,10 @@
 
     $faq = [
         [
-            'Who pays the cloud provider?',
-            'Whoever holds the account. You or the client can create the server and connect it to Lifna, and the provider bills that account. If Lifna creates the server, you pay for it through Lifna.',
+            'Who pays for the servers?',
+            'You pay Lifna for each server, on an invoice of its own that lists every server and its price. That makes a client’s share easy to pass on.',
         ],
-        ['Can clients sign in?', 'Yes. Invite them as viewers. A viewer sees every site in the team, so put that client’s sites in a team of their own first.'],
+        ['Do we pay for each site or person?', 'No. A plan is priced by how many servers it manages. Websites, environments and people are not charged for.'],
         [
             'What happens when a client leaves?',
             'Export the site’s code, database and files and hand them over. It is an ordinary Composer-based Drupal project, so any Drupal developer can pick it up.',
@@ -28,7 +26,7 @@
     ];
 @endphp
 <x-marketing.page current="marketing.agencies" crumb="Drupal hosting for agencies" checked="2026-12-21"
-    title="Drupal Hosting for Agencies With Many Client Sites | Lifna Cloud"
+    title="Drupal Hosting for Agencies With Many Sites | Lifna Cloud"
     description="Run client Drupal sites from one workspace. Decide how to split servers between clients, who can deploy, how to review updates, and how to hand a site back.">
     <x-marketing.hero eyebrow="Drupal hosting for agencies" title="Every client’s Drupal site, run the same way."
         lead="The tenth client site should not have its own hosting login, deploy script and update routine. Bring them into one workspace, and give each person only the access they need.">
@@ -42,6 +40,7 @@
     <x-marketing.section :n="1" id="servers" title="How to divide your servers"
         intro="A server can run many sites, so the first decision is which clients share one.">
         <x-marketing.compare-table :cols="['Arrangement', 'What you gain', 'What to watch']" :rows="$arrange" />
+        <x-marketing.cost-link />
         <x-marketing.prose class="mt-8" :paragraphs="[
             'Whichever you choose, every site keeps its own containers, database and private network. Client sites on one server can’t reach each other’s data.',
         ]" />
@@ -67,12 +66,6 @@
                 'title' => 'Local copies in one command',
                 'text' => 'ddev pull lifna fetches a site’s database and files into a developer’s project.',
                 'status' => 'available',
-            ],
-            ['title' => 'Set each client’s price', 'text' => 'Record what a client pays for a site and see your margin.', 'status' => 'available'],
-            [
-                'title' => 'Client-owned infrastructure',
-                'text' => 'Connect a server from the client’s own provider account, so they keep it if you part ways.',
-                'status' => $offer->status('own_server'),
             ],
             ['title' => 'White-label dashboard', 'text' => 'Your brand in place of ours.', 'status' => 'not-offered'],
         ]" />

@@ -1,15 +1,11 @@
 @php
-    $offer = app(\App\Services\MarketingOffer::class);
     $previewEnvs = config('lifna.max_preview_environments');
 
     $steps = [
         ['Create an account', 'Sign up, or accept an invitation to a team that already uses Lifna. You set up two-factor sign-in with an authenticator app.'],
         ['Choose what to build', 'Start with Drupal CMS, Commerce Kickstart or plain Drupal, or import a Composer-based Drupal project from GitHub.'],
-        [
-            'Choose the server',
-            'Pick a provider, region and size for Lifna to create, or connect a fresh Ubuntu server of your own. One server can run several sites.',
-        ],
-        ['Check the cost', 'If Lifna is creating the server, you see its monthly cost before you order. We confirm the order, then create it.'],
+        ['Choose the server', 'Say what you will run and Lifna suggests a size. Pick a region at Hetzner. One server can run several sites.'],
+        ['Check the cost', 'You see the server’s monthly cost before you order it, with daily backups and tax included.'],
         ['Create the site', 'Lifna builds the environment and shows each step as it runs. If a step fails, you see which one and its log.'],
         ['Open Drupal', 'A new site opens in the Drupal installer. An imported site deploys your code, ready for its database and files.'],
     ];
@@ -38,11 +34,11 @@
     $faq = [
         [
             'Do I need to know how to run a server?',
-            'No. You choose a provider, a region and a size. Lifna installs what Drupal needs, and you never have to log in to the server to deploy a site.',
+            'No. You choose a region and a size. Lifna installs what Drupal needs, and you never have to log in to the server to deploy a site.',
         ],
         [
-            'What stays on my server if I stop using Lifna?',
-            'Your sites. Disconnecting the agent leaves the site containers running, but nothing manages them after that. Export the code, database and files first, and plan who will look after them.',
+            'What happens to my sites if I stop using Lifna?',
+            'Export the code, database and files first. It is ordinary Drupal, so it runs anywhere Drupal does. Deleting a server deletes what is on it, so do that last.',
         ],
         [
             'Can Lifna open a shell on my server?',
@@ -50,14 +46,14 @@
         ],
         [
             'Do you guarantee uptime?',
-            'No. A site runs on one server, and that server depends on its provider. If you need several servers behind a load balancer, Lifna is not the right fit today.',
+            'No. A site runs on one server, and that server depends on Hetzner. If you need several servers behind a load balancer, Lifna is not the right fit today.',
         ],
     ];
 @endphp
 <x-marketing.page current="marketing.how-it-works" crumb="How it works" checked="2026-12-21" title="How Lifna Works: Your Server, Our Drupal Tooling | Lifna Cloud"
-    description="How Lifna Cloud runs Drupal on a cloud server: the steps from sign-up to a working site, and which jobs belong to Lifna, your provider and you.">
+    description="How Lifna Cloud runs Drupal on a cloud server: the steps from sign-up to a working site, and which jobs belong to Lifna, Hetzner and you.">
     <x-marketing.hero eyebrow="How it works" title="You choose the server. Lifna looks after Drupal on it."
-        lead="Lifna is the layer between your Git repository and a cloud server. It builds the site, deploys changes, takes backups and prepares security updates, so you can own the infrastructure without becoming its administrator.">
+        lead="Lifna is the layer between your Git repository and a cloud server. It builds the site, deploys changes, takes backups and prepares security updates, so you get a server of your own without becoming its administrator.">
         <x-slot:actions>
             <x-lifna::button size="lg" :href="route('register')">Create an account</x-lifna::button>
             <x-lifna::button size="lg" variant="secondary" :href="route('docs.setting-up-a-site')">Read the setup guide</x-lifna::button>
@@ -81,34 +77,15 @@
     </x-marketing.section>
 
     <x-marketing.section :n="2" id="responsibilities" title="Who looks after what" alt
-        intro="Three parties are involved: Lifna, the cloud provider and you. This is where each one’s work starts and stops.">
-        <x-marketing.compare-table :cols="['Area', 'Lifna', 'Cloud provider', 'You']" :rows="$who" />
+        intro="Three parties are involved: Lifna, Hetzner and you. This is where each one’s work starts and stops.">
+        <x-marketing.compare-table :cols="['Area', 'Lifna', 'Hetzner', 'You']" :rows="$who" />
     </x-marketing.section>
 
     <x-marketing.section :n="3" id="owning-the-server" title="Whose account is the server in?">
         <x-marketing.prose :paragraphs="[
-            'You can create the server yourself, at any provider, and connect it with one command. The account is yours, and the provider bills you.',
-            'Or Lifna can create it at Hetzner Cloud or DigitalOcean. That server is in Lifna’s provider account, for your sites only, and you pay for it through Lifna with a management fee. Having Lifna create servers in your own account is in development.',
-        ]" :link="['Compare the provider options', route('marketing.providers')]" />
-        <x-marketing.features :columns="3" :items="[
-            [
-                'logos' => ['hetzner', 'digitalocean'],
-                'title' => 'Server created by Lifna',
-                'text' => 'At Hetzner Cloud or DigitalOcean, for your sites only.',
-                'status' => $offer->status('lifna_created_server'),
-            ],
-            [
-                'logos' => ['hetzner', 'digitalocean'],
-                'title' => 'Your own provider account',
-                'text' => 'Lifna creates servers in your account, and the provider bills you.',
-                'status' => $offer->status('own_provider_account'),
-            ],
-            [
-                'title' => 'Server created by you',
-                'text' => 'Run one command on a fresh Ubuntu server and it joins your workspace.',
-                'status' => $offer->status('own_server'),
-            ],
-        ]" />
+            'Lifna’s. Lifna creates the server in its own Hetzner account, for your sites only, and you pay for it through Lifna at the price you saw before ordering. There is no Hetzner account for you to open or look after.',
+            'Your code, database and files are yours, and you can export them at any time.',
+        ]" :link="['Regions and sizes at Hetzner', route('marketing.providers')]" />
     </x-marketing.section>
 
     <x-marketing.section :n="4" id="everyday" title="What a normal week looks like" alt>

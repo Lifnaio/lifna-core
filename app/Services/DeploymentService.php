@@ -155,7 +155,7 @@ class DeploymentService
         // We record a 'queued' Deployment so the env page surfaces "N changes ready"
         // and the user clicks Deploy to actually run it. User-initiated deploys
         // (trigger='manual') always run regardless of mode.
-        if ($trigger === 'auto' && $env->isManualDeploy()) {
+        if ($trigger === 'auto' && $env->holdsAutomaticDeploys()) {
             return $site->deployments()->create([
                 'environment_id' => $env->id,
                 'triggered_by' => $triggeredBy?->id,

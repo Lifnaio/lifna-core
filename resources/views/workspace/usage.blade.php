@@ -28,9 +28,18 @@
     $storage = $summary['storage_mb'] >= 1024 ? number_format($summary['storage_mb'] / 1024, 1) . ' GB' : number_format($summary['storage_mb'], 0) . ' MB';
 @endphp
 <x-app-layout title="Usage and billing">
-    @include('workspace._billing_header', ['current' => 'usage'])
+    @if ($workspacePlan)
+        @include('workspace._plan_tabs', ['current' => 'usage', 'workspaceName' => $workspaceName])
+    @else
+        @include('workspace._billing_header', ['current' => 'usage'])
+    @endif
 
     <div class="mt-6 space-y-6">
+        @if ($needsPlan)
+            <x-lifna::alert tone="info" title="Choose a plan" data-choose-plan>Your sites keep running as they are. You need a plan to add another server.
+                <x-slot:actions><x-lifna::button size="sm" :href="route('workspace.subscription')">See the plans</x-lifna::button></x-slot:actions>
+            </x-lifna::alert>
+        @endif
         <x-lifna::stats data-spend-stats :items="[
             [
                 'label' => 'Estimated this month',
