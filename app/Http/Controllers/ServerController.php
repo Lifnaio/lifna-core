@@ -202,6 +202,7 @@ class ServerController extends Controller
         return view('servers.show', [
             'canManage' => $server->isOwnedBy($this->user($request)),
             'server' => $server,
+            'updatePreviews' => Environment::query()->where('server_id', $server->id)->where('type', 'update')->count(),
             'sites' => $environments->groupBy('site_id')->sortBy(function ($group, int|string $siteId) use ($siteNames): string {
                 $name = $siteNames->get($siteId);
 

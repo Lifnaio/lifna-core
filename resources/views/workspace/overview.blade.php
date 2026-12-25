@@ -62,6 +62,10 @@
             null,
         ];
     }
+    $uninvoiced = count(array_filter($servers, fn($row) => $row['through_lifna'] && !$row['invoiced']));
+    if ($uninvoiced > 0) {
+        $lifnaRows[] = ['Servers not invoiced', $uninvoiced . ' ' . str('server')->plural($uninvoiced) . ' with no price recorded', 'Nothing', null];
+    }
     $own = array_values(array_filter($servers, fn($row) => !$row['through_lifna']));
     $ownRows = array_map(
         fn($row) => [

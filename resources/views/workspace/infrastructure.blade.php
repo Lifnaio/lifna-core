@@ -1,6 +1,7 @@
 @php
     use App\Services\Billing\Money;
     $hasOwnServers = collect($servers)->contains(fn($row) => !$row['through_lifna']);
+    $hasUninvoiced = collect($servers)->contains(fn($row) => $row['through_lifna'] && !$row['invoiced']);
 @endphp
 <x-app-layout title="Infrastructure">
     @include('workspace._plan_tabs', ['current' => 'infrastructure', 'workspaceName' => $workspace->name()])
@@ -43,11 +44,17 @@
                                     {{ $server->provider === 'manual' ? 'You' : $server->providerLabel() }}
                                 </span>
                             </td>
-                            <td data-label="Billed by" class="px-4 py-3">{{ $row['through_lifna'] ? 'Lifna' : 'Your provider' }}</td>
-                            <td data-label="Sites" class="px-4 py-3 font-mono text-xs">{{ $row['sites'] }}</td>
+                            <td data-label="Billed by" class="px-4 py-3">
+                                {{ $row['invoiced'] ? 'Lifna' : ($row['through_lifna'] ? 'Not invoiced' : 'Your provider') }}</td>
+                            <td data-label="Sites" class="px-4 py-3 font-mono text-xs">{{ $row['sites'] }}
+                                @if ($row['updates'] > 0)
+                                    <span
+                                        class="mt-0.5 block font-sans text-fg-muted">{{ $row['updates'] . ' security update ' . str('preview')->plural($row['updates']) }}</span>
+                                @endif
+                            </td>
                             <td data-label="A month" class="px-4 py-3 sm:text-right">
                                 @if ($row['through_lifna'])
-                                    <span class="font-mono text-xs">{{ $row['pence'] === null ? 'Not known' : Money::full($row['pence']) }}</span>
+                                    <span class="font-mono text-xs">{{ $row['invoiced'] ? Money::full($row['pence']) : 'Nothing' }}</span>
                                 @elseif ($canManage)
                                     <form method="POST" action="{{ route('servers.own-cost', $server) }}" class="flex items-center gap-2 sm:justify-end">
                                         <label for="own-cost-{{ $server->id }}" class="text-xs text-fg-muted">£<span class="sr-only"> a month for
@@ -71,6 +78,10 @@
             @error('own_cost')
                 <p class="text-sm text-danger-fg">{{ $message }}</p>
             @enderror
+            @if ($hasUninvoiced)
+                <p class="text-sm text-fg-muted">A server marked “Not invoiced” has no price recorded, so Lifna doesn’t charge you for it. Resizing it
+                    records the new size’s price, and it is invoiced from then on.</p>
+            @endif
             <p class="text-sm text-fg-muted">Servers billed through Lifna are charged at the provider’s
                 price{{ config('lifna.plans.management_fee') ? ' plus a management fee' : ', with no fee added' }}.
                 Prices in another currency are converted on the day of the invoice, so this is an

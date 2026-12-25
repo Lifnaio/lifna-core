@@ -32,11 +32,12 @@
                         <div>
                             <p class="font-mono text-sm font-medium text-fg">{{ $row['server']->name }}</p>
                             <p class="text-sm text-fg-muted">
-                                {{ $row['through_lifna'] ? $row['server']->providerLabel() . ' · billed through Lifna' : 'Your own server' }}</p>
+                                {{ $row['through_lifna'] ? $row['server']->providerLabel() . ($row['invoiced'] ? ' · billed through Lifna' : ' · not invoiced') : 'Your own server' }}
+                            </p>
                         </div>
                         <div class="flex items-center gap-4">
                             <span
-                                class="text-sm text-fg-muted">{{ $row['sites'] . ' ' . str('site')->plural($row['sites']) . ', ' . $row['environments'] . ' ' . str('environment')->plural($row['environments']) }}</span>
+                                class="text-sm text-fg-muted">{{ $row['sites'] . ' ' . str('site')->plural($row['sites']) . ', ' . $row['environments'] . ' ' . str('environment')->plural($row['environments']) . ($row['updates'] > 0 ? ', ' . $row['updates'] . ' security update ' . str('preview')->plural($row['updates']) : '') }}</span>
                             <x-lifna::button size="sm" variant="secondary" :href="route('servers.show', $row['server'])">Open<span class="sr-only">
                                     {{ $row['server']->name }}</span></x-lifna::button>
                         </div>

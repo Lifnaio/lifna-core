@@ -213,6 +213,11 @@
 
         <section aria-labelledby="server-sites-heading" data-server-sites>
             <h2 id="server-sites-heading" class="mb-3 text-sm font-semibold text-fg">What runs here</h2>
+            @if ($updatePreviews > 0)
+                <p class="mb-3 text-sm text-fg-muted">
+                    {{ $updatePreviews . ' security update ' . str('preview')->plural($updatePreviews) . ($updatePreviews === 1 ? ' runs' : ' run') }}
+                    here, for trying updates before they go live.</p>
+            @endif
             @if ($sites->isEmpty())
                 <x-lifna::empty-state icon="lucide:globe" title="No sites here yet" :description="$server->takesLiveSites()
                     ? 'Choose this server when you create a site to run it here.'

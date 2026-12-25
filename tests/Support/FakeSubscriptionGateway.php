@@ -42,6 +42,9 @@ class FakeSubscriptionGateway implements SubscriptionGateway
 
     public function checkoutUrl(Workspace $workspace, Plan $plan, User $by, int $trialDays, string $successUrl, string $cancelUrl, int $launchMonths = 0): string
     {
+        if ($this->failure instanceof \Throwable) {
+            throw $this->failure;
+        }
         $this->calls[] = "checkout:{$plan->key}:{$trialDays}" . ($launchMonths > 0 ? ":launch{$launchMonths}" : '');
 
         return 'https://checkout.stripe.com/test';
