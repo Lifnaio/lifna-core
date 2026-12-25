@@ -19,7 +19,11 @@ class ControlPlaneBackupService
      */
     public function takesOwnBackups(): bool
     {
-        return LocalDocker::enabled() || $this->dumpToolInstalled();
+        if (LocalDocker::enabled()) {
+            return true;
+        }
+
+        return $this->dumpToolInstalled();
     }
 
     public function createBackup(): PlatformBackup
