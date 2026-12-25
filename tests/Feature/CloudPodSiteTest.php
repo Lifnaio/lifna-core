@@ -57,7 +57,7 @@ test('on a Core without Docker a new site needs a server of its owner\'s; Lifna\
     Server::factory()->create(['pool' => 'shared', 'status' => 'active', 'capabilities' => ['environment.ensure@1', 'database.ensure@1']]);
 
     $this->actingAs($user)->post(route('sites.store'), ['starter' => 'drupal/cms', 'name' => 'Acme', 'slug' => 'acme'])
-        ->assertSessionHasErrors(['hosting' => 'New sites run on a server of your own. Pick one of your servers, or add one first.']);
+        ->assertSessionHasErrors(['server_id' => 'Pick one of your servers for this site, or order one first.']);
 
     $pending = Server::factory()->create(['pool' => 'shared', 'status' => 'pending', 'user_id' => $user->id, 'capabilities' => ['environment.ensure@1']]);
     $this->actingAs($user)->post(route('sites.store'), ['starter' => 'drupal/cms', 'name' => 'Acme', 'slug' => 'acme', 'hosting' => 'dedicated', 'server_id' => $pending->id])

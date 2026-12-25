@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\User;
+use App\Services\Billing\PlanCatalogue;
 use App\Services\GitHubService;
 use App\Services\InteractiveLogin;
 use Illuminate\Http\Request;
@@ -92,7 +93,7 @@ class GitHubController extends Controller
         $this->connectUser($user, $githubUser, $tokens);
 
         return $login->start($request, $user, options: [
-            'redirect_route' => $returnTo,
+            'redirect_route' => $user->wasRecentlyCreated && app(PlanCatalogue::class)->billingEnabled() ? 'workspace.setup' : $returnTo,
             'success' => $user->wasRecentlyCreated ? 'Lifna account created with GitHub.' : 'Signed in with GitHub.',
         ]);
     }

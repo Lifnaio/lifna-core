@@ -51,6 +51,7 @@ class PodSiteProvisioningService extends SiteProvisioningService
         private readonly GitHubService $github,
         private readonly PodDns $dns,
         private readonly RunnerImageResolver $images,
+        private readonly EnvironmentMemoryService $memory,
     ) {}
 
     public function provisionSite(Site $site): bool
@@ -108,10 +109,18 @@ class PodSiteProvisioningService extends SiteProvisioningService
 
         // The Pod requests the certificate as soon as the environment starts, so the name must resolve to it first.
         $this->dns->point((string) parse_url($spec['url'], PHP_URL_HOST), $server);
-        $run = $this->runner->run($server, 'environment.ensure', $this->runtimeParams($site, $env, $spec + ['wait_seconds' => self::ENSURE_WAIT_SECONDS, 'git' => $git]), $env, self::ENSURE_WAIT_SECONDS + 300);
+        // Sites with a raised cap give memory back before another environment joins them.
+        rescue(fn () => $this->memory->sync($server));
+        $cap = $this->memory->raisedCapFor($env, $server);
+        $params = $this->runtimeParams($site, $env, $spec + ['wait_seconds' => self::ENSURE_WAIT_SECONDS, 'git' => $git]);
+        if ($cap !== null) {
+            $params['limits'] = ['memory' => "{$cap}m"];
+        }
+        $run = $this->runner->run($server, 'environment.ensure', $params, $env, self::ENSURE_WAIT_SECONDS + 300);
         if (! $run['success']) {
             return $this->failEnvironment($env, (string) $run['error'], $run);
         }
+        $env->update(['memory_cap_mb' => $cap]);
 
         $docroot = $run['result']['docroot'] ?? null;
         $env->update([
@@ -196,7 +205,8 @@ class PodSiteProvisioningService extends SiteProvisioningService
             'site' => $this->siteOf($env)->slug,
             'containers' => [$spec['container'], $this->meilisearchContainerNameFor($env), $this->rabbitmqContainerNameFor($env)],
             'volumes' => [$spec['volume'], $this->meilisearchVolumeNameFor($env), $this->rabbitmqVolumeNameFor($env), $this->mirror->volumeFor($spec['volume'])],
-        ], $env, 300);
+            // No environment on the job: after a move it is hosted elsewhere, and a Pod refuses jobs for environments it doesn't host.
+        ], null, 300);
         if (! $run['success']) {
             Log::error('[POD] Removing environment copy failed', ['environment' => $env->id, 'server' => $server->slug, 'error' => $run['error']]);
         }
@@ -594,28 +604,7 @@ class PodSiteProvisioningService extends SiteProvisioningService
             if ($snapshot->status !== 'complete') {
                 return ['success' => false, 'output' => 'The backup this export is cut from failed: ' . trim((string) $snapshot->notes), 'exit_code' => 1];
             }
-            $archive = $backups->materializeForRestore($snapshot, $kind);
-            try {
-                $input = fopen($archive['path'], 'rb');
-                if ($input === false) {
-                    return ['success' => false, 'output' => 'Could not read the backup this export is cut from.', 'exit_code' => 1];
-                }
-                try {
-                    while (! feof($input)) {
-                        $chunk = fread($input, 1024 * 1024);
-                        if ($chunk === false) {
-                            return ['success' => false, 'output' => 'Could not read the backup this export is cut from.', 'exit_code' => 1];
-                        }
-                        if ($chunk !== '') {
-                            $consumer($chunk);
-                        }
-                    }
-                } finally {
-                    fclose($input);
-                }
-            } finally {
-                $backups->releaseMaterializedArchive($archive);
-            }
+            $backups->streamArchive($snapshot, $kind, $consumer);
         } finally {
             $backups->discardBackup($snapshot);
         }

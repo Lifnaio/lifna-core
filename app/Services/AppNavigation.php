@@ -2,12 +2,14 @@
 
 namespace App\Services;
 
+use App\Enums\WorkspaceBillingState;
 use App\Models\Server;
 use App\Models\Site;
 use App\Models\SupportTicket;
 use App\Models\Team;
 use App\Models\TeamMembership;
 use App\Models\User;
+use App\Services\Billing\Workspaces\WorkspaceBilling;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Route;
 
@@ -24,6 +26,7 @@ class AppNavigation
         private readonly CurrentTeam $currentTeam,
         private readonly RadarService $radar,
         private readonly Request $request,
+        private readonly WorkspaceBilling $billing,
     ) {}
 
     /** @return list<array<string, mixed>> */
@@ -34,11 +37,11 @@ class AppNavigation
         ];
 
         // Servers are only relevant to a workspace with dedicated hosting; shared customers can still order one from New site.
-        if (config('lifna.pod.enabled') && ($this->request->routeIs('servers.*') || $this->hasDedicatedHosting($user))) {
+        if (config('lifna.pod.enabled') && ($this->request->routeIs('servers.*') || $this->hasDedicatedHosting($user) || $this->billing->state($this->currentTeam->workspace($user)) !== WorkspaceBillingState::NotApplied)) {
             $items[] = $this->item('servers', 'Servers', 'lucide:server', route('servers.index'), ['servers.*']);
         }
 
-        $items[] = $this->item('usage', 'Usage and billing', 'lucide:chart-column', route('workspace.usage'), ['workspace.usage', 'workspace.billing']);
+        $items[] = $this->item('usage', 'Usage and billing', 'lucide:chart-column', route($this->billing->state($this->currentTeam->workspace($user)) === WorkspaceBillingState::NotApplied ? 'workspace.usage' : 'workspace.overview'), ['workspace.usage', 'workspace.billing', 'workspace.overview', 'workspace.infrastructure', 'workspace.subscription*']);
         $items[] = $this->item('members', 'Members', 'lucide:users', route('workspace.members'), ['workspace.members', 'teams.show', 'teams.create']);
 
         $team = $this->currentTeam->for($user);
@@ -46,7 +49,7 @@ class AppNavigation
             $items[] = $this->item('team-settings', 'Team settings', 'lucide:settings', route('teams.settings', $team), ['teams.settings']);
         }
 
-        if ($user->isAgency()) {
+        if (config('lifna.features.client_access') && $user->isAgency()) {
             $items[] = $this->item('clients', 'Clients', 'lucide:building-2', route('agency.dashboard'), ['agency.dashboard']);
             $items[] = $this->item('agency-tasks', 'Tasks', 'lucide:list-checks', route('agency.tasks.index'), ['agency.tasks.*']);
         }
@@ -246,11 +249,12 @@ class AppNavigation
 
         return [
             $this->item('admin', 'Overview', 'lucide:layout-dashboard', route('admin.dashboard'), ['admin.dashboard']),
-            $this->item('admin-users', 'Accounts', 'lucide:users', route('admin.users'), ['admin.users*', 'admin.agencies', 'admin.interest*']),
+            $this->item('admin-users', 'Accounts', 'lucide:users', route('admin.users'), ['admin.users*', 'admin.teams', 'admin.agencies', 'admin.interest*']),
             $this->item('admin-sites', 'Sites', 'lucide:globe', route('admin.sites'), ['admin.sites*']),
             $this->item('admin-servers', 'Servers', 'lucide:server', route('admin.servers'), ['admin.servers*'], $serverOrders, $serverOrders . ' server ' . str('order')->plural($serverOrders) . ' to approve'),
+            $this->item('admin-queue', 'Queue', 'lucide:list-ordered', route('admin.queue'), ['admin.queue']),
             $this->item('admin-support', 'Support', 'lucide:life-buoy', route('admin.support.index'), ['admin.support.*'], $waiting, $waiting . ' ' . str('conversation')->plural($waiting) . ' waiting for Lifna'),
-            $this->item('admin-billing', 'Billing', 'lucide:banknote', route('admin.revenue'), ['admin.revenue*', 'admin.billing-deals*', 'admin.discount-applications*']),
+            $this->item('admin-billing', 'Billing', 'lucide:banknote', route('admin.workspaces'), ['admin.workspaces*', 'admin.older-plans*', 'admin.revenue*', 'admin.billing-deals*', 'admin.discount-applications*']),
         ];
     }
 

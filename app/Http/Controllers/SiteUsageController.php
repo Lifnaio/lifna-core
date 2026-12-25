@@ -10,6 +10,7 @@ use App\Models\User;
 use App\Services\BillingService;
 use App\Services\SiteAddonService;
 use App\Services\SiteUsageReport;
+use App\Services\UsageService;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
 
@@ -19,6 +20,7 @@ class SiteUsageController extends Controller
         private readonly SiteUsageReport $report,
         private readonly SiteAddonService $addons,
         private readonly BillingService $billing,
+        private readonly UsageService $usage,
     ) {}
 
     public function show(Request $request, string $slug): View
@@ -26,6 +28,7 @@ class SiteUsageController extends Controller
         $site = Site::where('slug', $slug)->firstOrFail();
         $this->authorize('view', $site);
 
+        $this->usage->refreshIfStale($site);
         $report = $this->report->build($site, SiteUsageReport::range($request->input('days')));
         $user = $request->user();
         $server = $report['server'];

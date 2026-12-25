@@ -6,8 +6,9 @@
         'meilisearch_enabled' => (bool) $site->meilisearch_enabled,
         'rabbitmq_enabled' => (bool) $site->rabbitmq_enabled,
     ];
-    $meilisearchPrice = '£' . number_format(config('lifna.meilisearch.price_pence') / 100, 2) . '/mo';
-    $rabbitmqPrice = '£' . number_format(config('lifna.rabbitmq.price_pence') / 100, 2) . '/mo';
+    $priced = $site->usesPerSitePlan();
+    $meilisearchPrice = !$priced ? 'uses your server’s memory' : '£' . number_format(config('lifna.meilisearch.price_pence') / 100, 2) . '/mo';
+    $rabbitmqPrice = !$priced ? 'uses your server’s memory' : '£' . number_format(config('lifna.rabbitmq.price_pence') / 100, 2) . '/mo';
     $services = [
         [
             'key' => 'redis_enabled',

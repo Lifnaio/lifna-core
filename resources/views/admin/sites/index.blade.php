@@ -46,7 +46,6 @@
                     <th scope="col" class="px-4 py-2.5 font-medium">Health</th>
                     <th scope="col" class="px-4 py-2.5 font-medium">Storage</th>
                     <th scope="col" class="px-4 py-2.5 font-medium">Traffic</th>
-                    <th scope="col" class="px-4 py-2.5 font-medium">Billing</th>
                     <th scope="col" class="px-4 py-2.5"><span class="sr-only">Actions</span></th>
                 </tr>
             </thead>
@@ -56,7 +55,11 @@
                         $usage = $site->currentUsage;
                         $storageBytes = (int) (($usage?->db_size_bytes ?? 0) + ($usage?->files_size_bytes ?? 0));
                         $latestHealthCheck = $site->environments->pluck('last_health_check_at')->filter()->sortDesc()->first();
-                        $problemEnv = $site->environments->first(fn($env) => $env->status === 'failed' || $env->health_ok === false);
+                        $problemEnv = $site->environments->first(
+                            fn($env) => $env->status !== 'paused' && ($env->status === 'failed' || $env->health_ok === false),
+                        );
+                        $healthLabel = $site->healthy_environments_count . '/' . $site->running_environments_count . ' healthy';
+                        $trafficLabel = number_format((int) $usage?->visits) . ($site->hasBunnyCdn() ? ' CDN requests' : ' page views');
                         $goneLive = $site->environments->contains(fn($env) => $env->type === 'production' && $env->hasGoneLive());
                         $siteTone = match ($site->status) {
                             'active' => 'success',
@@ -66,14 +69,7 @@
                             default => 'neutral',
                         };
                         $healthTone = $site->unhealthy_environments_count > 0 ? 'danger' : ($site->healthy_environments_count > 0 ? 'success' : 'neutral');
-                        $billingTone = match ($site->billing_status) {
-                            'active' => 'success',
-                            'exempt' => 'success',
-                            'server' => 'neutral',
-                            'past_due', 'grace_period' => 'warning',
-                            'restricted', 'suspended', 'cancelled' => 'danger',
-                            default => 'neutral',
-                        };
+                        $paymentProblem = in_array($site->billing_status, ['past_due', 'restricted', 'suspended', 'cancelled'], true);
                     @endphp
                     <tr class="relative align-top" data-admin-site="{{ $site->slug }}">
                         <td data-primary class="px-4 py-3 max-sm:!pr-14">
@@ -84,8 +80,12 @@
                                 @if ($site->status !== 'active')
                                     <x-badge :tone="$siteTone">{{ ucfirst(str_replace('_', ' ', $site->status)) }}</x-badge>
                                 @endif
+                                @if ($paymentProblem)
+                                    <x-badge
+                                        tone="danger">{{ $site->billing_status === 'past_due' ? 'Payment failed' : 'Billing ' . $site->billing_status }}</x-badge>
+                                @endif
                                 <span class="text-xs text-fg-muted">{{ $site->environments_count }} {{ Str::plural('environment', $site->environments_count) }}
-                                    · PHP {{ $site->php_version }}</span>
+                                    · PHP {{ $site->php_version }} · Created {{ $site->created_at->format('j M Y') }}</span>
                             </span>
                         </td>
                         <td data-label="Owner" class="px-4 py-3">
@@ -99,8 +99,10 @@
                         </td>
                         <td data-label="Health" class="px-4 py-3">
                             <div class="min-w-0">
-                                @if ($goneLive)
-                                    <x-badge :tone="$healthTone">{{ $site->healthy_environments_count }}/{{ $site->environments_count }} healthy</x-badge>
+                                @if ($goneLive && $site->running_environments_count === 0)
+                                    <x-badge>Paused</x-badge>
+                                @elseif ($goneLive)
+                                    <x-badge :tone="$healthTone">{{ $healthLabel }}</x-badge>
                                 @else
                                     <x-badge>Not live yet</x-badge>
                                 @endif
@@ -136,44 +138,30 @@
                                 @if ($goneLive && $usage)
                                     <span
                                         class="text-xs">{{ $usage->unique_visitors === null ? 'Visitors not counted' : number_format($usage->unique_visitors) . ' visitors' }}</span>
-                                    <span class="block text-xs text-fg-muted">{{ number_format($usage->visits) }} page views ·
+                                    <span class="block text-xs text-fg-muted">{{ $trafficLabel }} ·
                                         {{ $formatBytes($usage->bandwidth_bytes) }}</span>
                                 @else
                                     <span class="text-xs">Not counted</span>
                                     <span
                                         class="block text-xs text-fg-muted">{{ $goneLive ? 'Awaiting usage collection' : 'Starts when Production is live' }}</span>
                                 @endif
-                                <span class="block text-xs text-fg-muted">Updated {{ $site->updated_at->diffForHumans() }}</span>
-                            </div>
-
-                        </td>
-                        <td data-label="Billing" class="px-4 py-3">
-                            <div class="min-w-0">
-                                <x-badge
-                                    :tone="$billingTone">{{ $site->isBillingExempt() ? 'No billing' : ($site->isServerBilled() ? 'Server plan' : ucfirst(str_replace('_', ' ', $site->billing_status))) }}</x-badge>
-                                <span class="block text-xs text-fg-muted">Created {{ $site->created_at->format('j M Y') }}</span>
+                                @if ($usage?->recorded_at)
+                                    <span class="block text-xs text-fg-muted">Measured {{ $usage->recorded_at->diffForHumans() }}</span>
+                                @endif
                             </div>
 
                         </td>
                         <td data-actions class="px-4 py-3 sm:text-right max-sm:absolute max-sm:right-2 max-sm:top-2 max-sm:!w-auto">
                             <x-lifna::dropdown :id="'site-menu-' . $site->id" icon="lucide:ellipsis" :ariaLabel="'Actions for ' . $site->name" align="right" size="sm" variant="ghost">
                                 <x-lifna::dropdown-item :href="route('sites.show', $site->slug)" icon="lucide:eye">Open site</x-lifna::dropdown-item>
-                                <x-lifna::dropdown-item :icon="$site->isBillingExempt() ? 'lucide:credit-card' : 'lucide:badge-pound-sterling'"
-                                    data-submit-form="site-billing-{{ $site->id }}">{{ $site->isBillingExempt() ? 'Charge normally' : 'Make free' }}</x-lifna::dropdown-item>
                                 <x-lifna::dropdown-separator />
                                 <x-lifna::dropdown-item :href="route('admin.sites.confirm-delete', $site)" icon="lucide:trash-2" :danger="true">Delete site…</x-lifna::dropdown-item>
                             </x-lifna::dropdown>
-                            <form id="site-billing-{{ $site->id }}" method="POST" action="{{ route('admin.sites.billing-exemption', $site) }}"
-                                class="hidden">
-                                @csrf
-                                @method('PATCH')
-                                <input type="hidden" name="billing_exempt" value="{{ $site->isBillingExempt() ? '0' : '1' }}">
-                            </form>
                         </td>
                     </tr>
                 @empty
                     <tr>
-                        <td colspan="7" class="px-4 py-8 text-center text-fg-muted">No sites match.</td>
+                        <td colspan="6" class="px-4 py-8 text-center text-fg-muted">No sites match.</td>
                     </tr>
                 @endforelse
             </tbody>

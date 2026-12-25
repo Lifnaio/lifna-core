@@ -36,9 +36,31 @@ class PodJobRunner
     /** @return array{success: bool, result: array<string, mixed>, error: string|null, job: PodJob} */
     public function await(PodJob $job, int $waitSeconds): array
     {
+        $heartbeat = app(OperationHeartbeat::class);
+        try {
+            return $this->waitFor($job, $waitSeconds, $heartbeat);
+        } finally {
+            $heartbeat->rest();
+        }
+    }
+
+    /** @return array{success: bool, result: array<string, mixed>, error: string|null, job: PodJob} */
+    private function waitFor(PodJob $job, int $waitSeconds, OperationHeartbeat $heartbeat): array
+    {
         $deadline = now()->addSeconds($waitSeconds);
         $job->refresh();
+        $stops = app(QueueJobStopper::class);
+        $stopped = null;
         while (! $job->isFinal()) {
+            // Only this step is cancelled. The caller sees it fail and cleans up as after any failed step.
+            $stop = $stops->claim();
+            if ($stop !== null) {
+                $stopped = $stop;
+                $this->jobs->cancel($job);
+                $job->refresh();
+
+                continue;
+            }
             if (now()->greaterThanOrEqualTo($deadline)) {
                 $this->jobs->cancel($job);
                 $job->refresh();
@@ -46,10 +68,11 @@ class PodJobRunner
                 return [
                     'success' => false,
                     'result' => [],
-                    'error' => "The Pod did not finish {$job->operation} in time.",
+                    'error' => $stopped ?? "The Pod did not finish {$job->operation} in time.",
                     'job' => $job,
                 ];
             }
+            $heartbeat->beat();
             Sleep::for(self::POLL_SECONDS)->seconds();
             $job->refresh();
         }
@@ -57,7 +80,7 @@ class PodJobRunner
         return [
             'success' => $job->status === 'succeeded',
             'result' => $job->result ?? [],
-            'error' => $job->status === 'succeeded' ? null : ($job->error ?: "The Pod job ended as {$job->status}."),
+            'error' => $job->status === 'succeeded' ? null : ($stopped ?? $job->error ?: "The Pod job ended as {$job->status}."),
             'job' => $job,
         ];
     }

@@ -50,7 +50,7 @@ class DdevEnvironmentController extends Controller
             return response()->json(['message' => 'Database export could not be prepared.'], 500);
         }
 
-        $this->recordDdevAccess($request, $site, $env, $token, 'pull_database', $export->file_path ? filesize($export->file_path) : null)
+        $this->recordDdevAccess($request, $site, $env, $token, 'pull_database', $export->file_size)
             ->succeed('Done.');
 
         return $this->exports->getDownloadResponse($export);
@@ -65,7 +65,7 @@ class DdevEnvironmentController extends Controller
             return response()->json(['message' => 'Files export could not be prepared.'], 500);
         }
 
-        $this->recordDdevAccess($request, $site, $env, $token, 'pull_files', $export->file_path ? filesize($export->file_path) : null)
+        $this->recordDdevAccess($request, $site, $env, $token, 'pull_files', $export->file_size)
             ->succeed('Done.');
 
         return $this->exports->getDownloadResponse($export);

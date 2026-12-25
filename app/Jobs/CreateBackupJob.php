@@ -39,6 +39,10 @@ class CreateBackupJob implements ShouldQueue
         $action = $this->actionId ? Action::find($this->actionId) : null;
 
         if ($this->backup instanceof Backup) {
+            // The queue hands a job out again after its worker died; by then the backup may be closed.
+            if (! in_array($this->backup->status, ['pending', 'running'], true)) {
+                return;
+            }
             $backupService->runBackup($this->backup, $action);
 
             return;

@@ -14,6 +14,7 @@ use Illuminate\Support\Facades\Queue;
 use Spatie\Permission\Models\Role;
 
 beforeEach(function (): void {
+    config(['lifna.features.client_access' => true]);
     Role::firstOrCreate(['name' => 'agency', 'guard_name' => 'web']);
     Role::firstOrCreate(['name' => 'customer', 'guard_name' => 'web']);
     config(['lifna.features.site_tasks' => true]);

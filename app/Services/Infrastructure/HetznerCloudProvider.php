@@ -198,6 +198,19 @@ class HetznerCloudProvider implements ServerProvider
         throw new ServerProviderException("Hetzner did not finish trying to {$what} in time.");
     }
 
+    public function sizeAvailable(string $serverType, string $location): ?bool
+    {
+        $response = $this->client()->get('/server_types', ['name' => $serverType]);
+        $this->assertOk($response, 'look up the server type');
+        foreach ((array) $response->json('server_types.0.locations', []) as $row) {
+            if (is_array($row) && ($row['name'] ?? null) === $location) {
+                return is_bool($row['available'] ?? null) ? $row['available'] : null;
+            }
+        }
+
+        return null;
+    }
+
     public function configured(): bool
     {
         $token = config('lifna.hetzner.api_token');
@@ -212,7 +225,7 @@ class HetznerCloudProvider implements ServerProvider
      */
     public function catalogue(): array
     {
-        return Cache::remember('lifna.hetzner.catalogue', now()->addHour(), function (): array {
+        return Cache::remember('lifna.hetzner.catalogue.net', now()->addHour(), function (): array {
             $locations = $this->client()->get('/locations', ['per_page' => 50]);
             $this->assertOk($locations, 'list locations');
             $types = $this->client()->get('/server_types', ['per_page' => 50]);
@@ -239,7 +252,7 @@ class HetznerCloudProvider implements ServerProvider
                 $prices = [];
                 foreach ((array) ($row['prices'] ?? []) as $price) {
                     if (is_array($price) && is_string($price['location'] ?? null) && is_array($price['price_monthly'] ?? null)) {
-                        $prices[$price['location']] = number_format($this->number($price['price_monthly']['gross'] ?? null), 2);
+                        $prices[$price['location']] = number_format($this->number($price['price_monthly']['net'] ?? null), 2);
                     }
                 }
                 $typeRows[] = [

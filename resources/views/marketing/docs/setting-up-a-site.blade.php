@@ -61,8 +61,8 @@
                     <li><strong>New Drupal site</strong>: starts from Drupal CMS or Drupal core and leaves the Drupal installer available at the site URL.</li>
                     <li><strong>Import from GitHub</strong>: clones an existing repository and deploys it into a Lifna environment.</li>
                 </ul>
-                <p>Then pick where it runs: a server Lifna creates for you at Hetzner or DigitalOcean, or an Ubuntu server you already have, connected with one
-                    command. Several sites can share one server, and Lifna shows the server's monthly cost before you create anything.</p>
+                <p>Then pick where it runs: a server Lifna creates for you at Hetzner. Several sites can share one server, and Lifna shows the server's monthly
+                    cost before you create anything.</p>
 
                 <h2 id="supported-runtimes-and-databases">2. Supported runtimes and databases</h2>
                 <p>
@@ -263,7 +263,7 @@
 
                 <h3 id="use-meilisearch">Use Meilisearch for site search</h3>
                 <p>
-                    Meilisearch is a paid add-on for sites on a paid plan. Turn it on under <em>Settings → Add-ons</em>. Every environment then gets its own
+                    Meilisearch runs on your server and uses its memory. Turn it on under <em>Settings → Services</em>. Every environment then gets its own
                     private Meilisearch, so
                     reindexing a preview never touches production. Only that environment's containers can reach it, and Lifna sets two environment
                     variables in the Drupal container:
@@ -292,7 +292,7 @@ drush en meilisearch -y</code></pre>
 
                 <h3 id="use-rabbitmq">Use RabbitMQ for queues</h3>
                 <p>
-                    RabbitMQ is a paid add-on for sites on a paid plan. Turn it on under <em>Settings → Add-ons</em>. Every environment then gets its own
+                    RabbitMQ runs on your server and uses its memory. Turn it on under <em>Settings → Services</em>. Every environment then gets its own
                     private broker, so a preview's workers never pick up production's messages. Only that environment's containers can reach it, and
                     Lifna sets these environment variables in the Drupal container:
                 </p>

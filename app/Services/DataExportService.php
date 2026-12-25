@@ -13,6 +13,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\Yaml\Yaml;
@@ -124,17 +125,79 @@ class DataExportService
             throw $exception;
         }
         fclose($output);
+        $size = (int) filesize($filePath);
+        $disk = $this->sharedDisk();
+        if ($disk !== null) {
+            $filePath = $this->moveToSharedDisk($disk, $request, $site, $filePath, $size);
+        }
         $request->setExportKey($key);
 
         $request->update([
             'status' => 'ready',
             'stage' => 'ready',
             'expires_at' => now()->addHours(config('lifna.export_expiry_hours', 168)),
+            'storage_disk' => $disk,
             'file_path' => $filePath,
-            'file_size' => file_exists($filePath) ? filesize($filePath) : 0,
+            'file_size' => $size,
             'download_token' => bin2hex(random_bytes(32)),
             'encrypted_key' => $request->encrypted_key,
         ]);
+    }
+
+    /**
+     * Where finished exports go when this server's own disk won't do. Without local Docker (Laravel Cloud)
+     * the queue worker that builds an export and the web server that serves it have separate, small,
+     * temporary disks. Pod exports already need the backup disk, so it is always there.
+     */
+    private function sharedDisk(): ?string
+    {
+        $disk = config('lifna.backup_offsite.disk');
+
+        return ! LocalDocker::enabled() && is_string($disk) && $disk !== '' ? $disk : null;
+    }
+
+    private function moveToSharedDisk(string $disk, DataExportRequest $request, Site $site, string $filePath, int $size): string
+    {
+        $remote = 'lifna-exports/' . $site->id . '/' . basename($filePath);
+        // Recorded first, so a failure or a killed worker part-way leaves something to delete.
+        $request->update(['storage_disk' => $disk, 'file_path' => $remote, 'stage' => 'packaging']);
+        $stream = fopen($filePath, 'rb');
+        if ($stream === false) {
+            throw new \RuntimeException('Could not read the finished export.');
+        }
+        try {
+            Storage::disk($disk)->put($remote, $stream);
+        } finally {
+            if (is_resource($stream)) {
+                fclose($stream);
+            }
+            File::delete($filePath);
+        }
+        if (Storage::disk($disk)->size($remote) !== $size) {
+            throw new \RuntimeException('The stored export is not the size Lifna uploaded.');
+        }
+
+        return $remote;
+    }
+
+    /** Whether the export's file is gone, including when it was never there. */
+    public function deleteFile(DataExportRequest $request): bool
+    {
+        $path = $request->file_path;
+        if (! $path) {
+            return true;
+        }
+        if ($request->storage_disk) {
+            try {
+                return Storage::disk($request->storage_disk)->delete($path);
+            } catch (\Throwable $e) {
+                Log::warning('Unable to delete stored export', ['request_id' => $request->id, 'error' => $e->getMessage()]);
+
+                return false;
+            }
+        }
+
+        return ! is_file($path) || File::delete($path);
     }
 
     /** @param  array<mixed>  $result */
@@ -159,6 +222,9 @@ class DataExportService
     {
         if (! $request->site_id || ! $request->id) {
             return;
+        }
+        if ($request->storage_disk) {
+            $this->deleteFile($request);
         }
         $directory = config()->string('lifna.exports_path') . '/' . (int) $request->site_id;
         $prefix = $directory . '/export-' . (int) $request->id . '-';
@@ -1020,12 +1086,13 @@ MD;
         $key = $request->getExportKeyDecrypted();
         if ($key !== null) {
             $path = (string) $request->file_path;
+            $disk = $request->storage_disk;
             $site = $request->site()->first();
             $filename = 'lifna-export-' . $request->id . ($request->type === 'site_db' ? ($site?->usesMariadb() ? '.sql.gz' : '.sqlite.gz') : '.tar.gz');
-            $response = response()->streamDownload(function () use ($path, $key): void {
-                $input = fopen($path, 'rb');
+            $response = response()->streamDownload(function () use ($path, $disk, $key): void {
+                $input = $disk ? StoredObjectStream::open($disk, $path) : fopen($path, 'rb');
                 $output = fopen('php://output', 'wb');
-                if ($input === false || $output === false) {
+                if (! is_resource($input) || $output === false) {
                     throw new \RuntimeException('Export unavailable.');
                 }
                 try {
@@ -1063,7 +1130,7 @@ MD;
         DataExportRequest::where('expires_at', '<', now())
             ->where('status', 'ready')
             ->each(function ($req) use (&$count): void {
-                if ($req->file_path && file_exists($req->file_path) && ! File::delete($req->file_path)) {
+                if (! $this->deleteFile($req)) {
                     Log::warning('Unable to remove expired export', ['request_id' => $req->id]);
 
                     return;

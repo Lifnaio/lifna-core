@@ -9,12 +9,15 @@ use App\Models\Action;
 use App\Models\Environment;
 use App\Models\Site;
 use App\Models\User;
+use App\Models\Workspace;
+use App\Services\Billing\Workspaces\WorkspaceBilling;
 
 class EnvironmentService
 {
     public function __construct(
         private readonly SiteProvisioningService $provisioner,
         private readonly ActionRecorder $recorder,
+        private readonly WorkspaceBilling $billing,
     ) {}
 
     /**
@@ -94,6 +97,10 @@ class EnvironmentService
         string $branch,
         string $sourceEnvSlug = 'main',
     ): Environment {
+        $workspace = Workspace::forSite($site);
+        if ($workspace instanceof Workspace && $site->billing_status === 'server') {
+            $this->billing->assertCanAdd($workspace);
+        }
         if (! $site->canAddTestEnvironment()) {
             throw new \RuntimeException('Maximum preview environments reached (' . config('lifna.max_preview_environments') . ').');
         }

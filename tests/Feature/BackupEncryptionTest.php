@@ -4,6 +4,7 @@ use App\Models\Backup;
 use App\Models\Environment;
 use App\Models\Site;
 use App\Services\BackupArchiveCryptor;
+use App\Services\BackupArchiveInspector;
 use App\Services\BackupService;
 use Illuminate\Support\Facades\Storage;
 
@@ -116,4 +117,48 @@ test('a files archive that is not a gzipped tar fails verification', function ()
     expect(fn () => app(BackupService::class)->verifyBackupIntegrity($backup))
         ->toThrow(RuntimeException::class, 'files archive failed');
     expect($backup->fresh()->verified_at)->toBeNull();
+});
+
+test('an archive that arrives in small pieces decrypts and hashes the same', function (): void {
+    $plain = random_bytes(3 * 1024 * 1024 + 7);
+    $source = tempnam(sys_get_temp_dir(), 'lifna-plain-');
+    file_put_contents($source, $plain);
+    $encrypted = app(BackupArchiveCryptor::class)->encrypt($source);
+    // A pipe hands over whatever has arrived, as a download does.
+    $pipe = popen('cat ' . escapeshellarg($encrypted), 'r');
+    $received = '';
+    $stored = '';
+
+    app(BackupArchiveCryptor::class)->readEach($pipe, function (string $chunk) use (&$received): void {
+        $received .= $chunk;
+    }, function (string $chunk) use (&$stored): void {
+        $stored .= $chunk;
+    });
+
+    expect($received === $plain)->toBeTrue()
+        ->and(hash('sha256', $stored))->toBe(hash_file('sha256', $encrypted));
+    pclose($pipe);
+    @unlink($encrypted);
+});
+
+test('an archive cut short fails verification', function (): void {
+    $backup = encryptedBackupFor(writeTarGzArchive());
+    $sealed = (string) file_get_contents($backup->db_path);
+    file_put_contents($backup->db_path, substr($sealed, 0, 34));
+
+    expect(fn () => app(BackupService::class)->verifyBackupIntegrity($backup))
+        ->toThrow(RuntimeException::class, 'incomplete');
+    expect($backup->fresh()->verified_at)->toBeNull();
+});
+
+test('the inspector spots a truncated gzip stream', function (): void {
+    $gzip = gzencode(str_repeat('row ', 100000));
+    $whole = new BackupArchiveInspector;
+    $whole->push($gzip);
+    $cut = new BackupArchiveInspector;
+    $cut->push(substr($gzip, 0, -10));
+
+    expect($whole->isGzip())->toBeTrue()
+        ->and($whole->isGzippedTar())->toBeFalse()
+        ->and($cut->isGzip())->toBeFalse();
 });

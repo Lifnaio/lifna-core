@@ -52,6 +52,10 @@ The build script runs `composer install`, `npm ci`, `npm run build` and `php art
 
   Use Pro compute with at least 1 GiB of memory per process. Some jobs run for up to 30 minutes.
 
+  If work seems stuck in the queue, open **Admin › Queue**, or run `php artisan lifna:queue-status` from the **Commands** tab. Both list the jobs workers have taken and the ones waiting, then what each Pod is running. **Stop** on that page takes a waiting job off the queue. A running job stops at its current step on the Pod. If its worker doesn't answer within two minutes, the button becomes **Clear**, for a job whose worker died. A deploy that is already changing a site, a deletion and a Pod's own upgrade can't be stopped. A Pod runs one job at a time, so another worker process only helps work on a different Pod. A job cut off by a deploy stays listed as taken for `REDIS_QUEUE_RETRY_AFTER` seconds, but doesn't hold up a worker.
+
+  Each replica only gets 512 MB of disk per 1 GB of memory, shared by its processes. Backups are checked as they are read from the bucket, so they use none of it. An export is built on the worker's disk, then moved to the backup bucket under `lifna-exports/`, so the disk needs room for the largest database or uploaded-files export. Workers delete temporary files left by a killed job once they are an hour old.
+
 With `LIFNA_LOCAL_DOCKER=false` and `LIFNA_POD_ENABLED=true`, the scheduler still runs every task that reaches sites through their Pod: the nightly security audit at 03:00 UTC (with retries at 06:30, 10:30, 14:30 and 18:30 for sites whose audit failed), Drupal cron every 15 minutes, backups, usage, health checks, and the clean-up of Pilot and merged-preview environments. Only the tasks that drive a local Docker daemon are skipped: off-site copies of local backups, certificate warming, tenant clean-up and release build reaping.
 
 Don't add a Laravel Cloud managed queue yet. Each managed queue serves only one queue name, Flex workers stop jobs after 90 seconds, and creating one sets `QUEUE_CONNECTION=cloud` for every job. Lifna uses eight queue names, and some of its jobs run for 30 minutes.

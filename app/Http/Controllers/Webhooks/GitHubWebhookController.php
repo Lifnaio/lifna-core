@@ -256,7 +256,7 @@ class GitHubWebhookController extends Controller
         ?string $commitMessage,
         DeploymentService $deployments,
     ): void {
-        if ($env->isManualDeploy()) {
+        if ($env->holdsAutomaticDeploys()) {
             $deployment = $deployments->deploy(
                 site: $site,
                 env: $env,

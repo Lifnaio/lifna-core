@@ -99,6 +99,12 @@
     }
     if ($server->provider_server_type) {
         $sizeHint = $server->isResizing() ? 'moving to ' . $server->resizing_to : ($server->autoscale_enabled ? 'auto resize on' : 'auto resize off');
+        if (!$server->isResizing() && $nextSpell !== null) {
+            $sizeHint =
+                $nextSpell->status === \App\Enums\SizeScheduleStatus::Up
+                    ? 'back to ' . $nextSpell->from_server_type . ' on ' . $nextSpell->endsLabel()
+                    : 'up to ' . $nextSpell->to_server_type . ' on ' . $nextSpell->startsLabel();
+        }
         $capacityStats[] = ['label' => 'Size', 'value' => $server->provider_server_type, 'hint' => $sizeHint];
     }
 
@@ -175,18 +181,20 @@
             @endif
         </x-slot:meta>
         <x-slot:actions>
-            @if ($server->canResize())
+            @if ($canManage && $server->canResize())
                 <x-lifna::button variant="secondary" icon="lucide:scaling" :href="route('servers.size', $server)">Resize</x-lifna::button>
             @endif
             @unless ($ordered)
                 <x-lifna::dropdown id="server-more" icon="lucide:ellipsis" ariaLabel="More server actions" align="right">
-                    @if ($server->canResize())
+                    @if ($canManage && $server->canResize())
                         <x-lifna::dropdown-item :href="route('servers.size', $server)"
                             icon="lucide:trending-up">{{ 'Auto resize: ' . ($server->autoscale_enabled ? 'on' : 'off') }}</x-lifna::dropdown-item>
                         <x-lifna::dropdown-item :href="route('servers.size', $server)"
                             icon="lucide:shield-check">{{ '24/7 cover: ' . ($server->cover_enabled ? 'on' : 'off') }}</x-lifna::dropdown-item>
                     @endif
-                    <x-lifna::dropdown-item :href="route('sites.create', ['hosting' => 'dedicated', 'server' => $server->id])" icon="lucide:plus">New site on this server</x-lifna::dropdown-item>
+                    @if ($server->takesLiveSites())
+                        <x-lifna::dropdown-item :href="route('sites.create', ['server' => $server->id])" icon="lucide:plus">New site on this server</x-lifna::dropdown-item>
+                    @endif
                 </x-lifna::dropdown>
             @endunless
         </x-slot:actions>
@@ -211,14 +219,20 @@
 
         <section aria-labelledby="server-sites-heading" data-server-sites>
             <h2 id="server-sites-heading" class="mb-3 text-sm font-semibold text-fg">What runs here</h2>
+            @if ($updatePreviews > 0)
+                <p class="mb-3 text-sm text-fg-muted">
+                    {{ $updatePreviews . ' security update ' . str('preview')->plural($updatePreviews) . ($updatePreviews === 1 ? ' runs' : ' run') }}
+                    here, for trying updates before they go live.</p>
+            @endif
             @if ($sites->isEmpty())
-                <x-lifna::empty-state icon="lucide:globe" title="No sites here yet" description="Choose this server when you create a site to run it here."
-                    :level="3">
-                    @unless ($ordered)
+                <x-lifna::empty-state icon="lucide:globe" title="No sites here yet" :description="$server->takesLiveSites()
+                    ? 'Choose this server when you create a site to run it here.'
+                    : 'This server is kept for previews and staging.'" :level="3">
+                    @if (!$ordered && $server->takesLiveSites())
                         <x-slot:action>
-                            <x-lifna::button variant="secondary" icon="lucide:plus" :href="route('sites.create', ['hosting' => 'dedicated', 'server' => $server->id])">New site on this server</x-lifna::button>
+                            <x-lifna::button variant="secondary" icon="lucide:plus" :href="route('sites.create', ['server' => $server->id])">New site on this server</x-lifna::button>
                         </x-slot:action>
-                    @endunless
+                    @endif
                 </x-lifna::empty-state>
             @else
                 <x-lifna::resource-tree :groups="$treeGroups" :columns="3" :level="3" />

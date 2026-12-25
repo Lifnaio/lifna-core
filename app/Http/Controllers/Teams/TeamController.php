@@ -66,7 +66,11 @@ class TeamController extends Controller
 
     public function destroy(Request $request, Team $team, TeamService $teams, CurrentTeam $currentTeam): RedirectResponse
     {
-        $teams->delete($team, $this->signedInUser($request));
+        try {
+            $teams->delete($team, $this->signedInUser($request));
+        } catch (\InvalidArgumentException $e) {
+            return back()->with('error', $e->getMessage());
+        }
         $currentTeam->switch($this->signedInUser($request), null);
 
         return redirect()->route('dashboard')->with('success', "Deleted {$team->name}. Its sites went back to the people who created them.");

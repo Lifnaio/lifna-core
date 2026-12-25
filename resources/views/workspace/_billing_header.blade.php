@@ -15,6 +15,11 @@
     <x-lifna::tab :href="route('workspace.usage')" :active="$current === 'usage'">This month</x-lifna::tab>
     <x-lifna::tab :href="route('workspace.billing')" :active="$current === 'billing'">Invoices and payment</x-lifna::tab>
 </x-lifna::tabs>
+@if ($moveReady ?? false)
+    <x-lifna::alert tone="info" class="mt-6" title="Your move to a workspace plan is ready">Your per-site plan carries on until you start the new one.
+        <x-slot:actions><x-lifna::button size="sm" :href="route('workspace.subscription')">See the plans</x-lifna::button></x-slot:actions>
+    </x-lifna::alert>
+@endif
 @if (session('error'))
     <x-lifna::alert tone="danger" class="mt-6">{{ session('error') }}</x-lifna::alert>
 @endif

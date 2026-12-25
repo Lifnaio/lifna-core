@@ -10,7 +10,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
 
 /**
- * A free plan or discount an admin gave a customer, a team or a single site.
+ * A free plan or discount an admin gave a customer or a team. Deals on a single site are from before discounts
+ * belonged to accounts: they run until they end or are moved, and no new ones are made.
  * Rows are never deleted, so the table doubles as the audit trail.
  *
  * @property int $id
@@ -93,7 +94,7 @@ class BillingDeal extends Model
     }
 
     /**
-     * How much comes off one site's monthly price, never more than the price itself.
+     * How much comes off a monthly price, never more than the price itself.
      */
     public function discountPence(int $pricePence): int
     {
@@ -112,7 +113,7 @@ class BillingDeal extends Model
         return match ($this->kind) {
             self::KIND_FREE => 'Free plan',
             self::KIND_PERCENT => rtrim(rtrim(number_format((float) $this->percent_off, 2), '0'), '.') . '% off',
-            self::KIND_FIXED => '£' . number_format((int) $this->amount_off_pence / 100, 2) . ' off per site each month',
+            self::KIND_FIXED => '£' . number_format((int) $this->amount_off_pence / 100, 2) . ' off a month',
             default => 'Discount',
         };
     }

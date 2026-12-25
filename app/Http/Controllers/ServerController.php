@@ -4,21 +4,35 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers;
 
+use App\Enums\SizeScheduleStatus;
+use App\Enums\WorkspaceBillingState;
 use App\Models\Environment;
 use App\Models\Server;
+use App\Models\ServerSizeSchedule;
 use App\Models\ServerUsageSample;
 use App\Models\Site;
+use App\Models\Team;
 use App\Models\User;
+use App\Models\Workspace;
 use App\Services\Billing\FeeTerms;
+use App\Services\Billing\PlanCatalogue;
 use App\Services\Billing\ServerFeeCalculator;
+use App\Services\Billing\ServerMonthlyPrice;
+use App\Services\Billing\Workspaces\WorkspaceBilling;
+use App\Services\Billing\Workspaces\WorkspaceOverview;
+use App\Services\CurrentTeam;
 use App\Services\Demo\DemoMode;
 use App\Services\Demo\DemoSeeder;
 use App\Services\Infrastructure\PodHostService;
 use App\Services\Infrastructure\ServerCatalogue;
+use App\Services\Infrastructure\ServerOrderService;
 use App\Services\Infrastructure\ServerProviderException;
 use App\Services\Infrastructure\ServerResizeService;
+use App\Services\Infrastructure\ServerSizeGuide;
+use App\Services\Infrastructure\ServerSizeScheduleService;
 use App\Services\PodEnrolmentService;
 use App\Services\ServerUsageService;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -27,10 +41,15 @@ use Illuminate\View\View;
 /** Customers' own servers: machines that run only their sites, ordered through Lifna or connected by them. */
 class ServerController extends Controller
 {
+    public function __construct(private readonly CurrentTeam $currentTeam, private readonly WorkspaceBilling $billing, private readonly ServerMonthlyPrice $prices) {}
+
     public function index(Request $request): View
     {
         $user = $this->user($request);
-        $servers = Server::ownedBy($user)->where('status', '!=', 'revoked')->withCount('environments')->orderBy('name')->get();
+        $workspace = $this->currentTeam->workspace($user);
+        $byWorkspace = $this->billing->state($workspace) !== WorkspaceBillingState::NotApplied;
+        $servers = ($byWorkspace ? $workspace->servers()->getQuery() : Server::ownedBy($user))
+            ->where('status', '!=', 'revoked')->withCount('environments')->orderBy('name')->get();
         $serverIds = $servers->pluck('id');
 
         $siteCounts = Environment::query()
@@ -62,40 +81,69 @@ class ServerController extends Controller
             'latestCpu' => $latestCpu,
             'sharedSites' => $sharedSites,
             'podsEnabled' => (bool) config('lifna.pod.enabled'),
+            'allowance' => $byWorkspace ? ['used' => $this->billing->serversUsed($workspace), 'limit' => $this->billing->serverLimit($workspace)] : null,
+            'canManage' => ! $byWorkspace || $workspace->roleOf($user)?->canManageMembers() === true,
+            'movable' => $byWorkspace && $workspace->team instanceof Team ? $this->movableTo($workspace->team, $user) : new Collection,
+            'team' => $workspace->team,
+            'prices' => $servers->mapWithKeys(fn (Server $server): array => [$server->id => $byWorkspace ? $this->prices->pence($server) : $server->monthly_price_pence])->all(),
         ]);
     }
 
-    public function create(Request $request, ServerCatalogue $catalogue): View
+    public function create(Request $request, ServerCatalogue $catalogue, PlanCatalogue $plans, WorkspaceOverview $overview, ServerSizeGuide $guide): View|RedirectResponse
     {
         abort_unless((bool) config('lifna.pod.enabled'), 404);
+        $user = $this->user($request);
+        $workspace = $this->newServerWorkspace($user);
+        if ($workspace instanceof Workspace && $this->billing->newServerRefusal($workspace) !== null) {
+            if ($this->billing->state($workspace) === WorkspaceBillingState::NoPlan) {
+                return to_route('workspace.setup');
+            }
+            $used = $this->billing->serversUsed($workspace);
+
+            return view('servers.allowance', [
+                ...$overview->for($workspace),
+                'reason' => $this->billing->newServerRefusal($workspace),
+                'larger' => $workspace->approved_servers === null ? $plans->recommendedFor($used + 1) : null,
+                'roomiest' => $this->roomiest($workspace),
+            ]);
+        }
+
+        $form = $catalogue->orderForm(FeeTerms::forWorkspace($workspace ?? $this->currentTeam->workspace($user)), forCustomer: true);
 
         return view('servers.create', [
-            ...$catalogue->orderForm(),
+            'allowConnect' => $catalogue->customersMayConnect(),
+            ...$form,
+            'profiles' => $guide->profiles(),
+            'recommendations' => array_map($guide->recommendations(...), $form['options']),
+            'planCoversManagement' => $workspace instanceof Workspace && ! config()->boolean('lifna.plans.management_fee', false),
+            'onTrial' => $workspace instanceof Workspace && $this->billing->state($workspace) === WorkspaceBillingState::Trial,
             'agency' => $this->user($request)->ownedAgency,
             'returnToSite' => $request->query('return_to') === 'sites.create',
             'suggestedNames' => ['shared' => Server::suggestName(Server::CUSTOMER_NAME, Server::ownedBy($this->user($request)))],
         ]);
     }
 
-    public function store(Request $request, PodHostService $hosts, ServerCatalogue $catalogue): RedirectResponse
+    public function store(Request $request, PodHostService $hosts, ServerCatalogue $catalogue, ServerOrderService $orders): RedirectResponse
     {
         abort_unless((bool) config('lifna.pod.enabled'), 404);
         $user = $this->user($request);
+        $workspace = $this->newServerWorkspace($user);
+        $terms = FeeTerms::forWorkspace($workspace ?? $this->currentTeam->workspace($user));
         $data = $request->validate([
-            'provider' => ['nullable', Rule::in(['manual', ...array_keys(ServerCatalogue::PROVIDERS)])],
+            'provider' => [$catalogue->customersMayConnect() ? 'nullable' : 'required', Rule::in($catalogue->customerChoices())],
             'pool' => ['nullable', Rule::in(array_keys(Server::ROLES))],
             'owner' => ['nullable', Rule::in(['me', 'agency'])],
             'server_type' => ['nullable', 'string', 'max:30'],
             'location' => ['nullable', 'string', 'max:30'],
             'return_to' => ['nullable', Rule::in(['sites.create'])],
-        ]);
-        $data['name'] = Server::suggestName(Server::CUSTOMER_NAME, Server::ownedBy($user));
+        ], ['provider' => 'New servers can only be created at ' . implode(' or ', array_column($catalogue->customerProviders(), 'label')) . '.']);
+        $data['name'] = Server::suggestName(Server::CUSTOMER_NAME, $workspace instanceof Workspace ? $workspace->servers()->getQuery() : Server::ownedBy($user));
         $provider = $data['provider'] ?? 'manual';
         $redirect = to_route('servers.index')->with('return_to_site', ($data['return_to'] ?? null) === 'sites.create');
 
         if ($provider !== 'manual') {
             try {
-                $price = $catalogue->quote($provider, (string) ($data['server_type'] ?? ''), (string) ($data['location'] ?? ''));
+                $price = $catalogue->quote($provider, (string) ($data['server_type'] ?? ''), (string) ($data['location'] ?? ''), $terms);
                 $cost = $catalogue->providerCost($provider, (string) ($data['server_type'] ?? ''), (string) ($data['location'] ?? ''));
             } catch (ServerProviderException $e) {
                 return back()->withInput()->withErrors(['provider' => $e->getMessage()]);
@@ -103,7 +151,11 @@ class ServerController extends Controller
             if ($price === null) {
                 return back()->withInput()->withErrors(['server_type' => 'That size isn\'t offered in this region. Pick another.']);
             }
-            $server = $hosts->order($provider, $data['name'], (string) $data['server_type'], (string) $data['location'], $price, $user->id, providerCost: $cost);
+            $server = $hosts->order($provider, $data['name'], (string) $data['server_type'], (string) $data['location'], $price, $user->id, providerCost: $cost, workspaceId: $workspace?->id);
+
+            if ($orders->placed($server, $workspace)) {
+                return $redirect->with('success', "Creating {$server->name}. It shows Online here in a few minutes, when it's ready for sites.");
+            }
 
             return $redirect->with('success', "Ordered {$server->name}. Lifna creates it once the order is confirmed, and it shows Online here when it's ready for sites.");
         }
@@ -115,9 +167,9 @@ class ServerController extends Controller
 
         if (DemoMode::enabled()) {
             // No enrolment token in a demo: a real machine must never join it. The agent's arrival is simulated.
-            $server = app(PodEnrolmentService::class)->register($data['name'], $data['pool'] ?? 'shared', $agencyId);
+            $server = app(PodEnrolmentService::class)->register($data['name'], $data['pool'] ?? 'shared', $agencyId, userId: $agencyId === null ? $user->id : null, workspaceId: $workspace?->id);
             $server->forceFill([
-                'user_id' => $agencyId === null ? $user->id : null, 'status' => 'active', 'pod_version' => 'demo', 'last_heartbeat_at' => now(),
+                'status' => 'active', 'pod_version' => 'demo', 'last_heartbeat_at' => now(),
                 'public_ipv4' => '203.0.113.' . random_int(30, 250), 'capabilities' => DemoSeeder::CAPABILITIES,
                 'capacity' => ['cpu_cores' => 2, 'memory_bytes' => 4 * 1024 ** 3, 'memory_used_bytes' => 1024 ** 3, 'disk_bytes' => 80 * 1024 ** 3, 'disk_used_bytes' => 9 * 1024 ** 3],
             ])->save();
@@ -126,7 +178,7 @@ class ServerController extends Controller
         }
 
         try {
-            $connected = $hosts->connect($data['name'], $data['pool'] ?? 'shared', $agencyId, $agencyId === null ? $user->id : null);
+            $connected = $hosts->connect($data['name'], $data['pool'] ?? 'shared', $agencyId, $agencyId === null ? $user->id : null, $workspace?->id);
         } catch (ServerProviderException $e) {
             return back()->withInput()->withErrors(['name' => $e->getMessage()]);
         }
@@ -139,7 +191,7 @@ class ServerController extends Controller
     /** One server: how it is doing, how full it is, then the sites and environments it runs. */
     public function show(Request $request, Server $server, ServerUsageService $usage): View
     {
-        abort_unless($server->isOwnedBy($this->user($request)) && ! $server->isRevoked(), 404);
+        abort_unless($server->isVisibleTo($this->user($request)) && ! $server->isRevoked(), 404);
 
         $environments = Environment::query()
             ->where('server_id', $server->id)
@@ -151,7 +203,10 @@ class ServerController extends Controller
         $siteNames = Site::query()->whereIn('id', $environments->pluck('site_id')->unique())->pluck('name', 'id');
 
         return view('servers.show', [
+            'canManage' => $server->isOwnedBy($this->user($request)),
             'server' => $server,
+            'nextSpell' => $server->sizeSchedules()->open()->orderBy('starts_at')->first(),
+            'updatePreviews' => Environment::query()->where('server_id', $server->id)->where('type', 'update')->count(),
             'sites' => $environments->groupBy('site_id')->sortBy(function ($group, int|string $siteId) use ($siteNames): string {
                 $name = $siteNames->get($siteId);
 
@@ -166,7 +221,7 @@ class ServerController extends Controller
         ]);
     }
 
-    public function size(Request $request, Server $server, ServerResizeService $resizes, ServerUsageService $usage, ServerFeeCalculator $fees): View
+    public function size(Request $request, Server $server, ServerResizeService $resizes, ServerSizeScheduleService $schedules, ServerUsageService $usage, ServerFeeCalculator $fees): View
     {
         abort_unless($server->isOwnedBy($this->user($request)) && in_array($server->provider, array_keys(ServerCatalogue::PROVIDERS), true), 404);
 
@@ -182,6 +237,13 @@ class ServerController extends Controller
             'server' => $server,
             'sizes' => $sizes,
             'catalogueError' => $error,
+            'biggerSizes' => $schedules->biggerSizes($sizes),
+            'schedules' => $server->sizeSchedules()
+                ->where(fn ($query) => $query->open()->orWhere('updated_at', '>=', now()->subDays(14)))
+                ->orderByDesc('starts_at')->limit(20)->get()
+                ->sortBy(fn (ServerSizeSchedule $schedule): array => in_array($schedule->status, SizeScheduleStatus::open(), true) ? [0, $schedule->starts_at->getTimestamp()] : [1, -$schedule->starts_at->getTimestamp()])->values(),
+            'startsBilling' => $server->user_id !== null && $server->monthly_cost_minor === null,
+            'chargesManagement' => $fees->managementFee(10000, FeeTerms::forWorkspace($server->workspace))['fee_pence'] > 0,
             'usage' => $usage->summary($server),
             'pressure' => $usage->pressure($server),
             'coverPricePence' => $server->user !== null ? $fees->coverAddon($server->cover_partner_cost_pence ?? (int) FeeTerms::number('cover_partner_cost_pence'), FeeTerms::for($server->user)) : null,
@@ -263,6 +325,61 @@ class ServerController extends Controller
         };
 
         return to_route('servers.index')->with('success', $message);
+    }
+
+    /** What the customer pays their own provider, so their totals can include it. Lifna never charges it. */
+    public function ownCost(Request $request, Server $server): RedirectResponse
+    {
+        abort_unless($server->isOwnedBy($this->user($request)) && $server->provider === 'manual', 404);
+        $data = $request->validate(['own_cost' => ['nullable', 'numeric', 'between:0,100000']], [], ['own_cost' => 'monthly cost']);
+        $server->update(['own_cost_pence' => isset($data['own_cost']) ? (int) round((float) $data['own_cost'] * 100) : null]);
+
+        return to_route('workspace.infrastructure')->with('success', "Saved what {$server->name} costs you.");
+    }
+
+    /** Hands a personal server to the current team, so its plan covers it and its members can use it. */
+    public function moveToTeam(Request $request, Server $server): RedirectResponse
+    {
+        $user = $this->user($request);
+        $team = $this->currentTeam->for($user);
+        abort_unless($team instanceof Team && $team->roleOf($user)?->canManageMembers() === true && $this->movableTo($team, $user)->contains($server), 404);
+        $server->update(['workspace_id' => Workspace::forTeam($team)->id]);
+
+        return to_route('servers.index')->with('success', "{$server->name} now belongs to {$team->name}. Everyone in the team can put sites on it.");
+    }
+
+    /**
+     * The person's own servers that run nothing but this team's sites.
+     *
+     * @return Collection<int, Server>
+     */
+    private function movableTo(Team $team, User $user): Collection
+    {
+        return Server::query()->where('user_id', $user->id)->where('status', '!=', 'revoked')
+            ->where('workspace_id', Workspace::forUser($user)->id)
+            ->whereHas('environments', fn ($query) => $query->whereHas('site', fn ($site) => $site->where('team_id', $team->id)))
+            ->whereDoesntHave('environments', fn ($query) => $query->whereHas('site', fn ($site) => $site->whereNull('team_id')->orWhere('team_id', '!=', $team->id)))
+            ->orderBy('name')->get();
+    }
+
+    /** The workspace a new server joins, or null while workspace plans don't apply and servers belong to a person. */
+    private function newServerWorkspace(User $user): ?Workspace
+    {
+        $workspace = $this->currentTeam->workspace($user);
+        if ($this->billing->state($workspace) === WorkspaceBillingState::NotApplied) {
+            return null;
+        }
+        abort_unless($workspace->roleOf($user)?->canManageMembers() === true, 403, 'Only owners and admins can add servers to this team.');
+
+        return $workspace;
+    }
+
+    /** The online server with the most free memory, to suggest instead of adding another. */
+    private function roomiest(Workspace $workspace): ?Server
+    {
+        return $workspace->servers()->where('status', 'active')->get()
+            ->filter(fn (Server $server): bool => $server->takesLiveSites() && $server->canHostNewSites() && $server->usagePercent('memory') !== null)
+            ->sortBy(fn (Server $server): int => $server->usagePercent('memory') ?? 100)->first();
     }
 
     private function user(Request $request): User
