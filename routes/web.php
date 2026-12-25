@@ -7,6 +7,7 @@ use App\Http\Controllers\Admin\AdminDashboardController;
 use App\Http\Controllers\Admin\AdminEnvironmentMoveController;
 use App\Http\Controllers\Admin\AdminInterestRegistrationController;
 use App\Http\Controllers\Admin\AdminOlderPlanController;
+use App\Http\Controllers\Admin\AdminQueueController;
 use App\Http\Controllers\Admin\AdminRevenueController;
 use App\Http\Controllers\Admin\AdminServerController;
 use App\Http\Controllers\Admin\AdminSiteController;
@@ -496,6 +497,9 @@ Route::middleware(['auth', 'not_blocked', 'password.safe', 'two_factor'])->group
         Route::post('/servers/{server}/join-command', [AdminServerController::class, 'joinCommand'])->middleware('throttle:10,1')->name('servers.join-command');
         Route::post('/servers/runner-rollout', [AdminServerController::class, 'rollOutRunner'])->middleware('throttle:10,1')->name('servers.runner-rollout');
         Route::delete('/servers/{server}', [AdminServerController::class, 'destroy'])->name('servers.destroy');
+        Route::get('/queue', [AdminQueueController::class, 'index'])->name('queue');
+        Route::delete('/queue/jobs/{uuid}', [AdminQueueController::class, 'stop'])->whereUuid('uuid')->name('queue.stop');
+        Route::delete('/queue/pod-jobs/{podJob}', [AdminQueueController::class, 'stopPodJob'])->name('queue.stop-pod-job');
         Route::get('/support', [AdminSupportController::class, 'index'])->name('support.index');
         Route::get('/support/{ticket}', [AdminSupportController::class, 'show'])->name('support.show');
         Route::post('/support/{ticket}/reply', [AdminSupportController::class, 'reply'])->name('support.reply');

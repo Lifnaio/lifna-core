@@ -252,6 +252,7 @@ class AppNavigation
             $this->item('admin-users', 'Accounts', 'lucide:users', route('admin.users'), ['admin.users*', 'admin.teams', 'admin.agencies', 'admin.interest*']),
             $this->item('admin-sites', 'Sites', 'lucide:globe', route('admin.sites'), ['admin.sites*']),
             $this->item('admin-servers', 'Servers', 'lucide:server', route('admin.servers'), ['admin.servers*'], $serverOrders, $serverOrders . ' server ' . str('order')->plural($serverOrders) . ' to approve'),
+            $this->item('admin-queue', 'Queue', 'lucide:list-ordered', route('admin.queue'), ['admin.queue']),
             $this->item('admin-support', 'Support', 'lucide:life-buoy', route('admin.support.index'), ['admin.support.*'], $waiting, $waiting . ' ' . str('conversation')->plural($waiting) . ' waiting for Lifna'),
             $this->item('admin-billing', 'Billing', 'lucide:banknote', route('admin.workspaces'), ['admin.workspaces*', 'admin.older-plans*', 'admin.revenue*', 'admin.billing-deals*', 'admin.discount-applications*']),
         ];
