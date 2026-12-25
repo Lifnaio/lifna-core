@@ -56,7 +56,7 @@
         ...$confirmed ? [] : [['When will prices be published?', 'When they are final. Register interest if you would like to hear about it.']],
         [
             'Is pricing per website?',
-            'No. You pay for the workspace, by how many servers Lifna manages for it. Adding a website to a server you already have costs nothing more.',
+            'No. You pay for the workspace, by how many managed servers it has. Adding a website to a server you already have costs nothing more.',
         ],
         [
             'Can several websites share one server?',
@@ -127,7 +127,7 @@
 @endphp
 <x-marketing.page current="pricing" crumb="Pricing" :title="$title" :description="$description" :schema="$offers ? ['@type' => 'Product', 'name' => 'Lifna Cloud', 'description' => $description, 'offers' => $offers] : null">
     <x-marketing.hero eyebrow="Pricing" title="Your servers. Your websites. One simple subscription."
-        lead="Pay for the servers Lifna manages, not for each website on them. The servers themselves are separate, at a price you choose and can see."
+        lead="Pay for managed servers, not for each website on them. The servers themselves are separate, at a price you choose and can see."
         :note="$confirmed ? null : 'We are finalising the prices. The plans below show how they will work.'" />
 
     <x-marketing.section id="plans" title="Plans">

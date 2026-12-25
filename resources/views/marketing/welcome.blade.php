@@ -111,7 +111,7 @@
     $running = [
         [
             'logos' => ['hetzner'],
-            'cells' => ['A server Lifna creates for you', 'At Hetzner Cloud, in the region you choose, for your sites only'],
+            'cells' => ['A managed server', 'At Hetzner Cloud, in the region you choose, for your sites only'],
             'status' => $offer->status('lifna_created_server'),
         ],
         ['cells' => ['Lifna itself on your infrastructure', 'Run the whole platform without us'], 'status' => $offer->status('self_hosted_core')],

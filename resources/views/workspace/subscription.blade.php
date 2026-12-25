@@ -28,7 +28,7 @@
             <h2 id="plans-h" class="text-sm font-semibold text-fg">Plans</h2>
             <p class="mb-3 mt-1 text-sm text-fg-muted">Every plan has the same features, for everyone in your workspace and as many websites as your servers can
                 run.
-                They differ in how many servers Lifna manages.</p>
+                They differ in how many managed servers they include.</p>
             @include('workspace._plans', [
                 'current' => $paid ? $subscription->plan_key : null,
                 'currentServers' => $paid ? $subscription->servers : 0,

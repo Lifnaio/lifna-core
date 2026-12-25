@@ -37,3 +37,19 @@ test('when nothing is big enough it recommends the biggest there is, at the lowe
 test('an unknown answer is treated as the smallest', function (): void {
     expect($this->guide->recommend($this->sizes, 'fsn1', 'nonsense'))->toBe('cx23');
 });
+
+test('it suggests how many servers and what size for the websites someone has', function (int $sites, string $kind, bool $staging, int $servers, float $memory): void {
+    $suggestion = $this->guide->suggest($this->guide->steps([], ''), $sites, $kind, $staging);
+
+    expect($suggestion['servers'])->toBe($servers)->and($suggestion['step']['memory_gb'])->toBe($memory);
+})->with([
+    [1, 'small', false, 1, 4.0], [5, 'small', false, 1, 8.0], [5, 'small', true, 1, 16.0], [12, 'small', false, 1, 16.0], [20, 'small', false, 2, 16.0],
+    [20, 'small', true, 2, 32.0], [1, 'busy', true, 1, 8.0], [4, 'busy', false, 1, 32.0], [1, 'shop', true, 1, 16.0], [3, 'shop', false, 2, 32.0],
+]);
+
+test('its steps are the sizes on sale at their own cost, without what nothing on sale is big enough for', function (): void {
+    $sizes = array_map(fn (array $size): array => [...$size, 'disk_gb' => 40, 'cost_pence' => $size['price_pence']], $this->sizes);
+
+    expect(array_column($this->guide->steps($sizes, 'fsn1'), 'cost_pence'))->toBe([500, 800, 1500])
+        ->and($this->guide->steps($sizes, 'nowhere'))->toBe([]);
+});
