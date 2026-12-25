@@ -43,7 +43,7 @@ Schedule::command('lifna:cleanup-pilot-environments')->dailyAt('05:00')->without
 Schedule::command('lifna:cleanup-merged-previews')->hourlyAt(20)->withoutOverlapping(120)->onOneServer()->when($servesSites);
 
 // Previews stop after the site's time limit (1 hour unless the customer chose longer).
-Schedule::command('lifna:stop-expired-previews')->everyFiveMinutes()->withoutOverlapping()->onOneServer()
+Schedule::command('lifna:stop-expired-previews')->everyFiveMinutes()->withoutOverlapping(30)->onOneServer()
     ->when(static fn (): bool => LocalDocker::enabled() || (bool) config('lifna.pod.enabled'));
 
 // Hourly usage collection — keeps the storage panel fresh enough that the
