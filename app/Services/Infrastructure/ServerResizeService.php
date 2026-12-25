@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Infrastructure;
 
+use App\Enums\SizeScheduleStatus;
 use App\Jobs\ResizeServerJob;
 use App\Models\Server;
 use App\Models\User;
@@ -140,6 +141,16 @@ class ServerResizeService
         }
     }
 
+    /** The job died without an answer, so the provider may or may not have changed the size. */
+    public function abandon(Server $server): void
+    {
+        if (! $server->isResizing()) {
+            return;
+        }
+        Log::error('Server resize was interrupted', ['server' => $server->slug, 'to' => $server->resizing_to]);
+        $server->update(['resizing_to' => null, 'resize_started_at' => null, 'resize_error' => 'The resize was interrupted, so Lifna can\'t tell if it finished. Check that the sites load, then contact support.']);
+    }
+
     /**
      * Steps every opted-in server up one size when the current hour (UTC) is its window and a day of
      * use shows it is short of memory or CPU. Returns the servers it started resizing.
@@ -152,6 +163,8 @@ class ServerResizeService
         $servers = Server::where('autoscale_enabled', true)
             ->where('autoscale_window_hour', now()->utc()->hour)
             ->whereNull('resizing_to')
+            // A step up in the middle of a planned busy spell would leave the server unable to come back down by itself.
+            ->whereDoesntHave('sizeSchedules', fn ($query) => $query->whereIn('status', SizeScheduleStatus::underWay()))
             ->get();
 
         foreach ($servers as $server) {

@@ -420,6 +420,12 @@ class Server extends Model
         return $this->hasMany(ServerBillingPeriod::class);
     }
 
+    /** @return HasMany<ServerSizeSchedule, $this> */
+    public function sizeSchedules(): HasMany
+    {
+        return $this->hasMany(ServerSizeSchedule::class);
+    }
+
     /** @return HasMany<Environment, $this> */
     public function environments(): HasMany
     {

@@ -45,6 +45,7 @@ use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\SearchController;
 use App\Http\Controllers\SecurityUpdateController;
 use App\Http\Controllers\ServerController;
+use App\Http\Controllers\ServerSizeScheduleController;
 use App\Http\Controllers\SiteCdnController;
 use App\Http\Controllers\SiteClientTaskController;
 use App\Http\Controllers\SiteController;
@@ -240,6 +241,10 @@ Route::middleware(['auth', 'not_blocked', 'password.safe', 'two_factor'])->group
     Route::delete('/servers/{server}', [ServerController::class, 'destroy'])->name('servers.destroy');
     Route::get('/servers/{server}/size', [ServerController::class, 'size'])->name('servers.size');
     Route::post('/servers/{server}/resize', [ServerController::class, 'resize'])->middleware('throttle:10,1')->name('servers.resize');
+    Route::post('/servers/{server}/size-schedules', [ServerSizeScheduleController::class, 'store'])->middleware('throttle:10,1')->name('servers.size-schedules.store');
+    Route::get('/servers/{server}/size-schedules/quote', [ServerSizeScheduleController::class, 'quote'])->middleware('throttle:60,1')->name('servers.size-schedules.quote');
+    Route::post('/servers/{server}/size-schedules/{schedule}/come-down', [ServerSizeScheduleController::class, 'comeDown'])->name('servers.size-schedules.come-down');
+    Route::delete('/servers/{server}/size-schedules/{schedule}', [ServerSizeScheduleController::class, 'destroy'])->name('servers.size-schedules.destroy');
     Route::put('/servers/{server}/autoscale', [ServerController::class, 'autoscale'])->name('servers.autoscale');
     Route::put('/servers/{server}/cover', [ServerController::class, 'cover'])->name('servers.cover');
     Route::delete('/account/cli-tokens/{token}', [App\Http\Controllers\CliAuthorizeController::class, 'revoke'])->name('account.cli-tokens.destroy');
