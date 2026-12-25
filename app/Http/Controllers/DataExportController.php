@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\DataExportRequest;
 use App\Models\Environment;
+use App\Models\LocalAccessToken;
 use App\Models\Site;
 use App\Services\DataExportService;
 use App\Services\PodBackupService;
@@ -45,6 +46,11 @@ class DataExportController extends Controller
             'site' => $site,
             'selectedEnvironment' => $selectedEnvironment,
             'exports' => $exports,
+            'accessTokens' => LocalAccessToken::where('site_id', $site->id)
+                ->whereNull('revoked_at')
+                ->where(fn ($query) => $query->whereNull('expires_at')->orWhere('expires_at', '>', now()))
+                ->with(['user', 'environment'])
+                ->latest()->get(),
             'codeExportsUnavailable' => $selectedEnvironment instanceof Environment && app(PodBackupService::class)->handles($selectedEnvironment),
         ]);
     }

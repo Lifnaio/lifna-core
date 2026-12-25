@@ -217,6 +217,32 @@
 
                         <x-button variant="secondary" iconRight="lucide:key-round" class="w-full justify-center">Create DDEV token</x-button>
                     </form>
+
+                    @if ($accessTokens->isNotEmpty())
+                        <div class="mt-5 border-t border-line pt-4" data-ddev-tokens>
+                            <h4 class="text-sm font-semibold text-fg">Active tokens</h4>
+                            <ul class="mt-2 divide-y divide-line">
+                                @foreach ($accessTokens as $token)
+                                    <li class="flex items-start justify-between gap-3 py-3">
+                                        <div class="min-w-0 text-xs text-fg-muted">
+                                            <p class="break-words text-sm font-medium text-fg">{{ $token->name }}</p>
+                                            <p>{{ $token->environment?->name ?? 'All environments' }} · {{ implode(', ', $token->abilities ?? []) }}</p>
+                                            <p>{{ $token->user?->name ?? 'Former member' }} · {{ $token->last_used_at ? 'used ' . $token->last_used_at->diffForHumans() : 'never used' }}</p>
+                                            @if ($token->expires_at)
+                                                <p>Expires {{ $token->expires_at->format('j M Y') }}</p>
+                                            @endif
+                                        </div>
+                                        <form method="POST" action="{{ route('sites.local-access-tokens.destroy', [$site->slug, $token]) }}"
+                                            data-confirm="DDEV projects using this token stop working straight away." data-confirm-title="Revoke this token?"
+                                            data-confirm-label="Revoke">
+                                            @csrf @method('DELETE')
+                                            <x-button size="sm" variant="ghost" aria-label="Revoke {{ $token->name }}">Revoke</x-button>
+                                        </form>
+                                    </li>
+                                @endforeach
+                            </ul>
+                        </div>
+                    @endif
                 </div>
             </details>
         </aside>
