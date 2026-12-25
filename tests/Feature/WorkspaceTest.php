@@ -149,7 +149,7 @@ test('spend rows price live, trial and exempt sites differently', function (): v
         ->and($live['total_pence'])->toBe(2500 + 2 * 500)
         ->and($trial['plan_label'])->toBe('Per-site trial')
         ->and($trial['total_pence'])->toBe(0)
-        ->and($exempt['plan_label'])->toBe('Free plan')
+        ->and($exempt['plan_label'])->toBe('No site charge')
         ->and($exempt['total_pence'])->toBe(0)
         ->and($pastDue['plan_label'])->toBe('Payment due')
         ->and($pastDue['total_pence'])->toBe(2500);
@@ -177,6 +177,35 @@ test('billing asks for a card when there is none', function (): void {
         ->assertOk()
         ->assertSee('No card on file')
         ->assertSee('Add payment method');
+});
+
+test('billing picks up a card added or removed in the Stripe portal', function (): void {
+    $user = User::factory()->create(['stripe_id' => 'cus_123']);
+    fakeWorkspaceStripe();
+    $customers = new class
+    {
+        public ?stdClass $card = null;
+
+        public function retrieve(string $id, array $params): stdClass
+        {
+            return (object) ['id' => $id, 'invoice_settings' => (object) ['default_payment_method' => $this->card]];
+        }
+    };
+    $customers->card = (object) ['id' => 'pm_1', 'type' => 'card', 'card' => (object) ['brand' => 'mastercard', 'last4' => '4444']];
+    app(StripeClient::class)->customers = $customers;
+
+    $this->actingAs($user)->get(route('workspace.billing'))->assertOk()->assertSee('Mastercard ending 4444')->assertDontSee('No card on file');
+    expect($user->fresh()->hasDefaultPaymentMethod())->toBeTrue();
+
+    $customers->card = null;
+    $this->actingAs($user)->get(route('workspace.billing'))->assertOk()->assertSee('No card on file');
+});
+
+test('billing keeps the card it knows when Stripe cannot be read', function (): void {
+    $user = User::factory()->create(['stripe_id' => 'cus_123', 'pm_type' => 'visa', 'pm_last_four' => '4242']);
+    fakeWorkspaceStripe();
+
+    $this->actingAs($user)->get(route('workspace.billing'))->assertOk()->assertSee('Visa ending 4242');
 });
 
 test('billing lists Stripe invoices', function (): void {

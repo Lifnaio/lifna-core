@@ -2,6 +2,7 @@
     $groups = [
         'accounts' => [
             ['Accounts', route('admin.users'), 'admin.users*'],
+            ['Teams', route('admin.teams'), 'admin.teams'],
             ['Agencies', route('admin.agencies'), 'admin.agencies'],
             ['Interest', route('admin.interest'), 'admin.interest*'],
         ],

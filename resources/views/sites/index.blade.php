@@ -128,7 +128,6 @@
                                 };
                                 $billingTone = match ($site->billing_status) {
                                     'active' => 'success',
-                                    'exempt' => 'success',
                                     'server' => 'neutral',
                                     'past_due', 'grace_period' => 'warning',
                                     'restricted', 'suspended', 'cancelled' => 'danger',
@@ -151,8 +150,10 @@
                                 <td class="px-5 py-3">
                                     <div class="flex flex-wrap gap-1.5">
                                         <x-badge :tone="$statusTone">{{ str_replace('_', ' ', $site->status) }}</x-badge>
-                                        <x-badge
-                                            :tone="$billingTone">{{ $site->isServerBilled() ? 'server plan' : str_replace('_', ' ', $site->billing_status) }}</x-badge>
+                                        @unless ($site->isBillingExempt())
+                                            <x-badge
+                                                :tone="$billingTone">{{ $site->isServerBilled() ? 'server plan' : str_replace('_', ' ', $site->billing_status) }}</x-badge>
+                                        @endunless
                                     </div>
                                 </td>
                                 <td class="px-5 py-3 font-mono text-sm text-fg-muted">{{ $site->environments_count }}</td>

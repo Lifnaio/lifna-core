@@ -140,17 +140,22 @@ test('non admins cannot access the system sites screen', function (): void {
         ->assertForbidden();
 });
 
-test('the sites list leads to a discount for the site\'s customer or team, not for the site', function (): void {
+test('the sites list shows no free billing or discounts, which belong to the customer or team', function (): void {
     $owner = User::factory()->create(['email' => 'owner@example.com']);
     $team = App\Models\Team::factory()->create(['slug' => 'acme']);
     Site::factory()->for($owner)->create(['billing_status' => 'exempt']);
     Site::factory()->for($owner)->create(['team_id' => $team->id]);
 
     $this->actingAs(adminSiteManager())->get(route('admin.sites'))->assertOk()
-        ->assertSee(route('admin.billing-deals', ['target_type' => 'customer', 'target' => 'owner@example.com']))
-        ->assertSee(route('admin.billing-deals', ['target_type' => 'team', 'target' => 'acme']))
-        ->assertDontSee('Make free')
-        ->assertSee('No billing');
+        ->assertDontSee('target_type=', false)
+        ->assertDontSee('No billing')
+        ->assertDontSee('data-label="Billing"', false);
+});
+
+test('the sites list still points out a failed payment', function (): void {
+    Site::factory()->create(['billing_status' => 'past_due']);
+
+    $this->actingAs(adminSiteManager())->get(route('admin.sites'))->assertOk()->assertSee('Payment failed');
 });
 
 test('a paused preview does not make a site look unhealthy, and bunny requests are not called page views', function (): void {

@@ -231,6 +231,7 @@ class ServerController extends Controller
             'server' => $server,
             'sizes' => $sizes,
             'catalogueError' => $error,
+            'chargesManagement' => $fees->managementFee(10000, FeeTerms::forWorkspace($server->workspace))['fee_pence'] > 0,
             'usage' => $usage->summary($server),
             'pressure' => $usage->pressure($server),
             'coverPricePence' => $server->user !== null ? $fees->coverAddon($server->cover_partner_cost_pence ?? (int) FeeTerms::number('cover_partner_cost_pence'), FeeTerms::for($server->user)) : null,

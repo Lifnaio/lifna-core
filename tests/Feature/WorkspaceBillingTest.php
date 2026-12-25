@@ -631,3 +631,32 @@ test('customers are emailed once, a week before the launch price ends', function
     Notification::assertSentToTimes($this->user, WorkspaceBillingNotification::class, 1);
     Notification::assertSentTo($this->user, WorkspaceBillingNotification::class, fn (WorkspaceBillingNotification $mail): bool => str_contains($mail->lines[0], 'Professional costs £25 a month now, and £35 a month from'));
 });
+
+test('free sites do not keep their owner from choosing a plan or paying no management fee', function (): void {
+    addServersWithoutLimit($this->user, 2);
+    $server = $this->workspace->servers()->firstOrFail();
+    $site = Site::factory()->for($this->user)->create(['billing_status' => 'exempt']);
+    Environment::factory()->for($site)->create(['type' => 'production', 'server_id' => $server->id]);
+
+    expect(app(WorkspaceBilling::class)->state($this->workspace))->toBe(State::NoPlan)
+        ->and(App\Services\Billing\FeeTerms::forWorkspace($this->workspace)->managementPercent)->toBe(0.0);
+
+    $this->actingAs($this->user)->get(route('workspace.usage'))->assertOk()
+        ->assertSee('data-choose-plan', false)->assertSee(route('workspace.subscription'));
+    $this->actingAs($this->user)->get(route('workspace.subscription'))->assertOk()
+        ->assertSee(route('workspace.subscription.checkout', 'professional'));
+
+    Site::factory()->for($this->user)->create(['billing_status' => 'active']);
+    expect(app(WorkspaceBilling::class)->state($this->workspace))->toBe(State::NotApplied);
+});
+
+test('ending free billing leaves a site on its owner\'s server without a per-site plan', function (): void {
+    addServersWithoutLimit($this->user, 1);
+    $site = Site::factory()->for($this->user)->create(['billing_status' => 'active', 'hosting' => 'shared']);
+    Environment::factory()->for($site)->create(['type' => 'production', 'server_id' => $this->workspace->servers()->firstOrFail()->id]);
+    $deal = giveAccountDeal($this->user, ['kind' => 'free']);
+    expect($site->fresh()?->billing_status)->toBe('exempt');
+
+    app(BillingDealService::class)->end($deal, null);
+    expect($site->fresh()?->billing_status)->toBe('server');
+});
