@@ -79,7 +79,8 @@ Route::get('/affordable-drupal-hosting', fn () => view('marketing.affordable'))-
 Route::get('/drupal-hosting-for-agencies', fn () => view('marketing.agencies'))->name('marketing.agencies');
 Route::get('/drupal-commerce-hosting', fn () => view('marketing.commerce'))->name('marketing.commerce');
 Route::get('/drupal-hosting-for-freelancers', fn () => view('marketing.freelancers'))->name('marketing.freelancers');
-Route::get('/bring-your-own-server', fn () => view('marketing.own-server'))->name('marketing.own-server');
+// Temporary, because the page can come back if customers may connect their own servers again.
+Route::redirect('/bring-your-own-server', '/drupal-hosting-providers');
 Route::permanentRedirect('/drupal-hosting-for-developers', '/drupal-hosting-for-freelancers');
 Route::permanentRedirect('/drupal-hosting', '/');
 // The public plan facts for other Lifna sites. No session, and no price until prices are published.

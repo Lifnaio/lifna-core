@@ -1,23 +1,15 @@
-@props(['provider' => 'own'])
 {{-- What Lifna and a server would cost together. Plans come from the catalogue; the server's cost is whatever the visitor
-     enters. It runs in the browser, sends nothing anywhere, and works out the first answer here so it reads without JavaScript. --}}
+     enters. Lifna creates and bills every server, so the management fee is included where there is one. It runs in the browser, sends nothing anywhere, and works out the first answer here so it reads without JavaScript. --}}
 @php
     $catalogue = app(\App\Services\Billing\PlanCatalogue::class);
     $feed = $catalogue->publicFeed();
-    $providers = [
-        'own' => ['label' => 'A server I already have', 'brand' => null, 'through_lifna' => false],
-        'hetzner' => ['label' => 'Hetzner Cloud', 'brand' => 'hetzner', 'through_lifna' => true],
-        'digitalocean' => ['label' => 'DigitalOcean', 'brand' => 'digitalocean', 'through_lifna' => true],
-        'aws' => ['label' => 'AWS', 'brand' => 'aws', 'through_lifna' => false],
-        'google-cloud' => ['label' => 'Google Cloud', 'brand' => 'google-cloud', 'through_lifna' => false],
-    ];
-    $chosen = array_key_exists($provider, $providers) ? $provider : 'own';
     $terms = \App\Services\Billing\FeeTerms::defaults();
     $fee = config('lifna.plans.management_fee') ? ['percent' => $terms->managementPercent, 'minimum_pence' => $terms->managementMinimumPence] : null;
     [$sites, $servers, $cost] = [5, 1, 800];
     $plan = $catalogue->recommendedFor($servers);
     $subscription = $plan?->pricePublished ? $plan->pricePence : null;
-    $total = $subscription === null ? null : $subscription + $cost * $servers;
+    $management = $fee === null ? 0 : app(\App\Services\Billing\ServerFeeCalculator::class)->managementFee($cost, $terms)['fee_pence'] * $servers;
+    $total = $subscription === null ? null : $subscription + $cost * $servers + $management;
     $short = fn(?int $pence): string => $pence === null ? 'Not known' : \App\Services\Billing\Money::short($pence);
     $launchNote =
         $feed['launch_months'] > 0 && $plan?->launchPence
@@ -27,7 +19,7 @@
             : null;
     $trialDays = $feed['trial_days'];
     $largest = $catalogue->largest()?->servers ?? 1;
-    $data = ['feed' => $feed, 'providers' => $providers, 'fee' => $fee, 'register' => route('register'), 'enquire' => route('interest.create')];
+    $data = ['feed' => $feed, 'fee' => $fee, 'register' => route('register'), 'enquire' => route('interest.create')];
     $label = 'block text-sm font-medium text-fg';
     $range =
         'mt-3 h-6 w-full cursor-pointer accent-fg focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent';
@@ -52,38 +44,6 @@
             </div>
         @endforeach
 
-        <fieldset>
-            <legend class="{{ $label }} mb-3">Where the servers are</legend>
-            <div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                @foreach ($providers as $key => $option)
-                    <label
-                        class="flex min-h-11 cursor-pointer items-center gap-2.5 rounded-control border border-line-control px-3 text-sm transition-colors hover:border-fg-subtle has-[:checked]:border-fg has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-accent">
-                        <input type="radio" data-input="provider" name="calc-provider" value="{{ $key }}" @checked($key === $chosen)
-                            class="h-4 w-4 border-line-control text-accent-fg focus:ring-0 focus:ring-offset-0">
-                        @if (app(\App\Services\MarketingOffer::class)->mayShowLogo($option['brand']))
-                            <x-lifna::brand-logo :brand="$option['brand']" size="sm" />
-                        @endif
-                        {{ $option['label'] }}
-                    </label>
-                @endforeach
-            </div>
-            <p class="mt-2 text-[13px] text-fg-muted">Lifna can create servers at Hetzner Cloud and DigitalOcean. Anywhere else, you connect an Ubuntu server
-                you
-                run there.</p>
-        </fieldset>
-
-        <fieldset data-billed @if (!$providers[$chosen]['through_lifna']) hidden @endif>
-            <legend class="{{ $label }} mb-3">Who bills you for the servers</legend>
-            <div class="flex flex-wrap gap-x-6 gap-y-3 text-sm">
-                @foreach (['provider' => 'The provider, directly', 'lifna' => 'Lifna, on one invoice'] as $key => $text)
-                    <label class="flex min-h-6 cursor-pointer items-center gap-2">
-                        <input type="radio" data-input="billed" name="calc-billed" value="{{ $key }}" @checked($key === 'provider')
-                            class="h-4 w-4 border-line-control text-accent-fg focus:ring-2 focus:ring-accent/25 focus:ring-offset-0">{{ $text }}
-                    </label>
-                @endforeach
-            </div>
-        </fieldset>
-
         <div>
             <label for="calc-cost" class="{{ $label }}">Cost of each server, a month</label>
             <div class="relative mt-2 w-40">
@@ -92,9 +52,8 @@
                     aria-describedby="calc-cost-hint calc-cost-error"
                     class="h-11 w-full rounded-control border-line-control bg-surface pl-7 font-mono text-base text-fg focus:border-accent focus:ring-2 focus:ring-accent/25">
             </div>
-            <p id="calc-cost-hint" class="mt-2 text-[13px] text-fg-muted">£{{ $cost / 100 }} is only an example. Enter your provider’s price, or 0 for a
-                server you already
-                pay for.</p>
+            <p id="calc-cost-hint" class="mt-2 text-[13px] text-fg-muted">£{{ $cost / 100 }} is only an example. You see the exact
+                price of each size before you order, with daily backups and tax included.</p>
             <p id="calc-cost-error" data-error="cost" hidden class="mt-1 text-[13px] text-danger-fg"></p>
         </div>
     </div>
@@ -119,11 +78,12 @@
                 <div class="flex items-start justify-between gap-4 py-3">
                     <dt data-out="infrastructure-label">Server, estimated</dt>
                     <dd class="text-right"><span class="font-mono" data-out="infrastructure">{{ $short($cost * $servers) }}</span><span
-                            class="block text-[13px] text-fg-muted" data-out="infrastructure-payee">Paid to your provider</span></dd>
+                            class="block text-[13px] text-fg-muted">Billed by Lifna</span></dd>
                 </div>
-                <div class="flex items-start justify-between gap-4 py-3" data-management hidden>
+                <div class="flex items-start justify-between gap-4 py-3" data-management @if (!$management) hidden @endif>
                     <dt>Server management fee</dt>
-                    <dd class="text-right"><span class="font-mono" data-out="management"></span><span class="block text-[13px] text-fg-muted">Billed by
+                    <dd class="text-right"><span class="font-mono" data-out="management">{{ $short($management) }}</span><span
+                            class="block text-[13px] text-fg-muted">Billed by
                             Lifna</span></dd>
                 </div>
                 <div class="flex items-start justify-between gap-4 py-3">
@@ -141,7 +101,7 @@
             with you.</p>
         <x-lifna::button size="lg" class="mt-6 w-full" data-continue
             data-label="{{ $trialDays > 0 ? 'Start a ' . $trialDays . '-day trial' : 'Create an account' }}"
-            :href="route('register', ['plan' => $plan?->key, 'servers' => $servers, 'provider' => $chosen])">{{ $trialDays > 0 ? 'Start a ' . $trialDays . '-day trial' : 'Create an account' }}</x-lifna::button>
+            :href="route('register', ['plan' => $plan?->key, 'servers' => $servers])">{{ $trialDays > 0 ? 'Start a ' . $trialDays . '-day trial' : 'Create an account' }}</x-lifna::button>
         <p class="mt-4 text-[13px] leading-relaxed text-fg-muted">An estimate, not a quote. {{ $feed['tax_note'] }} Whether one server can run your websites
             depends on
             their traffic and size. You can change all of this before you pay.</p>

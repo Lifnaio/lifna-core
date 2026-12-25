@@ -104,12 +104,12 @@ test('checkout takes the plan from the catalogue and ignores a price sent by the
 test('setup suggests what the calculator recommended and moves on as each step is done', function (): void {
     openTeam($this->owner, $this->team);
     $this->get(route('workspace.setup', ['servers' => 3, 'provider' => 'manual', 'plan' => '<script>']))->assertOk()->assertSee('Professional');
-    expect(session('setup_preferences'))->toBe(['servers' => 3, 'provider' => 'manual']);
+    expect(session('setup_preferences'))->toBe(['servers' => 3]);
 
     config()->set('lifna.plans.trial.card_required', false);
     $this->post(route('workspace.subscription.trial'))->assertRedirect(route('workspace.setup'));
     expect(app(WorkspaceBilling::class)->state($this->workspace))->toBe(State::Trial);
-    $this->get(route('workspace.setup'))->assertOk()->assertSee('server');
+    $this->get(route('workspace.setup'))->assertOk()->assertSee('Add your first server')->assertDontSee('Connect a server');
 
     app(PodEnrolmentService::class)->register('one', userId: $this->owner->id, workspaceId: $this->workspace->id);
     $this->get(route('workspace.setup'))->assertRedirect(route('sites.create'));

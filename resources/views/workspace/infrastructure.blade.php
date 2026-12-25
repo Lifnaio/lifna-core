@@ -1,4 +1,7 @@
-@php use App\Services\Billing\Money; @endphp
+@php
+    use App\Services\Billing\Money;
+    $hasOwnServers = collect($servers)->contains(fn($row) => !$row['through_lifna']);
+@endphp
 <x-app-layout title="Infrastructure">
     @include('workspace._plan_tabs', ['current' => 'infrastructure', 'workspaceName' => $workspace->name()])
     <div class="mt-6 space-y-6">
@@ -6,7 +9,7 @@
             price.</p>
         @if ($servers === [])
             <x-lifna::empty-state :level="2" icon="lucide:server" title="No servers yet"
-                description="Connect one you already have, or let Lifna create one.">
+                description="Add one and put as many websites on it as it has room for.">
                 @if ($canManage)
                     <x-slot:action><x-lifna::button :href="route('servers.create')" icon="lucide:plus" variant="secondary">Add a server</x-lifna::button></x-slot:action>
                 @endif
@@ -71,8 +74,8 @@
             <p class="text-sm text-fg-muted">Servers billed through Lifna are charged at the provider’s
                 price{{ config('lifna.plans.management_fee') ? ' plus a management fee' : ', with no fee added' }}.
                 Prices in another currency are converted on the day of the invoice, so this is an
-                estimate{{ app(\App\Services\Billing\PlanCatalogue::class)->chargesVat() ? ' before VAT' : '' }}. A cost you enter for your own server is
-                only for your totals.</p>
+                estimate{{ app(\App\Services\Billing\PlanCatalogue::class)->chargesVat() ? ' before VAT' : '' }}.{{ $hasOwnServers ? ' A cost you enter for your own server is only for your totals.' : '' }}
+            </p>
         @endif
     </div>
 </x-app-layout>

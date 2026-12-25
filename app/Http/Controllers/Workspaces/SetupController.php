@@ -65,7 +65,8 @@ class SetupController extends Controller
             'limit' => $billing->serverLimit($workspace),
             'provider' => $preferences['provider'] ?? null,
             'profiles' => app(ServerSizeGuide::class)->profiles(),
-            'providers' => array_filter($catalogue->providers(), fn (array $provider): bool => $provider['available']),
+            'allowConnect' => $catalogue->customersMayConnect(),
+            'providers' => array_filter($catalogue->customerProviders(), fn (array $provider): bool => $provider['available']),
         ]);
     }
 
@@ -79,7 +80,7 @@ class SetupController extends Controller
         return array_filter([
             'plan' => is_string($plan) && app(PlanCatalogue::class)->find($plan) !== null ? $plan : null,
             'servers' => is_numeric($servers) && (int) $servers > 0 ? min(999, (int) $servers) : null,
-            'provider' => is_string($provider) && in_array($provider, ['manual', ...array_keys(ServerCatalogue::PROVIDERS)], true) ? $provider : null,
+            'provider' => is_string($provider) && in_array($provider, app(ServerCatalogue::class)->customerChoices(), true) ? $provider : null,
         ], fn (string|int|null $value): bool => $value !== null);
     }
 }

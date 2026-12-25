@@ -6,6 +6,7 @@ namespace App\Services\Infrastructure;
 
 use App\Services\Billing\FeeTerms;
 use App\Services\Billing\ServerFeeCalculator;
+use App\Services\Demo\DemoMode;
 use App\Services\ExchangeRates;
 
 /**
@@ -40,6 +41,32 @@ class ServerCatalogue
         }
 
         return $providers;
+    }
+
+    /**
+     * The providers a customer may order from. The others keep working for admins and for servers already there.
+     *
+     * @return array<string, array{label: string, icon: string, blurb: string, available: bool}>
+     */
+    public function customerProviders(): array
+    {
+        return array_filter($this->providers(), fn (string $key): bool => in_array($key, config()->array('lifna.dedicated.customer_providers'), true), ARRAY_FILTER_USE_KEY);
+    }
+
+    /** A demo has no provider to order from, so there its simulated server stands in for one. */
+    public function customersMayConnect(): bool
+    {
+        if (DemoMode::enabled()) {
+            return true;
+        }
+
+        return in_array('manual', config()->array('lifna.dedicated.customer_providers'), true);
+    }
+
+    /** @return list<string> */
+    public function customerChoices(): array
+    {
+        return [...($this->customersMayConnect() ? ['manual'] : []), ...array_keys($this->customerProviders())];
     }
 
     public function driver(string $provider): ServerProvider
@@ -126,16 +153,17 @@ class ServerCatalogue
     }
 
     /**
-     * Everything the order form needs: every provider, and the regions and sizes of those that can be
-     * ordered. A provider that can't be reached is left out with its error, so the form still renders.
+     * Everything the order form needs: every provider, or only those open to customers, and the regions and
+     * sizes of those that can be ordered. A provider that can't be reached is left out with its error, so the form still renders.
      *
      * @return array{providers: array<string, array{label: string, icon: string, blurb: string, available: bool}>, options: array<string, array{regions: list<array{name: string, city: string, country: string}>, sizes: list<array{name: string, label: string, family: string, cores: int, memory_gb: float, disk_gb: int, cost_pence: array<string, int>, provider_cost: array<string, array{minor: int, currency: string}>, price_pence: array<string, int>, cost_breakdown: array<string, array{server: int, backups: int}>, price_breakdown: array<string, array{server: int, backups: int, management: int}>}>}>, catalogueError: ?string, defaults: array<string, array{location: mixed, server_type: mixed}>}
      */
-    public function orderForm(?FeeTerms $terms = null): array
+    public function orderForm(?FeeTerms $terms = null, bool $forCustomer = false): array
     {
+        $providers = $forCustomer ? $this->customerProviders() : $this->providers();
         $options = [];
         $error = null;
-        foreach ($this->providers() as $key => $provider) {
+        foreach ($providers as $key => $provider) {
             if (! $provider['available']) {
                 continue;
             }
@@ -146,7 +174,7 @@ class ServerCatalogue
             }
         }
 
-        return ['providers' => $this->providers(), 'options' => $options, 'catalogueError' => $error, 'defaults' => [
+        return ['providers' => $providers, 'options' => $options, 'catalogueError' => $error, 'defaults' => [
             'hetzner' => ['location' => config('lifna.hetzner.default_location'), 'server_type' => config('lifna.hetzner.default_server_type')],
             'digitalocean' => ['location' => config('lifna.digitalocean.default_region'), 'server_type' => config('lifna.digitalocean.default_size')],
         ]];

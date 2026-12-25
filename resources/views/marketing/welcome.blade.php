@@ -110,23 +110,10 @@
 
     $running = [
         [
-            'logos' => ['hetzner', 'digitalocean'],
-            'cells' => ['A server Lifna creates for you', 'At Hetzner Cloud or DigitalOcean, in the region you choose, for your sites only'],
+            'logos' => ['hetzner'],
+            'cells' => ['A server Lifna creates for you', 'At Hetzner Cloud, in the region you choose, for your sites only'],
             'status' => $offer->status('lifna_created_server'),
         ],
-        [
-            'logos' => ['hetzner', 'digitalocean'],
-            'cells' => ['Your own provider account', 'Lifna creates servers in your Hetzner or DigitalOcean account, and the provider bills you'],
-            'status' => $offer->status('own_provider_account'),
-        ],
-        [
-            'cells' => [
-                'A server you create yourself',
-                'A fresh Ubuntu 22.04 or 24.04 server at any provider. One command connects it, and you pay the provider directly',
-            ],
-            'status' => $offer->status('own_server'),
-        ],
-        ['logos' => ['aws', 'google-cloud'], 'cells' => ['AWS and Google Cloud', 'Servers in your own account'], 'status' => $offer->status('aws')],
         ['cells' => ['Lifna itself on your infrastructure', 'Run the whole platform without us'], 'status' => $offer->status('self_hosted_core')],
     ];
 
@@ -159,7 +146,7 @@
     <x-marketing.hero eyebrow="Low-cost, low-faff Drupal hosting" title="Drupal on your own cloud server, without the server work." :lead="'Choose a server and put your Drupal sites on it. Lifna deploys them from Git, backs them up and prepares their security updates' .
         ($from ? ', from ' . $from . ' a month plus the server' : '') .
         '. You decide what goes live.'"
-        note="Connect a server you create yourself, or let Lifna create one at Hetzner or DigitalOcean.">
+        note="Lifna creates the server at Hetzner. It runs only your sites, and you pick the region and size.">
         <x-slot:actions>
             <x-lifna::button size="lg" :href="route('register')">Create an account</x-lifna::button>
             <x-lifna::button size="lg" variant="secondary" :href="route('marketing.how-it-works')">See how it works</x-lifna::button>
@@ -197,9 +184,9 @@
     </x-marketing.section>
 
     <x-marketing.section :n="2" id="hosting" title="Where your sites run" alt
-        intro="Two ways work today. The others are labelled with how far they have got.">
+        intro="Lifna creates your server and looks after it. Running the whole platform yourself is on its way.">
         <x-marketing.table :cols="['Option', 'What it means', 'Status']" :rows="$running" />
-        <x-marketing.prose :paragraphs="[]" :link="['Compare Hetzner and DigitalOcean', route('marketing.providers')]" />
+        <x-marketing.prose :paragraphs="[]" :link="['Regions and sizes at Hetzner', route('marketing.providers')]" />
     </x-marketing.section>
 
     <x-marketing.section :n="3" id="cost" title="Your servers. Your websites. One simple subscription.">

@@ -10,7 +10,7 @@
     </x-page-header>
 
     @if (!$podsEnabled)
-        <x-alert tone="info" title="Coming soon" class="mb-4">Adding your own servers is not open yet. Your sites run on servers Lifna manages.</x-alert>
+        <x-alert tone="info" title="Coming soon" class="mb-4">Adding servers is not open yet. Your sites run on servers Lifna manages.</x-alert>
     @else
         @if (session('return_to_site'))
             <x-lifna::alert tone="info" class="mb-4">

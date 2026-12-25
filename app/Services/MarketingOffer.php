@@ -17,10 +17,6 @@ class MarketingOffer
      */
     private const array STATUS = [
         'lifna_created_server' => 'available',
-        'own_provider_account' => 'development',
-        'own_server' => 'available',
-        'aws' => 'planned',
-        'google_cloud' => 'planned',
         // Today a passing security update merges on GitHub by itself (PreparePilotSecurityUpdateJob::ready).
         'person_approves_security_updates' => 'development',
         'previews_without_production_secrets' => 'development',

@@ -445,6 +445,10 @@ return [
     // Servers Lifna rents from a provider and runs for one customer. The customer pays the provider's
     // monthly price at cost, converted to pounds, plus the management fee in server_billing.
     'dedicated' => [
+        // Where customers may put a new server. Add 'digitalocean', or 'manual' for a server they connect themselves, to
+        // offer it again; the public pages name Hetzner only and need the same change. Admins and existing servers are
+        // not limited by this.
+        'customer_providers' => ['hetzner'],
         // Fallback rates, used only when LIFNA_EXCHANGE_RATES_URL can't be reached.
         'eur_to_gbp' => (float) env('LIFNA_DEDICATED_EUR_TO_GBP', 0.86),
         'usd_to_gbp' => (float) env('LIFNA_DEDICATED_USD_TO_GBP', 0.79),

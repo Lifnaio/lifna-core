@@ -6,8 +6,6 @@
     $largest = $catalogue->largest()?->servers ?? 0;
     $previewEnvs = config('lifna.max_preview_environments');
     $cta = $trialDays > 0 ? "Start a {$trialDays}-day trial" : 'Create an account';
-    $provider = request()->query('provider');
-    $provider = is_string($provider) ? $provider : 'own';
     $noUnits = 'No charge per website, team member or visit';
 
     $launchMonths = $confirmed ? $catalogue->launchMonths() : 0;
@@ -48,13 +46,8 @@
     $bills = [
         ['cells' => ['Lifna subscription', 'Lifna', 'The software that builds, deploys, backs up and monitors your sites', 'Number of servers']],
         [
-            'logos' => ['hetzner', 'digitalocean'],
-            'cells' => [
-                'Servers',
-                'Your provider. If Lifna creates the server, Lifna bills you for it on a separate line',
-                'The machines your sites run on',
-                'Provider, region, size and traffic',
-            ],
+            'logos' => ['hetzner'],
+            'cells' => ['Servers', 'Lifna, on a monthly invoice of its own', 'The machines your sites run on', 'Region, size and traffic'],
         ],
         ['cells' => ['Everything else', 'Whoever you choose', 'Domains, a CDN, email in volume, extra backup storage, paid modules', 'What you use']],
     ];
@@ -71,17 +64,14 @@
         ],
         [
             'Is Lifna Cloud a hosting provider?',
-            'Not in the usual sense. Your sites run on servers from a cloud provider. Lifna sets those servers up for Drupal, then deploys, backs up and monitors the sites on them.',
+            'Not in the usual sense. Your sites run on servers at Hetzner that Lifna creates for you alone. Lifna sets those servers up for Drupal, then deploys, backs up and monitors the sites on them.',
         ],
         [
-            'Can I use a server I already have?',
-            'Yes, if it runs Ubuntu 22.04 or 24.04 and you have root access. You connect it with one command and keep paying your provider directly.',
+            'Can I bring my own server?',
+            'Not on Lifna Cloud. Lifna creates every server, so each one is set up, backed up and looked after the same way. To use your own machines, you can run Lifna Core yourself.',
         ],
-        [
-            'Which providers are supported?',
-            'Lifna can create servers at Hetzner Cloud and DigitalOcean. A server anywhere else, including AWS and Google Cloud, can be connected as your own. Creating servers there from Lifna is planned.',
-        ],
-        ['Is there a limit on visits?', 'No. Your server’s capacity is the limit. Your provider may charge for traffic above its own allowance.'],
+        ['Where are the servers?', 'At Hetzner Cloud. You choose the region when you order, and the server runs only your sites.'],
+        ['Is there a limit on visits?', 'No. Your server’s capacity is the limit. Hetzner charges for traffic above its own allowance.'],
         [
             'What happens when I need more servers?',
             $largest > 0 ? "Move up a plan at any time. The largest covers {$largest} servers; if you need more, talk to us." : 'Move up a plan at any time.',
@@ -92,7 +82,7 @@
         ],
         [
             'What happens to my websites if I cancel?',
-            'They keep running. They are on servers you control, and Lifna never deletes a website, a backup or your server because a subscription ended.',
+            'They keep running. They are on servers that run only your sites, and Lifna never deletes a website, a backup or your server because a subscription ended.',
         ],
         [
             'Can I move an existing Drupal site, or start a new one?',
@@ -102,7 +92,7 @@
             ? [
                 [
                     'What does the free trial cover?',
-                    "The Lifna plan, for {$trialDays} days. Servers are never part of it: a server Lifna creates for you is charged from the day it is created, and a server of your own stays between you and your provider." .
+                    "The Lifna plan, for {$trialDays} days. Servers are never part of it: a server is charged from the day it is created." .
                     ($catalogue->trialNeedsCard()
                         ? ' You add a card to start, and the plan is charged to it when the trial ends unless you cancel first.'
                         : ''),
@@ -150,7 +140,7 @@
 
     @if ($confirmed)
         <x-marketing.section id="calculator" title="What will your hosting cost?" intro="Your infrastructure. One Lifna subscription. No per-site fees." alt>
-            <x-marketing.calculator :provider="$provider" />
+            <x-marketing.calculator />
             <x-marketing.cost-examples />
         </x-marketing.section>
     @endif
@@ -161,7 +151,7 @@
 
     <x-marketing.section id="bills" title="Who bills you for what" alt>
         <x-marketing.table :cols="['Cost', 'Who you pay', 'What it covers', 'What changes it']" :rows="$bills" />
-        <x-marketing.prose :paragraphs="['Hetzner Cloud lists its prices in euros and DigitalOcean in US dollars, so an estimate in pounds moves with the exchange rate.']" :link="['What makes Drupal hosting cheap or expensive', route('marketing.affordable')]" />
+        <x-marketing.prose :paragraphs="['Hetzner lists its prices in euros, so an estimate in pounds moves with the exchange rate.']" :link="['What makes Drupal hosting cheap or expensive', route('marketing.affordable')]" />
     </x-marketing.section>
 
     <x-marketing.faq :items="$faq" />
