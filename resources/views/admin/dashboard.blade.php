@@ -121,7 +121,9 @@
                         <div class="flex flex-wrap justify-between gap-2">
                             <dt class="text-fg-muted">Lifna's own database</dt>
                             <dd>
-                                @if ($controlPlaneBackup)
+                                @if ($hostBacksUpDatabase)
+                                    <span class="text-xs text-fg-muted">Not taken by Lifna here, relies on the hosting provider's database backups</span>
+                                @elseif ($controlPlaneBackup)
                                     <x-badge
                                         :tone="$controlPlaneBackup->status === 'complete' ? 'success' : 'danger'">{{ $controlPlaneBackup->status === 'complete' ? ($controlPlaneBackup->verified_at ? 'Complete, verified' : 'Complete, not verified') : ucfirst($controlPlaneBackup->status) }}</x-badge>
                                     <span class="text-xs text-fg-muted">{{ $controlPlaneBackup->created_at->diffForHumans() }}</span>
@@ -129,6 +131,9 @@
                                     <x-badge tone="warning">No snapshot yet</x-badge>
                                 @endif
                             </dd>
+                            @if ($controlPlaneBackup?->status === 'failed' && $controlPlaneBackup->notes)
+                                <dd class="w-full break-words text-xs text-fg-muted">{{ Str::limit($controlPlaneBackup->notes, 300) }}</dd>
+                            @endif
                         </div>
                         <div class="flex justify-between gap-2">
                             <dt class="text-fg-muted">Failed site backups, 24 hours</dt>
@@ -150,6 +155,9 @@
                                             <span class="block text-xs text-fg-muted">{{ ucfirst($backup->retention_tier) }} ·
                                                 {{ $backup->verified_at ? 'integrity verified' : 'not verified' }} ·
                                                 {{ $backup->created_at->diffForHumans() }}</span>
+                                            @if ($backup->status === 'failed' && $backup->failure_reason)
+                                                <span class="block break-words text-xs text-fg-muted">{{ $backup->failure_reason }}</span>
+                                            @endif
                                         </span>
                                         <x-badge :tone="$backup->status === 'complete' && $backup->offsite_status === 'complete' ? 'success' : 'danger'">{{ $backup->status === 'complete' ? $backup->offsite_status : $backup->status }}</x-badge>
                                     </li>

@@ -70,6 +70,7 @@ Running a Pod against a local Core is **Planned** as a documented setup. The age
 4. Register a Pod with `php artisan lifna:pod-register "Pod 1" --pool=shared`. Core prints a one-time token that is valid for 15 minutes.
 5. On the Pod server, download `deploy/install.sh` from lifna-pod, read it, and run `sudo bash install.sh --core-url https://your-core --token lpe_...`. See the lifna-pod README for what it installs.
 6. `php artisan lifna:pod-list` lists Pods and their last heartbeat.
+7. To have Lifna back up its own database, install `mariadb-dump` on Core and set the backup variables below. Without the tool Lifna skips that backup in this setup, so use your database host's backups.
 
 Core can also create Pods for you at Hetzner or DigitalOcean (`lifna:pod-create`, or from the admin area) when `LIFNA_HETZNER_API_TOKEN` or `LIFNA_DIGITALOCEAN_API_TOKEN` is set. Servers are created in the location you choose. The defaults are `fsn1` for Hetzner and `lon1` for DigitalOcean. Other providers are **Planned**: register those servers by hand instead.
 

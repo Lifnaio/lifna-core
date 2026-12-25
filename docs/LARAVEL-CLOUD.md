@@ -31,7 +31,7 @@ The build script runs `composer install`, `npm ci`, `npm run build` and `php art
 
 | Resource | Use | Notes |
 | --- | --- | --- |
-| MySQL 8 database | Lifna's own data | Laravel Cloud injects `DB_*`. Use its scheduled backups in place of `lifna:backup-control-plane`. |
+| MySQL 8 database | Lifna's own data | Laravel Cloud injects `DB_*`. Use its scheduled backups in place of `lifna:backup-control-plane`, which the scheduler skips here because there is no database dump tool. In the database cluster's **Backups** › **Settings**, check that backups are on and the retention is at least 7 days: the Dev preset keeps only 1. |
 | Valkey cache (Redis-compatible) | Cache, sessions and the queue | Laravel Cloud injects `REDIS_*`. |
 | Object storage bucket | `s3` disk: exports, backups, releases | Laravel Cloud injects `AWS_*`. Make it private. |
 
@@ -54,7 +54,7 @@ The build script runs `composer install`, `npm ci`, `npm run build` and `php art
 
   Each replica only gets 512 MB of disk per 1 GB of memory, shared by its processes. Backups are checked as they are read from the bucket, so they use none of it. An export is built on the worker's disk, then moved to the backup bucket under `lifna-exports/`, so the disk needs room for the largest database or uploaded-files export. Workers delete temporary files left by a killed job once they are an hour old.
 
-With `LIFNA_LOCAL_DOCKER=false` and `LIFNA_POD_ENABLED=true`, the scheduler still runs every task that reaches sites through their Pod: the nightly security audit at 03:00 UTC (with retries at 06:30, 10:30, 14:30 and 18:30 for sites whose audit failed), Drupal cron every 15 minutes, backups, usage, health checks, and the clean-up of Pilot and merged-preview environments. Only the tasks that drive a local Docker daemon are skipped: off-site copies of local backups, certificate warming, tenant clean-up and release build reaping.
+With `LIFNA_LOCAL_DOCKER=false` and `LIFNA_POD_ENABLED=true`, the scheduler still runs every task that reaches sites through their Pod: the nightly security audit at 03:00 UTC (with retries at 06:30, 10:30, 14:30 and 18:30 for sites whose audit failed), Drupal cron every 15 minutes, backups of sites, usage, health checks, and the clean-up of Pilot and merged-preview environments. Only the tasks that need tools on the server itself are skipped: Lifna's own database backup (when no dump tool is installed), off-site copies of local backups, certificate warming, tenant clean-up and release build reaping.
 
 Don't add a Laravel Cloud managed queue yet. Each managed queue serves only one queue name, Flex workers stop jobs after 90 seconds, and creating one sets `QUEUE_CONNECTION=cloud` for every job. Lifna uses eight queue names, and some of its jobs run for 30 minutes.
 
