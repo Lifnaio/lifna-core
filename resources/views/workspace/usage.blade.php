@@ -35,6 +35,11 @@
     @endif
 
     <div class="mt-6 space-y-6">
+        @if ($needsPlan)
+            <x-lifna::alert tone="info" title="Choose a plan" data-choose-plan>Your sites keep running as they are. You need a plan to add another server.
+                <x-slot:actions><x-lifna::button size="sm" :href="route('workspace.subscription')">See the plans</x-lifna::button></x-slot:actions>
+            </x-lifna::alert>
+        @endif
         <x-lifna::stats data-spend-stats :items="[
             [
                 'label' => 'Estimated this month',

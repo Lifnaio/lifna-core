@@ -11,6 +11,7 @@ use App\Http\Controllers\Admin\AdminRevenueController;
 use App\Http\Controllers\Admin\AdminServerController;
 use App\Http\Controllers\Admin\AdminSiteController;
 use App\Http\Controllers\Admin\AdminSupportController;
+use App\Http\Controllers\Admin\AdminTeamController;
 use App\Http\Controllers\Admin\AdminUserController;
 use App\Http\Controllers\Admin\AdminWorkspaceController;
 use App\Http\Controllers\Agency\AgencyDashboardController;
@@ -465,6 +466,7 @@ Route::middleware(['auth', 'not_blocked', 'password.safe', 'two_factor'])->group
         Route::post('/users/{user}/unblock', [AdminUserController::class, 'unblock'])->name('users.unblock');
         Route::get('/users/{user}/delete', [AdminUserController::class, 'confirmDelete'])->name('users.confirm-delete');
         Route::delete('/users/{user}', [AdminUserController::class, 'destroy'])->name('users.destroy');
+        Route::get('/teams', [AdminTeamController::class, 'index'])->name('teams');
         Route::get('/agencies', [AdminSiteController::class, 'agencies'])->name('agencies');
         Route::get('/workspaces', [AdminWorkspaceController::class, 'index'])->name('workspaces');
         Route::get('/workspaces/{workspace}', [AdminWorkspaceController::class, 'show'])->name('workspaces.show');

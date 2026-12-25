@@ -43,7 +43,7 @@ class OlderPlanMove
     /** @return Collection<int, User> everyone with a site on the older plan */
     public function customers(): Collection
     {
-        return User::query()->whereHas('sites', fn ($sites) => $sites->whereNotIn('billing_status', ['server', 'cancelled']))->orderBy('name')->get();
+        return User::query()->whereHas('sites', fn ($sites) => $sites->whereNotIn('billing_status', WorkspaceBilling::NOT_PER_SITE))->orderBy('name')->get();
     }
 
     /**

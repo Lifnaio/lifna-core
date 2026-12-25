@@ -189,7 +189,11 @@
                                 <span class="text-xs text-fg-muted">
                                     {{ $deal->created_at->format('j M Y') }} to {{ ($deal->ended_at ?? $deal->ends_at)?->format('j M Y') }} ·
                                     given by {{ $deal->createdBy?->name ?? 'Lifna' }} ·
-                                    {{ $deal->endedBy ? 'ended by ' . $deal->endedBy->name : 'expired' }}
+                                    {{ match (true) {
+                                        $deal->endedBy !== null => 'ended by ' . $deal->endedBy->name,
+                                        $deal->targetType() === 'site' && ($deal->ends_at === null || $deal->ended_at?->lt($deal->ends_at)) => 'moved to its owner',
+                                        default => 'expired',
+                                    } }}
                                 </span>
                                 <span class="w-full text-xs text-fg-subtle">{{ $deal->reason }}</span>
                             </li>

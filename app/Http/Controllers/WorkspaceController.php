@@ -59,13 +59,17 @@ class WorkspaceController extends Controller
 
         $request->attributes->set('csp_form_action', WorkspaceBillingService::PORTAL_ORIGIN);
 
+        $workspace = $this->currentTeam->workspace($user);
+        $state = app(WorkspaceBilling::class)->state($workspace);
+
         return view('workspace.usage', [
             'team' => $this->currentTeam->for($user),
             'summary' => $this->spend->summarise($sites),
             'servers' => $servers,
             'portalAvailable' => filled(config('cashier.secret')),
-            'moveReady' => $this->currentTeam->workspace($user)->moving_user_id !== null,
-            'workspacePlan' => app(WorkspaceBilling::class)->state($this->currentTeam->workspace($user)) !== WorkspaceBillingState::NotApplied,
+            'moveReady' => $workspace->moving_user_id !== null,
+            'workspacePlan' => $state !== WorkspaceBillingState::NotApplied,
+            'needsPlan' => $state === WorkspaceBillingState::NoPlan && $workspace->roleOf($user)?->canManageMembers() === true,
         ]);
     }
 
@@ -76,6 +80,7 @@ class WorkspaceController extends Controller
         if ($workspaceBilling->state($workspace) !== WorkspaceBillingState::NotApplied) {
             return $this->workspaceInvoices($request, $workspace, $user, $billing, $gateway);
         }
+        $billing->refreshCard($user);
         // Cashier bills the person who owns each site, so this page is about their own subscription, across every team.
         $sites = $user->sites()->with(['server', 'primaryDomain'])->orderBy('name')->get();
 

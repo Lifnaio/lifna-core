@@ -67,7 +67,7 @@ Use test mode first.
 
 1. `php artisan lifna:billing-plans --plans` shows what is missing. With `--create` it creates the monthly GBP prices and prints the lines to set. Don't run `--create` with live keys until the prices are approved.
 2. Set the price IDs and `LIFNA_PLAN_TAX_MODE`.
-3. The webhook at `/stripe/webhook` needs `customer.subscription.created`, `customer.subscription.updated`, `customer.subscription.deleted`, `customer.subscription.trial_will_end`, `invoice.paid` and `invoice.payment_failed`.
+3. The webhook at `/stripe/webhook` needs `customer.subscription.created`, `customer.subscription.updated`, `customer.subscription.deleted`, `customer.subscription.trial_will_end`, `invoice.paid`, `invoice.payment_failed` and `customer.updated` (a card changed in the portal).
 4. In the customer portal, allow card and billing detail changes and turn plan changes and cancelling off. Lifna handles those, because it checks servers first.
 
 ## Launch price
