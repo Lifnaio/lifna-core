@@ -2,7 +2,7 @@
     $ends = $subscription->current_period_ends_at;
     $endsOn = $ends?->format('j M Y') ?? 'the end of this period';
     $stopsOn = $ends?->copy()->addDays($graceDays)->format('j M Y');
-    $billed = array_values(array_filter($servers, fn($row) => $row['through_lifna']));
+    $billed = array_values(array_filter($servers, fn($row) => $row['invoiced']));
     $lists = [
         [
             'Carries on after ' . $endsOn,

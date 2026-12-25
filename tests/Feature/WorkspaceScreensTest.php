@@ -15,7 +15,11 @@ use App\Services\Billing\Workspaces\SubscriptionGateway;
 use App\Services\Billing\Workspaces\WorkspaceBilling;
 use App\Services\Billing\Workspaces\WorkspaceSubscriptions;
 use App\Services\PodEnrolmentService;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\URL;
+use Spatie\Permission\Models\Role;
+use Stripe\Exception\ApiConnectionException;
+use Stripe\Exception\InvalidRequestException;
 use Tests\Support\FakeSubscriptionGateway;
 
 beforeEach(function (): void {
@@ -101,6 +105,33 @@ test('checkout takes the plan from the catalogue and ignores a price sent by the
     expect($this->gateway->calls)->toHaveCount(1)->and($this->gateway->calls[0])->toStartWith('checkout:professional');
 });
 
+test('a refusal from Stripe is logged with its reason, which only an admin also sees on the page', function (): void {
+    config()->set('cashier.secret', 'sk_live_made_up');
+    $this->gateway->failure = InvalidRequestException::factory("No such price: 'price_professional' for ada@example.test", 400, null, ['error' => ['param' => 'line_items[0][price]']], null, 'resource_missing', 'line_items[0][price]');
+    Log::spy();
+
+    openTeam($this->owner, $this->team);
+    $this->post(route('workspace.subscription.checkout', 'professional'))->assertRedirect(route('workspace.subscription'))
+        ->assertSessionHas('error', fn (string $error): bool => str_contains($error, 'contact support') && ! str_contains($error, 'No such price'));
+    Log::shouldHaveReceived('error')->withArgs(fn (string $message, array $context): bool => $message === 'Stripe refused a workspace billing request'
+        && $context['message'] === "No such price: 'price_professional' for [email]"
+        && array_intersect_key($context, ['code' => 1, 'param' => 1, 'keys' => 1, 'doing' => 1]) === [
+            'code' => 'resource_missing', 'param' => 'line_items[0][price]', 'keys' => 'live', 'doing' => 'workspace.subscription.checkout',
+        ])->once();
+
+    Role::findOrCreate('admin');
+    $this->owner->assignRole('admin');
+    $this->post(route('workspace.subscription.checkout', 'professional'))
+        ->assertSessionHas('error', fn (string $error): bool => str_ends_with($error, "Stripe said: No such price: 'price_professional' for [email]"));
+});
+
+test('only a passing problem at Stripe asks people to try again', function (): void {
+    $this->gateway->failure = ApiConnectionException::factory('Could not connect');
+    openTeam($this->owner, $this->team);
+    $this->post(route('workspace.subscription.checkout', 'professional'))
+        ->assertSessionHas('error', 'Stripe could not do that just now, and nothing has changed. Please try again in a minute.');
+});
+
 test('setup suggests what the calculator recommended and moves on as each step is done', function (): void {
     openTeam($this->owner, $this->team);
     $this->get(route('workspace.setup', ['servers' => 3, 'provider' => 'manual', 'plan' => '<script>']))->assertOk()->assertSee('Professional');
@@ -176,6 +207,23 @@ test('what a server costs elsewhere is a note, never a Lifna charge', function (
     expect(App\Models\ServerInvoice::count())->toBe(0);
     openTeam(teamMember($this->team, TeamRole::Developer), $this->team);
     $this->patch(route('servers.own-cost', $server), ['own_cost' => '1'])->assertNotFound();
+});
+
+test('a server with no price recorded is shown as not invoiced, with the update previews it runs', function (): void {
+    startPlan($this->workspace);
+    $server = app(PodEnrolmentService::class)->register('previews-9', provider: 'hetzner', userId: $this->owner->id, workspaceId: $this->workspace->id);
+    $site = Site::factory()->create(['user_id' => $this->owner->id, 'team_id' => $this->team->id]);
+    Environment::factory()->count(2)->sequence(['slug' => 'security-1'], ['slug' => 'security-2'])->create(['site_id' => $site->id, 'server_id' => $server->id, 'type' => 'update']);
+    openTeam($this->owner, $this->team);
+
+    $this->get(route('workspace.infrastructure'))->assertOk()->assertSee('Not invoiced')->assertDontSee('Not known')->assertSeeText('2 security update previews');
+    $this->get(route('workspace.overview'))->assertOk()->assertSee('Servers not invoiced')->assertDontSee('invoiced on the 1st');
+    $this->get(route('servers.show', $server))->assertOk()->assertSeeText('2 security update previews');
+    $this->get(route('workspace.subscription.cancel'))->assertOk()->assertDontSee('billed through Lifna');
+
+    $server->update(['monthly_price_pence' => 779]);
+    $this->get(route('workspace.infrastructure'))->assertSee('£7.79')->assertDontSee('Not invoiced');
+    $this->get(route('workspace.overview'))->assertSee('invoiced on the 1st')->assertDontSee('Servers not invoiced');
 });
 
 test('the simulated payment pages exist only on a demo', function (): void {

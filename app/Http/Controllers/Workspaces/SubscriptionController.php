@@ -12,6 +12,7 @@ use App\Models\Workspace;
 use App\Models\WorkspaceSubscription;
 use App\Services\Billing\Plan;
 use App\Services\Billing\PlanCatalogue;
+use App\Services\Billing\StripeFailure;
 use App\Services\Billing\Workspaces\SubscriptionGateway;
 use App\Services\Billing\Workspaces\WorkspaceBilling;
 use App\Services\Billing\Workspaces\WorkspaceOverview;
@@ -20,7 +21,6 @@ use App\Services\CurrentTeam;
 use App\Services\WorkspaceBillingService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Log;
 use Illuminate\View\View;
 use Stripe\Exception\ApiErrorException;
 use Stripe\Exception\CardException;
@@ -35,6 +35,7 @@ class SubscriptionController extends Controller
         private readonly WorkspaceOverview $overview,
         private readonly WorkspaceSubscriptions $subscriptions,
         private readonly SubscriptionGateway $gateway,
+        private readonly StripeFailure $failure,
     ) {}
 
     public function overview(Request $request): View|RedirectResponse
@@ -103,7 +104,7 @@ class SubscriptionController extends Controller
                 route('workspace.subscription'),
             );
         } catch (ApiErrorException $e) {
-            return $this->stripeFailed($e);
+            return $this->stripeFailed($request, $e);
         }
 
         return redirect()->away($url);
@@ -125,7 +126,7 @@ class SubscriptionController extends Controller
         } catch (WorkspaceBillingException $e) {
             return to_route('workspace.subscription')->with('error', $e->getMessage());
         } catch (ApiErrorException $e) {
-            return $this->stripeFailed($e);
+            return $this->stripeFailed($request, $e);
         }
 
         return $preview instanceof \App\Services\Billing\Workspaces\PlanChangePreview
@@ -142,7 +143,7 @@ class SubscriptionController extends Controller
         } catch (CardException) {
             return to_route('workspace.subscription')->with('error', 'Your card was declined, so nothing has changed. Update your card and try again.');
         } catch (ApiErrorException $e) {
-            return $this->stripeFailed($e);
+            return $this->stripeFailed($request, $e);
         }
 
         return to_route('workspace.overview')->with('success', $subscription->next_plan_at === null
@@ -167,7 +168,7 @@ class SubscriptionController extends Controller
         try {
             $subscription = $this->subscriptions->cancel($this->workspace($request), $this->signedInUser($request));
         } catch (ApiErrorException $e) {
-            return $this->stripeFailed($e);
+            return $this->stripeFailed($request, $e);
         }
 
         return to_route('workspace.overview')->with('success', 'Your plan is cancelled' . ($subscription->cancels_at === null ? '.' : " and stays on until {$subscription->cancels_at->format('j M Y')}."));
@@ -183,7 +184,7 @@ class SubscriptionController extends Controller
                 ? $this->subscriptions->resume($workspace, $user)
                 : $this->subscriptions->keepCurrentPlan($workspace, $user);
         } catch (ApiErrorException $e) {
-            return $this->stripeFailed($e);
+            return $this->stripeFailed($request, $e);
         }
 
         return to_route('workspace.overview')->with('success', 'You are staying on ' . ($this->plans->find($subscription->plan_key)->label ?? 'your plan') . '.');
@@ -196,7 +197,7 @@ class SubscriptionController extends Controller
         try {
             $url = $this->gateway->portalUrl($workspace, route('workspace.overview'));
         } catch (ApiErrorException $e) {
-            return $this->stripeFailed($e);
+            return $this->stripeFailed($request, $e);
         }
 
         return redirect()->away($url);
@@ -240,11 +241,10 @@ class SubscriptionController extends Controller
         $request->attributes->set('csp_form_action', $origin);
     }
 
-    private function stripeFailed(ApiErrorException $e): RedirectResponse
+    private function stripeFailed(Request $request, ApiErrorException $e): RedirectResponse
     {
-        // The message can hold customer details, so only its kind is kept.
-        Log::error('Stripe refused a workspace billing request', ['type' => $e::class, 'code' => $e->getStripeCode(), 'request' => $e->getRequestId()]);
+        $this->failure->log($e, ['doing' => $request->route()?->getName(), 'workspace' => $this->workspace($request)->id]);
 
-        return to_route('workspace.subscription')->with('error', 'Stripe could not do that just now, and nothing has changed. Please try again in a minute.');
+        return to_route('workspace.subscription')->with('error', $this->failure->message($e, $this->signedInUser($request)));
     }
 }
