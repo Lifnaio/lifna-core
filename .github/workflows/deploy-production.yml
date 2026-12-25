@@ -144,7 +144,9 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v5
       - name: Build shell broker
-        run: docker build -t lifna/shell-broker:ci services/shell-broker
+        run: |
+          docker/drupal-runner/pull-official.sh docker:27.3.1-cli node:20-bookworm-slim
+          docker build -t lifna/shell-broker:ci services/shell-broker
       - name: Verify non-root Docker access and shell connection
         run: bash services/shell-broker/smoke-test.sh lifna/shell-broker:ci
 
