@@ -227,7 +227,8 @@
                                         <div class="min-w-0 text-xs text-fg-muted">
                                             <p class="break-words text-sm font-medium text-fg">{{ $token->name }}</p>
                                             <p>{{ $token->environment?->name ?? 'All environments' }} · {{ implode(', ', $token->abilities ?? []) }}</p>
-                                            <p>{{ $token->user?->name ?? 'Former member' }} · {{ $token->last_used_at ? 'used ' . $token->last_used_at->diffForHumans() : 'never used' }}</p>
+                                            <p>{{ $token->user?->name ?? 'Former member' }} ·
+                                                {{ $token->last_used_at ? 'used ' . $token->last_used_at->diffForHumans() : 'never used' }}</p>
                                             @if ($token->expires_at)
                                                 <p>Expires {{ $token->expires_at->format('j M Y') }}</p>
                                             @endif
