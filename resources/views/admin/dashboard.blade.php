@@ -67,6 +67,21 @@
             )
             ->sortByDesc('at')
             ->take(6);
+        $perSite = $stats['active_sites'] . ' × £' . number_format(config('lifna.base_price_pence') / 100, 0);
+        $plans = $stats['plans'];
+        $sitesHint =
+            $plans === null ? $stats['active_sites'] . ' paying' : ($stats['active_sites'] > 0 ? $stats['active_sites'] . ' on the per-site plan' : null);
+        $monthlyHint =
+            $plans === null
+                ? $perSite
+                : implode(
+                    ', ',
+                    array_filter([
+                        $plans['plans'] . ' on a plan',
+                        $plans['trials'] > 0 ? $plans['trials'] . ' in trial' : null,
+                        $stats['active_sites'] > 0 ? $perSite . ' per site' : null,
+                    ]),
+                );
         $deploysHint = $failedCount === 0 ? 'none failed' : $failedCount . ' failed';
     @endphp
 
@@ -77,12 +92,12 @@
                 'value' => number_format($stats['total_users']),
                 'hint' => $stats['total_agencies'] . ' ' . Str::plural('agency', $stats['total_agencies']),
             ],
-            ['label' => 'Sites', 'value' => number_format($stats['total_sites']), 'hint' => $stats['active_sites'] . ' paying'],
+            ['label' => 'Sites', 'value' => number_format($stats['total_sites']), 'hint' => $sitesHint],
             ['label' => 'Deploys, last 24 hours', 'value' => number_format($stats['recent_deploys']), 'hint' => $deploysHint],
             [
-                'label' => 'Projected monthly',
+                'label' => $plans === null ? 'Projected monthly' : 'Plans, a month',
                 'value' => '£' . number_format($stats['projected_mrr_pence'] / 100, 0),
-                'hint' => $stats['active_sites'] . ' × £' . number_format(config('lifna.base_price_pence') / 100, 0),
+                'hint' => $monthlyHint,
             ],
         ]" />
 

@@ -70,6 +70,30 @@ class WorkspaceOverview
         ];
     }
 
+    /**
+     * What every workspace with a plan pays for it each month, before servers. A trial with a card counts, because it is
+     * charged when it ends unless the customer cancels.
+     *
+     * @return array{pence: int, plans: int, trials: int}
+     */
+    public function monthlyPlans(): array
+    {
+        $total = ['pence' => 0, 'plans' => 0, 'trials' => 0];
+        foreach (Workspace::query()->with(['user', 'team'])->whereHas('subscriptions')->lazyById() as $workspace) {
+            $row = $this->for($workspace);
+            if (! in_array($row['state'], [WorkspaceBillingState::Trial, WorkspaceBillingState::Active, WorkspaceBillingState::Grace], true)) {
+                continue;
+            }
+            if ($row['subscription']?->hasEnded() !== false) {
+                continue;
+            }
+            $total['pence'] += $row['subscriptionPence'];
+            $total[$row['state'] === WorkspaceBillingState::Trial ? 'trials' : 'plans']++;
+        }
+
+        return $total;
+    }
+
     /** @return list<array{server: Server, through_lifna: bool, invoiced: bool, pence: int|null, sites: int, environments: int, updates: int}> */
     public function servers(Workspace $workspace): array
     {

@@ -22,7 +22,10 @@
     $data = ['feed' => $feed, 'fee' => $fee, 'register' => route('register'), 'enquire' => route('interest.create')];
     $label = 'block text-sm font-medium text-fg';
     $range =
-        'mt-3 h-6 w-full cursor-pointer accent-fg focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent';
+        'mt-3 hidden h-6 w-full cursor-pointer accent-fg sm:block focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent';
+    // A thumb covers a slider's handle, so a phone gets buttons instead.
+    $step =
+        'flex h-12 w-12 flex-shrink-0 touch-manipulation select-none items-center justify-center rounded-control border border-line-control bg-surface font-mono text-xl text-fg active:bg-subtle aria-disabled:cursor-not-allowed aria-disabled:opacity-40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent sm:hidden';
 @endphp
 <div data-pricing-calculator
     {{ $attributes->merge(['class' => 'mt-8 grid overflow-hidden rounded-card border border-line bg-surface lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]']) }}>
@@ -33,13 +36,19 @@
             <div>
                 <div class="flex items-center justify-between gap-4">
                     <label for="calc-{{ $name }}" class="{{ $label }}">{{ $text }}</label>
-                    <input id="calc-{{ $name }}" data-input="{{ $name }}" type="text" inputmode="numeric" value="{{ $value }}"
-                        autocomplete="off" aria-describedby="calc-{{ $name }}-hint calc-{{ $name }}-error"
-                        class="h-11 w-20 rounded-control border-line-control bg-surface text-right font-mono text-base text-fg focus:border-accent focus:ring-2 focus:ring-accent/25">
+                    <div class="flex items-center gap-2">
+                        <button type="button" data-step="{{ $name }}" data-by="-1" aria-label="Fewer: {{ $text }}"
+                            @if ($value <= 1) aria-disabled="true" @endif class="{{ $step }}"><span aria-hidden="true">−</span></button>
+                        <input id="calc-{{ $name }}" data-input="{{ $name }}" type="text" inputmode="numeric" value="{{ $value }}"
+                            autocomplete="off" aria-describedby="calc-{{ $name }}-hint calc-{{ $name }}-error"
+                            class="h-12 w-16 rounded-control border-line-control bg-surface px-2 text-center font-mono text-base text-fg focus:border-accent focus:ring-2 focus:ring-accent/25 sm:h-11 sm:w-20 sm:px-3 sm:text-right">
+                        <button type="button" data-step="{{ $name }}" data-by="1" aria-label="More: {{ $text }}"
+                            class="{{ $step }}"><span aria-hidden="true">+</span></button>
+                    </div>
                 </div>
                 <input type="range" data-slider="{{ $name }}" min="1" max="{{ $max }}" value="{{ $value }}"
                     aria-label="{{ $text }}" class="{{ $range }}">
-                <p id="calc-{{ $name }}-hint" class="mt-1 text-[13px] text-fg-muted">{{ $hint }}</p>
+                <p id="calc-{{ $name }}-hint" class="mt-2 text-[13px] text-fg-muted sm:mt-1">{{ $hint }}</p>
                 <p id="calc-{{ $name }}-error" data-error="{{ $name }}" hidden class="mt-1 text-[13px] text-danger-fg"></p>
             </div>
         @endforeach

@@ -13,12 +13,15 @@ use App\Models\Server;
 use App\Models\Site;
 use App\Models\SupportTicket;
 use App\Models\User;
+use App\Services\Billing\PlanCatalogue;
+use App\Services\Billing\Workspaces\WorkspaceOverview;
 
 class AdminDashboardController extends Controller
 {
-    public function __invoke()
+    public function __invoke(PlanCatalogue $plans, WorkspaceOverview $workspaces)
     {
         $activeSites = Site::where('billing_status', 'active')->count();
+        $monthlyPlans = $plans->billingEnabled() ? $workspaces->monthlyPlans() : null;
 
         $stats = [
             'total_users' => User::count(),
@@ -31,7 +34,8 @@ class AdminDashboardController extends Controller
                 ->where('status', 'failed')
                 ->where('created_at', '>=', now()->subDay())
                 ->count(),
-            'projected_mrr_pence' => $activeSites * (int) config('lifna.base_price_pence', 2500),
+            'projected_mrr_pence' => $activeSites * (int) config('lifna.base_price_pence', 2500) + ($monthlyPlans['pence'] ?? 0),
+            'plans' => $monthlyPlans,
             'failed_backups_24h' => Backup::where('status', 'failed')->where('created_at', '>=', now()->subDay())->count(),
             'unverified_backups' => Backup::where('status', 'complete')->whereNull('verified_at')->count(),
             'control_plane_backup_failed' => PlatformBackup::where('status', 'failed')->where('created_at', '>=', now()->subDay())->exists(),

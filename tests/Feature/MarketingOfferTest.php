@@ -126,6 +126,7 @@ test('the calculator bills every server through Lifna and asks nothing about pro
     config()->set('lifna.plans.prices_confirmed', true);
     $this->get(route('pricing', ['provider' => 'aws']))->assertOk()
         ->assertSee('data-pricing-calculator', false)
+        ->assertSee('aria-label="More: Drupal websites"', false)->assertSee('aria-label="Fewer: Servers Lifna manages"', false)
         ->assertDontSee('data-input="provider"', false)
         ->assertDontSee('data-input="billed"', false)
         ->assertSee('£23');

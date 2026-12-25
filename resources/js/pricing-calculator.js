@@ -2,6 +2,30 @@ import { estimate, formatPence, launchNote, LIMITS, toPence, wholeNumber } from 
 
 const plural = (count, word) => `${count} ${word}${count === 1 ? '' : 's'}`;
 
+/** Runs once on a press, then keeps going while the button is held, until `step` says there is nowhere further to go. */
+function repeatWhileHeld(button, step) {
+    let timer;
+    let held = false;
+    const stop = () => clearTimeout(timer);
+    const again = () => {
+        held = true;
+        if (step()) timer = setTimeout(again, 90);
+    };
+    button.addEventListener('pointerdown', (event) => {
+        stop();
+        held = false;
+        if (event.button === 0) timer = setTimeout(again, 450);
+    });
+    for (const name of ['pointerup', 'pointerleave', 'pointercancel']) button.addEventListener(name, stop);
+    button.addEventListener('contextmenu', (event) => event.preventDefault());
+    // The click that ends a hold has already been counted. A keyboard press only ever sends a click.
+    button.addEventListener('click', () => {
+        stop();
+        if (!held) step();
+        held = false;
+    });
+}
+
 function setUp(root) {
     const { feed, fee, register, enquire } = JSON.parse(root.querySelector('[data-calculator-data]').textContent);
     const field = (name) => root.querySelector(`[data-input="${name}"]`);
@@ -56,7 +80,7 @@ function setUp(root) {
         }
         show('sites-count', plural(result.sites, 'website'));
 
-        // One sentence, once someone stops moving the slider, rather than every figure on every step.
+        // One sentence, once someone stops changing a number, rather than every figure on every step.
         clearTimeout(announce);
         announce = setTimeout(() => {
             show('live', !covered
@@ -70,11 +94,29 @@ function setUp(root) {
     for (const name of ['sites', 'servers']) {
         const input = field(name);
         const range = slider(name);
-        range.addEventListener('input', () => {
-            state[name] = Number(range.value);
-            input.value = range.value;
+        const steps = [...root.querySelectorAll(`[data-step="${name}"]`)];
+        const set = (value) => {
+            state[name] = value;
+            input.value = value;
+            range.value = Math.min(value, Number(range.max));
             problem(name, null);
+            limitSteps();
             render();
+        };
+        const next = (button) => {
+            const value = state[name] + Number(button.dataset.by);
+            return value >= 1 && value <= LIMITS[name] ? value : null;
+        };
+        const limitSteps = () => steps.forEach((button) => button.setAttribute('aria-disabled', next(button) === null ? 'true' : 'false'));
+        for (const button of steps) {
+            repeatWhileHeld(button, () => {
+                const value = next(button);
+                if (value !== null) set(value);
+                return value !== null && next(button) !== null;
+            });
+        }
+        range.addEventListener('input', () => {
+            set(Number(range.value));
         });
         input.addEventListener('input', () => {
             const value = wholeNumber(input.value, 1, LIMITS[name]);
@@ -82,6 +124,7 @@ function setUp(root) {
             if (value === null) return;
             state[name] = value;
             range.value = Math.min(value, Number(range.max));
+            limitSteps();
             render();
         });
         // Leaving the box puts back what is being priced, so an empty or out of range answer never lingers.

@@ -29,6 +29,7 @@
         $siteList = $navigation->sites($user, $contextSite);
         $teams = $navigation->teams($user);
         $adminNav = $navigation->admin($user);
+        $planPrompt = $navigation->planPrompt($user);
         $onAdmin = $adminNav !== [] && request()->routeIs('admin.*');
         $context = $navigation->context($contextSite, $workspaceNav, $onAdmin);
         $toggleLabel =
@@ -214,6 +215,15 @@
                         </x-toast>
                     @endif
                 </x-toast-region>
+            @endif
+
+            @if ($planPrompt)
+                <aside aria-label="Your plan" data-plan-prompt
+                    class="mb-6 flex items-center justify-between gap-3 rounded-card border border-line bg-surface py-2 pl-4 pr-2">
+                    <p class="min-w-0 text-sm text-fg"><span class="font-medium">{{ $planPrompt }}</span> <span class="text-fg-muted max-sm:hidden">Your
+                            sites keep running.</span></p>
+                    <x-lifna::button size="sm" class="flex-shrink-0" :href="route('workspace.subscription')">Choose a plan</x-lifna::button>
+                </aside>
             @endif
 
             {{ $slot }}
