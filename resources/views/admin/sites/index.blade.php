@@ -46,7 +46,6 @@
                     <th scope="col" class="px-4 py-2.5 font-medium">Health</th>
                     <th scope="col" class="px-4 py-2.5 font-medium">Storage</th>
                     <th scope="col" class="px-4 py-2.5 font-medium">Traffic</th>
-                    <th scope="col" class="px-4 py-2.5 font-medium">Billing</th>
                     <th scope="col" class="px-4 py-2.5"><span class="sr-only">Actions</span></th>
                 </tr>
             </thead>
@@ -70,14 +69,7 @@
                             default => 'neutral',
                         };
                         $healthTone = $site->unhealthy_environments_count > 0 ? 'danger' : ($site->healthy_environments_count > 0 ? 'success' : 'neutral');
-                        $billingTone = match ($site->billing_status) {
-                            'active' => 'success',
-                            'exempt' => 'success',
-                            'server' => 'neutral',
-                            'past_due', 'grace_period' => 'warning',
-                            'restricted', 'suspended', 'cancelled' => 'danger',
-                            default => 'neutral',
-                        };
+                        $paymentProblem = in_array($site->billing_status, ['past_due', 'restricted', 'suspended', 'cancelled'], true);
                     @endphp
                     <tr class="relative align-top" data-admin-site="{{ $site->slug }}">
                         <td data-primary class="px-4 py-3 max-sm:!pr-14">
@@ -88,8 +80,12 @@
                                 @if ($site->status !== 'active')
                                     <x-badge :tone="$siteTone">{{ ucfirst(str_replace('_', ' ', $site->status)) }}</x-badge>
                                 @endif
+                                @if ($paymentProblem)
+                                    <x-badge
+                                        tone="danger">{{ $site->billing_status === 'past_due' ? 'Payment failed' : 'Billing ' . $site->billing_status }}</x-badge>
+                                @endif
                                 <span class="text-xs text-fg-muted">{{ $site->environments_count }} {{ Str::plural('environment', $site->environments_count) }}
-                                    · PHP {{ $site->php_version }}</span>
+                                    · PHP {{ $site->php_version }} · Created {{ $site->created_at->format('j M Y') }}</span>
                             </span>
                         </td>
                         <td data-label="Owner" class="px-4 py-3">
@@ -155,24 +151,9 @@
                             </div>
 
                         </td>
-                        <td data-label="Billing" class="px-4 py-3">
-                            <div class="min-w-0">
-                                <x-badge
-                                    :tone="$billingTone">{{ $site->isBillingExempt() ? 'No billing' : ($site->isServerBilled() ? 'Server plan' : ucfirst(str_replace('_', ' ', $site->billing_status))) }}</x-badge>
-                                <span class="block text-xs text-fg-muted">Created {{ $site->created_at->format('j M Y') }}</span>
-                            </div>
-
-                        </td>
                         <td data-actions class="px-4 py-3 sm:text-right max-sm:absolute max-sm:right-2 max-sm:top-2 max-sm:!w-auto">
                             <x-lifna::dropdown :id="'site-menu-' . $site->id" icon="lucide:ellipsis" :ariaLabel="'Actions for ' . $site->name" align="right" size="sm" variant="ghost">
                                 <x-lifna::dropdown-item :href="route('sites.show', $site->slug)" icon="lucide:eye">Open site</x-lifna::dropdown-item>
-                                <x-lifna::dropdown-item :href="route(
-                                    'admin.billing-deals',
-                                    $site->team
-                                        ? ['target_type' => 'team', 'target' => $site->team->slug]
-                                        : ['target_type' => 'customer', 'target' => $site->user?->email],
-                                )" icon="lucide:badge-percent">Discount for this
-                                    {{ $site->team ? 'team' : 'customer' }}…</x-lifna::dropdown-item>
                                 <x-lifna::dropdown-separator />
                                 <x-lifna::dropdown-item :href="route('admin.sites.confirm-delete', $site)" icon="lucide:trash-2" :danger="true">Delete site…</x-lifna::dropdown-item>
                             </x-lifna::dropdown>
@@ -180,7 +161,7 @@
                     </tr>
                 @empty
                     <tr>
-                        <td colspan="7" class="px-4 py-8 text-center text-fg-muted">No sites match.</td>
+                        <td colspan="6" class="px-4 py-8 text-center text-fg-muted">No sites match.</td>
                     </tr>
                 @endforelse
             </tbody>

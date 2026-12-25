@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Enums\SizeScheduleStatus;
 use App\Enums\TeamRole;
 use App\Models\Action;
 use App\Models\Agency;
@@ -9,6 +10,7 @@ use App\Models\Environment;
 use App\Models\Server;
 use App\Models\ServerBillingPeriod;
 use App\Models\ServerInvoice;
+use App\Models\ServerSizeSchedule;
 use App\Models\ServerTransfer;
 use App\Models\Site;
 use App\Models\Team;
@@ -287,3 +289,35 @@ test('the price names VAT only when Lifna charges it', function (string $mode, b
 
     $mentioned ? $page->assertSee('before VAT') : $page->assertDontSee('VAT');
 })->with([['vat_rate', true], ['none', false]]);
+
+function plannedSize(Server $server, SizeScheduleStatus $status, int $startsInDays): ServerSizeSchedule
+{
+    return $server->sizeSchedules()->create([
+        'user_id' => $server->user_id, 'to_server_type' => 'cx42', 'from_server_type' => 'cx22', 'status' => $status,
+        'starts_at' => now()->addDays($startsInDays), 'ends_at' => now()->addDays($startsInDays + 2),
+    ]);
+}
+
+test('a new owner doesn\'t inherit bigger sizes planned for later, but one under way still comes down', function (): void {
+    $planned = plannedSize($this->server, SizeScheduleStatus::Scheduled, 7);
+    $up = plannedSize($this->server, SizeScheduleStatus::Up, -1);
+    $this->actingAs($this->owner)->get(route('servers.transfer', $this->server))->assertSee('bigger sizes planned for later are cancelled');
+    $this->post(route('servers.transfer.store', $this->server), ['to' => 'person', 'email' => 'sam@example.com']);
+    $token = offerToken();
+    expect($planned->fresh()?->status)->toBe(SizeScheduleStatus::Scheduled);
+
+    $this->actingAs($this->other)->get(route('server-offers.show', $token))->assertSee('due back down to cx22');
+    $this->post(route('server-offers.accept', $token), ['to' => (string) Workspace::forUser($this->other)->id])->assertSessionHasNoErrors();
+
+    expect($planned->fresh()?->status)->toBe(SizeScheduleStatus::Cancelled)
+        ->and($up->fresh()?->status)->toBe(SizeScheduleStatus::Up);
+});
+
+test('planned sizes stay when the same person moves the server', function (): void {
+    $planned = plannedSize($this->server, SizeScheduleStatus::Scheduled, 7);
+    $team = transferTeam('Studio', $this->owner);
+
+    app(ServerTransferService::class)->move($this->server, $this->owner, Workspace::forTeam($team));
+
+    expect($planned->fresh()?->status)->toBe(SizeScheduleStatus::Scheduled);
+});

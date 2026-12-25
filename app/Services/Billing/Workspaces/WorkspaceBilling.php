@@ -20,6 +20,9 @@ use Illuminate\Support\Carbon;
  */
 class WorkspaceBilling
 {
+    /** Sites nobody pays for one by one. A free site has no per-site plan to leave, so it must not keep its owner from choosing one. */
+    public const array NOT_PER_SITE = ['server', 'cancelled', 'exempt'];
+
     public function __construct(private readonly PlanCatalogue $plans) {}
 
     public function state(Workspace $workspace): State
@@ -146,12 +149,12 @@ class WorkspaceBilling
             ? Site::query()->where('team_id', $workspace->team_id)
             : Site::query()->where('user_id', $workspace->user_id)->whereNull('team_id');
         // Its servers may also run a team's older sites, as they could before a server belonged to a team.
-        if ($sites->whereNotIn('billing_status', ['server', 'cancelled'])->exists()) {
+        if ($sites->whereNotIn('billing_status', self::NOT_PER_SITE)->exists()) {
             return true;
         }
 
         return (bool) Environment::query()->whereIn('server_id', $workspace->servers()->select('id'))
-            ->whereHas('site', fn ($site) => $site->whereNotIn('billing_status', ['server', 'cancelled']))->exists();
+            ->whereHas('site', fn ($site) => $site->whereNotIn('billing_status', self::NOT_PER_SITE))->exists();
     }
 
     private function serverRefusal(Workspace $workspace, int $limit): string

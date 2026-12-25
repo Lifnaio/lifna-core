@@ -30,7 +30,7 @@
         ['Just you, a few small sites', 'One server for all of them', 'Personal workspace'],
         ['One site gets busy', 'A second server for that site', 'Personal workspace'],
         ['Someone helps you', 'The same servers', 'A team, with a role for each person'],
-        ['A customer wants to own the hosting', 'A server in their provider account', 'A team of its own, which you can both use'],
+        ['A customer wants to own the hosting', 'A server for their sites only', 'A team of its own, which you can both use'],
     ];
 
     $faq = [
@@ -42,7 +42,7 @@
         ['Do I need to know Docker?', 'No. Lifna builds and runs the containers. You choose a PHP version, a branch and when to deploy.'],
         [
             'What if I stop freelancing?',
-            'Export each site’s code, database and files, or hand its server over. It is ordinary Composer-based Drupal, so another developer can take it on.',
+            'Export each site’s code, database and files. It is ordinary Composer-based Drupal, so another developer can take it on.',
         ],
     ];
 @endphp

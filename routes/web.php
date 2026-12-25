@@ -7,10 +7,12 @@ use App\Http\Controllers\Admin\AdminDashboardController;
 use App\Http\Controllers\Admin\AdminEnvironmentMoveController;
 use App\Http\Controllers\Admin\AdminInterestRegistrationController;
 use App\Http\Controllers\Admin\AdminOlderPlanController;
+use App\Http\Controllers\Admin\AdminQueueController;
 use App\Http\Controllers\Admin\AdminRevenueController;
 use App\Http\Controllers\Admin\AdminServerController;
 use App\Http\Controllers\Admin\AdminSiteController;
 use App\Http\Controllers\Admin\AdminSupportController;
+use App\Http\Controllers\Admin\AdminTeamController;
 use App\Http\Controllers\Admin\AdminUserController;
 use App\Http\Controllers\Admin\AdminWorkspaceController;
 use App\Http\Controllers\Agency\AgencyDashboardController;
@@ -43,6 +45,7 @@ use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\SearchController;
 use App\Http\Controllers\SecurityUpdateController;
 use App\Http\Controllers\ServerController;
+use App\Http\Controllers\ServerSizeScheduleController;
 use App\Http\Controllers\ServerTransferController;
 use App\Http\Controllers\SiteCdnController;
 use App\Http\Controllers\SiteClientTaskController;
@@ -79,7 +82,8 @@ Route::get('/affordable-drupal-hosting', fn () => view('marketing.affordable'))-
 Route::get('/drupal-hosting-for-agencies', fn () => view('marketing.agencies'))->name('marketing.agencies');
 Route::get('/drupal-commerce-hosting', fn () => view('marketing.commerce'))->name('marketing.commerce');
 Route::get('/drupal-hosting-for-freelancers', fn () => view('marketing.freelancers'))->name('marketing.freelancers');
-Route::get('/bring-your-own-server', fn () => view('marketing.own-server'))->name('marketing.own-server');
+// Temporary, because the page can come back if customers may connect their own servers again.
+Route::redirect('/bring-your-own-server', '/drupal-hosting-providers');
 Route::permanentRedirect('/drupal-hosting-for-developers', '/drupal-hosting-for-freelancers');
 Route::permanentRedirect('/drupal-hosting', '/');
 // The public plan facts for other Lifna sites. No session, and no price until prices are published.
@@ -244,6 +248,10 @@ Route::middleware(['auth', 'not_blocked', 'password.safe', 'two_factor'])->group
     Route::post('/server-offers/{token}/decline', [ServerTransferController::class, 'decline'])->name('server-offers.decline');
     Route::get('/servers/{server}/size', [ServerController::class, 'size'])->name('servers.size');
     Route::post('/servers/{server}/resize', [ServerController::class, 'resize'])->middleware('throttle:10,1')->name('servers.resize');
+    Route::post('/servers/{server}/size-schedules', [ServerSizeScheduleController::class, 'store'])->middleware('throttle:10,1')->name('servers.size-schedules.store');
+    Route::get('/servers/{server}/size-schedules/quote', [ServerSizeScheduleController::class, 'quote'])->middleware('throttle:60,1')->name('servers.size-schedules.quote');
+    Route::post('/servers/{server}/size-schedules/{schedule}/come-down', [ServerSizeScheduleController::class, 'comeDown'])->name('servers.size-schedules.come-down');
+    Route::delete('/servers/{server}/size-schedules/{schedule}', [ServerSizeScheduleController::class, 'destroy'])->name('servers.size-schedules.destroy');
     Route::put('/servers/{server}/autoscale', [ServerController::class, 'autoscale'])->name('servers.autoscale');
     Route::put('/servers/{server}/cover', [ServerController::class, 'cover'])->name('servers.cover');
     Route::delete('/account/cli-tokens/{token}', [App\Http\Controllers\CliAuthorizeController::class, 'revoke'])->name('account.cli-tokens.destroy');
@@ -472,6 +480,7 @@ Route::middleware(['auth', 'not_blocked', 'password.safe', 'two_factor'])->group
         Route::post('/users/{user}/unblock', [AdminUserController::class, 'unblock'])->name('users.unblock');
         Route::get('/users/{user}/delete', [AdminUserController::class, 'confirmDelete'])->name('users.confirm-delete');
         Route::delete('/users/{user}', [AdminUserController::class, 'destroy'])->name('users.destroy');
+        Route::get('/teams', [AdminTeamController::class, 'index'])->name('teams');
         Route::get('/agencies', [AdminSiteController::class, 'agencies'])->name('agencies');
         Route::get('/workspaces', [AdminWorkspaceController::class, 'index'])->name('workspaces');
         Route::get('/workspaces/{workspace}', [AdminWorkspaceController::class, 'show'])->name('workspaces.show');
@@ -500,6 +509,9 @@ Route::middleware(['auth', 'not_blocked', 'password.safe', 'two_factor'])->group
         Route::post('/servers/{server}/join-command', [AdminServerController::class, 'joinCommand'])->middleware('throttle:10,1')->name('servers.join-command');
         Route::post('/servers/runner-rollout', [AdminServerController::class, 'rollOutRunner'])->middleware('throttle:10,1')->name('servers.runner-rollout');
         Route::delete('/servers/{server}', [AdminServerController::class, 'destroy'])->name('servers.destroy');
+        Route::get('/queue', [AdminQueueController::class, 'index'])->name('queue');
+        Route::delete('/queue/jobs/{uuid}', [AdminQueueController::class, 'stop'])->whereUuid('uuid')->name('queue.stop');
+        Route::delete('/queue/pod-jobs/{podJob}', [AdminQueueController::class, 'stopPodJob'])->name('queue.stop-pod-job');
         Route::get('/support', [AdminSupportController::class, 'index'])->name('support.index');
         Route::get('/support/{ticket}', [AdminSupportController::class, 'show'])->name('support.show');
         Route::post('/support/{ticket}/reply', [AdminSupportController::class, 'reply'])->name('support.reply');

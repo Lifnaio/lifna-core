@@ -115,6 +115,7 @@ test('a provider without an api token shows as coming soon and cannot be ordered
     expect($providers['hetzner']['available'])->toBeTrue()
         ->and($providers['digitalocean']['available'])->toBeFalse();
 
+    config(['lifna.dedicated.customer_providers' => ['hetzner', 'digitalocean']]);
     $this->actingAs($this->user)->post(route('servers.store'), ['name' => 'Box', 'provider' => 'digitalocean', 'server_type' => 's-4vcpu-8gb', 'location' => 'lon1'])
         ->assertSessionHasErrors('provider');
 });
@@ -133,7 +134,7 @@ test('digitalocean offers its standard droplets in pounds, with london', functio
 });
 
 test('a digitalocean order is created as a droplet when approved, and picks up its address once it boots', function (): void {
-    config(['lifna.digitalocean.api_token' => 'do-test-token', 'lifna.pod.agent_version' => 'v0.1.0']);
+    config(['lifna.digitalocean.api_token' => 'do-test-token', 'lifna.pod.agent_version' => 'v0.1.0', 'lifna.dedicated.customer_providers' => ['hetzner', 'digitalocean']]);
     $this->actingAs($this->user)->post(route('servers.store'), ['provider' => 'digitalocean', 'server_type' => 's-4vcpu-8gb', 'location' => 'lon1'])
         ->assertSessionHasNoErrors();
     $server = Server::where('name', 'server-1')->sole();
@@ -160,16 +161,13 @@ test('a digitalocean order is created as a droplet when approved, and picks up i
     expect($server->fresh()->public_ipv4)->toBe('203.0.113.9')->and($server->fresh()->public_ipv6)->toBe('2001:db8::9');
 });
 
-test('customers pick a provider, region and size on the add a server page', function (): void {
+test('customers pick a region and size on the add a server page', function (): void {
     $this->actingAs($this->user)->get(route('servers.create', ['return_to' => 'sites.create']))
         ->assertOk()
-        ->assertSee('Where should it run?')
         ->assertSee('Hetzner Cloud')
-        ->assertSee('Coming soon')
         ->assertSee('Falkenstein')
         ->assertSeeInOrder(['CX33', 'CX43'])
         ->assertSee('"fsn1":3279', false)
-        ->assertSee('data-provider-option="manual"', false)
         ->assertSee('name="return_to" value="sites.create"', false);
 });
 
@@ -334,32 +332,36 @@ test('lifna names a customer\'s server after their own, and ignores a typed name
     expect(Server::where('user_id', $this->user->id)->pluck('name')->sort()->values()->all())->toBe(['Server 1', 'server-2']);
 });
 
-test('the server form says who does what and shows AWS and Google Cloud as planned, not selectable', function (): void {
-    $html = (string) $this->actingAs($this->user)->get(route('servers.create'))->assertOk()->getContent();
+test('customers are only offered Hetzner, with nothing to choose between', function (string $url): void {
+    config(['lifna.digitalocean.api_token' => 'do-test-token']);
+    $html = (string) $this->actingAs($this->user)->get($url)->assertOk()->getContent();
 
     expect($html)->toContain('data-server-responsibilities')
-        ->toContain('Amazon Web Services')
-        ->toContain('Google Cloud')
-        ->toContain('Planned')
-        ->not->toContain('value="aws"')
-        ->not->toContain('value="gcp"');
+        ->toContain('<input type="hidden" name="provider" value="hetzner"')
+        ->toContain('Falkenstein')
+        ->not->toContain('Where should it run?')
+        ->not->toContain('DigitalOcean')
+        ->not->toContain('Amazon Web Services')
+        ->not->toContain('Google Cloud')
+        ->not->toContain('our own server');
+})->with(['/servers/create', '/servers/create?provider=manual', '/servers/create?provider=digitalocean']);
+
+test('customers are told when no server can be ordered, and cannot send the form', function (): void {
+    config(['lifna.hetzner.api_token' => null]);
+
+    $this->actingAs($this->user)->get(route('servers.create'))->assertOk()
+        ->assertSee('Servers can\'t be ordered at the moment', false)
+        ->assertSeeInOrder(['data-server-order', 'disabled', 'data-submit-label'], false);
 });
 
-test('provider choices carry the providers\' own marks from lifna-ui, with the name written beside them', function (): void {
-    $html = (string) $this->actingAs($this->user)->get(route('servers.create'))->assertOk()->getContent();
+test('switching providers back on brings back the choice, with each provider\'s name beside its mark', function (): void {
+    config(['lifna.digitalocean.api_token' => 'do-test-token', 'lifna.dedicated.customer_providers' => ['hetzner', 'digitalocean', 'manual']]);
+    $html = (string) $this->actingAs($this->user)->get(route('servers.create'))->assertOk()
+        ->assertSee('Where should it run?')->assertSee('Your own server')->assertSee('How connecting works')->getContent();
 
     expect($html)->toMatch('/data-provider-option="hetzner".*?data-brand-logo="hetzner"/s')
         ->toMatch('/data-provider-option="digitalocean".*?data-brand-logo="digitalocean"/s')
-        ->toMatch('/data-provider-planned.*?data-brand-logo="aws"/s')
-        ->toContain('data-brand-logo="google-cloud"')
-        ->not->toContain('lucide:cloud-cog');
-});
-
-test('customers can choose to connect a server they already have', function (): void {
-    $this->actingAs($this->user)->get(route('servers.create'))->assertOk()
-        ->assertSee('data-provider-option="manual"', false)
-        ->assertSee('Your own server')
-        ->assertSee('How connecting works');
+        ->toContain('data-provider-option="manual"');
 });
 
 test('in a demo, connecting a server is simulated and never issues an enrolment token', function (): void {

@@ -68,6 +68,9 @@
                         <li>Billing for the server moves on the day it moves. Days before that stay on the present bill.</li>
                         <li>If it goes to someone else, sites connected to GitHub through your own account need the new owner to connect theirs before the next
                             deploy.</li>
+                        @if ($hasPlannedSizes)
+                            <li>If it goes to someone else, bigger sizes planned for later are cancelled.</li>
+                        @endif
                         @if ($server->provider === 'manual')
                             <li>Lifna doesn’t change who can sign in to the machine, or who pays its provider. Hand those over yourself.</li>
                         @endif

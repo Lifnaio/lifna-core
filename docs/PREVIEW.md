@@ -144,7 +144,7 @@ It deletes everything testers changed and seeds the demo data again. It refuses 
 php artisan lifna:demo:replay-onboarding
 ```
 
-Empties only `new@` (its sites and servers) so signing in as it starts onboarding from an empty workspace. Everything else stays. In a demo, "Your own server" joins at once and no enrolment token is issued, so no real machine can connect.
+Empties only `new@` (its sites and servers) so signing in as it starts onboarding from an empty workspace. Everything else stays. In a demo, "A demo server" joins at once and no enrolment token is issued, so no real machine can connect.
 
 ### What a demo preview does not show
 

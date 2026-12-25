@@ -123,6 +123,17 @@ class PlanCatalogue
         return in_array($this->taxMode(), ['vat_rate', 'stripe_tax'], true);
     }
 
+    /** Whether checkout would accept this plan. Pages ask here too, so they never offer what it refuses. */
+    public function canBeBought(Plan $plan): bool
+    {
+        return $this->billingEnabled() && $this->taxMode() !== null && $plan->purchasable();
+    }
+
+    public function checkoutOpen(): bool
+    {
+        return array_filter($this->onSale(), $this->canBeBought(...)) !== [];
+    }
+
     /** What a price on a page has to say about VAT, or null when there is none. */
     public function taxNote(): ?string
     {

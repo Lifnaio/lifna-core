@@ -99,6 +99,12 @@
     }
     if ($server->provider_server_type) {
         $sizeHint = $server->isResizing() ? 'moving to ' . $server->resizing_to : ($server->autoscale_enabled ? 'auto resize on' : 'auto resize off');
+        if (!$server->isResizing() && $nextSpell !== null) {
+            $sizeHint =
+                $nextSpell->status === \App\Enums\SizeScheduleStatus::Up
+                    ? 'back to ' . $nextSpell->from_server_type . ' on ' . $nextSpell->endsLabel()
+                    : 'up to ' . $nextSpell->to_server_type . ' on ' . $nextSpell->startsLabel();
+        }
         $capacityStats[] = ['label' => 'Size', 'value' => $server->provider_server_type, 'hint' => $sizeHint];
     }
 
@@ -216,6 +222,11 @@
 
         <section aria-labelledby="server-sites-heading" data-server-sites>
             <h2 id="server-sites-heading" class="mb-3 text-sm font-semibold text-fg">What runs here</h2>
+            @if ($updatePreviews > 0)
+                <p class="mb-3 text-sm text-fg-muted">
+                    {{ $updatePreviews . ' security update ' . str('preview')->plural($updatePreviews) . ($updatePreviews === 1 ? ' runs' : ' run') }}
+                    here, for trying updates before they go live.</p>
+            @endif
             @if ($sites->isEmpty())
                 <x-lifna::empty-state icon="lucide:globe" title="No sites here yet" :description="$server->takesLiveSites()
                     ? 'Choose this server when you create a site to run it here.'

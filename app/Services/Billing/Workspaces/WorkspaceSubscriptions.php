@@ -366,7 +366,7 @@ class WorkspaceSubscriptions
 
     private function assertSellable(Plan $plan): void
     {
-        if (! $this->plans->billingEnabled() || $this->plans->taxMode() === null || ! $plan->purchasable()) {
+        if (! $this->plans->canBeBought($plan)) {
             throw new WorkspaceBillingException("{$plan->label} can't be bought yet.");
         }
     }

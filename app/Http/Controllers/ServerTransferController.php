@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers;
 
+use App\Enums\SizeScheduleStatus;
 use App\Exceptions\ServerTransferException;
 use App\Models\Server;
 use App\Models\ServerTransfer;
@@ -41,6 +42,7 @@ class ServerTransferController extends Controller
             'sites' => $this->transfers->sitesOn($server),
             'choices' => $this->choices($server, $user),
             'refusal' => $this->transfers->refusal($server),
+            'hasPlannedSizes' => $server->sizeSchedules()->where('status', SizeScheduleStatus::Scheduled)->exists(),
             'offer' => $this->transfers->openOffer($server),
         ]);
     }
@@ -91,6 +93,7 @@ class ServerTransferController extends Controller
         return view('servers.offer', [
             'transfer' => $server instanceof Server && ! $server->isRevoked() ? $transfer : null,
             'server' => $server,
+            'biggerSize' => $mine ? $server->sizeSchedules()->where('status', SizeScheduleStatus::Up)->first() : null,
             'token' => $token,
             'mine' => $mine,
             'sites' => $mine ? $this->transfers->sitesOn($server) : collect(),

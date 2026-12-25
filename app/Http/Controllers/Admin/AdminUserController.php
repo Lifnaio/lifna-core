@@ -25,13 +25,14 @@ class AdminUserController extends Controller
         $status = $request->string('status')->toString();
 
         $users = User::withCount('sites')
-            ->with(['ownedAgency', 'agencies'])
+            ->with(['ownedAgency', 'agencies', 'activeBillingDeals'])
             ->when($search !== '', fn ($query) => $query->where(fn ($inner) => $inner
                 ->where('name', 'like', '%' . $search . '%')
                 ->orWhere('email', 'like', '%' . $search . '%')))
             ->when($status === 'active', fn ($query) => $query->whereNull('blocked_at'))
             ->when($status === 'blocked', fn ($query) => $query->whereNotNull('blocked_at'))
             ->when($status === 'no-2fa', fn ($query) => $query->whereNull('two_factor_confirmed_at'))
+            ->when($status === 'discounted', fn ($query) => $query->whereHas('activeBillingDeals'))
             ->latest()
             ->paginate(25)
             ->withQueryString();

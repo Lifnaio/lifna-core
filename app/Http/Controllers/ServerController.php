@@ -4,10 +4,12 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers;
 
+use App\Enums\SizeScheduleStatus;
 use App\Enums\WorkspaceBillingState;
 use App\Exceptions\ServerTransferException;
 use App\Models\Environment;
 use App\Models\Server;
+use App\Models\ServerSizeSchedule;
 use App\Models\ServerUsageSample;
 use App\Models\Site;
 use App\Models\Team;
@@ -28,6 +30,7 @@ use App\Services\Infrastructure\ServerOrderService;
 use App\Services\Infrastructure\ServerProviderException;
 use App\Services\Infrastructure\ServerResizeService;
 use App\Services\Infrastructure\ServerSizeGuide;
+use App\Services\Infrastructure\ServerSizeScheduleService;
 use App\Services\PodEnrolmentService;
 use App\Services\ServerTransferService;
 use App\Services\ServerUsageService;
@@ -108,9 +111,10 @@ class ServerController extends Controller
             ]);
         }
 
-        $form = $catalogue->orderForm(FeeTerms::forWorkspace($workspace ?? $this->currentTeam->workspace($user)));
+        $form = $catalogue->orderForm(FeeTerms::forWorkspace($workspace ?? $this->currentTeam->workspace($user)), forCustomer: true);
 
         return view('servers.create', [
+            'allowConnect' => $catalogue->customersMayConnect(),
             ...$form,
             'profiles' => $guide->profiles(),
             'recommendations' => array_map($guide->recommendations(...), $form['options']),
@@ -129,13 +133,13 @@ class ServerController extends Controller
         $workspace = $this->newServerWorkspace($user);
         $terms = FeeTerms::forWorkspace($workspace ?? $this->currentTeam->workspace($user));
         $data = $request->validate([
-            'provider' => ['nullable', Rule::in(['manual', ...array_keys(ServerCatalogue::PROVIDERS)])],
+            'provider' => [$catalogue->customersMayConnect() ? 'nullable' : 'required', Rule::in($catalogue->customerChoices())],
             'pool' => ['nullable', Rule::in(array_keys(Server::ROLES))],
             'owner' => ['nullable', Rule::in(['me', 'agency'])],
             'server_type' => ['nullable', 'string', 'max:30'],
             'location' => ['nullable', 'string', 'max:30'],
             'return_to' => ['nullable', Rule::in(['sites.create'])],
-        ]);
+        ], ['provider' => 'New servers can only be created at ' . implode(' or ', array_column($catalogue->customerProviders(), 'label')) . '.']);
         $data['name'] = Server::suggestName(Server::CUSTOMER_NAME, $workspace instanceof Workspace ? $workspace->servers()->getQuery() : Server::ownedBy($user));
         $provider = $data['provider'] ?? 'manual';
         $redirect = to_route('servers.index')->with('return_to_site', ($data['return_to'] ?? null) === 'sites.create');
@@ -205,6 +209,8 @@ class ServerController extends Controller
             'canManage' => $server->isOwnedBy($this->user($request)),
             'canGive' => $transfers->canGive($server, $this->user($request)),
             'server' => $server,
+            'nextSpell' => $server->sizeSchedules()->open()->orderBy('starts_at')->first(),
+            'updatePreviews' => Environment::query()->where('server_id', $server->id)->where('type', 'update')->count(),
             'sites' => $environments->groupBy('site_id')->sortBy(function ($group, int|string $siteId) use ($siteNames): string {
                 $name = $siteNames->get($siteId);
 
@@ -219,7 +225,7 @@ class ServerController extends Controller
         ]);
     }
 
-    public function size(Request $request, Server $server, ServerResizeService $resizes, ServerUsageService $usage, ServerFeeCalculator $fees): View
+    public function size(Request $request, Server $server, ServerResizeService $resizes, ServerSizeScheduleService $schedules, ServerUsageService $usage, ServerFeeCalculator $fees): View
     {
         abort_unless($server->isOwnedBy($this->user($request)) && in_array($server->provider, array_keys(ServerCatalogue::PROVIDERS), true), 404);
 
@@ -235,6 +241,13 @@ class ServerController extends Controller
             'server' => $server,
             'sizes' => $sizes,
             'catalogueError' => $error,
+            'biggerSizes' => $schedules->biggerSizes($sizes),
+            'schedules' => $server->sizeSchedules()
+                ->where(fn ($query) => $query->open()->orWhere('updated_at', '>=', now()->subDays(14)))
+                ->orderByDesc('starts_at')->limit(20)->get()
+                ->sortBy(fn (ServerSizeSchedule $schedule): array => in_array($schedule->status, SizeScheduleStatus::open(), true) ? [0, $schedule->starts_at->getTimestamp()] : [1, -$schedule->starts_at->getTimestamp()])->values(),
+            'startsBilling' => $server->user_id !== null && $server->monthly_cost_minor === null,
+            'chargesManagement' => $fees->managementFee(10000, FeeTerms::forWorkspace($server->workspace))['fee_pence'] > 0,
             'usage' => $usage->summary($server),
             'pressure' => $usage->pressure($server),
             'coverPricePence' => $server->user !== null ? $fees->coverAddon($server->cover_partner_cost_pence ?? (int) FeeTerms::number('cover_partner_cost_pence'), FeeTerms::for($server->user)) : null,

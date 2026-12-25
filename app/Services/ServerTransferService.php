@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Enums\SizeScheduleStatus;
 use App\Enums\TeamRole;
 use App\Exceptions\ServerTransferException;
 use App\Models\Action;
@@ -17,6 +18,7 @@ use App\Models\Workspace;
 use App\Notifications\ServerTransferAnsweredNotification;
 use App\Notifications\ServerTransferOfferNotification;
 use App\Services\Billing\ServerBillingService;
+use App\Services\Billing\Workspaces\WorkspaceBilling;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
@@ -119,7 +121,7 @@ class ServerTransferService
                 continue;
             }
             // Its subscription and extras are charged to the present owner's card, which can't be handed on.
-            if (! in_array($site->billing_status, ['server', 'cancelled', 'exempt'], true)) {
+            if (! in_array($site->billing_status, WorkspaceBilling::NOT_PER_SITE, true)) {
                 return "{$site->name} is still on the older per-site plan, which is paid by its present owner. Move it off that plan first.";
             }
             if ($site->agency_id !== null) {
@@ -207,6 +209,9 @@ class ServerTransferService
             }
             $offer->update(['status' => ServerTransfer::COMPLETED, 'to_workspace_id' => $to->id, 'answered_by' => $user->id, 'answered_at' => now()]);
             $this->transfer($server, $to, $user, $user);
+            // The new owner never agreed to the extra cost. One already under way stays, so the server still comes back down.
+            $server->sizeSchedules()->where('status', SizeScheduleStatus::Scheduled)
+                ->update(['status' => SizeScheduleStatus::Cancelled, 'note' => 'The server moved to a new owner.']);
 
             return $server;
         });

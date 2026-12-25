@@ -7,9 +7,13 @@
 <x-app-layout title="Set up Lifna">
     <div class="mx-auto max-w-3xl">
         <x-lifna::steps :steps="['Workspace', 'Plan', 'Server', 'Website']" :current="1" class="mb-8" label="Setting up" />
-        <x-lifna::page-header title="Choose a plan" :subtitle="$told" />
-        @include('workspace._plans', ['suggestedKey' => $suggested?->key, 'freeDays' => $trialNeedsCard ? $trialDays : 0])
-        @if ($trialDays > 0 && $trialNeedsCard && $canManage)
+        <x-lifna::page-header :title="$checkoutOpen ? 'Choose a plan' : 'Plans'" :subtitle="$checkoutOpen ? $told : 'What each plan will cost once they open.'" />
+        @unless ($checkoutOpen)
+            <x-lifna::alert tone="info" title="Plans aren’t open yet" class="mb-6" data-plans-closed>You can see what each one costs, but you can’t choose one
+                today. Nothing is charged, and any sites you have keep running.</x-lifna::alert>
+        @endunless
+        @include('workspace._plans', ['suggestedKey' => $suggested?->key, 'freeDays' => $trialNeedsCard ? $trialDays : 0, 'used' => $used])
+        @if ($checkoutOpen && $trialDays > 0 && $trialNeedsCard && $canManage)
             <p class="mt-4 text-sm text-fg" data-trial-terms>Your first {{ $trialDays }} days of the plan are free. We take a card now and charge the plan to
                 it
                 from {{ now()->addDays($trialDays)->format('j M Y') }}, unless you cancel before then. A server Lifna creates for you isn't part of the trial:
@@ -31,6 +35,7 @@
             </section>
         @endif
         <p class="mt-4 text-sm text-fg-muted">For {{ $workspace->name() }}. {{ $taxNote ? $taxNote . ' ' : '' }}Servers are paid for separately.
-            {{ $canManage ? '' : 'An owner or admin has to choose the plan.' }} <x-lifna::link :href="route('sites.index')">Look around first</x-lifna::link></p>
+            {{ $canManage || !$checkoutOpen ? '' : 'An owner or admin has to choose the plan.' }} <x-lifna::link :href="route('sites.index')">Look around
+                first</x-lifna::link></p>
     </div>
 </x-app-layout>

@@ -35,6 +35,10 @@
                     </li>
                     <li>{{ $server->costIsPassedThrough() ? 'You are billed for it from today.' : 'It is paid for at its provider, not through Lifna. Agree with ' . $giver . ' who does that.' }}
                     </li>
+                    @if ($biggerSize)
+                        <li>It is on a bigger size for now, and is due back down to {{ $biggerSize->from_server_type }} on {{ $biggerSize->endsLabel() }}
+                            ({{ $biggerSize->zoneLabel() }}). Its cost goes down then too.</li>
+                    @endif
                     @if ($server->autoscale_enabled)
                         <li>Auto resize is on, so its size and cost can go up. You can turn it off once it’s yours.</li>
                     @endif

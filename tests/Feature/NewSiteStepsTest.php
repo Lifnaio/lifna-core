@@ -69,14 +69,14 @@ test('a demo site is placed on the server that was picked and waits for its inst
         ->and(Deployment::query()->where('site_id', $site->id)->count())->toBe(0);
 });
 
-test('a demo cannot pick a provider and says which ones Lifna supports and which are only planned', function (): void {
+test('a demo offers a simulated server and says Hetzner is off', function (): void {
     config(['lifna.demo.enabled' => true, 'lifna.pod.enabled' => true, 'lifna.hetzner.api_token' => 'real-token', 'lifna.digitalocean.api_token' => 'real-token']);
     DemoIsolation::apply();
     $user = User::factory()->create();
     startDemoTrial($user);
 
     $this->actingAs($user)->get(route('servers.create'))->assertOk()
-        ->assertSeeInOrder(['Your own server', 'Simulated in this demo', 'Not available to pick', 'Hetzner Cloud', 'Off in this demo', 'Amazon Web Services', 'Planned'])
+        ->assertSeeInOrder(['A demo server', 'Simulated in this demo', 'Not available to pick', 'Hetzner Cloud', 'Off in this demo'])
         ->assertDontSee('name="provider" value="hetzner"', false);
 });
 

@@ -58,6 +58,7 @@ Every server that isn't removed holds a place: being created, online, offline or
 - The billing period is closed and a new one opened, so each owner is invoiced for their own days.
 - It is refused while the server is an order or resizing, while a site is moving to another server, or when a site is in a third workspace or also runs on another of the customer's servers. Going to another person, it is also refused for a site on the per-site plan or linked to an agency account.
 - When the person changes, the site's older GitHub token is removed, because it is the previous owner's own. The GitHub App keeps working.
+- When someone else accepts it, bigger sizes planned for later are cancelled, because the new owner never agreed to the extra cost. One already under way stays, so the server still comes back down.
 
 Each move and offer is kept in `server_transfers`, and each site's activity shows the change of owner.
 
@@ -80,7 +81,7 @@ Use test mode first.
 
 1. `php artisan lifna:billing-plans --plans` shows what is missing. With `--create` it creates the monthly GBP prices and prints the lines to set. Don't run `--create` with live keys until the prices are approved.
 2. Set the price IDs and `LIFNA_PLAN_TAX_MODE`.
-3. The webhook at `/stripe/webhook` needs `customer.subscription.created`, `customer.subscription.updated`, `customer.subscription.deleted`, `customer.subscription.trial_will_end`, `invoice.paid` and `invoice.payment_failed`.
+3. The webhook at `/stripe/webhook` needs `customer.subscription.created`, `customer.subscription.updated`, `customer.subscription.deleted`, `customer.subscription.trial_will_end`, `invoice.paid`, `invoice.payment_failed` and `customer.updated` (a card changed in the portal).
 4. In the customer portal, allow card and billing detail changes and turn plan changes and cancelling off. Lifna handles those, because it checks servers first.
 
 ## Launch price

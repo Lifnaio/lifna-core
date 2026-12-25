@@ -28,10 +28,9 @@
     deploy, and add sites and environments to the servers you have.</p>
 
 <h2>Servers</h2>
-<p>Several sites can share one server. A server you connect yourself is billed to you by its provider, and Lifna doesn't charge for it. A server Lifna creates
-    at Hetzner or
-    DigitalOcean is billed through Lifna, on a separate monthly invoice, at what the provider charges Lifna
-    for the server, its IP address and daily backups, tax included. You see its price before you create it.</p>
+<p>Several sites can share one server. Lifna creates them at Hetzner and bills you for them, on a separate monthly invoice, at what the provider charges Lifna
+    for the server, its IP address and daily backups, tax included. You see its price before you create it. A server you connected
+    yourself earlier is still billed to you by its provider.</p>
 <p>Extra backup storage, email in volume, domains and other outside services are paid to whoever provides them.</p>
 
 @if ($selling)

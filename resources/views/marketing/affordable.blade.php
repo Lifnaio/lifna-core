@@ -2,7 +2,7 @@
     $previewEnvs = config('lifna.max_preview_environments');
 
     $costs = [
-        ['cells' => ['The server', 'The cloud provider, or Lifna if we create it', 'Size and region, not the number of sites on it']],
+        ['cells' => ['The server', 'Lifna, on a monthly invoice of its own', 'Size and region, not the number of sites on it']],
         ['cells' => ['The Lifna subscription', 'Lifna', 'How many servers Lifna manages']],
         ['cells' => ['Domains', 'Your registrar', 'How many you own']],
         ['cells' => ['Outside services', 'Whoever you choose', 'Email volume, a CDN, paid modules or fonts']],
@@ -69,7 +69,7 @@
         lead="Drupal hosting gets expensive when each site has its own plan and each busy month moves you up a tier. Put your sites on a server of your own, and the cost follows the server you choose.">
         <x-slot:actions>
             <x-lifna::button size="lg" :href="route('pricing')">See the plans</x-lifna::button>
-            <x-lifna::button size="lg" variant="secondary" :href="route('marketing.providers')">Choose a provider</x-lifna::button>
+            <x-lifna::button size="lg" variant="secondary" :href="route('marketing.providers')">See the servers</x-lifna::button>
         </x-slot:actions>
         <x-marketing.author checked="2026-12-21" />
     </x-marketing.hero>
