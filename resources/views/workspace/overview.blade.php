@@ -131,7 +131,7 @@
             <section aria-labelledby="ext-h" class="overflow-hidden rounded-card border border-line bg-surface shadow-surface" data-paid-elsewhere>
                 <h2 id="ext-h" class="border-b border-line px-4 py-3 text-sm font-semibold text-fg sm:px-5">Paid to other providers</h2>
                 @if ($ownRows === [])
-                    <p class="px-4 py-4 text-sm text-fg-muted sm:px-5">You have no servers of your own connected.</p>
+                    <p class="px-4 py-4 text-sm text-fg-muted sm:px-5">Domains, email and anything else you buy elsewhere are not on your Lifna invoice.</p>
                 @else
                     @include('workspace._rows', ['rows' => $ownRows])
                     <p class="border-t border-line bg-subtle/60 px-4 py-3 text-sm text-fg-muted sm:px-5">These are not on your Lifna invoice.

@@ -2,16 +2,17 @@
 
 declare(strict_types=1);
 
-use App\Models\User;
 use App\Services\Billing\Plan;
 use App\Services\MarketingOffer;
 use App\Services\MarketingPages;
 
-dataset('cloud pages', [
+const CLOUD_PAGES = [
     'welcome', 'pricing', 'migrate', 'marketing.how-it-works', 'marketing.drupal-cms', 'marketing.cloud', 'marketing.affordable',
     'marketing.agencies', 'marketing.providers', 'marketing.self-hosted', 'marketing.previews', 'marketing.security',
-    'marketing.commerce', 'marketing.freelancers', 'marketing.own-server',
-]);
+    'marketing.commerce', 'marketing.freelancers',
+];
+
+dataset('cloud pages', CLOUD_PAGES);
 
 /** @return array{title: string, description: string} */
 function marketingHead(string $html): array
@@ -41,13 +42,11 @@ test('every page has one heading, a social card and valid structured data', func
 })->with('cloud pages');
 
 test('no two pages share a title or a description', function (): void {
-    $heads = collect(['welcome', 'pricing', 'migrate', 'marketing.how-it-works', 'marketing.drupal-cms', 'marketing.cloud', 'marketing.affordable',
-        'marketing.agencies', 'marketing.providers', 'marketing.self-hosted', 'marketing.previews', 'marketing.security',
-        'marketing.commerce', 'marketing.freelancers', 'marketing.own-server'])
+    $heads = collect(CLOUD_PAGES)
         ->map(fn (string $route): array => marketingHead((string) $this->get(route($route))->getContent()));
 
-    expect($heads->pluck('title')->unique())->toHaveCount(15)
-        ->and($heads->pluck('description')->unique())->toHaveCount(15);
+    expect($heads->pluck('title')->unique())->toHaveCount(14)
+        ->and($heads->pluck('description')->unique())->toHaveCount(14);
 });
 
 test('every page is in the sitemap and the footer', function (string $route): void {
@@ -98,18 +97,15 @@ test('confirmed prices appear on the page and in its structured data', function 
         ->assertSee('"price":"12.50"', false);
 });
 
-test('provider options that do not exist yet are labelled', function (): void {
-    $offer = app(MarketingOffer::class);
+test('the public pages offer servers Lifna creates at Hetzner and no other way', function (string $route): void {
+    config()->set('lifna.plans.prices_confirmed', true);
+    $text = strip_tags((string) $this->get(route($route))->getContent());
 
-    expect($offer->status('lifna_created_server'))->toBe('available')
-        ->and($offer->status('own_server'))->toBe('available')
-        ->and($offer->status('own_provider_account'))->toBe('development')
-        ->and($offer->status('aws'))->toBe('planned')
-        ->and($offer->status('google_cloud'))->toBe('planned')
-        ->and(fn (): string => $offer->status('unknown'))->toThrow(InvalidArgumentException::class);
+    expect($text)->not->toMatch('/digital ?ocean|\bAWS\b|amazon web|google cloud|connect (a|an|your own) (\w+ )?server|server I already have|the provider, directly/i');
+})->with([...CLOUD_PAGES, 'docs.index', 'docs.setting-up-a-site', 'register', 'interest.create']);
 
-    $this->get(route('marketing.providers'))->assertOk()
-        ->assertSeeInOrder(['Your own Hetzner or DigitalOcean account', 'In development', 'Amazon Web Services', 'Planned']);
+test('an unknown capability is an error rather than a label', function (): void {
+    expect(fn (): string => app(MarketingOffer::class)->status('unknown'))->toThrow(InvalidArgumentException::class);
 });
 
 test('the licence named for Lifna Core is the one in the repository', function (): void {
@@ -126,19 +122,22 @@ test('marketing pages do not promise uptime, savings or a data location', functi
     expect($text)->not->toMatch('/99\.\d|guaranteed (uptime|savings)|EU[- ]hosted|hosted in the EU|hosted in the UK|unlimited/i');
 })->with('cloud pages');
 
-test('connecting your own server is called available only once customers are offered it', function (): void {
-    config()->set('lifna.pod.enabled', true);
-    $form = (string) $this->actingAs(User::factory()->create())->get(route('servers.create'))->assertOk()->getContent();
-    $offered = str_contains($form, 'data-provider-option="manual"');
+test('the calculator bills every server through Lifna and asks nothing about providers', function (): void {
+    config()->set('lifna.plans.prices_confirmed', true);
+    $this->get(route('pricing', ['provider' => 'aws']))->assertOk()
+        ->assertSee('data-pricing-calculator', false)
+        ->assertDontSee('data-input="provider"', false)
+        ->assertDontSee('data-input="billed"', false)
+        ->assertSee('£23');
 
-    expect(app(MarketingOffer::class)->status('own_server') === 'available')->toBe($offered);
+    // £8 is under the fee's £25 floor.
+    config()->set('lifna.plans.management_fee', true);
+    $this->get(route('pricing'))->assertSee('£48');
 });
 
-test('named providers show their shared lifna-ui logo as decoration', function (): void {
-    $this->get(route('marketing.providers'))->assertOk()
+test('Hetzner shows its shared lifna-ui logo as decoration', function (): void {
+    $this->get(route('pricing'))->assertOk()
         ->assertSee('data-brand-logo="hetzner"', false)
-        ->assertSee('DigitalOcean')
-        ->assertSee('Google Cloud')
         // The provider's name is always written beside its mark, so a label would be read out twice.
         ->assertDontSee('role="img" aria-label="Hetzner', false);
 });
@@ -176,6 +175,7 @@ test('nobody is offered client logins or per-site hosting', function (string $ro
 test('replaced addresses lead to the page that covers them', function (): void {
     $this->get('/drupal-hosting-for-developers')->assertStatus(301)->assertRedirect(route('marketing.freelancers'));
     $this->get('/drupal-hosting')->assertStatus(301);
+    $this->get('/bring-your-own-server')->assertStatus(302)->assertRedirect(route('marketing.providers'));
 });
 
 test('every link between marketing pages works', function (string $route): void {

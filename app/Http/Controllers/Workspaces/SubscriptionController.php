@@ -60,6 +60,7 @@ class SubscriptionController extends Controller
             ...$this->overview->for($workspace),
             ...$this->abilities($request, $workspace),
             'plans' => $this->plans->onSale(),
+            'checkoutOpen' => $this->plans->checkoutOpen(),
             'launchMonths' => $this->subscriptions->launchMonths($workspace),
             'taxNote' => $this->plans->taxNote(),
             'trialNeedsCard' => $this->plans->trialNeedsCard(),

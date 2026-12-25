@@ -1,6 +1,4 @@
 @php
-    $offer = app(\App\Services\MarketingOffer::class);
-
     $roles = [
         ['cells' => ['Owner', 'Everything, including other owners and deleting the team', 'Directors']],
         ['cells' => ['Admin', 'Members, invitations and every site, including deleting one', 'Operations leads']],
@@ -16,8 +14,8 @@
 
     $faq = [
         [
-            'Who pays the cloud provider?',
-            'Whoever holds the account. You or the client can create the server and connect it to Lifna, and the provider bills that account. If Lifna creates the server, you pay for it through Lifna.',
+            'Who pays for the servers?',
+            'You pay Lifna for each server, on an invoice of its own that lists every server and its price. That makes a client’s share easy to pass on.',
         ],
         ['Do we pay for each site or person?', 'No. A plan is priced by how many servers it manages. Websites, environments and people are not charged for.'],
         [
@@ -68,11 +66,6 @@
                 'title' => 'Local copies in one command',
                 'text' => 'ddev pull lifna fetches a site’s database and files into a developer’s project.',
                 'status' => 'available',
-            ],
-            [
-                'title' => 'Client-owned infrastructure',
-                'text' => 'Connect a server from the client’s own provider account, so they keep it if you part ways.',
-                'status' => $offer->status('own_server'),
             ],
             ['title' => 'White-label dashboard', 'text' => 'Your brand in place of ours.', 'status' => 'not-offered'],
         ]" />

@@ -105,9 +105,10 @@ class ServerController extends Controller
             ]);
         }
 
-        $form = $catalogue->orderForm(FeeTerms::forWorkspace($workspace ?? $this->currentTeam->workspace($user)));
+        $form = $catalogue->orderForm(FeeTerms::forWorkspace($workspace ?? $this->currentTeam->workspace($user)), forCustomer: true);
 
         return view('servers.create', [
+            'allowConnect' => $catalogue->customersMayConnect(),
             ...$form,
             'profiles' => $guide->profiles(),
             'recommendations' => array_map($guide->recommendations(...), $form['options']),
@@ -126,13 +127,13 @@ class ServerController extends Controller
         $workspace = $this->newServerWorkspace($user);
         $terms = FeeTerms::forWorkspace($workspace ?? $this->currentTeam->workspace($user));
         $data = $request->validate([
-            'provider' => ['nullable', Rule::in(['manual', ...array_keys(ServerCatalogue::PROVIDERS)])],
+            'provider' => [$catalogue->customersMayConnect() ? 'nullable' : 'required', Rule::in($catalogue->customerChoices())],
             'pool' => ['nullable', Rule::in(array_keys(Server::ROLES))],
             'owner' => ['nullable', Rule::in(['me', 'agency'])],
             'server_type' => ['nullable', 'string', 'max:30'],
             'location' => ['nullable', 'string', 'max:30'],
             'return_to' => ['nullable', Rule::in(['sites.create'])],
-        ]);
+        ], ['provider' => 'New servers can only be created at ' . implode(' or ', array_column($catalogue->customerProviders(), 'label')) . '.']);
         $data['name'] = Server::suggestName(Server::CUSTOMER_NAME, $workspace instanceof Workspace ? $workspace->servers()->getQuery() : Server::ownedBy($user));
         $provider = $data['provider'] ?? 'manual';
         $redirect = to_route('servers.index')->with('return_to_site', ($data['return_to'] ?? null) === 'sites.create');

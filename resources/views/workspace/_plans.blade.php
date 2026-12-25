@@ -54,7 +54,7 @@
             <p class="mt-1 flex-1 text-sm text-fg-muted">
                 {{ $tooSmall && !$isCurrent ? 'You have ' . $used . ' ' . str('server')->plural($used) . '. Remove ' . $extra . ' to use this plan.' : $plan->description }}
             </p>
-            @if (!$isCurrent && $canManage && !$locked && $plan->purchasable())
+            @if (!$isCurrent && $canManage && !$locked && app(\App\Services\Billing\PlanCatalogue::class)->canBeBought($plan))
                 @if ($current)
                     <x-lifna::button variant="secondary" class="mt-4 w-full" :href="route('workspace.subscription.change', $plan->key)">{{ $moveLabel }}</x-lifna::button>
                 @elseif (!$tooSmall)

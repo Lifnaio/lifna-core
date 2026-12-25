@@ -104,12 +104,12 @@ test('checkout takes the plan from the catalogue and ignores a price sent by the
 test('setup suggests what the calculator recommended and moves on as each step is done', function (): void {
     openTeam($this->owner, $this->team);
     $this->get(route('workspace.setup', ['servers' => 3, 'provider' => 'manual', 'plan' => '<script>']))->assertOk()->assertSee('Professional');
-    expect(session('setup_preferences'))->toBe(['servers' => 3, 'provider' => 'manual']);
+    expect(session('setup_preferences'))->toBe(['servers' => 3]);
 
     config()->set('lifna.plans.trial.card_required', false);
     $this->post(route('workspace.subscription.trial'))->assertRedirect(route('workspace.setup'));
     expect(app(WorkspaceBilling::class)->state($this->workspace))->toBe(State::Trial);
-    $this->get(route('workspace.setup'))->assertOk()->assertSee('server');
+    $this->get(route('workspace.setup'))->assertOk()->assertSee('Add your first server')->assertDontSee('Connect a server');
 
     app(PodEnrolmentService::class)->register('one', userId: $this->owner->id, workspaceId: $this->workspace->id);
     $this->get(route('workspace.setup'))->assertRedirect(route('sites.create'));
@@ -216,4 +216,32 @@ test('moving up during the launch price says when the full price starts', functi
     openTeam($this->owner, $this->team);
 
     $this->get(route('workspace.subscription.change', 'professional'))->assertOk()->assertSee('£25.00')->assertSee('then £35.00 from 4 Apr 2027');
+});
+
+test('while checkout is closed the plan pages say so, and mention no card or trial', function (string $key): void {
+    foreach (str_contains($key, '*') ? ['starter', 'professional', 'agency'] : [''] as $tier) {
+        config()->set(str_replace('*', $tier, $key));
+    }
+    config()->set('lifna.plans.trial.card_required', true);
+    openTeam($this->owner, $this->team);
+
+    foreach ([route('workspace.setup'), route('workspace.subscription')] as $page) {
+        $this->get($page)->assertOk()->assertSee('data-plans-closed', false)->assertSee('Plans aren’t open yet')
+            ->assertSee('data-plan="professional"', false)
+            ->assertDontSee('data-trial-terms', false)->assertDontSee('We take a card')->assertDontSee('Try Professional free')->assertDontSee('/checkout', false);
+    }
+})->with(['no tax mode' => 'lifna.plans.tax_mode', 'no Stripe prices' => 'lifna.plans.tiers.*.stripe_price_id']);
+
+test('setup offers only plans that cover the servers someone already has', function (): void {
+    // Handed over before plans were switched on, when no server was refused.
+    config()->set('lifna.plans.billing_enabled', false);
+    foreach (['one', 'two'] as $name) {
+        Server::factory()->create(['name' => $name, 'user_id' => $this->owner->id, 'workspace_id' => $this->workspace->id]);
+    }
+    config()->set('lifna.plans.billing_enabled', true);
+    config()->set('lifna.plans.trial.card_required', true);
+    openTeam($this->owner, $this->team);
+
+    $this->get(route('workspace.setup'))->assertOk()->assertDontSee('data-plans-closed', false)
+        ->assertSee('Remove 1 to use this plan')->assertDontSee('Try Starter free')->assertSee('Try Professional free');
 });

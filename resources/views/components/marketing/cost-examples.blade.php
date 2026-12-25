@@ -20,9 +20,9 @@
 @endphp
 @if ($rows)
     <h3 class="mt-12 text-lg font-semibold">Examples</h3>
-    <p class="mt-2 max-w-2xl text-[15px] leading-relaxed text-fg-muted">The server costs here are made up to show the sums. Yours depend on the provider, region,
-        size, traffic,
-        storage and backups, and on how much your sites need. Everything is a month{{ $catalogue->taxNote() === 'Prices exclude VAT.' ? ', before VAT' : '' }}.
+    <p class="mt-2 max-w-2xl text-[15px] leading-relaxed text-fg-muted">The server costs here are made up to show the sums. Yours depend on the region, size,
+        traffic, storage and backups, and on how much your sites need. Everything is a
+        month{{ $catalogue->taxNote() === 'Prices exclude VAT.' ? ', before VAT' : '' }}.
         {{ $catalogue->launchMonths() > 0 ? 'The Lifna plan is shown at its full price, after the launch price ends.' : '' }}
     </p>
     <x-marketing.compare-table :cols="['Websites', 'Servers', 'Lifna plan', 'Example server cost', 'Total', 'Each website']" :rows="$rows" />

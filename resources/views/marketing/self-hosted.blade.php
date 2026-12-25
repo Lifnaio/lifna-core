@@ -33,8 +33,8 @@
             'Probably not. Running the control panel as well as the site gives you two things to maintain. It makes more sense for agencies, hosts and organisations that must keep everything in-house.',
         ],
         [
-            'Where should I start if I just want to own the server?',
-            'Create the server with your provider and connect it to Lifna Cloud. You own the server without running the software that manages it.',
+            'What if I just want a server of my own?',
+            'Use Lifna Cloud. It creates a server at Hetzner that runs only your sites, and you never run the software that manages it.',
         ],
     ];
 @endphp
@@ -42,7 +42,7 @@
     title="Self-Hosted Drupal: Manage Your Own Servers | Lifna Cloud"
     description="The regular jobs that come with hosting Drupal yourself, which ones Lifna can take on, and how far along running the Lifna platform on your own servers is.">
     <x-marketing.hero eyebrow="Self-hosted Drupal management" title="Host Drupal yourself, and hand over the chores."
-        lead="Installing Drupal on a server takes an afternoon. Looking after it goes on for years. Connect your own server to Lifna Cloud and hand over the routine work or, in time, run Lifna itself on your own infrastructure.">
+        lead="Installing Drupal on a server takes an afternoon. Looking after it goes on for years. Let Lifna Cloud run a server for you and hand over the routine work or, in time, run Lifna itself on your own infrastructure.">
         <x-slot:actions>
             <x-lifna::button size="lg" href="#jobs">See the jobs</x-lifna::button>
             <x-lifna::button size="lg" variant="secondary" href="https://lifna.io/open-source/">Read about the code</x-lifna::button>
@@ -55,12 +55,12 @@
         <x-marketing.compare-table :cols="['Job', 'How often', 'With Lifna']" :rows="$jobs" />
     </x-marketing.section>
 
-    <x-marketing.section :n="2" id="two-ways" title="Two meanings of self-hosted" alt>
+    <x-marketing.section :n="2" id="two-ways" title="Managed for you, or run by you" alt>
         <x-marketing.features :columns="2" :items="[
             [
-                'title' => 'Your server, managed from Lifna Cloud',
-                'text' => 'Create a fresh Ubuntu server and connect it with one command. We run the dashboard, scheduler and updates that look after it.',
-                'status' => $offer->status('own_server'),
+                'title' => 'A server for you, managed from Lifna Cloud',
+                'text' => 'Lifna creates it at Hetzner for your sites only. We run the dashboard, scheduler and updates that look after it.',
+                'status' => $offer->status('lifna_created_server'),
             ],
             [
                 'title' => 'Your server, running Lifna too',

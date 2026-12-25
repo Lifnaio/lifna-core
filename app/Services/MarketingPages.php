@@ -24,8 +24,7 @@ class MarketingPages
         ],
         'Your infrastructure' => [
             ['marketing.how-it-works', 'How Lifna works'],
-            ['marketing.providers', 'Cloud providers'],
-            ['marketing.own-server', 'Connect your own server'],
+            ['marketing.providers', 'Drupal on Hetzner'],
             ['marketing.self-hosted', 'Self-hosted Drupal management'],
             ['pricing', 'Pricing'],
         ],

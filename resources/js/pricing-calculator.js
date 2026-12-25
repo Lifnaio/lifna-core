@@ -3,7 +3,7 @@ import { estimate, formatPence, launchNote, LIMITS, toPence, wholeNumber } from 
 const plural = (count, word) => `${count} ${word}${count === 1 ? '' : 's'}`;
 
 function setUp(root) {
-    const { feed, providers, fee, register, enquire } = JSON.parse(root.querySelector('[data-calculator-data]').textContent);
+    const { feed, fee, register, enquire } = JSON.parse(root.querySelector('[data-calculator-data]').textContent);
     const field = (name) => root.querySelector(`[data-input="${name}"]`);
     const slider = (name) => root.querySelector(`[data-slider="${name}"]`);
     const out = (name) => root.querySelector(`[data-out="${name}"]`);
@@ -23,16 +23,11 @@ function setUp(root) {
         field(name).setAttribute('aria-invalid', message ? 'true' : 'false');
     };
 
-    const provider = () => root.querySelector('[data-input="provider"]:checked')?.value ?? 'own';
-    const billedBy = () => (providers[provider()]?.through_lifna && root.querySelector('[data-input="billed"]:checked')?.value === 'lifna' ? 'lifna' : 'provider');
-
     const render = () => {
         const costPence = toPence(field('cost').value);
-        problem('cost', costPence === null ? 'Enter an amount in pounds, such as 8 or 8.50. Use 0 if you already pay for the server.' : null);
+        problem('cost', costPence === null ? 'Enter an amount in pounds, such as 8 or 8.50.' : null);
 
-        const through = providers[provider()]?.through_lifna ?? false;
-        root.querySelector('[data-billed]').hidden = !through;
-        const result = estimate({ plans: feed.plans, sites: state.sites, servers: state.servers, costPence, billedBy: billedBy(), fee });
+        const result = estimate({ plans: feed.plans, sites: state.sites, servers: state.servers, costPence, billedBy: 'lifna', fee });
         const covered = result.plan !== null;
 
         root.querySelector('[data-over-limit]').hidden = covered;
@@ -43,7 +38,7 @@ function setUp(root) {
             link.href = `${enquire}?servers=${result.servers}`;
             link.textContent = 'Talk to us';
         } else {
-            const query = new URLSearchParams({ plan: result.plan.key, servers: result.servers, provider: provider() });
+            const query = new URLSearchParams({ plan: result.plan.key, servers: result.servers });
             link.href = `${register}?${query}`;
             link.textContent = link.dataset.label;
             show('plan', result.plan.label);
@@ -51,7 +46,6 @@ function setUp(root) {
             show('subscription', result.subscription === null ? 'To be confirmed' : formatPence(result.subscription));
             show('infrastructure', price(result.infrastructure));
             show('infrastructure-label', result.servers === 1 ? 'Server, estimated' : `${result.servers} servers, estimated`);
-            show('infrastructure-payee', billedBy() === 'lifna' ? 'Billed by Lifna' : 'Paid to your provider');
             root.querySelector('[data-management]').hidden = !result.management;
             show('launch', launchNote(result.plan, feed.launch_months));
             show('management', formatPence(result.management));
@@ -97,7 +91,6 @@ function setUp(root) {
         });
     }
     field('cost').addEventListener('input', render);
-    root.querySelectorAll('[data-input="provider"], [data-input="billed"]').forEach((input) => input.addEventListener('change', render));
     root.dataset.ready = 'true';
     render();
 }

@@ -71,9 +71,7 @@
                                 @else
                                     <p class="text-sm text-fg-muted" data-no-servers>
                                         {{ !empty($hasPreviewServers) ? 'Your servers are kept for previews and staging, and a new site needs one for its live copy.' : 'You have no servers yet.' }}
-                                        Add one: Lifna can create it at Hetzner or
-                                        DigitalOcean, or you
-                                        can connect an Ubuntu server you already have. Then come back and pick it here.</p>
+                                        Add one, which Lifna creates and sets up for you, then come back and pick it here.</p>
                                     @if ($podsEnabled)
                                         <x-lifna::button class="mt-3" variant="secondary" icon="lucide:server-cog" :href="route('servers.create', ['return_to' => 'sites.create'])" data-save-site-draft>Add
                                             a server</x-lifna::button>
