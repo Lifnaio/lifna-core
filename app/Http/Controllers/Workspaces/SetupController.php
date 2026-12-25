@@ -46,6 +46,8 @@ class SetupController extends Controller
                 'plans' => $plans->onSale(),
                 'suggested' => $plans->find(is_string($preferences['plan'] ?? null) ? $preferences['plan'] : null) ?? ($servers !== null ? $plans->recommendedFor($servers) : null),
                 'servers' => $servers,
+                'used' => $workspace->approved_servers !== null ? 0 : $billing->serversUsed($workspace),
+                'checkoutOpen' => $plans->checkoutOpen(),
                 'trialPlan' => $plans->onSale()[0] ?? null,
                 'trialDays' => $subscriptions->trialRefusal($workspace, $user) === null ? $plans->trialDays() : 0,
                 'trialNeedsCard' => $plans->trialNeedsCard(),

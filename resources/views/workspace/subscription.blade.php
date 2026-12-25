@@ -20,6 +20,10 @@
                 ) }}
             </x-lifna::alert>
         @endif
+        @unless ($checkoutOpen)
+            <x-lifna::alert tone="info" title="Plans aren’t open yet" data-plans-closed>You can see what each one costs, but you can’t choose one today. Nothing
+                changes for your sites or servers.</x-lifna::alert>
+        @endunless
         <section aria-labelledby="plans-h">
             <h2 id="plans-h" class="text-sm font-semibold text-fg">Plans</h2>
             <p class="mb-3 mt-1 text-sm text-fg-muted">Every plan has the same features, for everyone in your workspace and as many websites as your servers can
@@ -39,8 +43,9 @@
                     Need more than {{ $largest->servers }} servers? <x-lifna::link :href="route('support.create')">Talk to us</x-lifna::link>
                 @endif
             </p>
-            @if ($trialDays > 0 && $trialNeedsCard && $canManage)
-                <p class="mt-3 text-sm text-fg" data-trial-terms>Your first {{ $trialDays }} days of the plan are free. We take a card now and charge the plan
+            @if ($checkoutOpen && $trialDays > 0 && $trialNeedsCard && $canManage)
+                <p class="mt-3 text-sm text-fg" data-trial-terms>Your first {{ $trialDays }} days of the plan are free. We take a card now and charge the
+                    plan
                     to it
                     from {{ now()->addDays($trialDays)->format('j M Y') }}, unless you cancel before then. A server Lifna creates for you isn't part of the
                     trial: it is charged to
