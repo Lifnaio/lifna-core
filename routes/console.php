@@ -125,6 +125,9 @@ Schedule::command('lifna:upgrade-pod-agents')->everyFiveMinutes()->withoutOverla
 Schedule::command('lifna:autoscale-servers')->hourlyAt(5)->withoutOverlapping(120)->onOneServer();
 // Busy spells customers planned: up to a bigger size at one time, back down at another.
 Schedule::command('lifna:run-server-size-schedules')->everyMinute()->withoutOverlapping(30)->onOneServer();
+// Live sites share a Pod's spare memory, so their caps follow its size and how many environments it runs.
+Schedule::command('lifna:sync-environment-memory')->everyFiveMinutes()->withoutOverlapping(30)->onOneServer()
+    ->when(static fn (): bool => (bool) config('lifna.pod.enabled'));
 
 // Recover from crashed build workers and remove leftover build workspaces
 Schedule::command('lifna:reap-release-builds')->everyTenMinutes()->withoutOverlapping(30)->onOneServer()->when($usesLocalDocker);

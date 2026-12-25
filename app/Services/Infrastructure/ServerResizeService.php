@@ -10,6 +10,7 @@ use App\Models\Server;
 use App\Models\User;
 use App\Notifications\ServerResizedNotification;
 use App\Services\Billing\FeeTerms;
+use App\Services\EnvironmentMemoryService;
 use App\Services\ServerUsageService;
 use Illuminate\Support\Facades\Log;
 
@@ -22,6 +23,7 @@ class ServerResizeService
     public function __construct(
         private readonly ServerCatalogue $catalogue,
         private readonly ServerUsageService $usage,
+        private readonly EnvironmentMemoryService $memory,
     ) {}
 
     /**
@@ -114,6 +116,10 @@ class ServerResizeService
         try {
             $price = $this->catalogue->quote($server->provider, $target, (string) $server->provider_location, FeeTerms::forWorkspace($server->workspace));
             $cost = $this->catalogue->providerCost($server->provider, $target, (string) $server->provider_location);
+            $size = collect($this->catalogue->options($server->provider)['sizes'])->firstWhere('name', $target);
+            if (! $this->memory->lowerFor($server, $size['memory_gb'] ?? 0)) {
+                throw new ServerProviderException("Lifna couldn't lower how much memory the sites may use to fit {$target}, so it left the server running as it was.");
+            }
             $this->catalogue->driver($server->provider)->resizeServer($server, $target);
         } catch (\Throwable $e) {
             $server->update(['resizing_to' => null, 'resize_started_at' => null, 'resize_error' => mb_substr($e->getMessage(), 0, 500)]);
