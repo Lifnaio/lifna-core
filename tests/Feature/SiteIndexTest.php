@@ -112,7 +112,7 @@ test('the admin list shows the servers each site is on and the same visitors as 
     UsageRecord::create(['site_id' => $site->id, 'period' => now()->format('Y-m'), 'visits' => 50037, 'unique_visitors' => 9, 'recorded_at' => now()]);
     SiteVisitorDay::create(['site_id' => $site->id, 'date' => now()->toDateString(), 'unique_visitors' => 2267, 'page_views' => 4000]);
 
-    $host = (string) parse_url($site->main_url, PHP_URL_HOST);
+    $host = (string) parse_url((string) $site->main_url, PHP_URL_HOST);
     $this->actingAs($admin)->get(route('sites.index'))->assertOk()
         ->assertSeeInOrder([$host, 'live-1', 'Also on previews-1', '2,267'])
         ->assertDontSee('server plan')->assertDontSee('50,037');

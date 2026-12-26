@@ -302,7 +302,10 @@ class Site extends Model
     {
         $production = $others = [];
         foreach ($this->environments as $env) {
-            if (! $env instanceof Environment || ! $env->server instanceof Server) {
+            if (! $env instanceof Environment) {
+                continue;
+            }
+            if (! $env->server instanceof Server) {
                 continue;
             }
             if ($env->type === 'production') {
