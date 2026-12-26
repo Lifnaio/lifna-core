@@ -9,9 +9,23 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Storage;
 use RuntimeException;
+use Symfony\Component\Process\ExecutableFinder;
 
 class ControlPlaneBackupService
 {
+    /**
+     * A Core without local Docker may run where nothing can be installed (Laravel Cloud) and the
+     * database has the host's own backups. Anywhere else a missing dump tool is a fault to report.
+     */
+    public function takesOwnBackups(): bool
+    {
+        if (LocalDocker::enabled()) {
+            return true;
+        }
+
+        return $this->dumpToolInstalled();
+    }
+
     public function createBackup(): PlatformBackup
     {
         $backup = PlatformBackup::create([
@@ -78,6 +92,16 @@ class ControlPlaneBackupService
         return $removed;
     }
 
+    private function dumpBinary(): string
+    {
+        return config()->string('lifna.backup.control_plane_dump_binary', 'mariadb-dump');
+    }
+
+    private function dumpToolInstalled(): bool
+    {
+        return is_executable($this->dumpBinary()) || (new ExecutableFinder)->find($this->dumpBinary()) !== null;
+    }
+
     private function dumpDatabase(PlatformBackup $backup): string
     {
         $directory = config()->string('lifna.backups_path') . '/control-plane';
@@ -105,8 +129,15 @@ class ControlPlaneBackupService
             throw new RuntimeException('Control-plane database credentials are incomplete.');
         }
 
+        $binary = $this->dumpBinary();
+        if (! $this->dumpToolInstalled()) {
+            gzclose($output);
+            @unlink($path);
+            throw new RuntimeException("The database dump tool {$binary} is not installed on this server.");
+        }
+
         $command = [
-            config()->string('lifna.backup.control_plane_dump_binary', 'mariadb-dump'),
+            $binary,
             '--single-transaction', '--quick', '--routines', '--events', '--triggers', '--add-drop-table', '--databases',
             '--no-tablespaces', '--hex-blob',
             '--host=' . $host,
