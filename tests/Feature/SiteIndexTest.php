@@ -2,7 +2,10 @@
 
 use App\Models\Deployment;
 use App\Models\Environment;
+use App\Models\Server;
 use App\Models\Site;
+use App\Models\SiteVisitorDay;
+use App\Models\UsageRecord;
 use App\Models\User;
 use Spatie\Permission\Models\Role;
 
@@ -97,4 +100,30 @@ test('a site whose newest production deployment failed counts as needing you and
     $this->actingAs($user)->get(route('sites.index'))->assertOk()
         ->assertSee('1 needs you')
         ->assertSeeInOrder(['data-site-card="' . $broken->slug . '"', 'data-site-card="' . $healthy->slug . '"'], false);
+});
+
+test('the admin list shows the servers each site is on and the same visitors as the usage page', function (): void {
+    $admin = User::factory()->create(['account_type' => 'admin']);
+    $admin->assignRole('admin');
+    [$live, $previews] = array_map(fn (string $name): Server => Server::factory()->create(['name' => $name, 'slug' => $name, 'user_id' => $admin->id]), ['live-1', 'previews-1']);
+    $site = Site::factory()->for($admin)->create(['slug' => 'kite-pottery', 'billing_status' => 'server']);
+    Environment::factory()->for($site)->create(['type' => 'staging', 'slug' => 'staging', 'server_id' => $previews->id]);
+    Environment::factory()->for($site)->create(['type' => 'production', 'slug' => 'main', 'server_id' => $live->id]);
+    UsageRecord::create(['site_id' => $site->id, 'period' => now()->format('Y-m'), 'visits' => 50037, 'unique_visitors' => 9, 'recorded_at' => now()]);
+    SiteVisitorDay::create(['site_id' => $site->id, 'date' => now()->toDateString(), 'unique_visitors' => 2267, 'page_views' => 4000]);
+
+    $host = (string) parse_url($site->main_url, PHP_URL_HOST);
+    $this->actingAs($admin)->get(route('sites.index'))->assertOk()
+        ->assertSeeInOrder([$host, 'live-1', 'Also on previews-1', '2,267'])
+        ->assertDontSee('server plan')->assertDontSee('50,037');
+    $this->get(route('workspace.usage'))->assertSeeInOrder([$host, 'live-1', 'Also on previews-1', '2,267']);
+});
+
+test('a customer is not told the name of a server Lifna shares between accounts', function (): void {
+    $user = User::factory()->create();
+    $shared = Server::factory()->create(['name' => 'pool-7', 'slug' => 'pool-7', 'user_id' => null, 'agency_id' => null]);
+    $site = Site::factory()->for($user)->create(['billing_status' => 'active']);
+    Environment::factory()->for($site)->create(['server_id' => $shared->id]);
+
+    $this->actingAs($user)->get(route('workspace.usage'))->assertOk()->assertSee('Lifna-managed')->assertDontSee('pool-7');
 });

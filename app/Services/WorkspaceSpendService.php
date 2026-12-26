@@ -36,7 +36,7 @@ class WorkspaceSpendService
      */
     public function summarise(Collection $sites): array
     {
-        $sites->loadMissing(['currentUsage', 'productionEnvironment']);
+        $sites->loadMissing(['currentUsage', 'productionEnvironment', 'server', 'environments.server']);
         $traffic = $this->visitors->monthToDate(array_values($sites->map(fn (Site $site): int => $site->id)->all()));
         $rows = $sites->toBase()->map(fn (Site $site): array => $this->siteRow($site, $traffic))->sortByDesc('total_pence')->values();
 

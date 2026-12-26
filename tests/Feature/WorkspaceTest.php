@@ -115,7 +115,8 @@ test('usage adds the monthly price of dedicated servers that run the workspace s
         ->assertOk()
         ->assertSee('data-spend-server="fernhill-01"', false)
         ->assertSee('fernhill-01, server billed by Lifna')
-        ->assertSee('On fernhill-01')
+        ->assertSeeInOrder(['data-site-servers', 'fernhill-01'], false)
+        ->assertDontSee('On your server')
         ->assertSee('£59.00')
         ->assertDontSee('idle-02');
 });
@@ -141,7 +142,7 @@ test('each site shows its share of the servers it uses, counted from the day a s
         ->and($costs[1]['shares'])->toBe([$sites[0]->id => 194]);
 
     $this->actingAs($user)->get(route('workspace.usage'))->assertOk()
-        ->assertSeeInOrder(['£2.58', 'Share of live-1 and previews-1', '£0.65', 'Share of live-1', '£0.65', 'Estimated total this month', '£3.88'])
+        ->assertSeeInOrder(['live-1', 'Also on previews-1', '£2.58', 'Server share', '£0.65', '£0.65', 'Estimated total this month', '£3.88'])
         ->assertSeeText('£1.94 from 26 Mar, then £10.00 a month')
         ->assertDontSee('No site charge');
 

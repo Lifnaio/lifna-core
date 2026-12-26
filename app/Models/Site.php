@@ -293,6 +293,29 @@ class Site extends Model
     }
 
     /**
+     * The servers this site's environments run on, the one with Production first. A site on a formerly pooled server
+     * names it only on its environments, and a new site only on itself until it has some.
+     *
+     * @return \Illuminate\Support\Collection<int, Server>
+     */
+    public function hostingServers(): \Illuminate\Support\Collection
+    {
+        $production = $others = [];
+        foreach ($this->environments as $env) {
+            if (! $env instanceof Environment || ! $env->server instanceof Server) {
+                continue;
+            }
+            if ($env->type === 'production') {
+                $production[] = $env->server;
+            } else {
+                $others[] = $env->server;
+            }
+        }
+
+        return collect([...$production, ...$others, $this->server])->filter()->unique('id')->values();
+    }
+
+    /**
      * Live environments a security audit inspects; Pilot's temporary copies are left out.
      *
      * @return HasMany<Environment, $this>
