@@ -36,7 +36,28 @@ class DeploymentController extends Controller
             ->paginate(20)
             ->withQueryString();
 
-        return view('deployments.index', ['site' => $site, 'deployments' => $deployments, 'environments' => $environments, 'env' => $env]);
+        $liveActions = Action::query()
+            ->where('site_id', $site->id)
+            ->where('type', 'deploy')
+            ->whereIn('status', ['pending', 'running'])
+            ->when($env instanceof Environment, fn ($query) => $query->where('environment_id', $env?->id))
+            ->with(['environment', 'user'])
+            ->latest('id')
+            ->get();
+        $replacements = Deployment::query()
+            ->where('site_id', $site->id)
+            ->whereKey($deployments->getCollection()->map(fn (Deployment $deployment): ?int => $deployment->replacedById())->filter()->unique()->values()->all())
+            ->get()
+            ->keyBy('id');
+
+        return view('deployments.index', [
+            'site' => $site,
+            'deployments' => $deployments,
+            'environments' => $environments,
+            'env' => $env,
+            'liveActions' => $liveActions,
+            'replacements' => $replacements,
+        ]);
     }
 
     public function show(string $slug, Deployment $deployment)
@@ -45,7 +66,14 @@ class DeploymentController extends Controller
         abort_unless($deployment->site_id === $site->id, 404);
         $deployment->load(['environment', 'triggeredBy']);
 
-        return view('deployments.show', ['site' => $site, 'deployment' => $deployment]);
+        $replacedById = $deployment->replacedById();
+
+        return view('deployments.show', [
+            'site' => $site,
+            'deployment' => $deployment,
+            'action' => $deployment->deployAction(),
+            'replacement' => $replacedById === null ? null : Deployment::query()->where('site_id', $site->id)->find($replacedById),
+        ]);
     }
 
     public function log(string $slug, Deployment $deployment): StreamedResponse

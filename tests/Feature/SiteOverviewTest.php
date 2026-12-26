@@ -588,9 +588,8 @@ test('github site overview renders inactive branches from github', function (): 
     $this->actingAs($user)
         ->get(route('sites.environments', $site->slug))
         ->assertOk()
-        ->assertSeeInOrder(['Production', 'main', 'data-add-test', 'develop', 'data-add-preview', 'feature/search', 'on GitHub without an environment'], false)
-        ->assertSee('data-inactive-branches', false)
-        ->assertSee('<option value="feature/search"', false)
+        ->assertSeeInOrder(['Production', 'main', 'data-branch-row="develop"', 'Test', 'aria-label="Activate develop"', 'data-branch-row="feature/search"', 'Not active', 'name="branch" value="feature/search"'], false)
+        ->assertSee('action="' . route('environments.create-develop', $site->slug) . '"', false)
         ->assertSee('name="source"', false)
         ->assertSee(route('environments.create-preview', $site->slug), false);
 
@@ -636,12 +635,12 @@ test('github site overview can read branches from the connected user token', fun
         ->assertOk()
         ->assertSee('develop')
         ->assertSee('feature/search')
-        ->assertSee('<option value="feature/search"', false);
+        ->assertSee('name="branch" value="feature/search"', false);
 
     Http::assertSent(fn ($request) => $request->hasHeader('Authorization', 'Bearer gho_user_token'));
 });
 
-test('adding a preview is one form that leaves out branches from security updates', function (): void {
+test('branches without an environment are listed with Activate, except those from security updates', function (): void {
     $user = User::factory()->create(['account_type' => 'customer']);
     $site = Site::factory()->for($user)->create(['type' => 'github', 'git_provider' => 'github', 'git_remote_url' => 'https://github.com/acme/site.git']);
     $site->git_token = 'gho_site_token';
@@ -655,15 +654,23 @@ test('adding a preview is one form that leaves out branches from security update
 
     $html = (string) $this->actingAs($user)->get(route('sites.environments', $site->slug))
         ->assertOk()
-        ->assertSee('<option value="feature/search"', false)
-        ->assertSee('Type another branch')
-        ->assertSee('3 branches on GitHub without an environment.')
-        ->assertSee('2 are left over from security updates')
+        ->assertSee('aria-label="Activate feature/search"', false)
+        ->assertSee('2 branches left over from security updates are not listed.')
         ->assertDontSee('pilot/security/rerun-1')
         ->assertDontSee('data-add-test', false)
         ->getContent();
 
-    expect(substr_count($html, 'action="' . route('environments.create-preview', $site->slug) . '"'))->toBe(1);
+    // One for the branch's row and one for typing a branch by hand.
+    expect(substr_count($html, 'action="' . route('environments.create-preview', $site->slug) . '"'))->toBe(2)
+        ->and($html)->not->toMatch('/<button(?=[^>]*aria-label="Activate)(?=[^>]*\sdisabled[\s=>])/');
+
+    config(['lifna.max_preview_environments' => 1]);
+    $full = (string) $this->actingAs($user)->get(route('sites.environments', $site->slug))
+        ->assertOk()
+        ->assertSee('Delete one from its settings to activate another branch.')
+        ->assertDontSee('data-add-preview', false)
+        ->getContent();
+    expect($full)->toMatch('/<button(?=[^>]*aria-label="Activate feature\/search")(?=[^>]*\sdisabled[\s=>])/');
 });
 
 test('activating a branch respects existing environments and test slot limit', function (): void {
