@@ -55,9 +55,9 @@ class StartPilotEnvironmentJob implements ShouldQueue
                 throw new RuntimeException('This security update preview is no longer available to start.');
             }
             $starting = true;
-            $result = $provisioner->resumeEnvironment($task->site, $environment);
-            if (! ($result['success'] ?? false)) {
-                throw new RuntimeException($result['output'] ?? 'Preview startup failed.');
+            // Recreated rather than resumed, because settings changes skip a paused preview's container.
+            if (! $provisioner->createEnvironment($task->site, $environment)) {
+                throw new RuntimeException($environment->refresh()->health_message ?: 'Preview startup failed.');
             }
             $environment->update(['status' => 'active', 'health_ok' => true, 'health_message' => null]);
             $router->regenerate();

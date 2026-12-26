@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\PilotTaskState;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
@@ -297,5 +298,13 @@ class PilotTask extends Model
         }
 
         return 'https://github.com/' . $repository . '/compare/' . rawurlencode($base . '...' . $branch);
+    }
+
+    /** @return Builder<self> */
+    public static function working(): Builder
+    {
+        $states = array_filter(PilotTaskState::cases(), fn (PilotTaskState $state): bool => $state->isWorking());
+
+        return self::query()->whereIn('state', array_map(fn (PilotTaskState $state): string => $state->value, array_values($states)));
     }
 }

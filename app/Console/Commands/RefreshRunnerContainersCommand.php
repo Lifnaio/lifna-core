@@ -2,7 +2,6 @@
 
 namespace App\Console\Commands;
 
-use App\Enums\PilotTaskState;
 use App\Models\Environment;
 use App\Models\PilotTask;
 use App\Models\Server;
@@ -202,11 +201,8 @@ class RefreshRunnerContainersCommand extends Command
      */
     private function environmentsInPilotRuns(): Collection
     {
-        $working = array_values(array_filter(PilotTaskState::cases(), fn (PilotTaskState $state): bool => $state->isWorking()));
-
-        return PilotTask::query()
+        return PilotTask::working()
             ->whereNotNull('environment_id')
-            ->whereIn('state', array_map(fn (PilotTaskState $state): string => $state->value, $working))
             ->pluck('environment_id')
             ->map(fn (mixed $id): int => is_numeric($id) ? (int) $id : 0);
     }

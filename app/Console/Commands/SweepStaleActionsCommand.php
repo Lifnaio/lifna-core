@@ -39,6 +39,12 @@ class SweepStaleActionsCommand extends Command
             ->where('heartbeat_at', '<', now()->subSeconds(OperationHeartbeat::STALE_AFTER_SECONDS))
             ->get();
         foreach ($interrupted as $action) {
+            $resumed = $deployments->resumeInterrupted($action);
+            if ($resumed !== false) {
+                $this->line($resumed === true ? "  resumed interrupted deploy #{$action->id}" : "  deploy #{$action->id} is waiting for its Pod");
+
+                continue;
+            }
             $deployments->recordInterruption($action, 'The deploy was interrupted, most likely because Lifna itself was being updated.');
             $this->line("  closed interrupted deploy #{$action->id}");
         }
