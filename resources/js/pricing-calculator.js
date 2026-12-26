@@ -79,7 +79,7 @@ function setUp(root) {
     };
 
     const showSize = ({ servers, sitesEach, size, tooBig }) => {
-        show('server-count', servers === 1 ? 'One managed server' : `${servers} managed servers`);
+        show('server-count', servers === 1 ? 'One server' : `${servers} servers`);
         show('cores', `${size.cores} vCPU`);
         show('memory', `${size.memory_gb} GB`);
         show('disk', size.disk_gb === null ? '' : `${size.disk_gb} GB`);
@@ -114,10 +114,10 @@ function setUp(root) {
             link.href = `${register}?${query}`;
             link.textContent = link.dataset.label;
             show('plan', `${result.plan.label} plan`);
-            show('allowance', result.plan.servers === 1 ? 'One managed server' : `Up to ${result.plan.servers} managed servers`);
+            show('allowance', result.plan.servers === 1 ? 'For one server' : `For up to ${result.plan.servers} servers`);
             show('subscription', result.subscription === null ? 'To be confirmed' : formatPence(result.subscription));
             show('infrastructure', priced ? formatPence(result.infrastructure) : 'Shown when you order');
-            show('infrastructure-label', plural(result.servers, 'managed server'));
+            show('infrastructure-label', plural(result.servers, 'server'));
             hide('management', !result.management);
             show('launch', launchNote(result.plan, feed.launch_months));
             show('management', formatPence(result.management));
@@ -139,7 +139,7 @@ function setUp(root) {
                 ? `${plural(result.servers, 'server')} is more than our largest plan covers.`
                 : [
                     advice.fits ? '' : `${plural(result.sites, 'website')} on ${plural(result.servers, 'server')} isn’t realistic. We suggest ${advice.suggested}. `,
-                    `${plural(result.servers, 'managed server')}, ${advice.size.memory_gb} GB of memory each, on the ${result.plan.label} plan.`,
+                    `${plural(result.servers, 'server')}, ${advice.size.memory_gb} GB of memory each, on the ${result.plan.label} plan.`,
                     priced ? ` Estimated total ${formatPence(result.monthly)} a month.` : '',
                 ].join(''));
         }, 600);

@@ -49,7 +49,7 @@ test('the control plane host and servers that already have an owner are not touc
     expect($local->refresh()->user_id)->toBeNull()->and($owned->refresh()->user_id)->toBe($other->id);
 });
 
-test('after adoption the servers page lists the pooled sites under the server, not as Lifna-managed', function (): void {
+test('after adoption the servers page lists the pooled sites under the server, not as Lifna’s own', function (): void {
     config(['lifna.pod.enabled' => true]);
     $owner = User::factory()->create(['email' => 'owner@example.test', 'account_type' => 'customer']);
     $server = Server::factory()->create(['user_id' => $owner->id, 'agency_id' => null, 'pool' => 'shared', 'provider' => 'hetzner', 'status' => 'active']);

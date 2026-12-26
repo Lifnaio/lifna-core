@@ -8,7 +8,7 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 
 /**
- * The managed server sizes the public pages suggest, at what they cost today in the region servers go to by default.
+ * The server sizes the public pages suggest, at what they cost today in the region servers go to by default.
  * A public page must not wait for the provider, or break without it: prices are kept for a week and refreshed after a
  * response, and with none at all the sizes are still shown, unpriced.
  *

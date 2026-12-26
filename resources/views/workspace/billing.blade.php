@@ -93,7 +93,7 @@
         <section aria-labelledby="plans-h" data-workspace-plans>
             <div class="mb-3 flex flex-wrap items-baseline justify-between gap-2">
                 <h2 id="plans-h" class="text-sm font-semibold text-fg">Workspace plans</h2>
-                <span class="text-xs text-fg-muted">One monthly Lifna fee by how many managed servers you have. Servers are paid separately.</span>
+                <span class="text-xs text-fg-muted">One monthly Lifna fee by how many servers you have. Servers are paid separately.</span>
             </div>
             <ul class="grid gap-4 md:grid-cols-3">
                 @foreach ($plans as $plan)

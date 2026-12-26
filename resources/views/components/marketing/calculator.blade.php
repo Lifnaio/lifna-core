@@ -45,14 +45,14 @@
         'flex h-12 w-12 flex-shrink-0 touch-manipulation select-none items-center justify-center rounded-control border border-line-control bg-surface font-mono text-xl text-fg active:bg-subtle aria-disabled:cursor-not-allowed aria-disabled:opacity-40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent sm:hidden';
     $numbers = [
         'sites' => ['Drupal websites', $sites, 50],
-        'servers' => ['Managed servers', $servers, $largest + 5],
+        'servers' => ['Servers', $servers, $largest + 5],
     ];
 @endphp
 <div data-pricing-calculator
     {{ $attributes->merge(['class' => 'mt-8 grid grid-cols-1 overflow-hidden rounded-card border border-line bg-surface lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]']) }}>
     <script type="application/json" data-calculator-data>{!! json_encode($data, JSON_HEX_TAG | JSON_HEX_AMP | JSON_THROW_ON_ERROR) !!}</script>
 
-    <div class="space-y-8 p-4 min-[360px]:p-5 sm:p-8">
+    <div class="space-y-8 p-4 sm:p-8">
         @foreach ($numbers as $name => [$text, $value, $max])
             <div>
                 <div class="flex items-center justify-between gap-3">
@@ -110,14 +110,14 @@
                 </div>
             @endif
         @endforeach
-        <p class="border-t border-line pt-5 text-[13px] leading-relaxed text-fg-muted"><span class="font-medium text-fg">What managed means:</span> Lifna sets
-            up the server, installs Ubuntu’s security updates, watches its memory and disk, and deploys and backs up the sites on it.</p>
+        <p class="border-t border-line pt-5 text-[13px] leading-relaxed text-fg-muted">Lifna creates each server and sets it up for Drupal, then deploys and
+            backs up the sites on it.</p>
     </div>
 
-    <div class="border-t border-line bg-canvas p-4 min-[360px]:p-5 sm:p-8 lg:border-l lg:border-t-0">
+    <div class="border-t border-line bg-canvas p-4 sm:p-8 lg:border-l lg:border-t-0">
         <section aria-labelledby="calc-size-h" class="rounded-control border border-line bg-surface p-4" data-size>
             <h3 id="calc-size-h" class="text-[15px] font-medium" data-out="server-count">
-                {{ $servers === 1 ? 'One managed server' : $servers . ' managed servers' }}</h3>
+                {{ $servers === 1 ? 'One server' : $servers . ' servers' }}</h3>
             <dl class="mt-3 grid grid-cols-3 gap-3">
                 @foreach ([['cores', 'Processor', $size['cores'] . ' vCPU'], ['memory', 'Memory', $size['memory_gb'] . ' GB'], ['disk', 'Disk', $size['disk_gb'] . ' GB']] as [$out, $term, $value])
                     <div @if ($out === 'disk') data-disk-row @if ($size['disk_gb'] === null) hidden @endif @endif>
@@ -140,16 +140,16 @@
             <dl class="mt-6 divide-y divide-line border-y border-line text-sm">
                 <div class="flex items-start justify-between gap-4 py-3">
                     <dt><span class="font-medium" data-out="plan">{{ $plan?->label }} plan</span><span class="block text-[13px] text-fg-muted"
-                            data-out="allowance">{{ $plan?->serversLabel() }}</span></dt>
+                            data-out="allowance">{{ $plan ? 'For ' . lcfirst($plan->serversLabel()) : '' }}</span></dt>
                     <dd class="font-mono" data-out="subscription">{{ $short($subscription) }}</dd>
                 </div>
                 <div class="flex items-start justify-between gap-4 py-3">
-                    <dt><span class="font-medium" data-out="infrastructure-label">{{ $servers . ' managed ' . str('server')->plural($servers) }}</span><span
+                    <dt><span class="font-medium" data-out="infrastructure-label">{{ $servers . ' ' . str('server')->plural($servers) }}</span><span
                             class="block text-[13px] text-fg-muted">At Hetzner, with daily backups and tax</span></dt>
                     <dd class="text-right font-mono" data-out="infrastructure">{{ $cost === null ? 'Shown when you order' : $short($cost * $servers) }}</dd>
                 </div>
                 <div class="flex items-start justify-between gap-4 py-3" data-management @if (!$management) hidden @endif>
-                    <dt>Server management fee</dt>
+                    <dt>Lifna fee for servers</dt>
                     <dd class="font-mono" data-out="management">{{ $short($management) }}</dd>
                 </div>
                 <div class="flex items-start justify-between gap-4 py-3" data-annual @if ($total === null) hidden @endif>

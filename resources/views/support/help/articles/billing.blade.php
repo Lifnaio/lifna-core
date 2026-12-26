@@ -7,8 +7,8 @@
 <p>What you pay has two parts: the servers your sites run on, and one Lifna plan for the workspace. Sites that started on the earlier per-site plan keep it.</p>
 
 <h2>Workspace plans</h2>
-<p>A plan belongs to your personal space or to a team, and everyone in the team shares it. It is sized by how many managed servers you have. Lifna sets up a
-    managed server, installs Ubuntu's security updates, watches its memory and disk, and deploys and backs up the sites on it:</p>
+<p>A plan belongs to your personal space or to a team, and everyone in the team shares it. It is sized by how many servers you have. Lifna creates each server
+    and sets it up for Drupal, then deploys and backs up the sites on it:</p>
 <ul>
     @foreach ($plans->onSale() as $plan)
         <li><strong>{{ $plan->label }}</strong>: {{ lcfirst($plan->serversLabel()) }}{{ $plan->price() ? ', ' . $plan->price() . ' a month' : '' }}.</li>

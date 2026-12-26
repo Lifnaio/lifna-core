@@ -35,5 +35,5 @@
         month{{ $catalogue->taxNote() === 'Prices exclude VAT.' ? ', before VAT' : '' }}.
         {{ $catalogue->launchMonths() > 0 ? 'The Lifna plan is shown at its full price, after the launch price ends.' : '' }}
     </p>
-    <x-marketing.compare-table :cols="['Websites', 'Managed servers', 'Lifna plan', 'Server cost', 'Total', 'Each website']" :rows="$rows" />
+    <x-marketing.compare-table :cols="['Websites', 'Servers', 'Lifna plan', 'Server cost', 'Total', 'Each website']" :rows="$rows" />
 @endif

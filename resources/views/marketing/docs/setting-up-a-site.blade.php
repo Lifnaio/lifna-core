@@ -61,7 +61,7 @@
                     <li><strong>New Drupal site</strong>: starts from Drupal CMS or Drupal core and leaves the Drupal installer available at the site URL.</li>
                     <li><strong>Import from GitHub</strong>: clones an existing repository and deploys it into a Lifna environment.</li>
                 </ul>
-                <p>Then pick where it runs: a managed server, which Lifna creates for you at Hetzner. Several sites can share one server, and Lifna shows the
+                <p>Then pick where it runs: a server Lifna creates and sets up for you at Hetzner. Several sites can share one server, and Lifna shows the
                     server's monthly
                     cost before you create anything.</p>
 

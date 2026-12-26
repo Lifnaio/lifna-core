@@ -1,6 +1,6 @@
 <x-app-layout title="Add a server">
-    <x-page-header title="Add a server"
-        subtitle="A server for your sites. Lifna creates it, sets it up for Drupal and looks after it. Several sites can share it." :breadcrumbs="[['label' => 'Your servers', 'url' => route('servers.index')], ['label' => 'Add a server']]" />
+    <x-page-header title="Add a server" subtitle="A server for your sites. Lifna creates it and sets it up for Drupal. Several sites can share it."
+        :breadcrumbs="[['label' => 'Your servers', 'url' => route('servers.index')], ['label' => 'Add a server']]" />
 
     @include('servers._order_form', [
         'mode' => 'customer',

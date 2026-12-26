@@ -79,8 +79,8 @@ test('the pricing page says when a price is still to be confirmed', function ():
     $this->get(route('pricing'))->assertOk()
         ->assertSee(Plan::PRICE_PENDING)
         ->assertSee('We are finalising the prices.')
-        ->assertSee('One managed server')
-        ->assertSee('Up to 15 managed servers');
+        ->assertSee('One server')
+        ->assertSee('Up to 15 servers');
 });
 
 test('confirmed prices appear on the page and in its structured data', function (): void {
@@ -150,10 +150,10 @@ test('the calculator suggests a server with its specs and today’s price', func
     expect(array_column($steps, 'memory_gb'))->toBe([4.0, 8.0, 16.0, 32.0])->and($cost)->toBeGreaterThan(0);
     $this->get(route('pricing', ['provider' => 'aws']))->assertOk()
         ->assertSee('data-pricing-calculator', false)
-        ->assertSee('aria-label="More: Drupal websites"', false)->assertSee('aria-label="Fewer: Managed servers"', false)
+        ->assertSee('aria-label="More: Drupal websites"', false)->assertSee('aria-label="Fewer: Servers"', false)
         ->assertDontSee('data-input="provider"', false)->assertDontSee('data-input="billed"', false)->assertDontSee('data-input="cost"', false)
-        ->assertSeeInOrder(['One managed server', '4 vCPU', '8 GB', '80 GB', Money::short(1500 + $cost)])
-        ->assertSee('What managed means:')
+        ->assertSeeInOrder(['One server', '4 vCPU', '8 GB', '80 GB', Money::short(1500 + $cost)])
+        ->assertSee('Lifna creates each server and sets it up for Drupal')
         ->assertDontSee('ervers Lifna manages');
 
     config()->set('lifna.plans.management_fee', true);
@@ -165,7 +165,7 @@ test('the pricing page still suggests a size when the provider can’t be reache
     config()->set('lifna.hetzner.api_token', 'test-token');
     Http::fake(['*' => Http::response([], 503)]);
 
-    $this->get(route('pricing'))->assertOk()->assertSee('One managed server')->assertSee('8 GB')->assertSee('Shown when you order')->assertSee('a month, plus servers');
+    $this->get(route('pricing'))->assertOk()->assertSee('One server')->assertSee('8 GB')->assertSee('Shown when you order')->assertSee('a month, plus servers');
     $asked = Http::recorded()->count();
     $this->get(route('pricing'))->assertOk();
 
@@ -235,3 +235,11 @@ test('only names are used for companies that have not allowed their logo in mark
 
     expect((string) $this->get(route($route))->getContent())->not->toMatch('/data-brand-logo="(digitalocean|aws|google-cloud)"/');
 })->with('cloud pages');
+
+test('nothing public says Lifna manages the servers it sets up', function (string $route): void {
+    config()->set('lifna.plans.prices_confirmed', true);
+    config()->set('lifna.plans.management_fee', true);
+    $text = strip_tags((string) $this->get(route($route))->getContent());
+
+    expect($text)->not->toMatch('/managed servers?\b|servers? Lifna manages|server management|management fee/i');
+})->with([...CLOUD_PAGES, 'docs.index', 'docs.setting-up-a-site', 'register', 'interest.create']);

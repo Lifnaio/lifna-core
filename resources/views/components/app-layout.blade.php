@@ -45,7 +45,7 @@
         $hostingLabel = $contextSite
             ? ($contextSite->isDedicated() || $siteServer
                 ? 'Your server' . ($siteServer ? ' · ' . $siteServer : '')
-                : 'Lifna-managed server')
+                : 'Lifna’s server')
             : null;
         $initials = fn(string $name): string => strtoupper(
             collect(preg_split('/\s+/', trim($name)))->filter()->take(2)->map(fn($word) => mb_substr($word, 0, 1))->join(''),

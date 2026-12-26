@@ -3,7 +3,7 @@
 
     $costs = [
         ['cells' => ['The server', 'Lifna, on a monthly invoice of its own', 'Size and region, not the number of sites on it']],
-        ['cells' => ['The Lifna subscription', 'Lifna', 'How many managed servers you have']],
+        ['cells' => ['The Lifna subscription', 'Lifna', 'How many servers you have']],
         ['cells' => ['Domains', 'Your registrar', 'How many you own']],
         ['cells' => ['Outside services', 'Whoever you choose', 'Email volume, a CDN, paid modules or fonts']],
         ['cells' => ['Your own time', 'You', 'Reviewing updates, building features and answering editors']],
@@ -38,7 +38,7 @@
         ['Who owns the server', 'You choose it; it runs only your sites', 'You', 'The host'],
         ['What you usually pay for', 'The server, plus a subscription by number of servers', 'The server', 'Each site, often by visits or storage'],
         ['Several sites on one server', 'Yes', 'Yes, if you set it up', 'Usually a separate plan each'],
-        ['Server updates and backups', 'Set up and run for you', 'Your job', 'The host’s job'],
+        ['Server set-up and backups', 'Done for you', 'Your job', 'The host’s job'],
         ['Previews and Git deploys', 'Included', 'Build your own', 'Often on higher plans'],
         ['Someone to call at 3 am', 'No round-the-clock support in the standard service', 'You', 'Often, at a price'],
     ];

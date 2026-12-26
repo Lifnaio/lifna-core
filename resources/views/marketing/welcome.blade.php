@@ -187,7 +187,7 @@
     $running = [
         [
             'logos' => ['hetzner'],
-            'cells' => ['A managed server', 'At Hetzner Cloud, in the region you choose, for your sites only'],
+            'cells' => ['A server we set up for you', 'At Hetzner Cloud, in the region you choose, for your sites only'],
             'status' => $offer->status('lifna_created_server'),
         ],
         ['cells' => ['Lifna itself on your infrastructure', 'Run the whole platform without us'], 'status' => $offer->status('self_hosted_core')],
@@ -260,7 +260,7 @@
     </x-marketing.section>
 
     <x-marketing.section :n="2" id="hosting" title="Where your sites run" alt
-        intro="Lifna creates your server and looks after it. Running the whole platform yourself is on its way.">
+        intro="Lifna creates your server and sets it up for Drupal. Running the whole platform yourself is on its way.">
         <x-marketing.table :cols="['Option', 'What it means', 'Status']" :rows="$running" />
         <x-marketing.prose :paragraphs="[]" :link="['Regions and sizes at Hetzner', route('marketing.providers')]" />
     </x-marketing.section>

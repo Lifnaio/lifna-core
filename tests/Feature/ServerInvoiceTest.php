@@ -236,7 +236,7 @@ test('the monthly command sends each invoice to Stripe with VAT as a tax rate', 
     expect($invoice->status)->toBe('sent')
         ->and($invoice->stripe_invoice_id)->toBe('in_1')
         ->and(array_map(fn (array $call): int => $call[1]['amount'], $items))->toBe([4300, 2500, 14000])
-        ->and($items[1][1]['description'])->toBe('Web 1: management fee (£25.00 minimum)')
+        ->and($items[1][1]['description'])->toBe('Web 1: Lifna fee (£25.00 minimum)')
         ->and($items[2][1]['description'])->toContain('24/7 cover')
         ->and($calls[0])->toBe(['taxRates.create', ['display_name' => 'VAT', 'percentage' => 20.0, 'inclusive' => false, 'country' => 'GB', 'jurisdiction' => 'GB']])
         ->and($calls[1][1]['default_tax_rates'])->toBe(['txr_vat'])
