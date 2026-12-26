@@ -2,6 +2,7 @@
 
 namespace App\Jobs;
 
+use App\Exceptions\JobStoppedException;
 use App\Models\Action;
 use App\Models\Environment;
 use App\Models\Site;
@@ -94,7 +95,9 @@ class RestartEnvironmentJob implements ShouldQueue
     {
         $action = Action::find($this->actionId);
         if ($action instanceof Action && $action->isRunning()) {
-            $action->fail("{$this->failureMessage} The restart did not finish within " . intdiv($this->timeout, 60) . ' minutes.');
+            $action->fail("{$this->failureMessage} " . ($e instanceof JobStoppedException
+                ? $e->getMessage()
+                : 'The restart did not finish within ' . intdiv($this->timeout, 60) . ' minutes.'));
         }
     }
 

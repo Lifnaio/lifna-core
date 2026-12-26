@@ -120,6 +120,44 @@ test('usage adds the monthly price of dedicated servers that run the workspace s
         ->assertDontSee('idle-02');
 });
 
+test('each site shows its share of the servers it uses, counted from the day a server is billed, and the shares add up', function (): void {
+    config(['lifna.exchange_rates_url' => '', 'lifna.server_billing.management_percent' => 0, 'lifna.server_billing.management_minimum_pence' => 0]);
+    $this->travelTo('2026-03-26 12:00:00');
+    $user = User::factory()->create();
+    $server = fn (string $name): App\Models\Server => App\Models\Server::factory()->create([
+        'name' => $name, 'slug' => $name, 'user_id' => $user->id, 'provider' => 'hetzner', 'provider_server_id' => $name,
+        'monthly_cost_minor' => 1000, 'cost_currency' => 'GBP', 'monthly_price_pence' => 1000,
+    ]);
+    [$live, $previews] = [$server('live-1'), $server('previews-1')];
+    $sites = collect(['alpha', 'beta', 'gamma'])->map(fn (string $slug): Site => Site::factory()->for($user)->create(['name' => $slug, 'slug' => $slug, 'billing_status' => 'server']));
+    $sites->each(fn (Site $site) => App\Models\Environment::factory()->for($site)->create(['server_id' => $live->id]));
+    App\Models\Environment::factory()->for($sites[0])->create(['slug' => 'staging', 'type' => 'staging', 'server_id' => $previews->id]);
+
+    $costs = app(WorkspaceSpendService::class)->serverCosts(App\Models\Server::orderBy('name')->get(), $user->sites()->orderBy('name')->get());
+
+    // Six of March's 31 days: £10 becomes £1.94 for each server.
+    expect($costs[0])->pence->toBe(194)->full_month_pence->toBe(1000)->billed_from->toBe('2026-03-26')
+        ->and(array_values($costs[0]['shares']))->toBe([64, 65, 65])
+        ->and($costs[1]['shares'])->toBe([$sites[0]->id => 194]);
+
+    $this->actingAs($user)->get(route('workspace.usage'))->assertOk()
+        ->assertSeeInOrder(['£2.58', 'Share of live-1 and previews-1', '£0.65', 'Share of live-1', '£0.65', 'Estimated total this month', '£3.88'])
+        ->assertSeeText('£1.94 from 26 Mar, then £10.00 a month')
+        ->assertDontSee('No site charge');
+
+    $this->travelTo('2026-04-10 12:00:00');
+    $this->get(route('workspace.usage'))->assertSee('£20.00')->assertDontSee('a month</li>', false)->assertDontSee('from 26 Mar');
+});
+
+test('a site whose storage could not be measured says so instead of 0 MB', function (): void {
+    $site = Site::factory()->for(User::factory())->create();
+    $record = App\Models\UsageRecord::create(['site_id' => $site->id, 'period' => now()->format('Y-m'), 'db_size_bytes' => 0, 'files_size_bytes' => 0, 'visits' => 0, 'bandwidth_bytes' => 0, 'recorded_at' => now()]);
+    expect(app(WorkspaceSpendService::class)->siteRow($site->fresh())['storage_mb'])->toBeNull();
+
+    $record->update(['files_size_bytes' => 3 * 1024 * 1024]);
+    expect(app(WorkspaceSpendService::class)->siteRow($site->fresh())['storage_mb'])->toBe(3.0);
+});
+
 test('usage and billing share one header with tabs and the Stripe portal button', function (): void {
     config()->set('cashier.secret', 'sk_test_123');
     fakeWorkspaceStripe();

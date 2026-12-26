@@ -28,9 +28,10 @@
                         <x-alert tone="warning">{{ $catalogueError }}</x-alert>
                     </div>
                 @else
-                    <p class="border-b border-line px-5 pb-4 text-sm text-fg-muted" data-size-note>A server's disk can't shrink, so sizes with a smaller disk
-                        than
-                        this one's aren't listed. To use one, add a new server and move the sites to it.</p>
+                    <p class="border-b border-line px-5 pb-4 text-sm text-fg-muted" data-size-note>Going up never grows the disk, so you can come back to
+                        today's size whenever you like. Sizes with a smaller disk than this server's aren't listed, because a disk can't shrink. To use one, add
+                        a
+                        new server and move the sites to it.</p>
                     <form method="POST" action="{{ route('servers.resize', $server) }}">
                         @csrf
                         <fieldset @disabled(!$server->canResize())>
@@ -77,6 +78,10 @@
                     </form>
                 @endif
             </x-card>
+
+            @if (!$catalogueError)
+                @include('servers._size-schedules')
+            @endif
         </div>
 
         <aside class="min-w-0 space-y-5">

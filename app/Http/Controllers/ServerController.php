@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers;
 
+use App\Enums\SizeScheduleStatus;
 use App\Enums\WorkspaceBillingState;
 use App\Models\Environment;
 use App\Models\Server;
+use App\Models\ServerSizeSchedule;
 use App\Models\ServerUsageSample;
 use App\Models\Site;
 use App\Models\Team;
@@ -27,6 +29,7 @@ use App\Services\Infrastructure\ServerOrderService;
 use App\Services\Infrastructure\ServerProviderException;
 use App\Services\Infrastructure\ServerResizeService;
 use App\Services\Infrastructure\ServerSizeGuide;
+use App\Services\Infrastructure\ServerSizeScheduleService;
 use App\Services\PodEnrolmentService;
 use App\Services\ServerUsageService;
 use Illuminate\Database\Eloquent\Collection;
@@ -202,6 +205,7 @@ class ServerController extends Controller
         return view('servers.show', [
             'canManage' => $server->isOwnedBy($this->user($request)),
             'server' => $server,
+            'nextSpell' => $server->sizeSchedules()->open()->orderBy('starts_at')->first(),
             'updatePreviews' => Environment::query()->where('server_id', $server->id)->where('type', 'update')->count(),
             'sites' => $environments->groupBy('site_id')->sortBy(function ($group, int|string $siteId) use ($siteNames): string {
                 $name = $siteNames->get($siteId);
@@ -217,7 +221,7 @@ class ServerController extends Controller
         ]);
     }
 
-    public function size(Request $request, Server $server, ServerResizeService $resizes, ServerUsageService $usage, ServerFeeCalculator $fees): View
+    public function size(Request $request, Server $server, ServerResizeService $resizes, ServerSizeScheduleService $schedules, ServerUsageService $usage, ServerFeeCalculator $fees): View
     {
         abort_unless($server->isOwnedBy($this->user($request)) && in_array($server->provider, array_keys(ServerCatalogue::PROVIDERS), true), 404);
 
@@ -233,6 +237,12 @@ class ServerController extends Controller
             'server' => $server,
             'sizes' => $sizes,
             'catalogueError' => $error,
+            'biggerSizes' => $schedules->biggerSizes($sizes),
+            'schedules' => $server->sizeSchedules()
+                ->where(fn ($query) => $query->open()->orWhere('updated_at', '>=', now()->subDays(14)))
+                ->orderByDesc('starts_at')->limit(20)->get()
+                ->sortBy(fn (ServerSizeSchedule $schedule): array => in_array($schedule->status, SizeScheduleStatus::open(), true) ? [0, $schedule->starts_at->getTimestamp()] : [1, -$schedule->starts_at->getTimestamp()])->values(),
+            'startsBilling' => $server->user_id !== null && $server->monthly_cost_minor === null,
             'chargesManagement' => $fees->managementFee(10000, FeeTerms::forWorkspace($server->workspace))['fee_pence'] > 0,
             'usage' => $usage->summary($server),
             'pressure' => $usage->pressure($server),

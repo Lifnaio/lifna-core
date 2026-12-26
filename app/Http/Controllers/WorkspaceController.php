@@ -65,7 +65,7 @@ class WorkspaceController extends Controller
         return view('workspace.usage', [
             'team' => $this->currentTeam->for($user),
             'summary' => $this->spend->summarise($sites),
-            'servers' => $servers,
+            'serverCosts' => $this->spend->serverCosts($servers, $sites),
             'portalAvailable' => filled(config('cashier.secret')),
             'moveReady' => $workspace->moving_user_id !== null,
             'workspacePlan' => $state !== WorkspaceBillingState::NotApplied,

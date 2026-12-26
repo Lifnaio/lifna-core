@@ -198,6 +198,19 @@ class HetznerCloudProvider implements ServerProvider
         throw new ServerProviderException("Hetzner did not finish trying to {$what} in time.");
     }
 
+    public function sizeAvailable(string $serverType, string $location): ?bool
+    {
+        $response = $this->client()->get('/server_types', ['name' => $serverType]);
+        $this->assertOk($response, 'look up the server type');
+        foreach ((array) $response->json('server_types.0.locations', []) as $row) {
+            if (is_array($row) && ($row['name'] ?? null) === $location) {
+                return is_bool($row['available'] ?? null) ? $row['available'] : null;
+            }
+        }
+
+        return null;
+    }
+
     public function configured(): bool
     {
         $token = config('lifna.hetzner.api_token');
