@@ -75,7 +75,7 @@ class TeamService
                 throw new InvalidArgumentException('Cancel the team\'s plan and wait for it to end before deleting the team.');
             }
             if ($workspace->servers()->where('status', '!=', 'revoked')->exists()) {
-                throw new InvalidArgumentException('Remove the team\'s servers before deleting the team.');
+                throw new InvalidArgumentException('Move or remove the team\'s servers before deleting the team.');
             }
         }
 

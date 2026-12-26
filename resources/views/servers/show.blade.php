@@ -195,6 +195,9 @@
                     @if ($server->takesLiveSites())
                         <x-lifna::dropdown-item :href="route('sites.create', ['server' => $server->id])" icon="lucide:plus">New site on this server</x-lifna::dropdown-item>
                     @endif
+                    @if ($canGive)
+                        <x-lifna::dropdown-item :href="route('servers.transfer', $server)" icon="lucide:arrow-right-left">Move to a new owner</x-lifna::dropdown-item>
+                    @endif
                 </x-lifna::dropdown>
             @endunless
         </x-slot:actions>
