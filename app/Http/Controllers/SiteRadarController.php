@@ -7,6 +7,7 @@ namespace App\Http\Controllers;
 use App\Models\Site;
 use App\Services\PerformanceService;
 use App\Services\RadarService;
+use App\Services\UptimeMonitorService;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
 
@@ -15,6 +16,7 @@ class SiteRadarController extends Controller
     public function __construct(
         private readonly RadarService $radar,
         private readonly PerformanceService $performance,
+        private readonly UptimeMonitorService $uptime,
     ) {}
 
     public function show(Request $request, string $slug): View
@@ -30,7 +32,7 @@ class SiteRadarController extends Controller
         $hours = $request->integer('hours', 24);
         $hours = array_key_exists($hours, RadarService::RANGES) ? $hours : 24;
 
-        $view = in_array($request->string('view')->toString(), ['errors', 'performance'], true) ? $request->string('view')->toString() : 'errors';
+        $view = in_array($request->string('view')->toString(), ['errors', 'performance', 'uptime'], true) ? $request->string('view')->toString() : 'errors';
 
         return view('sites.radar', [
             'site' => $site,
@@ -44,6 +46,12 @@ class SiteRadarController extends Controller
             'ranges' => RadarService::RANGES,
             'performance' => $env && $this->performance->enabled() ? $this->performance->summary($env, $hours) : null,
             'busiest' => $env && $this->performance->enabled() ? $this->performance->busiest($env, $hours) : [],
+            'uptimeEnabled' => $this->uptime->enabled(),
+            'availability' => $env ? $this->uptime->availability($env, $hours) : null,
+            'uptimeStatus' => $env ? $this->uptime->currentStatus($env) : UptimeMonitorService::UNKNOWN,
+            'uptimeIncidents' => $env ? $this->uptime->recentIncidents($env) : collect(),
+            'uptimeServerIssue' => $env ? $this->uptime->unreachableServer($env) : null,
+            'statusPageUrl' => config('lifna.uptime.status_page_url'),
             'errorSeries' => $env ? $this->radar->errorEventSeries($env, $hours) : [],
         ]);
     }

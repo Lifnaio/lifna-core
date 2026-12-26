@@ -156,6 +156,10 @@
                             <x-lifna::dropdown-item :href="route('account.show', ['tab' => 'connected'])" icon="lucide:plug">Integrations</x-lifna::dropdown-item>
                             <x-lifna::dropdown-item :href="route('workspace.billing')" icon="lucide:credit-card">Billing</x-lifna::dropdown-item>
                             <x-lifna::dropdown-item :href="route('support.index')" icon="lucide:life-buoy">Help and support</x-lifna::dropdown-item>
+                            @if (config('lifna.uptime.status_page_url'))
+                                <x-lifna::dropdown-item :href="config('lifna.uptime.status_page_url')" icon="lucide:radio-tower" target="_blank" rel="noopener">Lifna
+                                    status</x-lifna::dropdown-item>
+                            @endif
                             @if ($onAdmin)
                                 <x-lifna::dropdown-separator />
                                 <x-lifna::dropdown-item :href="route('sites.index')" icon="lucide:arrow-left">Back to {{ $teams['current'] }}</x-lifna::dropdown-item>

@@ -26,6 +26,33 @@
             $stale = $checkedAt && $checkedAt->lt(now()->subHour()) && !\App\Services\Demo\DemoMode::enabled();
             $envLabel = $labels->environmentLabel($env);
             $openIssues = collect($overview)->firstWhere('env.id', $env->id)['open_issues'] ?? 0;
+            // Uptime checks run against production only, from outside the server.
+            $showUptime = $uptimeEnabled && $env->isProduction();
+            $view = match (true) {
+                $view === 'uptime' => $showUptime ? 'uptime' : 'errors',
+                $showUptime && !$trackErrors && $performance === null => 'uptime',
+                default => $view,
+            };
+            $uptimeKnown = $availability !== null && $availability['availability'] !== null;
+            $uptimeDowntime = $availability['downtime_seconds'] ?? 0;
+            $uptimeUnknown = $availability['unknown_seconds'] ?? 0;
+            $uptimeSince = $env->uptime_status_changed_at;
+            $duration = fn(int $seconds): string => \Carbon\CarbonInterval::seconds($seconds)
+                ->cascade()
+                ->forHumans(['short' => true, 'parts' => 2]);
+            $uptimeValue = match (true) {
+                $uptimeStatus === 'down' => 'Down',
+                $uptimeStatus === 'up' => 'Up',
+                $env->uptime_checked_at === null => 'Not checked yet',
+                default => 'Unknown',
+            };
+            $uptimeHint = match (true) {
+                $uptimeStatus === 'down' => 'since ' . $uptimeSince?->timezone($tz)->format('j M, H:i'),
+                $env->uptime_checked_at === null => 'checking starts within a minute',
+                $uptimeStatus !== 'up' => 'last checked ' . $env->uptime_checked_at->diffForHumans(),
+                $uptimeKnown => rtrim(rtrim(number_format($availability['availability'], 2), '0'), '.') . '% available, ' . $rangeLabel,
+                default => 'checked ' . $env->uptime_checked_at->diffForHumans(),
+            };
             $stats = [
                 [
                     'label' => 'Health',
@@ -37,6 +64,9 @@
                     'hint' => $checkedAt ? 'checked ' . $checkedAt->diffForHumans() : 'the first check runs within a few minutes',
                 ],
             ];
+            if ($showUptime) {
+                $stats[] = ['label' => 'Uptime', 'value' => $uptimeValue, 'hint' => $uptimeHint];
+            }
             if ($performance !== null) {
                 $stats[] = ['label' => 'Median response', 'value' => $fmt($performance['p50_ms']), 'hint' => $rangeLabel];
                 $stats[] = ['label' => 'p95 response', 'value' => $fmt($performance['p95_ms']), 'hint' => $rangeLabel];
@@ -65,12 +95,98 @@
             <x-lifna::alert tone="danger" title="Health check failing" :live="false" class="mb-6">{{ $env->health_message }}</x-lifna::alert>
         @endif
 
+        @if ($showUptime && $uptimeServerIssue && $uptimeStatus !== 'down')
+            <x-lifna::alert tone="warning" title="The server has stopped checking in" :live="false" class="mb-6" data-radar-uptime-server>
+                Your site is answering visitors, but its server {{ $uptimeServerIssue->name }} has stopped checking in with Lifna, so deploys, backups
+                and other changes wait until it is back. This isn't counted as downtime.
+            </x-lifna::alert>
+        @endif
+
         @include('sites.partials.monitoring-tabs', [
-            'view' => $view === 'performance' || !$trackErrors ? 'performance' : $view,
+            'view' => $view === 'uptime' ? 'uptime' : ($view === 'performance' || !$trackErrors ? 'performance' : $view),
             'showPerformance' => $performance !== null,
+            'showUptime' => $showUptime,
         ])
 
-        @if (!$trackErrors && $performance === null)
+        @if ($view === 'uptime')
+            <section aria-labelledby="uptime-h" data-radar-uptime>
+                <h2 id="uptime-h" class="sr-only">Uptime</h2>
+                @php
+                    $uptimeStats = [
+                        [
+                            'label' => 'Status',
+                            'value' => $uptimeValue,
+                            'hint' =>
+                                $uptimeStatus === 'up' && $uptimeSince
+                                    ? 'for ' . $uptimeSince->diffForHumans(now(), \Carbon\CarbonInterface::DIFF_ABSOLUTE)
+                                    : $uptimeHint,
+                        ],
+                        [
+                            'label' => 'Availability',
+                            'value' => $uptimeKnown ? rtrim(rtrim(number_format($availability['availability'], 2), '0'), '.') . '%' : 'Unknown',
+                            'hint' => $rangeLabel,
+                        ],
+                        [
+                            'label' => 'Downtime',
+                            'value' => $uptimeKnown ? ($uptimeDowntime === 0 ? 'None' : $duration($uptimeDowntime)) : '–',
+                            'hint' => $rangeLabel,
+                        ],
+                        ['label' => 'Incidents', 'value' => (string) ($availability['incidents'] ?? '–'), 'hint' => $rangeLabel],
+                    ];
+                @endphp
+                <x-lifna::stats class="mb-4" :items="$uptimeStats" data-radar-uptime-status />
+                <p class="text-fg-muted">Checked every minute from outside the server. We email you if the site stops answering.</p>
+                @if ($uptimeKnown && $uptimeUnknown > 0)
+                    <p class="mt-2 text-fg-muted" data-radar-uptime-coverage>
+                        Worked out over the {{ $duration($availability['monitored_seconds']) }} this site was checked. For the other
+                        {{ $duration($uptimeUnknown) }} it wasn't, so its availability then is unknown.
+                    </p>
+                @endif
+
+                <h3 class="mt-6 mb-3 font-semibold text-fg">Recent incidents</h3>
+                @if ($uptimeIncidents->isEmpty())
+                    <x-lifna::empty-state :level="4" icon="lucide:circle-check" title="No incidents"
+                        description="The site has answered every check we counted." />
+                @else
+                    <x-lifna::table caption="Recent uptime incidents on {{ $envLabel }}, newest first" data-radar-incidents>
+                        <thead>
+                            <tr>
+                                <th scope="col" class="px-4 py-3 text-left">What happened</th>
+                                <th scope="col" class="px-4 py-3 text-left">Started</th>
+                                <th scope="col" class="px-4 py-3 text-left">Lasted</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach ($uptimeIncidents as $incident)
+                                <tr>
+                                    <td data-label="What happened" class="px-4 py-3">
+                                        @if ($incident->cause === 'server')
+                                            <span class="font-medium text-fg" data-radar-incident-cause="server">Server outage:</span>
+                                        @endif
+                                        {{ $incident->reason }}
+                                    </td>
+                                    <td data-label="Started" class="whitespace-nowrap px-4 py-3 tabular-nums text-fg-muted">
+                                        {{ $incident->started_at->timezone($tz)->format('j M, H:i') }}</td>
+                                    <td data-label="Lasted" class="whitespace-nowrap px-4 py-3 tabular-nums text-fg-muted">
+                                        @if ($incident->resolved_at)
+                                            {{ $incident->started_at->diffForHumans($incident->resolved_at, \Carbon\CarbonInterface::DIFF_ABSOLUTE) }}
+                                        @else
+                                            <x-lifna::badge tone="danger">Ongoing</x-lifna::badge>
+                                        @endif
+                                    </td>
+                                </tr>
+                            @endforeach
+                        </tbody>
+                    </x-lifna::table>
+                @endif
+                @if ($statusPageUrl)
+                    <p class="mt-4 text-fg-muted">
+                        Something wrong but your site is up? Check the <x-lifna::link :href="$statusPageUrl" target="_blank" rel="noopener">Lifna status
+                            page</x-lifna::link>.
+                    </p>
+                @endif
+            </section>
+        @elseif (!$trackErrors && $performance === null)
             <x-lifna::empty-state :level="2" icon="lucide:activity" title="Error tracking and performance are off" data-radar-off
                 description="This install has not switched them on, so there are no errors or response times to show. Health checks still run every few minutes{{ $canUpdate ? ', and Logs shows the Drupal log of this environment' : '' }}." />
         @elseif ($view === 'errors' && $trackErrors)
@@ -204,7 +320,8 @@
                     ['label' => 'Median', 'tone' => 'grey', 'values' => array_column($series, 'p50_ms')],
                 ];
             @endphp
-            <form method="GET" action="{{ route('sites.radar', $site->slug) }}" class="mb-4 flex flex-wrap items-end justify-between gap-3" data-radar-range>
+            <form method="GET" action="{{ route('sites.radar', $site->slug) }}" class="mb-4 flex flex-wrap items-end justify-between gap-3"
+                data-radar-range>
                 <input type="hidden" name="env" value="{{ $env->slug }}">
                 <input type="hidden" name="view" value="performance">
                 <p class="text-fg-muted">{{ $from->timezone($tz)->format('j M, H:00') }} to {{ now()->timezone($tz)->format('j M, H:i') }}</p>
@@ -225,7 +342,8 @@
             <div class="grid gap-4 lg:grid-cols-3">
                 @if ($performance['requests'] === 0)
                     <x-lifna::card title="Requests" :level="2" class="lg:col-span-3" data-radar-requests>
-                        <p class="text-fg-muted">No requests recorded yet. Traffic appears about a minute after {{ $envLabel }} serves its first pages.</p>
+                        <p class="text-fg-muted">No requests recorded yet. Traffic appears about a minute after {{ $envLabel }} serves its first pages.
+                        </p>
                     </x-lifna::card>
                 @else
                     <x-lifna::chart type="bar" title="Requests per hour" :level="2" class="lg:col-span-3" height="h-40" :axis="true"
@@ -233,8 +351,8 @@
                         description="Successful requests, 4xx and 5xx responses for each hour." data-radar-requests />
                 @endif
 
-                <x-lifna::chart title="Response time per hour" :level="2" class="lg:col-span-2" height="h-32" :axis="true" missing="No requests"
-                    :labels="$hourLabels" :series="$responseSeries" :format="fn($ms) => $fmt((int) $ms)" :stats="array_values(
+                <x-lifna::chart title="Response time per hour" :level="2" class="lg:col-span-2" height="h-32" :axis="true"
+                    missing="No requests" :labels="$hourLabels" :series="$responseSeries" :format="fn($ms) => $fmt((int) $ms)" :stats="array_values(
                         array_filter([
                             $fastShare === null
                                 ? null

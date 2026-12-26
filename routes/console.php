@@ -60,7 +60,7 @@ Schedule::command('lifna:invoice-servers')->monthlyOn(1, '07:00')->withoutOverla
 Schedule::command('lifna:process-deletions')->dailyAt('04:00')->withoutOverlapping(720);
 
 // Drop tenant error events and issues past LIFNA_ERROR_TRACKING_RETENTION_DAYS.
-Schedule::command('model:prune', ['--model' => [App\Models\ErrorEvent::class, App\Models\ErrorIssue::class, App\Models\PerformanceHour::class, App\Models\PerformanceRoute::class, App\Models\ServerUsageSample::class]])->dailyAt('04:30')->withoutOverlapping(720)->onOneServer();
+Schedule::command('model:prune', ['--model' => [App\Models\ErrorEvent::class, App\Models\ErrorIssue::class, App\Models\PerformanceHour::class, App\Models\PerformanceRoute::class, App\Models\ServerUsageSample::class, App\Models\UptimeIncident::class, App\Models\UptimeMonitorGap::class]])->dailyAt('04:30')->withoutOverlapping(720)->onOneServer();
 
 // Purge expired data export files after their short download window
 Schedule::command('lifna:expire-exports')->hourly()->withoutOverlapping(120);
@@ -73,6 +73,13 @@ Schedule::command('lifna:sweep-stale-actions --minutes=35')->everyMinute()->with
 
 // Refresh tenant health so installed sites stop showing stale installer state.
 Schedule::command('lifna:check-environment-health')->everyFiveMinutes()->withoutOverlapping(30)->onOneServer()->when(static fn (): bool => LocalDocker::enabled() || (bool) config('lifna.pod.enabled'));
+
+// UptimeRobot alerts if these pings stop, which means the scheduler or every queue worker is down.
+Schedule::command('lifna:send-heartbeats')->everyMinute()->onOneServer();
+
+// Checks every live site and emails its owner when it goes down and when it's back.
+Schedule::command('lifna:check-uptime')->everyMinute()->withoutOverlapping(5)->onOneServer()
+    ->when(static fn (): bool => config()->boolean('lifna.uptime.enabled'));
 
 // Customers' own scheduled jobs (Workers page); each run is queued so a slow one never delays the rest
 Schedule::command('lifna:run-environment-schedules')->everyMinute()->withoutOverlapping(30);
