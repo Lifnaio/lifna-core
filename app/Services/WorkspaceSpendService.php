@@ -4,8 +4,12 @@ namespace App\Services;
 
 use App\Models\BillingDeal;
 use App\Models\Environment;
+use App\Models\Server;
 use App\Models\Site;
 use App\Models\UsageRecord;
+use App\Models\User;
+use App\Services\Billing\ServerInvoiceService;
+use App\Services\Billing\ServerMonthlyPrice;
 use Illuminate\Database\Eloquent\Collection;
 
 /**
@@ -13,6 +17,7 @@ use Illuminate\Database\Eloquent\Collection;
  * the Live plan, add-on blocks, Meilisearch, RabbitMQ and CDN overage are billed at.
  *
  * @phpstan-type SpendRow array{site: Site, deal: ?BillingDeal, discount_pence: int, plan: string, plan_label: string, plan_tone: string, plan_pence: int, addons_pence: int, overage_pence: int, total_pence: int, unique_visitors: int|null, measured_days: int, gone_live: bool, visitor_allowance: int|null, storage_mb: float|null, storage_quota_mb: int|null, bandwidth_gb: float}
+ * @phpstan-type ServerCost array{server: Server, pence: int, full_month_pence: int, billed_from: ?string, shares: array<int, int>}
  */
 class WorkspaceSpendService
 {
@@ -21,6 +26,8 @@ class WorkspaceSpendService
         private readonly UsageService $usage,
         private readonly BillingDealResolver $deals,
         private readonly VisitorCountService $visitors,
+        private readonly ServerInvoiceService $invoices,
+        private readonly ServerMonthlyPrice $prices,
     ) {}
 
     /**
@@ -118,9 +125,67 @@ class WorkspaceSpendService
             'measured_days' => $counted['measured_days'] ?? 0,
             'gone_live' => $production instanceof Environment && $production->hasGoneLive(),
             'visitor_allowance' => $hasAllowance ? $this->usage->visitorAllowance($site) : null,
-            'storage_mb' => $record instanceof UsageRecord ? round($this->usage->storageUsedMb($site), 1) : null,
+            // A Drupal site always takes some room, so nothing at all means every measurement failed.
+            'storage_mb' => $record instanceof UsageRecord && $record->db_size_bytes + $record->files_size_bytes > 0 ? round($this->usage->storageUsedMb($site), 1) : null,
             'storage_quota_mb' => $hasAllowance ? $this->usage->storageQuotaMb($site) : null,
             'bandwidth_gb' => $cdn['bandwidth_gb'],
         ];
+    }
+
+    /**
+     * What each server adds to this month's invoice, with a server billed for part of the month counted for those days
+     * only, and split evenly between the listed sites that have an environment on it. Shares are keyed by site id and
+     * always add up to the server's cost.
+     *
+     * @param  Collection<int, Server>  $servers
+     * @param  Collection<int, Site>  $sites
+     * @return list<ServerCost>
+     */
+    public function serverCosts(Collection $servers, Collection $sites): array
+    {
+        $month = now()->toImmutable()->startOfMonth();
+        $lines = [];
+        foreach (User::whereIn('id', $servers->pluck('user_id')->filter()->unique())->get() as $payer) {
+            foreach ($this->invoices->calculate($payer, $month)['lines'] as $line) {
+                if (is_int($line['server_id']) && is_int($line['total_pence']) && is_string($line['starts_on'])) {
+                    $lines[$line['server_id']][] = ['pence' => $line['total_pence'], 'from' => $line['starts_on']];
+                }
+            }
+        }
+        $hosted = Environment::query()->whereIn('site_id', $sites->modelKeys())->whereIn('server_id', $servers->modelKeys())->get(['site_id', 'server_id']);
+
+        return array_values($servers->map(function (Server $server) use ($lines, $hosted, $sites, $month): array {
+            $billed = $lines[$server->id] ?? [];
+            // A server priced without a provider cost has no billing periods, so its monthly price is all there is to show.
+            $pence = $billed !== [] || $server->isBillable() ? array_sum(array_column($billed, 'pence')) : (int) $server->monthly_price_pence;
+            $from = $billed === [] ? null : min(array_column($billed, 'from'));
+            $siteIds = $sites->filter(fn (Site $site): bool => $site->server_id === $server->id
+                || $hosted->contains(fn (Environment $env): bool => $env->server_id === $server->id && $env->site_id === $site->id))
+                ->map(fn (Site $site): int => $site->id)->values()->all();
+
+            return [
+                'server' => $server,
+                'pence' => $pence,
+                'full_month_pence' => $this->prices->pence($server) ?? (int) $server->monthly_price_pence,
+                'billed_from' => $from !== null && $from > $month->toDateString() ? $from : null,
+                'shares' => $this->split($pence, $siteIds),
+            ];
+        })->all());
+    }
+
+    /**
+     * @param  array<int, int>  $siteIds
+     * @return array<int, int>
+     */
+    private function split(int $pence, array $siteIds): array
+    {
+        $shares = [];
+        $left = count($siteIds);
+        foreach ($siteIds as $siteId) {
+            $shares[$siteId] = intdiv($pence, $left--);
+            $pence -= $shares[$siteId];
+        }
+
+        return $shares;
     }
 }
