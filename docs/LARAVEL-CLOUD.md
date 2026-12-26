@@ -38,19 +38,25 @@ The build script runs `composer install`, `npm ci`, `npm run build` and `php art
 ## Compute
 
 - **App cluster.** Turn **Scale to Zero** off. Lifna takes webhooks from Stripe and GitHub and heartbeats from Pods, and a sleeping environment does not run the self-managed queue worker below. Turn the **Scheduler** toggle on, on this cluster only.
-- **Worker cluster.** Add one, set it to stay awake, and give it these two background processes. Each process runs one job at a time, so the second keeps long background work (Pilot runs, backups, release builds) from holding up site setup and deploys.
+- **Worker cluster.** Add one, set it to stay awake, and give it these three background processes, each with a process count of 1. Each process runs one job at a time, so the second and third keep long background work (backups, release builds, usage checks, Pilot runs) from holding up site setup, restarts and deploys.
 
   ```
-  php artisan queue:work redis --queue=provisioning,deployments,usage,deletions,default --sleep=3 --tries=3 --timeout=1800 --memory=256
+  php artisan queue:work redis --queue=provisioning,deployments,deletions,default --sleep=3 --tries=3 --timeout=1800 --memory=256
   ```
 
   ```
-  php artisan queue:work redis --queue=backups,builds,security-updates --sleep=3 --tries=3 --timeout=1800 --memory=256
+  php artisan queue:work redis --queue=backups,builds,usage --sleep=3 --tries=3 --timeout=1800 --memory=256
   ```
+
+  ```
+  php artisan queue:work redis --queue=security-updates --sleep=3 --tries=3 --timeout=1800 --memory=256
+  ```
+
+  Don't run two copies of the first process or add replicas. It is what stops a restart, deploy, sync or restore from running on top of another one for the same environment. A Pod also runs one job at a time, so more processes only help sites on different Pods.
 
   Set `LIFNA_WORKER_QUEUES` to the first process's `--queue` list. A queued operation uses it to tell the user how many jobs it is waiting behind.
 
-  Use Pro compute with at least 1 GiB of memory per process. Some jobs run for up to 30 minutes.
+  Use at least 2 GiB of memory for the three. Some jobs run for up to 30 minutes.
 
   If work seems stuck in the queue, open **Admin › Queue**, or run `php artisan lifna:queue-status` from the **Commands** tab. Both list the jobs workers have taken and the ones waiting, then what each Pod is running. **Stop** on that page takes a waiting job off the queue. A running job stops at its current step on the Pod. If its worker doesn't answer within two minutes, the button becomes **Clear**, for a job whose worker died. A deploy that is already changing a site, a deletion and a Pod's own upgrade can't be stopped. A Pod runs one job at a time, so another worker process only helps work on a different Pod. A job cut off by a deploy stays listed as taken for `REDIS_QUEUE_RETRY_AFTER` seconds, but doesn't hold up a worker.
 
@@ -69,7 +75,8 @@ Start from `.env.production.example`, then change the values below. Laravel Clou
 | Variable | Value | Why |
 | --- | --- | --- |
 | `LIFNA_LOCAL_DOCKER` | `false` | No Docker daemon. Turns off local container calls and the scheduled tasks that need them. |
-| `LIFNA_WORKER_QUEUES` | `provisioning,deployments,usage,deletions,default` | The queues the first worker process serves, when Pilot, backups and builds have their own process. |
+| `LIFNA_WORKER_QUEUES` | `provisioning,deployments,deletions,default` | The queues the first worker process serves. |
+| `LIFNA_POD_JOB_LEASE_SECONDS` | `960` until every Pod runs an agent newer than v0.3.6, then `120` | Agents up to v0.3.6 only report when a step starts, so a backup or restore step over two minutes was recorded as lost while it was still running. |
 | `LIFNA_PROVISIONING_DRIVER` | `real` | Keep `real`. `mock` would fake success for customers. |
 | `APP_URL` | The Cloud domain until DNS moves, then `https://app.lifna.io` | |
 | `CACHE_STORE` | `redis` | |
