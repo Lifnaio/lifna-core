@@ -774,6 +774,12 @@ class Site extends Model
         return filled($token) && hash_equals($this->cdnPurgeToken(), $token);
     }
 
+    /** A Pod only answers on the environment's own hostname, so its custom domains have to arrive through the CDN. */
+    public function needsCdnForDomains(): bool
+    {
+        return ! $this->hasBunnyCdn() && $this->runsOnPods();
+    }
+
     public function bunnyDnsTarget(): ?string
     {
         return $this->bunny_cdn_hostname;

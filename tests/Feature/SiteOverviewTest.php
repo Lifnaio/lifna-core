@@ -315,12 +315,11 @@ test('the domains page explains dns setup before adding a custom domain', functi
     $this->actingAs($user)
         ->get(route('sites.domains', $site->slug))
         ->assertOk()
-        ->assertSee('No domain connected yet')
+        ->assertSee('No domain of your own yet')
         ->assertSee('data-lifna-address', false)
-        ->assertSee('Lifna address, always available')
-        ->assertSee('For a subdomain, create a CNAME')
+        ->assertSee('Lifna address, included with the site')
         ->assertSee('atlas.' . config('lifna.domain'))
-        ->assertSee('For a root domain, use ALIAS, ANAME, or CNAME flattening')
+        ->assertSee('Lifna shows you the DNS record to add next')
         ->assertDontSee('data-dns-waiting', false)
         ->assertSee('Add domain');
 });
@@ -336,7 +335,7 @@ test('the domains page shows pending custom domain dns target', function (): voi
         'is_primary' => true,
         'domain_status' => 'pending',
         'ssl_status' => 'none',
-        'check_error' => 'Could not resolve www.customer.test to atlas.' . config('lifna.domain'),
+        'check_error' => 'No DNS record found yet.',
         'last_checked_at' => now()->subMinutes(9),
     ]);
 
@@ -346,11 +345,11 @@ test('the domains page shows pending custom domain dns target', function (): voi
         ->assertSee('data-domain-row="www.customer.test"', false)
         ->assertSee('Primary')
         ->assertSee('Waiting for DNS')
-        ->assertSee('Issued once DNS is connected')
-        ->assertSee('Could not resolve www.customer.test')
+        ->assertSee('No DNS record found yet.')
         ->assertSee('Last checked')
-        ->assertSee('Check again')
-        ->assertSee('www.customer.test   CNAME   atlas.' . config('lifna.domain'))
+        ->assertSee('Check now')
+        ->assertSeeInOrder(['CNAME', 'data-copy-value="www"', 'data-copy-value="atlas.' . config('lifna.domain') . '"'], false)
+        ->assertDontSee('data-root-domain-help', false)
         ->assertSee('Remove www.customer.test?');
 });
 
@@ -401,7 +400,7 @@ test('the domains page asks for dns on unverified domains and stops once all are
     $this->actingAs($user)
         ->get(route('sites.domains', $site->slug))
         ->assertOk()
-        ->assertSee('www.customer.test is not pointing at Lifna yet')
+        ->assertSee('Connect www.customer.test')
         ->assertSee('data-dns-waiting', false);
 
     $domain->update(['domain_status' => 'verified', 'verified' => true, 'ssl_status' => 'active']);
@@ -411,7 +410,7 @@ test('the domains page asks for dns on unverified domains and stops once all are
         ->assertOk()
         ->assertSee('Connected')
         ->assertDontSee('data-dns-waiting', false)
-        ->assertDontSee('No domain connected yet');
+        ->assertDontSee('No domain of your own yet');
 });
 
 test('the domains page lets a verified secondary domain become primary and explains its redirect', function (): void {
@@ -766,7 +765,7 @@ test('domains is a section of the site and no longer a settings card', function 
         ->get(route('sites.domains', $site->slug))
         ->assertOk()
         ->assertSee('data-default-address', false)
-        ->assertSee('www.customer.test is not pointing at Lifna yet')
+        ->assertSee('Connect www.customer.test')
         ->assertSee('Add domain');
 
     $this->actingAs($user)

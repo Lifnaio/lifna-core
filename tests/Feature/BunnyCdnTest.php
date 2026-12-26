@@ -290,7 +290,7 @@ test('production cache clear also purges bunny cdn cache', function (): void {
         && $request->url() === 'https://api.bunny.net/pullzone/12345/edgerules/addOrUpdate'
         && $request['ActionType'] === 3
         && $request['ActionParameter1'] === '0'
-        && $request['OrderIndex'] === 1
+        && ! array_key_exists('OrderIndex', $request->data())
         && $request['Triggers'][0]['PatternMatches'] === [
             '*://*/user*',
             '*://*/admin*',
@@ -486,7 +486,8 @@ test('bunny cdn sync leaves matching edge rules alone even when bunny echoes emp
 
     $bunny = app(BunnyCdnService::class);
     $live = array_map(function (array $rule): array {
-        $rule['Guid'] = 'guid-' . $rule['OrderIndex'];
+        $rule['Guid'] = 'guid-' . $rule['Description'];
+        $rule['OrderIndex'] = 7;
         $rule['Triggers'][0]['Parameter1'] ??= '';
 
         return $rule;

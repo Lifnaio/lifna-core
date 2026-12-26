@@ -27,6 +27,9 @@ class BunnyCdnService
         $this->assertConfigured();
 
         if ($site->hasBunnyCdn()) {
+            // An earlier attempt can stop after creating the pull zone, so finish its settings.
+            $this->syncDrupalDynamicPaths($site);
+
             return $site;
         }
 
@@ -472,7 +475,6 @@ class BunnyCdnService
                 'TriggerMatchingType' => 0,
                 'Description' => $description,
                 'Enabled' => true,
-                'OrderIndex' => 10,
                 'ReadOnly' => false,
             ];
         }
@@ -839,6 +841,9 @@ class BunnyCdnService
     /**
      * Edge rules Lifna keeps on every Drupal pull zone, keyed by description.
      *
+     * None sets an OrderIndex: Bunny stores 0 as "next free" and refuses a new rule whose index is
+     * taken, so fixed numbers collide. Without one it appends new rules and leaves existing ones in place.
+     *
      * @return array<string, array<string, mixed>>
      */
     public function drupalEdgeRules(): array
@@ -864,13 +869,11 @@ class BunnyCdnService
                 'TriggerMatchingType' => 0,
                 'Description' => self::FORWARDED_HOST_RULE,
                 'Enabled' => true,
-                'OrderIndex' => 0,
                 'ReadOnly' => false,
                 'ExtraActions' => [],
             ],
             'Lifna Drupal dynamic path cache bypass' => $this->edgeRule(
                 'Lifna Drupal dynamic path cache bypass',
-                1,
                 3,
                 ['Type' => 0, 'PatternMatches' => ['*://*/user*', '*://*/admin*', '*://*/system/ajax*', '*://*/cart*', '*://*/checkout*'], 'Parameter1' => null],
                 [$noCache],
@@ -880,7 +883,6 @@ class BunnyCdnService
             // never served the cached anonymous page (no toolbar on a popular page like /).
             'Lifna Drupal session cache bypass' => $this->edgeRule(
                 'Lifna Drupal session cache bypass',
-                2,
                 3,
                 ['Type' => 1, 'PatternMatches' => ['*SESS*'], 'Parameter1' => 'Cookie'],
                 [$noCache],
@@ -889,7 +891,6 @@ class BunnyCdnService
             // anonymous HTML would keep showing it after the visitor logs in.
             'Lifna Drupal HTML browser cache bypass' => $this->edgeRule(
                 'Lifna Drupal HTML browser cache bypass',
-                3,
                 16,
                 ['Type' => 2, 'PatternMatches' => ['text/html*'], 'Parameter1' => 'Content-Type'],
                 [],
@@ -902,7 +903,7 @@ class BunnyCdnService
      * @param  array<int, array<string, mixed>>  $extraActions
      * @return array<string, mixed>
      */
-    private function edgeRule(string $description, int $order, int $actionType, array $trigger, array $extraActions): array
+    private function edgeRule(string $description, int $actionType, array $trigger, array $extraActions): array
     {
         return [
             'ActionType' => $actionType,
@@ -920,7 +921,6 @@ class BunnyCdnService
             'TriggerMatchingType' => 0,
             'Description' => $description,
             'Enabled' => true,
-            'OrderIndex' => $order,
             'ReadOnly' => false,
             'ExtraActions' => $extraActions,
         ];
@@ -991,7 +991,7 @@ class BunnyCdnService
             return false;
         }
 
-        foreach (['ActionType', 'ActionParameter1', 'TriggerMatchingType', 'Description', 'Enabled', 'OrderIndex'] as $key) {
+        foreach (['ActionType', 'ActionParameter1', 'TriggerMatchingType', 'Description', 'Enabled'] as $key) {
             if (($existing[$key] ?? null) !== ($desired[$key] ?? null)) {
                 return false;
             }
