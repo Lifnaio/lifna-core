@@ -32,6 +32,7 @@ use App\Services\PodPlacementService;
 use App\Services\SiteBuildStepService;
 use App\Services\SiteCardSummary;
 use App\Services\SiteProvisioningService;
+use App\Services\VisitorCountService;
 use App\Services\WorkspaceBillingService;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
@@ -63,13 +64,13 @@ class SiteController extends Controller
         private readonly PodPlacementService $placement,
     ) {}
 
-    public function index(Request $request, CurrentTeam $currentTeam)
+    public function index(Request $request, CurrentTeam $currentTeam, VisitorCountService $visitors)
     {
         $user = $this->signedInUser($request);
         $isAdmin = $user->isAdmin();
 
         $sites = ($isAdmin ? Site::query() : $currentTeam->sites($user))
-            ->with(['currentUsage', 'environments', 'user', 'agency', 'server', 'primaryDomain'])
+            ->with(['currentUsage', 'environments.server', 'user', 'agency', 'server', 'primaryDomain'])
             ->withCount(['environments', 'queuedDeployments', 'openPilotTasks']);
 
         $filters = [
@@ -110,6 +111,7 @@ class SiteController extends Controller
 
         return view('sites.index', [
             'sites' => $page,
+            'traffic' => $isAdmin ? $visitors->monthToDate(array_values(array_map(fn (Site $site): int => $site->id, $page->items()))) : [],
             'isAdmin' => $isAdmin,
             'filters' => $filters,
             'hasSites' => $hasSites,
