@@ -50,14 +50,14 @@ class DataExportService
                 throw $exception;
             }
         } else {
-            $this->runExport($request);
+            $this->runExport($request, notify: false);
             $request->refresh();
         }
 
         return $request;
     }
 
-    public function runExport(DataExportRequest $request): void
+    public function runExport(DataExportRequest $request, bool $notify = true): void
     {
         if (! DataExportRequest::whereKey($request->id)->where('status', 'pending')->update(['status' => 'processing', 'stage' => 'preparing'])) {
             return;
@@ -82,6 +82,10 @@ class DataExportService
         }
 
         app(ActionRecorder::class)->start('audit', $site, $env, $user, 'Data export completed')->succeed('Export ready.');
+        // A DDEV or CLI pull downloads the export in the same request, so there is nothing to come back for.
+        if (! $notify) {
+            return;
+        }
         try {
             $user->notify(new DataExportReadyNotification($request));
         } catch (\Throwable) {

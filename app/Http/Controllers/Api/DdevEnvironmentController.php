@@ -2,13 +2,16 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Exceptions\ServerExecutionUnavailableException;
 use App\Http\Controllers\Controller;
+use App\Models\DataExportRequest;
 use App\Models\Environment;
 use App\Models\LocalAccessToken;
 use App\Models\Site;
 use App\Services\ActionRecorder;
 use App\Services\DataExportService;
 use App\Services\LocalAccessTokenService;
+use App\Services\PodBackupService;
 use App\Services\SiteProvisioningService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -25,6 +28,7 @@ class DdevEnvironmentController extends Controller
         private readonly DataExportService $exports,
         private readonly SiteProvisioningService $provisioner,
         private readonly ActionRecorder $recorder,
+        private readonly PodBackupService $pods,
     ) {}
 
     public function status(Request $request, string $siteSlug, string $envSlug): JsonResponse
@@ -47,7 +51,7 @@ class DdevEnvironmentController extends Controller
 
         $export = $this->exports->createExport($token->user, $site, $env, 'site_db', false);
         if (! $export->isReady()) {
-            return response()->json(['message' => 'Database export could not be prepared.'], 500);
+            return $this->exportFailure($env, $export, 'Database export could not be prepared.');
         }
 
         $this->recordDdevAccess($request, $site, $env, $token, 'pull_database', $export->file_size)
@@ -62,7 +66,7 @@ class DdevEnvironmentController extends Controller
 
         $export = $this->exports->createExport($token->user, $site, $env, 'site_files', false);
         if (! $export->isReady()) {
-            return response()->json(['message' => 'Files export could not be prepared.'], 500);
+            return $this->exportFailure($env, $export, 'Files export could not be prepared.');
         }
 
         $this->recordDdevAccess($request, $site, $env, $token, 'pull_files', $export->file_size)
@@ -74,6 +78,7 @@ class DdevEnvironmentController extends Controller
     public function pushDatabase(Request $request, string $siteSlug, string $envSlug): JsonResponse
     {
         [$site, $env, $token] = $this->authorise($request, $siteSlug, $envSlug, LocalAccessTokenService::ABILITY_PUSH);
+        $this->refusePushToPod($env);
 
         if (! $site->usesMariadb()) {
             return response()->json([
@@ -126,6 +131,7 @@ class DdevEnvironmentController extends Controller
     public function pushDatabaseChunk(Request $request, string $siteSlug, string $envSlug): JsonResponse
     {
         [$site, $env] = $this->authorise($request, $siteSlug, $envSlug, LocalAccessTokenService::ABILITY_PUSH);
+        $this->refusePushToPod($env);
 
         if (! $site->usesMariadb()) {
             return response()->json([
@@ -163,6 +169,7 @@ class DdevEnvironmentController extends Controller
     public function completeDatabasePush(Request $request, string $siteSlug, string $envSlug): JsonResponse
     {
         [$site, $env, $token] = $this->authorise($request, $siteSlug, $envSlug, LocalAccessTokenService::ABILITY_PUSH);
+        $this->refusePushToPod($env);
 
         if (! $site->usesMariadb()) {
             return response()->json([
@@ -221,6 +228,7 @@ class DdevEnvironmentController extends Controller
     public function pushFiles(Request $request, string $siteSlug, string $envSlug): JsonResponse
     {
         [$site, $env, $token] = $this->authorise($request, $siteSlug, $envSlug, LocalAccessTokenService::ABILITY_PUSH);
+        $this->refusePushToPod($env);
 
         $validated = $request->validate([
             'files' => ['required', 'file', 'max:5242880'],
@@ -264,6 +272,7 @@ class DdevEnvironmentController extends Controller
     public function pushFilesChunk(Request $request, string $siteSlug, string $envSlug): JsonResponse
     {
         [$site, $env] = $this->authorise($request, $siteSlug, $envSlug, LocalAccessTokenService::ABILITY_PUSH);
+        $this->refusePushToPod($env);
 
         $validated = $request->validate([
             'upload_id' => ['required', 'string', 'regex:/^[A-Za-z0-9_-]{16,80}$/'],
@@ -295,6 +304,7 @@ class DdevEnvironmentController extends Controller
     public function completeFilesPush(Request $request, string $siteSlug, string $envSlug): JsonResponse
     {
         [$site, $env, $token] = $this->authorise($request, $siteSlug, $envSlug, LocalAccessTokenService::ABILITY_PUSH);
+        $this->refusePushToPod($env);
 
         $validated = $request->validate([
             'upload_id' => ['required', 'string', 'regex:/^[A-Za-z0-9_-]{16,80}$/'],
@@ -348,7 +358,7 @@ class DdevEnvironmentController extends Controller
         $action = $this->recordDdevAccess($request, $site, $env, $token, 'spinup', null, 'restart');
         $env->update(['status' => 'provisioning', 'health_message' => 'Spinup requested from DDEV.']);
 
-        $result = $this->provisioner->resumeEnvironment($site, $env);
+        $result = $this->attempt(fn (): array => $this->provisioner->resumeEnvironment($site, $env));
         if (! $result['success']) {
             $env->update(['status' => 'failed', 'health_ok' => false, 'health_message' => $result['output']]);
             $action->fail($result['output'] ?: 'Spinup failed.');
@@ -376,7 +386,7 @@ class DdevEnvironmentController extends Controller
         $action = $this->recordDdevAccess($request, $site, $env, $token, 'pause', null, 'restart');
         $env->update(['status' => 'pausing', 'health_message' => 'Pause requested from DDEV.']);
 
-        $result = $this->provisioner->pauseEnvironment($env);
+        $result = $this->attempt(fn (): array => $this->provisioner->pauseEnvironment($env));
         if (! $result['success']) {
             $env->update(['status' => 'active', 'health_message' => $result['output']]);
             $action->fail($result['output'] ?: 'Pause failed.');
@@ -405,8 +415,12 @@ class DdevEnvironmentController extends Controller
             abort(401, 'Missing Lifna local access token.');
         }
 
-        $site = Site::where('slug', $siteSlug)->firstOrFail();
-        $env = $site->environments()->where('slug', $envSlug)->firstOrFail();
+        $site = Site::where('slug', $siteSlug)->first();
+        $env = $site?->environments()->where('slug', $envSlug)->first();
+        if (! $site instanceof Site || ! $env instanceof Environment) {
+            // Only a working token learns that a site doesn't exist, or anyone could list customers' slugs.
+            abort($this->tokens->findValidCliToken($plainToken, $ability) instanceof LocalAccessToken ? 404 : 401, 'Unknown site or environment, or invalid Lifna local access token.');
+        }
 
         $token = $this->tokens->findValidToken($plainToken, $site, $env, $ability);
         if (! $token instanceof LocalAccessToken) {
@@ -419,6 +433,47 @@ class DdevEnvironmentController extends Controller
         }
 
         return [$site, $env, $token];
+    }
+
+    private function exportFailure(Environment $env, DataExportRequest $export, string $fallback): JsonResponse
+    {
+        $message = $env->status === 'active'
+            ? ($export->failure_reason ?: $fallback)
+            : "{$env->name} is {$env->status}. Start it with `ddev lifna spinup`, then pull again.";
+
+        return response()->json(['message' => $message], 409);
+    }
+
+    private function refusePushToPod(Environment $env): void
+    {
+        if ($this->pods->handles($env)) {
+            abort(409, 'Pushing from DDEV is not available yet for environments on Pods. Nothing was changed.');
+        }
+    }
+
+    /**
+     * A server that can't be reached throws. Without this the environment stays "pausing" and its Action stays running.
+     *
+     * @param  callable(): array<mixed>  $operation
+     * @return array{success: bool, output: string}
+     */
+    private function attempt(callable $operation): array
+    {
+        try {
+            $result = $operation();
+
+            return [
+                'success' => (bool) ($result['success'] ?? false),
+                'output' => is_string($result['output'] ?? null) ? $result['output'] : '',
+            ];
+        } catch (\Throwable $e) {
+            report($e);
+
+            return [
+                'success' => false,
+                'output' => $e instanceof ServerExecutionUnavailableException ? $e->getMessage() : 'Lifna could not reach the server that runs this environment.',
+            ];
+        }
     }
 
     private function recordDdevAccess(
