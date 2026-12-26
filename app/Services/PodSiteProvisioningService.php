@@ -35,6 +35,9 @@ class PodSiteProvisioningService extends SiteProvisioningService
 
     public const string REFRESH_RUNNER = 'environment.refresh-runner@1';
 
+    // The same transactional refresh, able to mount a git mirror on the replacement.
+    public const string REFRESH_RUNNER_GIT = 'environment.refresh-runner@2';
+
     // Time budget of one runner refresh on the Pod. The Pod stops the forward path early enough
     // to roll back inside the job's deadline, so Core never gives up while a rollback still runs.
     private const int REFRESH_PREPARE_SECONDS = 900;
@@ -88,23 +91,11 @@ class PodSiteProvisioningService extends SiteProvisioningService
 
         $git = null;
         if (filled($site->git_remote_url)) {
-            $token = $this->gitTokenFor($site);
-            if ($site->type === 'github' && blank($token)) {
-                return $this->failEnvironment($env, 'GitHub token missing. Reconnect GitHub and retry provisioning.');
+            $fetched = $this->fetchIntoMirror($site, $env, $spec);
+            if (! is_array($fetched['git'])) {
+                return $this->failEnvironment($env, $fetched['error'], $fetched['run']);
             }
-            $mirror = $this->mirror->volumeFor($spec['volume']);
-            $url = TenantGitMirror::remoteUrl($site);
-            $run = $this->runner->run($server, 'git.fetch', [
-                'site' => $site->slug,
-                'volume' => $mirror,
-                'image' => $spec['image'],
-                'url' => $url,
-                'token' => (string) $token,
-            ], $env, 600);
-            if (! $run['success']) {
-                return $this->failEnvironment($env, 'Could not fetch the git repository: ' . $run['error'], $run);
-            }
-            $git = ['mirror_volume' => $mirror, 'url' => $url, 'branch' => $env->branch ?: $site->git_default_branch];
+            $git = $fetched['git'];
         }
 
         // The Pod requests the certificate as soon as the environment starts, so the name must resolve to it first.
@@ -644,6 +635,124 @@ class PodSiteProvisioningService extends SiteProvisioningService
         }
 
         return $this->runComposerInstall($target);
+    }
+
+    public function connectRepository(Environment $env): array
+    {
+        $site = $this->siteOf($env);
+        $server = $this->serverOf($env);
+        $live = $env->status === 'active';
+        // A running site must not go down for this: refuse up front, before anything changes, when its
+        // Pod can't swap the runner in place.
+        if ($live && ! $server->hasCapabilities([self::REFRESH_RUNNER_GIT])) {
+            return ['success' => false, 'output' => "Nothing was changed. Pod {$server->name} needs an agent update that offers " . self::REFRESH_RUNNER_GIT . ' to connect a repository without taking the site offline. Run lifna:upgrade-pod-agents --server=' . $server->slug . ', then try again.', 'exit_code' => 1, 'branches' => []];
+        }
+        $attach = $this->exec($env, ['sh', '-c', TenantGitMirror::attachScript()], [
+            'LIFNA_BRANCH' => (string) ($env->branch ?: $site->git_default_branch),
+            'LIFNA_ORIGIN' => TenantGitMirror::remoteUrl($site),
+        ], timeout: 600);
+        if (! $attach['success']) {
+            return [...$attach, 'branches' => []];
+        }
+
+        // Later deploys sync from the environment's mirror, so the runner needs it mounted. A live site
+        // gets a replacement runner that only takes over once it is healthy, and the original comes back
+        // otherwise; a stopped environment has no visitors, so it is simply recreated.
+        $mounted = $live ? $this->mountMirrorOnLiveRunner($site, $env) : $this->createEnvironment($site, $env);
+        if ($mounted !== true) {
+            return ['success' => false, 'output' => is_string($mounted) ? $mounted : (string) ($env->fresh()?->health_message ?: 'Could not start the environment with the repository mirror.'), 'exit_code' => 1, 'branches' => []];
+        }
+        $sync = $this->syncCheckoutFromMirror($env, prune: true);
+        if (! $sync['success']) {
+            return [...$sync, 'branches' => []];
+        }
+        $heads = $this->exec($env, ['git', 'for-each-ref', '--format=%(refname:lstrip=3)', 'refs/remotes/origin/'], timeout: 60);
+        $branches = $heads['success']
+            ? array_values(array_filter(array_map(trim(...), explode("\n", $heads['output'])), fn (string $b): bool => $b !== '' && $b !== 'HEAD'))
+            : [];
+
+        return ['success' => $heads['success'], 'output' => trim($attach['output'] . "\n" . $heads['output']), 'exit_code' => $heads['exit_code'], 'branches' => $branches];
+    }
+
+    /**
+     * Fetches the site's repository into the environment's mirror volume on its Pod.
+     *
+     * @param  array<string, mixed>  $spec
+     * @return array{git: array{mirror_volume: string, url: string, branch: string}|null, error: string, run: array{success: bool, result: array<string, mixed>, error: string|null, job: PodJob}|null}
+     */
+    private function fetchIntoMirror(Site $site, Environment $env, array $spec): array
+    {
+        $token = $this->gitTokenFor($site);
+        if ($site->type === 'github' && blank($token)) {
+            return ['git' => null, 'error' => 'GitHub token missing. Reconnect GitHub and retry provisioning.', 'run' => null];
+        }
+        $volume = is_string($spec['volume'] ?? null) ? $spec['volume'] : '';
+        $mirror = $this->mirror->volumeFor($volume);
+        $url = TenantGitMirror::remoteUrl($site);
+        $run = $this->runner->run($this->serverOf($env), 'git.fetch', [
+            'site' => $site->slug,
+            'volume' => $mirror,
+            'image' => $spec['image'] ?? null,
+            'url' => $url,
+            'token' => (string) $token,
+        ], $env, 600);
+        if (! $run['success']) {
+            return ['git' => null, 'error' => 'Could not fetch the git repository: ' . $run['error'], 'run' => $run];
+        }
+
+        return ['git' => ['mirror_volume' => $mirror, 'url' => $url, 'branch' => (string) ($env->branch ?: $site->git_default_branch)], 'error' => '', 'run' => $run];
+    }
+
+    /**
+     * Mounts the mirror on a running environment through the Pod's transactional runner refresh, so the
+     * site keeps serving from its current container until the replacement passes its health checks.
+     *
+     * @return true|string true once the mirror is mounted, otherwise why not
+     */
+    private function mountMirrorOnLiveRunner(Site $site, Environment $env): true|string
+    {
+        $server = $this->serverOf($env);
+        $spec = $this->podSpec($site, $env);
+        $fetched = $this->fetchIntoMirror($site, $env, $spec);
+        if (! is_array($fetched['git'])) {
+            return $fetched['error'];
+        }
+        $host = (string) parse_url($spec['url'], PHP_URL_HOST);
+        $minor = $this->spec->phpVersionFor($env);
+        $run = $this->runner->run($server, 'environment.refresh-runner', array_filter([
+            'site' => $site->slug,
+            'container' => $this->containerNameFor($env),
+            'volume' => $spec['volume'],
+            'network' => 'lifna-' . $site->slug . '-net',
+            'image' => $spec['image'],
+            'php_version' => $minor,
+            'minimum_php' => $this->images->minimumPhpFor($minor),
+            'host' => $host,
+            'route_host' => filled(config('lifna.pod.acme_email')) ? $host : null,
+            'health_timeout_seconds' => self::REFRESH_HEALTH_SECONDS,
+            'rollback_timeout_seconds' => self::REFRESH_ROLLBACK_SECONDS,
+            'git' => $fetched['git'],
+        ], fn (mixed $v): bool => $v !== null && $v !== ''), $env, self::REFRESH_PREPARE_SECONDS + self::REFRESH_HEALTH_SECONDS + self::REFRESH_ROLLBACK_SECONDS + 120, idempotent: false, operationVersion: 2);
+
+        $outcome = is_string($run['result']['outcome'] ?? null) ? $run['result']['outcome'] : null;
+        if ($run['success'] && in_array($outcome, ['updated', 'already_current'], true)) {
+            return true;
+        }
+        $error = $run['error'] ?? ($run['result']['error'] ?? '');
+        $why = is_scalar($error) ? (string) $error : '';
+
+        return match ($outcome) {
+            'rolled_back', 'preflight_failed' => "The site kept running on its current container, unchanged: {$why}",
+            'rollback_failed' => "The new container failed and putting the old one back also failed; the site needs manual recovery: {$why}",
+            default => "The Pod did not report how mounting the repository ended; check the environment before trying again. {$why}",
+        };
+    }
+
+    public function finishRepositoryConnection(Environment $env, bool $rollBack): array
+    {
+        $result = $this->exec($env, ['sh', '-c', TenantGitMirror::finishScript($rollBack)], timeout: 120);
+
+        return ['success' => $result['success'], 'output' => $result['output']];
     }
 
     public function scrubGitCredentials(Environment $env, bool $recreate = false): array

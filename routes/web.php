@@ -51,6 +51,7 @@ use App\Http\Controllers\SiteClientTaskController;
 use App\Http\Controllers\SiteController;
 use App\Http\Controllers\SiteEmailController;
 use App\Http\Controllers\SiteIntegrationController;
+use App\Http\Controllers\SiteRepositoryController;
 use App\Http\Controllers\SupportTicketController;
 use App\Http\Controllers\Teams;
 use App\Http\Controllers\TwoFactorController;
@@ -289,6 +290,7 @@ Route::middleware(['auth', 'not_blocked', 'password.safe', 'two_factor'])->group
     Route::get('/sites/{slug}/settings', [SiteController::class, 'settings'])->name('sites.settings');
     Route::patch('/sites/{slug}/settings/name', [SiteController::class, 'updateName'])->name('sites.name.update');
     Route::patch('/sites/{slug}/settings/team', [Teams\SiteTeamController::class, 'update'])->name('sites.team.update');
+    Route::post('/sites/{slug}/settings/repository', [SiteRepositoryController::class, 'store'])->name('sites.repository.connect');
     Route::get('/sites/{slug}/usage', [App\Http\Controllers\SiteUsageController::class, 'show'])->name('sites.usage');
     Route::get('/sites/{slug}/radar', [App\Http\Controllers\SiteRadarController::class, 'show'])->name('sites.radar');
     Route::get('/sites/{slug}/domains', [SiteController::class, 'domains'])->name('sites.domains');

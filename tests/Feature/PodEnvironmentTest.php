@@ -28,9 +28,9 @@ beforeEach(function (): void {
         /** @var array<string, array{success: bool, result?: array<string, mixed>, error?: string|null}> */
         public array $responses = [];
 
-        public function run(Server $server, string $operation, array $params, ?Environment $environment = null, int $timeoutSeconds = 600, bool $idempotent = true): array
+        public function run(Server $server, string $operation, array $params, ?Environment $environment = null, int $timeoutSeconds = 600, bool $idempotent = true, int $operationVersion = 1): array
         {
-            $this->calls[] = ['server' => $server->slug, 'operation' => $operation, 'params' => $params, 'environment' => $environment?->id, 'timeout' => $timeoutSeconds, 'idempotent' => $idempotent];
+            $this->calls[] = ['server' => $server->slug, 'operation' => $operation, 'params' => $params, 'environment' => $environment?->id, 'timeout' => $timeoutSeconds, 'idempotent' => $idempotent, 'version' => $operationVersion];
             $response = $this->responses[$operation] ?? ['success' => true, 'result' => []];
 
             return [
@@ -887,4 +887,85 @@ test('pods are sent the runner pinned to its published digest, so they fetch a r
 
     $this->runner->responses['environment.health'] = runnerHealth('sha256:x', ["ghcr.io/lifnaio/drupal-runner@{$digest}"]);
     expect(app(SiteProvisioningService::class)->refreshRunnerContainer($env)['stale'])->toBeFalse();
+});
+
+function connectablePodEnvironment(array $capabilities, array $envAttributes = []): Environment
+{
+    $github = Mockery::mock(GitHubService::class);
+    $github->shouldReceive('siteToken')->andReturn('ghs_repotoken123');
+    app()->instance(GitHubService::class, $github);
+
+    return podHostedEnvironment(
+        ['type' => 'github', 'git_provider' => 'github', 'git_remote_url' => 'https://github.com/acme/site.git', 'git_default_branch' => 'main', 'db_driver' => 'sqlite', 'hosting' => 'dedicated'],
+        array_merge(['branch' => 'main', 'server_path' => 'lifna-acme-main-data', 'status' => 'active'], $envAttributes),
+        $capabilities,
+    );
+}
+
+test('connecting a repository on a live pod site swaps in a runner with the mirror only once it is healthy', function (): void {
+    $env = connectablePodEnvironment(['environment.ensure@1', 'environment.exec@1', 'git.fetch@1', 'environment.refresh-runner@1', 'environment.refresh-runner@2']);
+    $this->runner->responses['environment.refresh-runner'] = ['success' => true, 'result' => ['outcome' => 'updated', 'adds_git_mirror' => true]];
+    $this->runner->responses['environment.exec'] = ['success' => true, 'result' => ['exit_code' => 0, 'stdout' => "main\ntrunk\n", 'stderr' => '']];
+
+    $result = app(SiteProvisioningService::class)->connectRepository($env);
+
+    expect($result['success'])->toBeTrue($result['output'])
+        ->and($result['branches'])->toBe(['main', 'trunk'])
+        ->and(array_column($this->runner->calls, 'operation'))->toBe(['environment.exec', 'git.fetch', 'environment.refresh-runner', 'environment.exec', 'environment.exec', 'environment.exec'])
+        ->and(array_column($this->runner->calls, 'operation'))->not->toContain('environment.ensure');
+    $attach = $this->runner->calls[0]['params'];
+    $refresh = $this->runner->calls[2];
+    expect($attach['argv'][2])->toContain('LIFNA_SENSITIVE')
+        ->and($attach['env'])->toMatchArray(['LIFNA_BRANCH' => 'main', 'LIFNA_ORIGIN' => 'https://github.com/acme/site.git'])
+        ->and(json_encode($attach))->not->toContain('ghs_repotoken123')
+        ->and($refresh['version'])->toBe(2)
+        ->and($refresh['params']['git']['mirror_volume'])->toEndWith('-git')
+        ->and($refresh['params']['container'])->toBe('lifna-acme-main')
+        ->and(json_encode($refresh['params']))->not->toContain('ghs_repotoken123');
+});
+
+test('a live pod site whose agent cannot swap runners is refused before anything changes', function (): void {
+    $env = connectablePodEnvironment(['environment.ensure@1', 'environment.exec@1', 'git.fetch@1', 'environment.refresh-runner@1']);
+
+    $result = app(SiteProvisioningService::class)->connectRepository($env);
+
+    expect($result['success'])->toBeFalse()
+        ->and($result['output'])->toStartWith('Nothing was changed.')
+        ->and($result['output'])->toContain('environment.refresh-runner@2')
+        ->and($this->runner->calls)->toBe([]);
+});
+
+test('when the replacement runner fails its checks the site keeps its current container', function (): void {
+    $env = connectablePodEnvironment(['environment.ensure@1', 'environment.exec@1', 'git.fetch@1', 'environment.refresh-runner@2']);
+    $this->runner->responses['environment.refresh-runner'] = ['success' => false, 'error' => 'health_app: HTTP 500', 'result' => ['outcome' => 'rolled_back']];
+    $this->runner->responses['environment.exec'] = ['success' => true, 'result' => ['exit_code' => 0, 'stdout' => '', 'stderr' => '']];
+
+    $result = app(SiteProvisioningService::class)->connectRepository($env);
+
+    expect($result['success'])->toBeFalse()
+        ->and($result['output'])->toContain('kept running on its current container')
+        ->and(array_column($this->runner->calls, 'operation'))->not->toContain('environment.ensure');
+});
+
+test('a stopped pod environment has no visitors, so it is recreated with the mirror', function (): void {
+    $env = connectablePodEnvironment(['environment.ensure@1', 'environment.exec@1', 'git.fetch@1'], ['status' => 'paused']);
+    $this->runner->responses['environment.ensure'] = ['success' => true, 'result' => ['docroot' => '/var/www/html/web', 'healthy' => true]];
+    $this->runner->responses['environment.exec'] = ['success' => true, 'result' => ['exit_code' => 0, 'stdout' => "main\n", 'stderr' => '']];
+
+    $result = app(SiteProvisioningService::class)->connectRepository($env);
+
+    expect($result['success'])->toBeTrue($result['output'])
+        ->and(array_column($this->runner->calls, 'operation'))->toBe(['environment.exec', 'git.fetch', 'environment.ensure', 'environment.exec', 'environment.exec', 'environment.exec'])
+        ->and($this->runner->calls[2]['params']['git']['mirror_volume'])->toEndWith('-git');
+});
+
+test('rolling back a repository connection on a pod restores the checkout in the container', function (): void {
+    $env = podHostedEnvironment([], ['server_path' => 'lifna-acme-main-data'], ['environment.ensure@1', 'environment.exec@1']);
+    $this->runner->responses['environment.exec'] = ['success' => true, 'result' => ['exit_code' => 0, 'stdout' => '', 'stderr' => '']];
+
+    $result = app(SiteProvisioningService::class)->finishRepositoryConnection($env, rollBack: true);
+
+    expect($result['success'])->toBeTrue()
+        ->and($this->runner->calls[0]['operation'])->toBe('environment.exec')
+        ->and($this->runner->calls[0]['params']['argv'][2])->toContain('mv .lifna-connect/git .git');
 });

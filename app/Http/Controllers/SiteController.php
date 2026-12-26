@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Enums\WorkspaceBillingState;
 use App\Jobs\ProvisionSiteJob;
 use App\Jobs\RefreshDrupalInstallStateJob;
+use App\Models\Action;
 use App\Models\Environment;
 use App\Models\EnvironmentWorker;
 use App\Models\EnvironmentWorkerRun;
@@ -29,6 +30,7 @@ use App\Services\GitHubService;
 use App\Services\LifnaManagedCron;
 use App\Services\LocalDocker;
 use App\Services\PodPlacementService;
+use App\Services\RepositoryConnectionService;
 use App\Services\SiteBuildStepService;
 use App\Services\SiteCardSummary;
 use App\Services\SiteProvisioningService;
@@ -439,7 +441,7 @@ class SiteController extends Controller
         return $branches;
     }
 
-    public function settings(string $slug, EnvVariableOverview $overview, EnvVariableBulkEditor $editor, LifnaManagedCron $cron, EnvironmentWorkerService $workers)
+    public function settings(string $slug, EnvVariableOverview $overview, EnvVariableBulkEditor $editor, LifnaManagedCron $cron, EnvironmentWorkerService $workers, RepositoryConnectionService $connections)
     {
         $site = $this->getSiteForUser($slug);
         $this->authorize('update', $site);
@@ -461,7 +463,46 @@ class SiteController extends Controller
             'workersTab' => $settingsEnv instanceof Environment ? $this->workersTabData($settingsEnv, $cron, $workers) : null,
             'phpVersions' => $site->phpVersionChoices(),
             'needsCardToActivate' => $this->billingService->needsCardToActivate($site, $this->signedInUser(request())),
+            'repository' => $this->repositoryCard($site, $connections),
         ]);
+    }
+
+    /**
+     * @return array{connecting: ?Action, refusal: ?string, last_failure: mixed, choices: array<mixed>, error: ?string, install_url: ?string}
+     */
+    private function repositoryCard(Site $site, RepositoryConnectionService $connections): array
+    {
+        $user = $this->signedInUser(request());
+        $connecting = $connections->inProgress($site);
+        $refusal = $connecting instanceof Action ? null : $connections->refusal($site);
+        $choices = [];
+        $error = null;
+
+        $lastAttempt = blank($site->git_remote_url) && ! $connecting instanceof Action
+            ? Action::query()
+                ->where('site_id', $site->id)
+                ->where('type', RepositoryConnectionService::ACTION_TYPE)
+                ->where('created_at', '>=', now()->subDay())
+                ->latest('id')
+                ->first()
+            : null;
+
+        if ($refusal === null && ! $connecting instanceof Action && $user->hasGithubConnection()) {
+            try {
+                $choices = $this->github->repositories($user);
+            } catch (RuntimeException $e) {
+                $error = $e->getMessage();
+            }
+        }
+
+        return [
+            'connecting' => $connecting,
+            'refusal' => $refusal,
+            'last_failure' => $lastAttempt?->status === 'failed' ? $lastAttempt->message : null,
+            'choices' => $choices,
+            'error' => $error,
+            'install_url' => $this->github->installUrl(),
+        ];
     }
 
     /** @return array<string, mixed> */

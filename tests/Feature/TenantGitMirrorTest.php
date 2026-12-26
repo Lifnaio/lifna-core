@@ -4,6 +4,7 @@ use App\Models\Environment;
 use App\Models\Site;
 use App\Models\User;
 use App\Services\RealSiteProvisioningService;
+use App\Services\TenantGitMirror;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Str;
 use Symfony\Component\Process\Process;
@@ -280,7 +281,7 @@ test('scrubbing reports a clean container', function (): void {
 test('remote urls never carry embedded credentials', function (): void {
     $site = Site::factory()->make(['git_remote_url' => 'https://oauth2:gho_old@github.com/acme/site.git']);
 
-    expect(App\Services\TenantGitMirror::remoteUrl($site))->toBe('https://github.com/acme/site.git');
+    expect(TenantGitMirror::remoteUrl($site))->toBe('https://github.com/acme/site.git');
 });
 
 test('scrub command lists git environments and succeeds when nothing is exposed', function (): void {
@@ -290,4 +291,161 @@ test('scrub command lists git environments and succeeds when nothing is exposed'
     $this->artisan('lifna:scrub-git-credentials')
         ->expectsOutputToContain("{$site->slug}/main: clean.")
         ->assertSuccessful();
+});
+
+/**
+ * A site created from a starter whose checkout has never been a git repository,
+ * now pointed at an origin that is either empty or already has code.
+ */
+function starterSiteWithCheckout(string $root, bool $originHasCode): array
+{
+    $origin = $root . '/origin.git';
+    hostGit($root, 'init', '-q', '--bare', '-b', 'main', $origin);
+    $upstream = null;
+    if ($originHasCode) {
+        $seed = $root . '/seed';
+        hostGit($root, 'clone', '-q', $origin, $seed);
+        file_put_contents($seed . '/composer.json', '{"name": "acme/upstream"}');
+        hostGit($seed, 'add', 'composer.json');
+        hostGit($seed, 'commit', '-q', '-m', 'Upstream');
+        hostGit($seed, 'push', '-q', 'origin', 'HEAD:main');
+        $upstream = hostGit($seed, 'rev-parse', 'HEAD');
+    }
+
+    $user = User::factory()->create();
+    $user->github_token = 'gho_secret_token';
+    $user->save();
+
+    $site = Site::factory()->for($user)->create([
+        'slug' => 'starter',
+        'type' => 'github',
+        'git_provider' => 'github',
+        'git_remote_url' => 'file://' . $origin,
+        'git_default_branch' => 'main',
+    ]);
+    $env = Environment::factory()->for($site)->create([
+        'slug' => 'main',
+        'branch' => 'main',
+        'server_path' => 'lifna-starter-main-' . $site->id . '-data',
+    ]);
+
+    $checkout = $root . '/volumes/' . $env->server_path;
+    foreach ([
+        'composer.json' => '{"name": "acme/starter"}',
+        'web/modules/custom/acme/acme.module' => '<?php',
+        'vendor/autoload.php' => '<?php',
+        'web/core/index.php' => '<?php',
+        'web/sites/default/settings.php' => '<?php $settings["hash_salt"] = "secret";',
+        'web/sites/default/lifna.settings.php' => '<?php',
+        'web/sites/default/files/logo.png' => 'png',
+        'db/drupal.sqlite' => 'sqlite',
+    ] as $path => $contents) {
+        File::ensureDirectoryExists(dirname($checkout . '/' . $path));
+        file_put_contents($checkout . '/' . $path, $contents);
+    }
+
+    return [$site, $env, $origin, $checkout, $upstream];
+}
+
+test('connecting an empty repository commits the starter code and pushes it without dependencies, uploads or secrets', function (): void {
+    $root = fakeDockerRoot();
+    [, $env, $origin] = starterSiteWithCheckout($root, originHasCode: false);
+    $provisioner = new RealSiteProvisioningService;
+
+    $connected = $provisioner->connectRepository($env);
+    $pushed = $provisioner->runGitCommand($env, ['push', '--set-upstream', 'origin', 'main']);
+
+    expect($connected['success'])->toBeTrue($connected['output'])
+        ->and($connected['branches'])->toBe([])
+        ->and($pushed['success'])->toBeTrue($pushed['output'])
+        ->and(explode("\n", hostGit($origin, 'ls-tree', '-r', '--name-only', 'main')))
+        ->toBe(['.gitignore', 'composer.json', 'web/modules/custom/acme/acme.module']);
+
+    foreach (dockerCalls($root) as $call) {
+        expect(implode(' ', $call['argv']))->not->toContain('gho_secret_token');
+        if ($call['credential'] !== null) {
+            expect(implode(' ', $call['argv']))->not->toContain($env->server_path . ':');
+        }
+    }
+
+    File::deleteDirectory($root);
+});
+
+test('connecting a repository that has code fetches it and keeps the site code on a local branch', function (): void {
+    $root = fakeDockerRoot();
+    [, $env, , $checkout, $upstream] = starterSiteWithCheckout($root, originHasCode: true);
+
+    $connected = (new RealSiteProvisioningService)->connectRepository($env);
+
+    expect($connected['success'])->toBeTrue($connected['output'])
+        ->and($connected['branches'])->toBe(['main'])
+        ->and(hostGit($checkout, 'rev-parse', 'origin/main'))->toBe($upstream)
+        ->and(hostGit($checkout, 'log', '-1', '--format=%s', 'lifna/before-repository'))->toBe('Site code before connecting this repository')
+        ->and(hostGit($checkout, 'remote', 'get-url', 'origin'))->toStartWith('file://')
+        ->and(file_exists($checkout . '/.git/FETCH_HEAD'))->toBeFalse();
+
+    File::deleteDirectory($root);
+});
+
+test('a key in the starter code stops the connection, and rolling back leaves the checkout as it was', function (): void {
+    $root = fakeDockerRoot();
+    [, $env, $origin, $checkout] = starterSiteWithCheckout($root, originHasCode: false);
+    file_put_contents($checkout . '/web/modules/custom/acme/deploy.pem', "-----BEGIN OPENSSH PRIVATE KEY-----\nabc\n-----END OPENSSH PRIVATE KEY-----\n");
+    file_put_contents($checkout . '/web/modules/custom/acme/acme.install', "<?php // \$key = 'ghp_" . str_repeat('a', 36) . "';");
+    $provisioner = new RealSiteProvisioningService;
+
+    $connected = $provisioner->connectRepository($env);
+
+    expect($connected['success'])->toBeFalse()
+        ->and(TenantGitMirror::sensitivePaths($connected['output']))->toContain('web/modules/custom/acme/acme.install')
+        ->and(hostGit($origin, 'for-each-ref'))->toBe('');
+
+    $undo = $provisioner->finishRepositoryConnection($env, rollBack: true);
+
+    expect($undo['success'])->toBeTrue($undo['output'])
+        ->and(is_dir($checkout . '/.git'))->toBeFalse()
+        ->and(file_exists($checkout . '/.gitignore'))->toBeFalse()
+        ->and(is_dir($checkout . '/.lifna-connect'))->toBeFalse()
+        ->and(file_get_contents($checkout . '/composer.json'))->toBe('{"name": "acme/starter"}');
+
+    File::deleteDirectory($root);
+});
+
+test('rolling back restores a checkout that already had its own git history', function (): void {
+    $root = fakeDockerRoot();
+    [, $env, , $checkout] = starterSiteWithCheckout($root, originHasCode: true);
+    hostGit($checkout, 'init', '-q', '-b', 'main');
+    file_put_contents($checkout . '/.gitignore', "/vendor/\n");
+    hostGit($checkout, 'add', 'composer.json', '.gitignore');
+    hostGit($checkout, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '-m', 'Own history');
+    $before = hostGit($checkout, 'rev-parse', 'HEAD');
+    $provisioner = new RealSiteProvisioningService;
+
+    expect($provisioner->connectRepository($env)['success'])->toBeTrue();
+    expect(hostGit($checkout, 'remote'))->toBe('origin');
+
+    $provisioner->finishRepositoryConnection($env, rollBack: true);
+
+    expect(hostGit($checkout, 'rev-parse', 'HEAD'))->toBe($before)
+        ->and(hostGit($checkout, 'remote'))->toBe('')
+        ->and(hostGit($checkout, 'branch', '--list', 'lifna/before-repository'))->toBe('')
+        ->and(file_get_contents($checkout . '/.gitignore'))->toBe("/vendor/\n");
+
+    File::deleteDirectory($root);
+});
+
+test('keeping the connection removes the saved state from the checkout', function (): void {
+    $root = fakeDockerRoot();
+    [, $env, , $checkout] = starterSiteWithCheckout($root, originHasCode: false);
+    $provisioner = new RealSiteProvisioningService;
+
+    $provisioner->connectRepository($env);
+    expect(is_dir($checkout . '/.lifna-connect'))->toBeTrue();
+
+    $provisioner->finishRepositoryConnection($env, rollBack: false);
+
+    expect(is_dir($checkout . '/.lifna-connect'))->toBeFalse()
+        ->and(is_dir($checkout . '/.git'))->toBeTrue();
+
+    File::deleteDirectory($root);
 });

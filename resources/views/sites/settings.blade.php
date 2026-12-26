@@ -20,6 +20,7 @@
         'logs' => 'services',
         'performance' => 'services',
         'build-commands' => 'build',
+        'repository' => 'build',
         'workers' => 'workers',
         'jobs' => 'workers',
         'email' => 'email',
@@ -65,7 +66,10 @@
             @include('sites.partials.services-list')
             @include('sites._monitoring_cards')
         </div>
-        <div data-settings-panel="build" @class(['hidden' => $activeTab !== 'build'])>
+        <div data-settings-panel="build" @class(['space-y-4', 'hidden' => $activeTab !== 'build'])>
+            @if ($activeTab === 'build')
+                @include('sites.partials.repository-card', ['site' => $site, 'repository' => $repository])
+            @endif
             @if ($activeTab === 'build' && $settingsEnv !== null)
                 @include('sites.partials.settings-build')
             @endif

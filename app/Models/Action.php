@@ -216,6 +216,7 @@ class Action extends Model
             'drush' => 'Drush',
             'environment_delete' => 'Delete environment',
             'move' => 'Move to another server',
+            'connect_repository' => 'Connect repository',
             default => ucfirst(str_replace('_', ' ', $this->type)),
         };
     }
