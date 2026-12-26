@@ -165,3 +165,15 @@ test('the traffic counter counts pages like the bunny log parser and skips healt
     array_map(unlink(...), glob("{$dir}/*") ?: []);
     rmdir($dir);
 });
+
+test('files are measured in the folder the site keeps Drupal in', function (): void {
+    $site = siteWithoutCdn();
+    $site->environments()->firstOrFail()->update(['drupal_docroot' => '/var/www/html/public_html']);
+    $provisioner = originUsageProvisioner([], 5 * 1024 * 1024);
+    app()->instance(SiteProvisioningService::class, $provisioner);
+
+    app(UsageService::class)->collectUsage($site->fresh());
+
+    expect($provisioner->calls)->toContain(['du', '-sb', '/var/www/html/public_html/sites/default/files'])
+        ->not->toContain(['du', '-sb', '/var/www/html/web/sites/default/files']);
+});

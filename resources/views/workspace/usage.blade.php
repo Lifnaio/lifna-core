@@ -2,15 +2,15 @@
     $money = fn(int $pence): string => '£' . number_format($pence / 100, 2);
     $workspaceName = $team?->name ?? 'your personal space';
     $siteCount = $summary['rows']->count();
-    $serverPence = (int) $servers->sum('monthly_price_pence');
+    $serverPence = (int) array_sum(array_column($serverCosts, 'pence'));
     $serverSites = $summary['rows']->where('plan', 'server');
     $serverNames = $serverSites->map(fn($row) => $row['site']->server?->name)->filter()->unique()->values();
     $costParts = $summary['per_site_plans'] > 0 || $summary['plan_pence'] > 0 ? [$money($summary['plan_pence']) . ' per-site plans'] : [];
     if ($summary['addons_pence'] > 0) {
         $costParts[] = $money($summary['addons_pence']) . ' add-ons';
     }
-    if ($servers->isNotEmpty()) {
-        $costParts[] = $money($serverPence) . ' ' . str('server')->plural($servers->count());
+    if ($serverCosts !== []) {
+        $costParts[] = $money($serverPence) . ' ' . str('server')->plural(count($serverCosts));
     }
     if ($summary['overage_pence'] > 0) {
         $costParts[] = $money($summary['overage_pence']) . ' CDN overage';
@@ -58,11 +58,12 @@
         @include('workspace._spend_table', [
             'title' => 'By site',
             'headingId' => 'by-site-h',
-            'subtitle' => 'This month so far, ' . $monthRange . '. Costs are estimates; your invoice is the final word.',
+            'subtitle' =>
+                'Visitors are for ' . $monthRange . '. Costs are estimates for the whole of ' . now()->format('F') . '; your invoice is the final word.',
         ])
 
         <x-lifna::card :level="2" title="What these figures mean" data-usage-definitions>
-            <dl class="grid gap-x-8 gap-y-4 text-sm md:grid-cols-3">
+            <dl class="grid gap-x-8 gap-y-4 text-sm {{ $serverCosts === [] ? 'md:grid-cols-3' : 'md:grid-cols-2 xl:grid-cols-4' }}">
                 <div>
                     <dt class="font-medium text-fg">Visitors</dt>
                     <dd class="mt-1 text-fg-muted">Different people on Production each day, added up over the month. Someone who comes back on another day counts
@@ -77,6 +78,13 @@
                     <dt class="font-medium text-fg">Storage</dt>
                     <dd class="mt-1 text-fg-muted">The database and files of every environment at the latest daily measurement, not a total for the month.</dd>
                 </div>
+                @if ($serverCosts !== [])
+                    <div>
+                        <dt class="font-medium text-fg">Server share</dt>
+                        <dd class="mt-1 text-fg-muted">A server is billed once, however many sites it runs. To show what each site costs, its price is split
+                            evenly between the sites with an environment on it, previews included.</dd>
+                    </div>
+                @endif
             </dl>
         </x-lifna::card>
     </div>
