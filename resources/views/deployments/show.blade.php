@@ -32,6 +32,7 @@
     $envName = $deployment->environment ? app(\App\Services\SiteOverview::class)->environmentLabel($deployment->environment) : 'Environment removed';
     $who = $deployment->trigger === 'auto' ? 'Push' : ucfirst(str_replace('_', ' ', (string) $deployment->trigger));
     $canDeploy = auth()->user()?->can('deploy', $site) ?? false;
+    $pilotLink = auth()->user()?->can('update', $site) ? app(\App\Services\PilotApi\PilotLinks::class)->fixDeployment($deployment) : null;
 @endphp
 <x-app-layout :title="'Deployment #' . $deployment->id">
     <x-page-header :title="$title" :breadcrumbs="[
@@ -54,12 +55,17 @@
             </span>
             <span>branch <span class="font-mono text-xs">{{ $deployment->branch }}</span></span>
         </x-slot:meta>
-        @if ($deployment->status === 'failed' && $deployment->environment && $canDeploy)
+        @if ($deployment->status === 'failed' && $deployment->environment && ($canDeploy || $pilotLink))
             <x-slot:actions>
-                <form method="POST" action="{{ route('deployments.deploy', [$site->slug, $deployment->environment->slug]) }}">
-                    @csrf
-                    <x-lifna::button type="submit" icon="lucide:rotate-cw">Deploy again</x-lifna::button>
-                </form>
+                @if ($pilotLink)
+                    <x-lifna::button variant="secondary" icon="lucide:sparkles" :href="$pilotLink" target="_blank" rel="noopener">Fix with Pilot</x-lifna::button>
+                @endif
+                @if ($canDeploy)
+                    <form method="POST" action="{{ route('deployments.deploy', [$site->slug, $deployment->environment->slug]) }}">
+                        @csrf
+                        <x-lifna::button type="submit" icon="lucide:rotate-cw">Deploy again</x-lifna::button>
+                    </form>
+                @endif
             </x-slot:actions>
         @endif
     </x-page-header>

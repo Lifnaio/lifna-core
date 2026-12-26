@@ -43,6 +43,12 @@
                 <h2 id="logs-h" class="text-sm font-semibold text-fg">{{ \App\Services\EnvironmentLogService::SOURCES[$source]['label'] }} log on
                     {{ $env->label() }}</h2>
                 <div class="flex items-center gap-2">
+                    @can('update', $site)
+                        @if ($pilotLink = app(\App\Services\PilotApi\PilotLinks::class)->analyseLogs($env, $source))
+                            <x-lifna::button size="sm" variant="secondary" icon="lucide:sparkles" :href="$pilotLink" target="_blank"
+                                rel="noopener">{{ __('Analyse with Pilot') }}</x-lifna::button>
+                        @endif
+                    @endcan
                     <x-lifna::button size="sm" variant="secondary" icon="lucide:refresh-cw" :href="$refreshUrl">Refresh</x-lifna::button>
                     @if ($source === 'drupal')
                         <form method="POST" action="{{ route('environments.clear-cache', [$site->slug, $env->slug]) }}">

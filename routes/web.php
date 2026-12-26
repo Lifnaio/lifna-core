@@ -288,6 +288,7 @@ Route::middleware(['auth', 'not_blocked', 'password.safe', 'two_factor'])->group
     Route::get('/sites/{slug}', [SiteController::class, 'show'])->name('sites.show');
     Route::get('/sites/{slug}/settings', [SiteController::class, 'settings'])->name('sites.settings');
     Route::patch('/sites/{slug}/settings/name', [SiteController::class, 'updateName'])->name('sites.name.update');
+    Route::post('/sites/{slug}/settings/previews', [SiteController::class, 'updatePreviewSettings'])->name('sites.previews.save');
     Route::patch('/sites/{slug}/settings/team', [Teams\SiteTeamController::class, 'update'])->name('sites.team.update');
     Route::get('/sites/{slug}/usage', [App\Http\Controllers\SiteUsageController::class, 'show'])->name('sites.usage');
     Route::get('/sites/{slug}/radar', [App\Http\Controllers\SiteRadarController::class, 'show'])->name('sites.radar');
@@ -350,6 +351,7 @@ Route::middleware(['auth', 'not_blocked', 'password.safe', 'two_factor'])->group
     Route::post('/sites/{slug}/environments/{envSlug}/parent', [EnvironmentController::class, 'setParent'])->name('environments.parent');
     Route::post('/sites/{slug}/environments/{envSlug}/php', [EnvironmentController::class, 'setPhpVersion'])->name('environments.php');
     Route::post('/sites/{slug}/environments/{envSlug}/sync', [EnvironmentController::class, 'sync'])->name('environments.sync');
+    Route::post('/sites/{slug}/environments/{envSlug}/start', [EnvironmentController::class, 'start'])->name('environments.start');
     Route::post('/sites/{slug}/environments/{envSlug}/clear-cache', [EnvironmentController::class, 'clearCache'])->name('environments.clear-cache');
     Route::post('/sites/{slug}/environments/{envSlug}/sanitize', [EnvironmentController::class, 'sanitize'])->name('environments.sanitize');
     Route::post('/sites/{slug}/environments/{envSlug}/admin-login', [EnvironmentController::class, 'adminLogin'])->name('environments.admin-login');

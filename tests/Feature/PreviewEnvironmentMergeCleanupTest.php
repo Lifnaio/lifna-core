@@ -3,6 +3,7 @@
 use App\Jobs\DeletePreviewEnvironmentJob;
 use App\Models\Action;
 use App\Models\Environment;
+use App\Models\PreviewRequest;
 use App\Models\Site;
 use App\Services\GitHubService;
 use App\Services\PreviewEnvironmentCleanupService;
@@ -50,6 +51,16 @@ function previewEnvironment(Site $site, string $branch = 'feature-search', array
     ], $attributes));
 }
 
+/** GitHub's answer for the branch's pull requests when the delete job asks again. */
+function githubPulls(array|Throwable $pulls = [['number' => 42, 'state' => 'closed', 'merged_at' => '2026-12-21T10:00:00Z']]): GitHubService
+{
+    $github = Mockery::mock(GitHubService::class);
+    $expectation = $github->shouldReceive('pullRequestsForBranch');
+    $pulls instanceof Throwable ? $expectation->andThrow($pulls) : $expectation->andReturn($pulls);
+
+    return $github;
+}
+
 beforeEach(function (): void {
     config()->set('lifna.github.webhook_secret', 'test-github-secret');
 });
@@ -73,7 +84,7 @@ test('the delete job removes the test environment and records why', function ():
     $site = previewSite();
     $env = previewEnvironment($site);
 
-    (new DeletePreviewEnvironmentJob($env->id, 42))->handle(app(PreviewEnvironmentCleanupService::class));
+    (new DeletePreviewEnvironmentJob($env->id, 42))->handle(app(PreviewEnvironmentCleanupService::class), githubPulls());
 
     $action = Action::where('environment_id', $env->id)->where('type', 'environment_delete')->first();
 
@@ -93,11 +104,101 @@ test('the delete job waits while the test environment is deploying', function ()
         ->and($env->refresh()->trashed())->toBeFalse();
 });
 
-test('closing a pull request without merging keeps the test environment', function (): void {
+test('closing a pull request without merging removes the preview Lifna built for it', function (): void {
+    Queue::fake();
+    $site = previewSite();
+    $env = previewEnvironment($site);
+    PreviewRequest::create(['site_id' => $site->id, 'environment_id' => $env->id, 'branch' => 'feature-search', 'pull_request_number' => 42, 'created_environment' => true]);
+    $payload = mergedPullRequestPayload(overrides: ['pull_request' => ['merged' => false, 'merged_at' => null, 'closed_at' => now()->toIso8601String()]]);
+
+    $this->postJson(route('api.github.webhook'), $payload, pullRequestWebhookHeaders($payload))
+        ->assertOk()
+        ->assertJson(['queued' => 1]);
+
+    Queue::assertPushed(DeletePreviewEnvironmentJob::class, fn (DeletePreviewEnvironmentJob $job): bool => $job->environmentId === $env->id && ! $job->merged);
+});
+
+test('closing a pull request without merging leaves a preview someone made by hand', function (): void {
     Queue::fake();
     $site = previewSite();
     previewEnvironment($site);
-    $payload = mergedPullRequestPayload(overrides: ['pull_request' => ['merged' => false, 'merged_at' => null]]);
+    $payload = mergedPullRequestPayload(overrides: ['pull_request' => ['merged' => false, 'merged_at' => null, 'closed_at' => now()->toIso8601String()]]);
+
+    $this->postJson(route('api.github.webhook'), $payload, pullRequestWebhookHeaders($payload))
+        ->assertOk()
+        ->assertJson(['queued' => 0]);
+
+    Queue::assertNothingPushed();
+});
+
+test('closing one pull request leaves a preview another pull request built on the same branch', function (): void {
+    Queue::fake();
+    $site = previewSite();
+    $env = previewEnvironment($site);
+    PreviewRequest::create(['site_id' => $site->id, 'environment_id' => $env->id, 'branch' => 'feature-search', 'pull_request_number' => 43, 'created_environment' => true]);
+    $payload = mergedPullRequestPayload(overrides: ['pull_request' => ['merged' => false, 'merged_at' => null, 'closed_at' => now()->toIso8601String()]]);
+
+    $this->postJson(route('api.github.webhook'), $payload, pullRequestWebhookHeaders($payload))->assertJson(['queued' => 0]);
+});
+
+test('the delete job keeps the preview while another pull request for the branch is open', function (): void {
+    $site = previewSite();
+    $env = previewEnvironment($site);
+
+    (new DeletePreviewEnvironmentJob($env->id, 42))->handle(app(PreviewEnvironmentCleanupService::class), githubPulls([
+        ['number' => 42, 'state' => 'closed', 'merged_at' => '2026-12-21T10:00:00Z'],
+        ['number' => 51, 'state' => 'open', 'merged_at' => null],
+    ]));
+
+    expect($env->refresh()->trashed())->toBeFalse()
+        ->and($env->status)->not->toBe('deleting');
+});
+
+test('the delete job removes nothing when GitHub cannot be asked', function (): void {
+    Queue::fake();
+    $site = previewSite();
+    $env = previewEnvironment($site);
+
+    $job = (new DeletePreviewEnvironmentJob($env->id, 42))->withFakeQueueInteractions();
+    $job->handle(app(PreviewEnvironmentCleanupService::class), githubPulls(new RuntimeException('GitHub is down')));
+
+    $job->assertReleased(300);
+    expect($env->refresh()->trashed())->toBeFalse();
+});
+
+test('removing a preview marks its Pilot record removed', function (): void {
+    $site = previewSite();
+    $env = previewEnvironment($site);
+    $request = PreviewRequest::create(['site_id' => $site->id, 'environment_id' => $env->id, 'branch' => 'feature-search', 'pull_request_number' => 42, 'created_environment' => true]);
+
+    app(PreviewEnvironmentCleanupService::class)->remove($env, 42, false);
+
+    expect($request->fresh()->removed_at)->not->toBeNull();
+});
+
+test('a preview being stopped is not removed until the stop finishes', function (): void {
+    $site = previewSite();
+    $env = previewEnvironment($site, attributes: ['status' => 'pausing']);
+
+    expect(app(PreviewEnvironmentCleanupService::class)->remove($env, 42))->toBeFalse();
+});
+
+test('the delete job says when a pull request was closed without merging', function (): void {
+    $site = previewSite();
+    $env = previewEnvironment($site);
+
+    (new DeletePreviewEnvironmentJob($env->id, 42, false))->handle(app(PreviewEnvironmentCleanupService::class), githubPulls());
+
+    expect($env->refresh()->trashed())->toBeTrue()
+        ->and(Action::where('environment_id', $env->id)->where('type', 'environment_delete')->value('message'))
+        ->toBe('Test environment feature-search deleted after pull request #42 was closed.');
+});
+
+test('reopening or editing a pull request leaves the test environment alone', function (): void {
+    Queue::fake();
+    $site = previewSite();
+    previewEnvironment($site);
+    $payload = mergedPullRequestPayload(overrides: ['action' => 'edited', 'pull_request' => ['merged' => false, 'merged_at' => null]]);
 
     $this->postJson(route('api.github.webhook'), $payload, pullRequestWebhookHeaders($payload))
         ->assertOk()
@@ -191,15 +292,18 @@ test('the sweep deletes test environments whose merge webhook was missed', funct
             ['number' => 8, 'state' => 'closed', 'merged_at' => now()->subDay()->toIso8601String()],
         ],
         'feature-reused' => [['number' => 3, 'state' => 'closed', 'merged_at' => now()->subDays(30)->toIso8601String()]],
+        'feature-abandoned' => [['number' => 11, 'state' => 'closed', 'merged_at' => null, 'closed_at' => now()->subHours(2)->toIso8601String()]],
         default => [],
     });
     app()->instance(GitHubService::class, $github);
+    $abandoned = previewEnvironment($site, 'feature-abandoned', ['created_at' => now()->subDays(2)]);
 
     $this->artisan('lifna:cleanup-merged-previews')
-        ->expectsOutput('Queued deletion of 1 test environment(s).')
+        ->expectsOutput('Queued deletion of 2 test environment(s).')
         ->assertSuccessful();
 
-    Queue::assertPushed(DeletePreviewEnvironmentJob::class, 1);
+    Queue::assertPushed(DeletePreviewEnvironmentJob::class, 2);
+    Queue::assertPushed(DeletePreviewEnvironmentJob::class, fn (DeletePreviewEnvironmentJob $job): bool => $job->environmentId === $abandoned->id && $job->pullRequestNumber === 11 && ! $job->merged);
     Queue::assertPushed(DeletePreviewEnvironmentJob::class, fn (DeletePreviewEnvironmentJob $job): bool => $job->environmentId === $merged->id && $job->pullRequestNumber === 7);
     expect($open->refresh()->trashed())->toBeFalse()
         ->and($reused->refresh()->trashed())->toBeFalse();
@@ -232,7 +336,7 @@ test('pull requests for a branch are read from the site repository', function ()
     ]);
 
     expect(app(GitHubService::class)->pullRequestsForBranch($site, 'feature-search'))
-        ->toBe([['number' => 5, 'state' => 'closed', 'merged_at' => '2026-12-01T10:00:00Z', 'head_sha' => null]]);
+        ->toBe([['number' => 5, 'state' => 'closed', 'merged_at' => '2026-12-01T10:00:00Z', 'closed_at' => null, 'head_sha' => null]]);
 
     Illuminate\Support\Facades\Http::assertSent(fn ($request): bool => str_contains((string) $request->url(), 'head=acme%3Afeature-search')
         && str_contains((string) $request->url(), 'state=all'));
@@ -253,4 +357,20 @@ test('an existing push-only repository webhook gains pull request events', funct
     Illuminate\Support\Facades\Http::assertSent(fn ($request): bool => $request->method() === 'PATCH'
         && $request->url() === 'https://api.github.com/repos/acme/settle-railway/hooks/55'
         && $request['add_events'] === ['pull_request']);
+});
+
+test('a site that keeps previews after their pull request closes is left alone by the webhook and the sweep', function (): void {
+    Queue::fake();
+    $site = previewSite();
+    $site->update(['preview_cleanup_on_close' => false]);
+    previewEnvironment($site);
+    $payload = mergedPullRequestPayload();
+
+    $this->postJson(route('api.github.webhook'), $payload, pullRequestWebhookHeaders($payload))
+        ->assertOk()
+        ->assertJson(['ok' => true, 'queued' => 0]);
+    app()->instance(GitHubService::class, githubPulls());
+    $this->artisan('lifna:cleanup-merged-previews')->assertSuccessful();
+
+    Queue::assertNotPushed(DeletePreviewEnvironmentJob::class);
 });

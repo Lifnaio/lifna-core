@@ -13,7 +13,7 @@ class CleanupMergedPreviewEnvironmentsCommand extends Command
 {
     protected $signature = 'lifna:cleanup-merged-previews {--dry-run : List what would be deleted without deleting it}';
 
-    protected $description = 'Delete test environments whose pull request was merged, catching any GitHub webhook that never arrived';
+    protected $description = 'Delete test environments whose pull request was merged or closed, catching any GitHub webhook that never arrived';
 
     public function handle(GitHubService $github, PreviewEnvironmentCleanupService $cleanup): int
     {
@@ -33,25 +33,28 @@ class CleanupMergedPreviewEnvironmentsCommand extends Command
             if (! $site instanceof Site) {
                 continue;
             }
+            if (! $site->preview_cleanup_on_close) {
+                continue;
+            }
             if ($cleanup->isLongLivedBranch($site, (string) $env->branch)) {
                 continue;
             }
 
             try {
-                $number = $cleanup->mergedPullRequestFor($env, $github->pullRequestsForBranch($site, (string) $env->branch));
+                $closed = $cleanup->closedPullRequestFor($env, $github->pullRequestsForBranch($site, (string) $env->branch));
             } catch (\Throwable $e) {
                 $this->warn("{$site->slug}/{$env->slug}: {$e->getMessage()}");
 
                 continue;
             }
-            if ($number === null) {
+            if ($closed === null) {
                 continue;
             }
 
             if ($dryRun) {
-                $this->line("{$site->slug}/{$env->slug}: would delete (pull request #{$number} merged)");
+                $this->line("{$site->slug}/{$env->slug}: would delete (pull request #{$closed['number']} " . ($closed['merged'] ? 'merged' : 'closed') . ')');
             } else {
-                DeletePreviewEnvironmentJob::dispatch($env->id, $number)->onQueue('provisioning');
+                DeletePreviewEnvironmentJob::dispatch($env->id, $closed['number'], $closed['merged'])->onQueue('provisioning');
             }
             $queued++;
         }

@@ -218,6 +218,10 @@
                         </x-lifna::select>
                     </div>
                     <x-lifna::button variant="secondary" type="submit" data-auto-submit-fallback>Show</x-lifna::button>
+                    @if ($canUpdate && ($pilotLink = app(\App\Services\PilotApi\PilotLinks::class)->analysePerformance($env, $hours)))
+                        <x-lifna::button variant="secondary" icon="lucide:sparkles" :href="$pilotLink" target="_blank"
+                            rel="noopener">{{ __('Analyse with Pilot') }}</x-lifna::button>
+                    @endif
                 </div>
             </form>
             @include('components.partials.auto-submit')
@@ -233,8 +237,8 @@
                         description="Successful requests, 4xx and 5xx responses for each hour." data-radar-requests />
                 @endif
 
-                <x-lifna::chart title="Response time per hour" :level="2" class="lg:col-span-2" height="h-32" :axis="true" missing="No requests"
-                    :labels="$hourLabels" :series="$responseSeries" :format="fn($ms) => $fmt((int) $ms)" :stats="array_values(
+                <x-lifna::chart title="Response time per hour" :level="2" class="lg:col-span-2" height="h-32" :axis="true"
+                    missing="No requests" :labels="$hourLabels" :series="$responseSeries" :format="fn($ms) => $fmt((int) $ms)" :stats="array_values(
                         array_filter([
                             $fastShare === null
                                 ? null

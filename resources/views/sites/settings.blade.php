@@ -20,6 +20,7 @@
         'logs' => 'services',
         'performance' => 'services',
         'build-commands' => 'build',
+        'previews' => 'build',
         'workers' => 'workers',
         'jobs' => 'workers',
         'email' => 'email',
@@ -65,10 +66,45 @@
             @include('sites.partials.services-list')
             @include('sites._monitoring_cards')
         </div>
-        <div data-settings-panel="build" @class(['hidden' => $activeTab !== 'build'])>
+        <div data-settings-panel="build" @class(['space-y-4', 'hidden' => $activeTab !== 'build'])>
             @if ($activeTab === 'build' && $settingsEnv !== null)
                 @include('sites.partials.settings-build')
             @endif
+            <x-card :level="2" id="previews" class="scroll-mt-6" title="Previews"
+                subtitle="Branch previews stop on their own so they don't keep running when nobody is testing.">
+                <x-slot:actions>
+                    <x-badge tone="neutral" icon="lucide:timer">{{ $site->previewAutoStopLabel() }}</x-badge>
+                </x-slot:actions>
+                <form method="POST" action="{{ route('sites.previews.save', $site->slug) }}" class="space-y-4">
+                    @csrf
+                    <div>
+                        <x-lifna::label for="preview-auto-stop">Stop previews after</x-lifna::label>
+                        <x-lifna::select id="preview-auto-stop" name="preview_auto_stop_minutes" class="max-w-xs">
+                            @foreach (\App\Models\Site::PREVIEW_AUTO_STOP_OPTIONS as $minutes => $label)
+                                <option value="{{ $minutes }}" @selected((int) old('preview_auto_stop_minutes', $site->preview_auto_stop_minutes) === $minutes)>{{ $label }}</option>
+                            @endforeach
+                        </x-lifna::select>
+                        <p class="mt-1 text-xs leading-5 text-fg-muted">Counted from when a preview starts. A stopped preview keeps its data, and you can start
+                            it again from its environment page.</p>
+                        @error('preview_auto_stop_minutes')
+                            <p class="mt-1 text-sm text-danger-fg">{{ $message }}</p>
+                        @enderror
+                    </div>
+                    <input type="hidden" name="preview_automation" value="1">
+                    <fieldset class="space-y-3" data-preview-automation>
+                        <legend class="text-sm font-medium text-fg">Automation</legend>
+                        @foreach ([['preview_auto_start', 'Start a preview for each Lifna Pilot pull request', "Off: Pilot's pull requests wait until someone starts a preview."], ['preview_auto_deploy', 'Deploy pushes to running previews straight away', 'Off: new commits wait on the preview until someone deploys them.'], ['preview_cleanup_on_close', 'Remove previews when their pull request is merged or closed', 'Only previews made for that pull request are removed when it closes without merging.']] as [$field, $label, $hint])
+                            <label class="flex items-start gap-3 text-sm">
+                                <input type="checkbox" name="{{ $field }}" value="1" @checked($site->{$field})
+                                    class="mt-0.5 rounded border-line-control text-accent-fg focus:ring-accent">
+                                <span><span class="block font-medium text-fg">{{ $label }}</span>
+                                    <span class="block text-xs leading-5 text-fg-muted">{{ $hint }}</span></span>
+                            </label>
+                        @endforeach
+                    </fieldset>
+                    <x-button variant="primary" size="sm" icon="lucide:save">Save preview settings</x-button>
+                </form>
+            </x-card>
         </div>
         <div data-settings-panel="email" @class(['hidden' => $activeTab !== 'email'])>
             @include('sites.partials.settings-email')

@@ -8,6 +8,8 @@ use App\Http\Controllers\Api\Cli\CliSiteController;
 use App\Http\Controllers\Api\DdevEnvironmentController;
 use App\Http\Controllers\Api\ErrorIngestController;
 use App\Http\Controllers\Api\PerformanceIngestController;
+use App\Http\Controllers\Api\Pilot\PreviewController as PilotPreviewController;
+use App\Http\Controllers\Api\Pilot\SiteDataController as PilotSiteDataController;
 use App\Http\Controllers\Api\Pod\PodController;
 use App\Http\Controllers\Api\Pod\PodJobController;
 use App\Http\Controllers\Mcp\McpController;
@@ -67,6 +69,23 @@ Route::post('mcp', [McpController::class, 'handle'])->middleware(['mcp.grant', '
 Route::get('mcp', [McpController::class, 'stream'])->name('api.mcp.stream');
 Route::post('oauth/register', [McpOAuthController::class, 'register'])->middleware('throttle:10,1')->name('mcp.oauth.register');
 Route::post('oauth/token', [McpOAuthController::class, 'token'])->middleware('throttle:60,1')->name('mcp.oauth.token');
+
+// Versioned REST API for Lifna Pilot on the same OAuth grants as MCP (docs/pilot-api.md).
+Route::prefix('pilot/v1')->name('api.pilot.')->middleware(['mcp.grant', 'throttle:240,1'])->group(function (): void {
+    Route::get('sites', [PilotSiteDataController::class, 'index'])->name('sites.index');
+    Route::get('sites/{site}', [PilotSiteDataController::class, 'show'])->name('sites.show');
+    Route::get('sites/{site}/environments/{environment}', [PilotSiteDataController::class, 'environment'])->name('environments.show');
+    Route::get('sites/{site}/environments/{environment}/backups', [PilotSiteDataController::class, 'backups'])->name('environments.backups');
+    Route::get('sites/{site}/environments/{environment}/drupal-logs', [PilotSiteDataController::class, 'drupalLogs'])->name('environments.drupal-logs');
+    Route::get('sites/{site}/deployments', [PilotSiteDataController::class, 'deployments'])->name('deployments.index');
+    Route::get('sites/{site}/deployments/{deployment}', [PilotSiteDataController::class, 'deployment'])->whereNumber('deployment')->name('deployments.show');
+    Route::get('sites/{site}/security-findings', [PilotSiteDataController::class, 'securityFindings'])->name('security-findings.index');
+    Route::get('sites/{site}/security-update-runs', [PilotSiteDataController::class, 'securityUpdateRuns'])->name('security-update-runs.index');
+    Route::get('sites/{site}/environments/{environment}/performance', [PilotSiteDataController::class, 'performance'])->name('environments.performance');
+    Route::get('sites/{site}/previews', [PilotPreviewController::class, 'index'])->name('previews.index');
+    Route::get('previews/{preview}', [PilotPreviewController::class, 'show'])->name('previews.show');
+    Route::post('previews/{preview}/start', [PilotPreviewController::class, 'start'])->name('previews.start');
+});
 
 Route::prefix('pod/v1')->name('api.pod.')->middleware('pod.enabled')->group(function (): void {
     Route::post('enrol', [PodController::class, 'enrol'])->middleware('throttle:pod-enrol')->name('enrol');
