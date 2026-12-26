@@ -40,16 +40,28 @@ jobs:
               | jq -r '(."linux/amd64" // .) | (.config.Env // .Config.Env)[]' \
               | sed -n 's/^PHP_VERSION=//p'
           }
+          # Same images on each; the later ones only answer when the one before refuses (429) or is down.
+          official_php_of() {
+            local registry version
+            for registry in public.ecr.aws/docker/library docker.io/library mirror.gcr.io/library; do
+              if version="$(php_of "${registry}/$1")" && [ -n "$version" ]; then
+                echo "$version"
+                return 0
+              fi
+              echo "::warning::${registry} did not answer for $1" >&2
+            done
+          }
           behind=false
           upstream=""
           for version in 8.3 8.4 8.5; do
-            theirs="$(php_of "public.ecr.aws/docker/library/php:${version}-apache")"
+            theirs="$(official_php_of "php:${version}-apache")"
             ours="$(php_of "ghcr.io/lifnaio/drupal-runner:${version}" || true)"
             echo "php:${version}-apache has ${theirs}; drupal-runner:${version} has ${ours:-nothing}"
             upstream="${upstream} ${theirs}"
             if [ -z "$theirs" ]; then
               echo "::warning::Could not read PHP_VERSION from php:${version}-apache"
-            elif [ "$theirs" != "$ours" ]; then
+            # Only a newer PHP counts, because a mirror can lag behind what is already published.
+            elif [ "$theirs" != "$ours" ] && [ "$(printf '%s\n' "$theirs" "$ours" | sort -V | tail -n 1)" = "$theirs" ]; then
               behind=true
             fi
           done
@@ -75,6 +87,10 @@ jobs:
         run: |
           set -euo pipefail
           for version in 8.3 8.4 8.5; do
+            # Never replace a published image with an older PHP, which a lagging mirror could otherwise cause.
+            published="$(docker buildx imagetools inspect "ghcr.io/lifnaio/drupal-runner:${version}" --format '{{json .Image}}' \
+              | jq -r '(."linux/amd64" // .) | (.config.Env // .Config.Env)[]' | sed -n 's/^PHP_VERSION=//p' || true)"
+            MINIMUM_PHP="${MINIMUM_PHP} ${published}"
             actual="$(docker run --rm --entrypoint php "ghcr.io/lifnaio/drupal-runner:${version}" -r 'echo PHP_VERSION;')"
             echo "drupal-runner:${version} has PHP ${actual}"
             for wanted in ${MINIMUM_PHP}; do
