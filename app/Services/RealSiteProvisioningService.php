@@ -448,21 +448,50 @@ SH;
         }
 
         $upgrading = $check['success'];
+        $image = config()->string('lifna.redis.image');
+        // The image is pulled before the old sidecar is touched, so a registry outage or a bad
+        // reference leaves the site on its working cache.
+        $pull = $this->runProcess([LocalDocker::binary(), 'pull', '-q', $image], timeout: 300);
+        if (! $pull['success'] && ! $this->runProcess([LocalDocker::binary(), 'image', 'inspect', $image], timeout: 10)['success']) {
+            return ['success' => false, 'output' => "Could not pull {$image}; {$name} was left as it is. " . trim($pull['output']), 'exit_code' => 1];
+        }
+
+        $previous = $name . '--prev';
         if ($upgrading) {
-            $this->dockerRm($name);
+            $this->dockerRm($previous);
+            $this->runProcess([LocalDocker::binary(), 'stop', $name], timeout: 30);
+            $rename = $this->runProcess([LocalDocker::binary(), 'rename', $name, $previous], timeout: 10);
+            if (! $rename['success']) {
+                $this->runProcess([LocalDocker::binary(), 'start', $name], timeout: 30);
+
+                return $rename;
+            }
         }
 
         $run = $this->runProcess([
             LocalDocker::binary(), 'run', '-d',
             '--name', $name, '--restart', 'unless-stopped', '--network', $this->siteNetwork($site),
-            '--security-opt', 'no-new-privileges',
+            '--security-opt', 'no-new-privileges', '--pull=never',
             '--label', "lifna.site={$site->slug}", '--label', "lifna.site_id={$site->id}", '--label', 'lifna.role=redis',
-            '--label', 'lifna.redis_auth=1',
-            config('lifna.redis.image', 'redis:7-alpine'),
+            '--label', 'lifna.redis_auth=1', '--label', "lifna.redis_image={$image}",
+            $image,
             'redis-server', '--requirepass', $password,
         ], timeout: 30);
+        if ($run['success'] && ! $this->redisAnswers($name, $password)) {
+            $run = ['success' => false, 'output' => "{$name} started but did not answer an authenticated PING.", 'exit_code' => 1];
+        }
         if (! $run['success']) {
+            $this->dockerRm($name);
+            if ($upgrading) {
+                $this->runProcess([LocalDocker::binary(), 'rename', $previous, $name], timeout: 10);
+                $this->runProcess([LocalDocker::binary(), 'start', $name], timeout: 30);
+                $run['output'] = trim($run['output'] . "\nRestored the previous {$name}.");
+            }
+
             return $run;
+        }
+        if ($upgrading) {
+            $this->dockerRm($previous);
         }
 
         $output = [$upgrading ? "Recreated {$name} with a password." : "Started {$name} with a password."];
@@ -483,6 +512,24 @@ SH;
         }
 
         return ['success' => true, 'output' => implode("\n", $output), 'exit_code' => 0];
+    }
+
+    protected int $redisHealthAttempts = 20;
+
+    protected int $redisHealthDelayMs = 500;
+
+    private function redisAnswers(string $name, string $password): bool
+    {
+        for ($i = 0; $i < $this->redisHealthAttempts; $i++) {
+            // -e with no value copies REDISCLI_AUTH from this process, keeping the password out of argv.
+            $ping = $this->runProcess([LocalDocker::binary(), 'exec', '-e', 'REDISCLI_AUTH', $name, 'redis-cli', 'ping'], timeout: 5, env: ['REDISCLI_AUTH' => $password]);
+            if ($ping['success'] && trim($ping['output']) === 'PONG') {
+                return true;
+            }
+            usleep($this->redisHealthDelayMs * 1000);
+        }
+
+        return false;
     }
 
     /**
@@ -3105,11 +3152,12 @@ PHP;
     }
 
     /**
+     * @param  array<string, string>  $env
      * @return array{success: bool, output: string, exit_code: int}
      */
-    private function runProcess(array $args, int $timeout = 60, bool $stdoutOnlyOnSuccess = false): array
+    private function runProcess(array $args, int $timeout = 60, bool $stdoutOnlyOnSuccess = false, array $env = []): array
     {
-        $process = new Process($args);
+        $process = new Process($args, null, $env === [] ? null : $env);
         $process->setTimeout($timeout);
 
         try {
