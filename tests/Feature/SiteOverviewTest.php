@@ -29,7 +29,7 @@ test('the plan lives on the settings page and the overview only says what the si
     $this->actingAs($user)
         ->get(route('sites.show', $site->slug))
         ->assertOk()
-        ->assertSee('Lifna-managed server · Per-site trial')
+        ->assertSee('Lifna’s server · Per-site trial')
         ->assertDontSee('data-plan-card', false)
         ->assertDontSee('Essentials')
         ->assertDontSee('Danger zone')
@@ -817,7 +817,7 @@ test('the overview says how a site is hosted without server detail for shared si
         ->get(route('sites.show', $site->slug))
         ->assertOk()
         ->assertSee('data-site-hosting', false)
-        ->assertSee('This site runs on a server Lifna runs and watches. There is nothing here to manage.')
+        ->assertSee('This site runs on one of Lifna’s own servers. There is nothing here to set up.')
         ->assertDontSee('Figures are for the whole server');
 });
 

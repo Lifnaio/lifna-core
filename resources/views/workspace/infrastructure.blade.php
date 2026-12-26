@@ -83,7 +83,7 @@
                     records the new size’s price, and it is invoiced from then on.</p>
             @endif
             <p class="text-sm text-fg-muted">Servers billed through Lifna are charged at the provider’s
-                price{{ config('lifna.plans.management_fee') ? ' plus a management fee' : ', with no fee added' }}.
+                price{{ config('lifna.plans.management_fee') ? ' plus a Lifna fee' : ', with no fee added' }}.
                 Prices in another currency are converted on the day of the invoice, so this is an
                 estimate{{ app(\App\Services\Billing\PlanCatalogue::class)->chargesVat() ? ' before VAT' : '' }}.{{ $hasOwnServers ? ' A cost you enter for your own server is only for your totals.' : '' }}
             </p>

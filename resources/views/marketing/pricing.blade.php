@@ -56,7 +56,7 @@
         ...$confirmed ? [] : [['When will prices be published?', 'When they are final. Register interest if you would like to hear about it.']],
         [
             'Is pricing per website?',
-            'No. You pay for the workspace, by how many servers Lifna manages for it. Adding a website to a server you already have costs nothing more.',
+            'No. You pay for the workspace, by how many servers it has. Adding a website to a server you already have costs nothing more.',
         ],
         [
             'Can several websites share one server?',
@@ -68,7 +68,7 @@
         ],
         [
             'Can I bring my own server?',
-            'Not on Lifna Cloud. Lifna creates every server, so each one is set up, backed up and looked after the same way. To use your own machines, you can run Lifna Core yourself.',
+            'Not on Lifna Cloud. Lifna creates every server, so each one is set up and backed up the same way. To use your own machines, you can run Lifna Core yourself.',
         ],
         ['Where are the servers?', 'At Hetzner Cloud. You choose the region when you order, and the server runs only your sites.'],
         ['Is there a limit on visits?', 'No. Your server’s capacity is the limit. Hetzner charges for traffic above its own allowance.'],
@@ -127,7 +127,7 @@
 @endphp
 <x-marketing.page current="pricing" crumb="Pricing" :title="$title" :description="$description" :schema="$offers ? ['@type' => 'Product', 'name' => 'Lifna Cloud', 'description' => $description, 'offers' => $offers] : null">
     <x-marketing.hero eyebrow="Pricing" title="Your servers. Your websites. One simple subscription."
-        lead="Pay for the servers Lifna manages, not for each website on them. The servers themselves are separate, at a price you choose and can see."
+        lead="Pay by the number of servers, not for each website on them. The servers themselves are separate, at a price you choose and can see."
         :note="$confirmed ? null : 'We are finalising the prices. The plans below show how they will work.'" />
 
     <x-marketing.section id="plans" title="Plans">

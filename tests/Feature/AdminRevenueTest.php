@@ -25,7 +25,7 @@ beforeEach(function (): void {
     Http::fake(['rates.test/*' => Http::response(['base' => 'EUR', 'date' => '2026-11-30', 'rates' => ['GBP' => 1.0]])]);
 });
 
-test('revenue shows each customer\'s management fees and cover for a month, split out and totalled', function (): void {
+test('revenue shows each customer\'s Lifna fees and cover for a month, split out and totalled', function (): void {
     $this->travelTo('2026-10-01');
     $acme = User::factory()->create(['name' => 'Acme']);
     $globex = User::factory()->create(['name' => 'Globex', 'management_fee_percent' => 10]);
@@ -39,7 +39,7 @@ test('revenue shows each customer\'s management fees and cover for a month, spli
         ->assertSeeInOrder(['Acme', '£25.00', '1 at the minimum', '£140.00', '£50.00', '£215.00'])
         ->assertSeeInOrder(['Globex', '£50.00', '—', '£500.00', '£550.00', 'Negotiated'])
         ->assertSeeInOrder(['Total', '£75.00', '£140.00', '£550.00', '£765.00'])
-        ->assertSeeInOrder(['Management fees, November 2026', '£75.00', '24/7 cover, November 2026', '£140.00', 'Lifna revenue, November 2026', '£215.00']);
+        ->assertSeeInOrder(['Lifna fees, November 2026', '£75.00', '24/7 cover, November 2026', '£140.00', 'Lifna revenue, November 2026', '£215.00']);
 });
 
 test('the current month is projected from the servers running now', function (): void {

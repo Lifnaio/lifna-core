@@ -13,7 +13,7 @@
             $deal && $listPence > 0 ? Money::full($subscriptionPence - $listPence) : '–',
             null,
         ],
-        ['Managed servers', 'Counting ones being created or offline', $used . ($limit !== null ? ' of ' . $limit : ''), null],
+        ['Servers', 'Counting ones being created or offline', $used . ($limit !== null ? ' of ' . $limit : ''), null],
         ['Websites and environments', 'Never limited', $sites . ' / ' . $environments, null],
         ['Servers billed through Lifna', $lifnaServers . ' ' . str('server')->plural($lifnaServers), Money::full($lifnaServersPence), 'a month, estimated'],
     ];
@@ -49,7 +49,7 @@
             @endif
             <form method="POST" action="{{ route('admin.workspaces.terms', $workspace) }}" class="space-y-4">
                 <div>
-                    <x-lifna::label for="servers">Managed servers</x-lifna::label>
+                    <x-lifna::label for="servers">Servers</x-lifna::label>
                     <x-lifna::input id="servers" name="servers" type="number" min="1" :value="old('servers', $workspace->approved_servers)" :error="$errors->get('servers')" />
                 </div>
                 <div class="grid gap-4 sm:grid-cols-2">

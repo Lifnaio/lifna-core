@@ -506,8 +506,8 @@ await journey('Pooled site says whose server it runs on, and links to it only wh
     if (text.includes('now in your account')) {
         assert(links > 0, 'an adopted pooled server is not linked');
     } else {
-        assert(text.includes('lifna-managed server'), 'hosting card does not say Lifna-managed server');
-        assert(links === 0, 'a site on a Lifna-managed server links to a server');
+        assert(text.includes('lifna’s server'), 'hosting card does not name Lifna’s server');
+        assert(links === 0, 'a site on Lifna’s server links to a server');
     }
     assert(!/shared hosting/i.test(text), 'hosting card still says shared hosting');
 });

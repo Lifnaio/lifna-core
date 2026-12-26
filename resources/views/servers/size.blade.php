@@ -21,7 +21,7 @@
         <div class="min-w-0 space-y-5">
             <x-card title="Size" padding="p-0">
                 <x-slot:subtitle>Prices are the server and its daily backups at
-                    cost{{ $chargesManagement ? ', plus Lifna\'s management fee' : '. Your plan covers managing it' }}. Resizing restarts the server, so its
+                    cost{{ $chargesManagement ? ', plus the Lifna fee' : ', with no fee added' }}. Resizing restarts the server, so its
                     sites are offline for a few minutes.</x-slot:subtitle>
                 @if ($catalogueError)
                     <div class="p-5">

@@ -44,8 +44,8 @@ class ServerInvoiceSender
                 ? " ({$line->starts_on->format('j M')}–{$line->ends_on->format('j M')}, {$line->days_billed} of {$line->days_in_month} days)"
                 : '';
             $fee = $line->minimum_applied
-                ? 'management fee (£' . number_format($line->management_minimum_pence / 100, 2) . ' minimum)'
-                : 'management fee (' . rtrim(rtrim((string) $line->management_percent, '0'), '.') . '% of server cost)';
+                ? 'Lifna fee (£' . number_format($line->management_minimum_pence / 100, 2) . ' minimum)'
+                : 'Lifna fee (' . rtrim(rtrim((string) $line->management_percent, '0'), '.') . '% of server cost)';
             $items = [
                 [$line->cost_passed_through ? $line->server_cost_pence : 0, "{$line->server_name}: server{$period}"],
                 [$line->management_fee_pence, "{$line->server_name}: {$fee}{$period}"],

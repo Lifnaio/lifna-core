@@ -1,6 +1,6 @@
 # Workspace plans, billing and the move off per-site pricing
 
-One subscription per personal or team workspace, sized by how many servers Lifna manages. Websites, environments and people are not charged for. Servers are paid separately.
+One subscription per personal or team workspace, sized by its number of servers. Websites, environments and people are not charged for. Servers are paid separately.
 
 Everything here ships switched off. Prices stay off public pages and nobody can subscribe until the switches below are set.
 

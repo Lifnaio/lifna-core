@@ -42,7 +42,8 @@
                 'href' => route('support.index'),
             ],
         ];
-        if (auth()->user()->isAgency() || auth()->user()->isAdmin()) {
+        // It multiplies sites by the per-site price, which means nothing once workspaces pay for a plan.
+        if (!config('lifna.plans.billing_enabled') && (auth()->user()->isAgency() || auth()->user()->isAdmin())) {
             $statCards[] = [
                 'label' => 'Projected MRR',
                 'value' => '£' . number_format($stats['projected_mrr_pence'] / 100, 0),
