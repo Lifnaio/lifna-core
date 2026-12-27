@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Exceptions\ReleaseArtifactException;
 use App\Jobs\DeployEnvironmentJob;
 use App\Jobs\FinishDeployJob;
+use App\Jobs\SecurityUpdateCheckJob;
 use App\Models\Action;
 use App\Models\Deployment;
 use App\Models\Environment;
@@ -679,6 +680,10 @@ class DeploymentService
         ]);
 
         $site->update(['last_deploy_at' => $finished]);
+        // The audit re-reads the Drupal version, so the end-of-life warning goes as soon as the upgrade is live.
+        if ($env->type === 'production' && $site->pilot_security_updates_enabled && app(EndOfLifeService::class)->endedDrupalMajor($site->refresh()) !== null) {
+            SecurityUpdateCheckJob::dispatch($site)->onQueue('security-updates');
+        }
     }
 
     /**

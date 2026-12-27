@@ -20,7 +20,7 @@ use Illuminate\Support\Facades\Gate;
  */
 class SiteStatusSummary
 {
-    public function __construct(private readonly RadarService $radar) {}
+    public function __construct(private readonly RadarService $radar, private readonly EndOfLifeService $endOfLife) {}
 
     /** @return list<array<string, mixed>> */
     public function for(Site $site): array
@@ -165,6 +165,9 @@ class SiteStatusSummary
                 $audit->status === 'failed' => $item + ['status' => 'warning', 'state' => 'Last scan failed',
                     'note' => 'The last security scan did not finish, so Lifna cannot say whether updates are needed.',
                     'href' => route('security-updates.index', $site->slug)],
+                ($ended = $this->endOfLife->endedDrupalMajor($site)) !== null => $item + ['status' => 'danger', 'state' => 'Drupal ' . $ended['major'] . ' is end of life',
+                    'note' => 'Drupal ' . $ended['major'] . ' no longer gets security fixes.',
+                    'href' => route('support.help.show', 'upgrade-drupal')],
                 default => $item + ['status' => 'success', 'state' => 'No updates waiting',
                     'detail' => $audit->completed_at ? 'Scanned ' . Carbon::parse($audit->completed_at)->diffForHumans() : null],
             };

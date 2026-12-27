@@ -137,6 +137,13 @@ class HelpArticles
             'category' => 'tools',
             'keywords' => 'security update audit composer pilot pull request preview',
         ],
+        'upgrade-drupal' => [
+            'title' => 'Upgrade from Drupal 10 to Drupal 11',
+            'summary' => 'Drupal 10 no longer gets security fixes. How to check, test and release the upgrade.',
+            'icon' => 'lucide:circle-arrow-up',
+            'category' => 'build-and-deploy',
+            'keywords' => 'upgrade drupal 10 11 major version end of life eol upgrade status rector core unsupported',
+        ],
         'ai-assistants' => [
             'title' => 'Connect an AI assistant',
             'summary' => 'Let Claude or another assistant look after your sites, with only the access you choose.',

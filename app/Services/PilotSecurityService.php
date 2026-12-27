@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Enums\PilotTaskState;
 use App\Jobs\DiscardPilotEnvironmentJob;
 use App\Jobs\PreparePilotSecurityUpdateJob;
+use App\Jobs\ReconcilePilotUpdatesJob;
 use App\Jobs\SecurityUpdateCheckJob;
 use App\Models\PilotEvent;
 use App\Models\PilotTask;
@@ -181,6 +182,40 @@ class PilotSecurityService
 
             return $task;
         });
+    }
+
+    /**
+     * Closes findings recorded before Lifna knew the advisory does not affect this site, then lets
+     * reconciliation close any run that was only waiting on them.
+     *
+     * @param  array<string, mixed>  $reported
+     * @param  array<mixed>  $actual
+     */
+    public function dismissFalsePositives(Site $site, array $reported, array $actual): void
+    {
+        $key = fn (array $advisory): string => $advisory['package'] . '|' . $advisory['advisory_id'];
+        $remaining = array_map($key, $this->parser->parse($actual));
+        $dismissed = [];
+        foreach ($this->parser->parse($reported) as $advisory) {
+            if (in_array($key($advisory), $remaining, true)) {
+                continue;
+            }
+            $closed = $site->securityFindings()->where('package', $advisory['package'])->where('advisory_id', $advisory['advisory_id'])
+                ->where('status', 'actionable')->update(['status' => 'resolved']);
+            if ($closed > 0) {
+                $dismissed[] = $advisory;
+            }
+        }
+        if ($dismissed === []) {
+            return;
+        }
+
+        foreach ($dismissed as $advisory) {
+            $this->event($site, null, 'advisory_not_affected', 'resolved', ($advisory['cve'] ?? $advisory['advisory_id']) . " does not affect the version of {$advisory['package']} on this site, so Lifna closed it.", ['advisory' => $advisory['advisory_id']]);
+        }
+        if ($site->git_provider === 'github') {
+            ReconcilePilotUpdatesJob::dispatch($site->id)->onQueue('security-updates');
+        }
     }
 
     public function coveringTask(Site $site, SecurityFinding $finding): ?PilotTask

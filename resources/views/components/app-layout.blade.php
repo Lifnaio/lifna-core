@@ -32,6 +32,7 @@
         $planPrompt = $navigation->planPrompt($user);
         $terms = app(\App\Services\Legal\TermsAcceptance::class);
         $termsPrompt = $terms->isOutstanding($user) && !request()->routeIs('terms.review') ? $terms->deadline() : null;
+        $endedDrupal = $contextSite ? app(\App\Services\EndOfLifeService::class)->endedDrupalMajor($contextSite) : null;
         $onAdmin = $adminNav !== [] && request()->routeIs('admin.*');
         $context = $navigation->context($contextSite, $workspaceNav, $onAdmin);
         $toggleLabel =
@@ -239,6 +240,20 @@
                     <p class="min-w-0 text-sm text-fg"><span class="font-medium">{{ $planPrompt }}</span> <span class="text-fg-muted max-sm:hidden">Your
                             sites keep running.</span></p>
                     <x-lifna::button size="sm" class="flex-shrink-0" :href="route('workspace.subscription')">Choose a plan</x-lifna::button>
+                </aside>
+            @endif
+
+            @if ($endedDrupal)
+                <aside aria-label="Drupal {{ $endedDrupal['major'] }} end of life" class="mb-6">
+                    <x-lifna::alert tone="danger" icon="lucide:shield-x" :live="false" :title="$endedDrupal['target']
+                        ? 'Upgrade this site to Drupal ' . $endedDrupal['target']
+                        : 'Drupal ' . $endedDrupal['major'] . ' has reached end of life'" data-drupal-end-of-life="{{ $endedDrupal['major'] }}">
+                        Production runs Drupal {{ $endedDrupal['version'] }}. Drupal {{ $endedDrupal['major'] }} reached end of life on
+                        {{ $endedDrupal['ended']->format('j F Y') }} and no longer gets security fixes.
+                        <x-slot:actions>
+                            <x-lifna::button size="sm" :href="route('support.help.show', 'upgrade-drupal')">How to upgrade</x-lifna::button>
+                        </x-slot:actions>
+                    </x-lifna::alert>
                 </aside>
             @endif
 
