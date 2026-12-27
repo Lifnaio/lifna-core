@@ -244,6 +244,9 @@ test('a queued action says what it is waiting behind and stays quiet once nothin
         $job('provisioning', null),
         // Served by another worker, so it does not hold this action up.
         $job('security-updates', now()->getTimestamp()),
+        // Served after provisioning, so these wait for this action rather than the other way round.
+        $job('default', null),
+        $job('default', null),
     ]);
 
     $note = 'Waiting for a free worker: 1 job is running and 2 are queued ahead. This starts by itself when its turn comes.';
@@ -251,7 +254,7 @@ test('a queued action says what it is waiting behind and stays quiet once nothin
     expect(view('components.live-action-strip', ['action' => $action, 'site' => $site])->render())->toContain($note);
 
     DB::table('jobs')->whereNotNull('reserved_at')->delete();
-    DB::table('jobs')->limit(2)->delete();
+    DB::table('jobs')->where('queue', 'provisioning')->limit(2)->delete();
     $this->actingAs($user)->getJson(route('actions.json', [$site->slug, $action->id]))->assertOk()->assertJsonPath('queue_note', null);
 
     $action->update(['status' => 'running']);

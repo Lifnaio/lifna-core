@@ -14,7 +14,7 @@ return [
     'live_plan_stripe_price_id' => env('LIFNA_LIVE_PLAN_STRIPE_PRICE_ID'),
     'agency_seat_price_pence' => (int) env('LIFNA_AGENCY_SEAT_PRICE_PENCE', 500),
     'agency_seat_stripe_price_id' => env('LIFNA_AGENCY_SEAT_STRIPE_PRICE_ID'),
-    // Workspace plans: one flat monthly Lifna fee by number of managed servers. PlanCatalogue is the only reader.
+    // Workspace plans: one flat monthly Lifna fee by number of servers. PlanCatalogue is the only reader.
     // Servers are paid separately. Nothing here changes an existing subscription: each one keeps the price it was
     // sold at, and Stripe prices are never edited, only replaced.
     'plans' => [
@@ -403,6 +403,7 @@ return [
         // Applied to the existing firewall the next time Lifna creates a server.
         'ssh_sources' => env('LIFNA_POD_SSH_SOURCES', '0.0.0.0/0,::/0'),
         // Memory cap for each environment container (e.g. 2g), so one site can't starve the others on a Pod. Empty for none.
+        // Live sites get more than this when everything on the Pod still fits in its memory (EnvironmentMemoryService).
         'environment_memory' => env('LIFNA_POD_ENVIRONMENT_MEMORY', '2g'),
         // Admins (and a dedicated server's owner) are emailed when a Pod goes offline or passes these.
         'alert_disk_percent' => (int) env('LIFNA_POD_ALERT_DISK_PERCENT', 85),

@@ -6,7 +6,7 @@
 <x-app-layout title="Revenue (Admin)">
     <x-page-header title="Revenue" :subtitle="'Dedicated server revenue per customer' .
         (app(\App\Services\Billing\PlanCatalogue::class)->chargesVat() ? ', ex VAT' : '') .
-        '. Management fees and 24/7 cover are Lifna’s; server cost is passed on to the provider.'">
+        '. Lifna fees and 24/7 cover are income; server cost is passed on to the provider.'">
         <x-slot:actions>
             <x-button :href="route('admin.revenue', ['month' => $month->subMonth()->format('Y-m')])" variant="secondary" icon="lucide:chevron-left">
                 {{ $month->subMonth()->format('M Y') }}</x-button>
@@ -19,7 +19,7 @@
     @include('admin.partials.tabs', ['group' => 'billing'])
 
     <div class="mb-5 grid gap-4 sm:grid-cols-3" data-revenue-totals>
-        @foreach ([['Management fees', $totals['management_fee_pence']], ['24/7 cover', $totals['cover_pence']], ['Lifna revenue', $totals['management_fee_pence'] + $totals['cover_pence']]] as [$label, $pence])
+        @foreach ([['Lifna fees', $totals['management_fee_pence']], ['24/7 cover', $totals['cover_pence']], ['Lifna revenue', $totals['management_fee_pence'] + $totals['cover_pence']]] as [$label, $pence])
             <x-card>
                 <p class="text-xs font-medium text-fg-muted">{{ $label }}, {{ $month->format('F Y') }}</p>
                 <p class="mt-1 text-2xl font-semibold tracking-tight tabular-nums text-fg">{{ $money($pence) }}</p>
@@ -40,7 +40,7 @@
                         <tr>
                             <th class="{{ $th }} text-left">Customer</th>
                             <th class="{{ $th }} text-right">Servers</th>
-                            <th class="{{ $th }} text-right">Management fees</th>
+                            <th class="{{ $th }} text-right">Lifna fees</th>
                             <th class="{{ $th }} text-right">24/7 cover</th>
                             <th class="{{ $th }} text-right">Server cost</th>
                             <th class="{{ $th }} text-right">
@@ -81,7 +81,7 @@
                                         <form method="POST" action="{{ route('admin.revenue.terms', $row['user']) }}" class="mt-3 w-64 space-y-2">
                                             @csrf
                                             @method('PUT')
-                                            @foreach ([['management_fee_percent', 'Management fee %', $row['user']->management_fee_percent, $defaults->managementPercent], ['management_fee_minimum', 'Minimum fee £', $row['user']->management_fee_minimum_pence !== null ? $row['user']->management_fee_minimum_pence / 100 : null, $defaults->managementMinimumPence / 100], ['cover_margin_percent', '24/7 cover margin %', $row['user']->cover_margin_percent, $defaults->coverMarginPercent]] as [$name, $label, $value, $placeholder])
+                                            @foreach ([['management_fee_percent', 'Lifna fee %', $row['user']->management_fee_percent, $defaults->managementPercent], ['management_fee_minimum', 'Minimum fee £', $row['user']->management_fee_minimum_pence !== null ? $row['user']->management_fee_minimum_pence / 100 : null, $defaults->managementMinimumPence / 100], ['cover_margin_percent', '24/7 cover margin %', $row['user']->cover_margin_percent, $defaults->coverMarginPercent]] as [$name, $label, $value, $placeholder])
                                                 <div>
                                                     <x-label :for="$name . '-' . $row['user']->id">{{ $label }}</x-label>
                                                     <x-lifna::input id="{{ $name }}-{{ $row['user']->id }}" name="{{ $name }}" type="number"

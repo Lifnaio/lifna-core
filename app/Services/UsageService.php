@@ -218,7 +218,9 @@ class UsageService
             if (! $env instanceof Environment) {
                 continue;
             }
-            $files = $this->duBytes($env, '/var/www/html/web/sites/default/files');
+            // Imported sites can keep Drupal somewhere other than web/, such as public_html/.
+            $docroot = filled($env->drupal_docroot) ? rtrim((string) $env->drupal_docroot, '/') : '/var/www/html/web';
+            $files = $this->duBytes($env, $docroot . '/sites/default/files');
             if ($site->meilisearch_enabled) {
                 $searchBytes += $this->meilisearchSizeBytes($env);
             }

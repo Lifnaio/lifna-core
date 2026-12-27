@@ -99,10 +99,10 @@ class OlderPlanMove
         $serverPence = $servers->map(fn (Server $server): ?int => $this->prices->pence($server, $planTerms));
         foreach ($servers as $server) {
             $now = $this->prices->pence($server);
-            $before[] = [$server->name, $server->costIsPassedThrough() ? $server->providerLabel() . ', billed through Lifna, with any management fee' : 'Their own server, billed by its provider', $now];
+            $before[] = [$server->name, $server->costIsPassedThrough() ? $server->providerLabel() . ', billed through Lifna, with any Lifna fee' : 'Their own server, billed by its provider', $now];
             $beforePence += (int) $now;
         }
-        $after = [[$plan->label ?? 'No plan is large enough', $needed . ' managed ' . str('server')->plural($needed), $plan instanceof Plan ? $planPence : null]];
+        $after = [[$plan->label ?? 'No plan is large enough', $needed . ' ' . str('server')->plural($needed), $plan instanceof Plan ? $planPence : null]];
         foreach ($servers as $index => $server) {
             $after[] = [$server->name, $server->costIsPassedThrough() ? $server->providerLabel() . ', billed through Lifna' : 'Their own server, billed by its provider', $serverPence[$index]];
         }

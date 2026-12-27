@@ -46,7 +46,7 @@ final readonly class Plan
 
     public function serversLabel(): string
     {
-        return $this->servers === 1 ? 'One managed server' : "Up to {$this->servers} managed servers";
+        return $this->servers === 1 ? 'One server' : "Up to {$this->servers} servers";
     }
 
     public function purchasable(): bool

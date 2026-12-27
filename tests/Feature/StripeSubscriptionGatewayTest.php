@@ -73,6 +73,54 @@ test('checkout uses the catalogue\'s Stripe price, a customer of the workspace\'
         ->and($session['subscription_data'])->toMatchArray(['trial_period_days' => 14, 'default_tax_rates' => ['txr_1']]);
 });
 
+test('checkout replaces a customer these Stripe keys do not know', function (): void {
+    config()->set('lifna.plans.tax_mode', 'none');
+    $workspace = Workspace::forUser($user = User::factory()->create());
+    $workspace->update(['stripe_id' => 'cus_other_mode', 'pm_type' => 'visa', 'pm_last_four' => '4242']);
+    app()->instance(StripeClient::class, new StripeClient('sk_test_x'));
+    ApiRequestor::setHttpClient($http = new class implements ClientInterface
+    {
+        /** @var list<string> */
+        public array $customers = [];
+
+        public function request($method, $absUrl, $headers, $params, $hasFile, $apiMode = 'v1')
+        {
+            if (str_ends_with($absUrl, '/v1/customers')) {
+                return [json_encode(['id' => 'cus_new', 'object' => 'customer']), 200, []];
+            }
+            $this->customers[] = $params['customer'];
+
+            return $params['customer'] === 'cus_new'
+                ? [json_encode(['id' => 'cs_1', 'object' => 'checkout.session', 'url' => 'https://checkout.stripe.com/c/1']), 200, []]
+                : [json_encode(['error' => ['type' => 'invalid_request_error', 'code' => 'resource_missing', 'param' => 'customer', 'message' => "No such customer: 'cus_other_mode'"]]), 400, []];
+        }
+    });
+
+    $url = app(StripeSubscriptionGateway::class)->checkoutUrl($workspace, app(PlanCatalogue::class)->find('agency'), $user, 14, 'https://a', 'https://b');
+
+    expect($url)->toBe('https://checkout.stripe.com/c/1')
+        ->and($http->customers)->toBe(['cus_other_mode', 'cus_new'])
+        ->and($workspace->refresh()->only('stripe_id', 'pm_type', 'pm_last_four'))->toBe(['stripe_id' => 'cus_new', 'pm_type' => null, 'pm_last_four' => null]);
+});
+
+test('checkout keeps the customer when Stripe refuses something else', function (): void {
+    config()->set('lifna.plans.tax_mode', 'none');
+    $workspace = Workspace::forUser($user = User::factory()->create());
+    $workspace->update(['stripe_id' => 'cus_ws']);
+    app()->instance(StripeClient::class, new StripeClient('sk_test_x'));
+    ApiRequestor::setHttpClient(new class implements ClientInterface
+    {
+        public function request($method, $absUrl, $headers, $params, $hasFile, $apiMode = 'v1')
+        {
+            return [json_encode(['error' => ['type' => 'invalid_request_error', 'code' => 'resource_missing', 'param' => 'line_items[0][price]', 'message' => 'No such price']]), 400, []];
+        }
+    });
+
+    expect(fn () => app(StripeSubscriptionGateway::class)->checkoutUrl($workspace, app(PlanCatalogue::class)->find('agency'), $user, 14, 'https://a', 'https://b'))
+        ->toThrow(Stripe\Exception\InvalidRequestException::class, 'No such price')
+        ->and($workspace->refresh()->stripe_id)->toBe('cus_ws');
+});
+
 test('a move up asks Stripe to charge what was previewed and to change nothing if the card is declined', function (): void {
     $workspace = Workspace::forUser(User::factory()->create());
     $subscription = new WorkspaceSubscription(['workspace_id' => $workspace->id, 'stripe_subscription_id' => 'sub_1']);

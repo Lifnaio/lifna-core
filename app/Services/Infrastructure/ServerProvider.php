@@ -25,6 +25,13 @@ interface ServerProvider
      */
     public function resizeServer(Server $server, string $serverType): void;
 
+    /**
+     * Whether the provider has this size free in the region right now; null when it doesn't say. Even a yes is no promise.
+     *
+     * @throws ServerProviderException
+     */
+    public function sizeAvailable(string $serverType, string $location): ?bool;
+
     public function configured(): bool;
 
     /**

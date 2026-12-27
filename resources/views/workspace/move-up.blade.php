@@ -8,7 +8,7 @@
     $then = $launch ? ', then ' . Money::full($target->pricePence) . ' from ' . $launchEndsAt->format('j M Y') : '';
     $rows = [
         ['Plan', 'From ' . ($plan?->label ?? 'your plan'), $target->label, null],
-        ['Managed servers', 'You use ' . $used . ' now', $subscription->servers . ' → ' . $target->servers, null],
+        ['Servers', 'You use ' . $used . ' now', $subscription->servers . ' → ' . $target->servers, null],
         [
             'Monthly price',
             $renews ? 'From your renewal on ' . $renews . $then : null,

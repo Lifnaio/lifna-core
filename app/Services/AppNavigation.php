@@ -9,6 +9,7 @@ use App\Models\SupportTicket;
 use App\Models\Team;
 use App\Models\TeamMembership;
 use App\Models\User;
+use App\Services\Billing\PlanCatalogue;
 use App\Services\Billing\Workspaces\WorkspaceBilling;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Route;
@@ -27,7 +28,27 @@ class AppNavigation
         private readonly RadarService $radar,
         private readonly Request $request,
         private readonly WorkspaceBilling $billing,
+        private readonly PlanCatalogue $plans,
+        private readonly BillingDealResolver $deals,
     ) {}
+
+    /** Shown on every page until the open workspace has a plan, to whoever can choose one. The pages that list the plans don't need it. */
+    public function planPrompt(User $user): ?string
+    {
+        if (! $this->plans->checkoutOpen() || $this->request->routeIs('workspace.setup', 'workspace.subscription', 'workspace.subscription.*', 'workspace.overview')) {
+            return null;
+        }
+        $workspace = $this->currentTeam->workspace($user);
+        $state = $this->billing->state($workspace);
+        $ended = $workspace->subscription()?->hasEnded() === true;
+        if ($state === WorkspaceBillingState::NotApplied || ($state !== WorkspaceBillingState::NoPlan && ! $ended)
+            || $workspace->roleOf($user)?->canManageMembers() !== true || $this->deals->forWorkspace($workspace)?->isFree() === true) {
+            return null;
+        }
+        $who = $workspace->team_id !== null ? $workspace->name() : null;
+
+        return $ended ? ($who === null ? 'Your plan has ended.' : "{$who}’s plan has ended.") : ($who === null ? 'You have no plan yet.' : "{$who} has no plan yet.");
+    }
 
     /** @return list<array<string, mixed>> */
     public function workspace(User $user): array
@@ -252,6 +273,7 @@ class AppNavigation
             $this->item('admin-users', 'Accounts', 'lucide:users', route('admin.users'), ['admin.users*', 'admin.teams', 'admin.agencies', 'admin.interest*']),
             $this->item('admin-sites', 'Sites', 'lucide:globe', route('admin.sites'), ['admin.sites*']),
             $this->item('admin-servers', 'Servers', 'lucide:server', route('admin.servers'), ['admin.servers*'], $serverOrders, $serverOrders . ' server ' . str('order')->plural($serverOrders) . ' to approve'),
+            $this->item('admin-queue', 'Queue', 'lucide:list-ordered', route('admin.queue'), ['admin.queue']),
             $this->item('admin-support', 'Support', 'lucide:life-buoy', route('admin.support.index'), ['admin.support.*'], $waiting, $waiting . ' ' . str('conversation')->plural($waiting) . ' waiting for Lifna'),
             $this->item('admin-billing', 'Billing', 'lucide:banknote', route('admin.workspaces'), ['admin.workspaces*', 'admin.older-plans*', 'admin.revenue*', 'admin.billing-deals*', 'admin.discount-applications*']),
         ];

@@ -12,7 +12,7 @@
                 {{ implode(
                     ' ',
                     array_filter([
-                        $workspace->approved_servers !== null ? 'You can have up to ' . $workspace->approved_servers . ' managed servers, whichever plan you are on.' : null,
+                        $workspace->approved_servers !== null ? 'You can have up to ' . $workspace->approved_servers . ' servers, whichever plan you are on.' : null,
                         $workspace->approved_price_pence !== null
                             ? 'Your price is ' . \App\Services\Billing\Money::short($workspace->approved_price_pence) . ' a month.'
                             : null,
@@ -28,7 +28,7 @@
             <h2 id="plans-h" class="text-sm font-semibold text-fg">Plans</h2>
             <p class="mb-3 mt-1 text-sm text-fg-muted">Every plan has the same features, for everyone in your workspace and as many websites as your servers can
                 run.
-                They differ in how many servers Lifna manages.</p>
+                They differ in how many servers they include.</p>
             @include('workspace._plans', [
                 'current' => $paid ? $subscription->plan_key : null,
                 'currentServers' => $paid ? $subscription->servers : 0,

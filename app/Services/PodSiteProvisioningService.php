@@ -51,6 +51,7 @@ class PodSiteProvisioningService extends SiteProvisioningService
         private readonly GitHubService $github,
         private readonly PodDns $dns,
         private readonly RunnerImageResolver $images,
+        private readonly EnvironmentMemoryService $memory,
     ) {}
 
     public function provisionSite(Site $site): bool
@@ -108,10 +109,18 @@ class PodSiteProvisioningService extends SiteProvisioningService
 
         // The Pod requests the certificate as soon as the environment starts, so the name must resolve to it first.
         $this->dns->point((string) parse_url($spec['url'], PHP_URL_HOST), $server);
-        $run = $this->runner->run($server, 'environment.ensure', $this->runtimeParams($site, $env, $spec + ['wait_seconds' => self::ENSURE_WAIT_SECONDS, 'git' => $git]), $env, self::ENSURE_WAIT_SECONDS + 300);
+        // Sites with a raised cap give memory back before another environment joins them.
+        rescue(fn () => $this->memory->sync($server));
+        $cap = $this->memory->raisedCapFor($env, $server);
+        $params = $this->runtimeParams($site, $env, $spec + ['wait_seconds' => self::ENSURE_WAIT_SECONDS, 'git' => $git]);
+        if ($cap !== null) {
+            $params['limits'] = ['memory' => "{$cap}m"];
+        }
+        $run = $this->runner->run($server, 'environment.ensure', $params, $env, self::ENSURE_WAIT_SECONDS + 300);
         if (! $run['success']) {
             return $this->failEnvironment($env, (string) $run['error'], $run);
         }
+        $env->update(['memory_cap_mb' => $cap]);
 
         $docroot = $run['result']['docroot'] ?? null;
         $env->update([

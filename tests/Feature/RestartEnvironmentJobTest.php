@@ -1,8 +1,10 @@
 <?php
 
+use App\Enums\PilotTaskState;
 use App\Jobs\RestartEnvironmentJob;
 use App\Models\Action;
 use App\Models\Environment;
+use App\Models\PilotTask;
 use App\Models\Site;
 use App\Models\User;
 use App\Services\EnvironmentService;
@@ -127,7 +129,7 @@ test('a cancelled restart is not run when the worker picks it up', function (): 
     $provisioner = Mockery::mock(SiteProvisioningService::class);
     $provisioner->shouldNotReceive('createEnvironment');
 
-    (new RestartEnvironmentJob($env->id, $action->id, 'Restarted.', 'Failed.'))->handle($provisioner);
+    (new RestartEnvironmentJob($env->id, $action->id, 'Restarted.', 'Failed.'))->handle($provisioner, app(EnvironmentService::class));
 
     expect($action->fresh()->status)->toBe('cancelled');
 });
@@ -142,4 +144,34 @@ test('the live card says a restart is restarting, not deploying', function (): v
         ->not->toContain('Deploying to security-3')
         ->toContain('Recreating the environment with the new settings')
         ->toContain('Checking the site responds');
+});
+
+test('a settings change leaves paused and unfinished security previews alone', function (): void {
+    Queue::fake();
+    [$user, $site, $env] = restartSite();
+    $preview = fn (string $slug, string $status): Environment => Environment::factory()->for($site)->create(['slug' => $slug, 'type' => 'update', 'status' => $status, 'server_path' => "lifna-site-{$slug}-data"]);
+    $paused = $preview('security-11', 'paused');
+    $building = $preview('security-12', 'syncing');
+    $started = $preview('security-13', 'active');
+    PilotTask::create(['site_id' => $site->id, 'type' => 'security_update', 'state' => PilotTaskState::EnvironmentBuilding, 'branch' => 'pilot/a', 'environment_id' => $building->id]);
+    PilotTask::create(['site_id' => $site->id, 'type' => 'security_update', 'state' => PilotTaskState::ReadyForReview, 'branch' => 'pilot/b', 'environment_id' => $started->id]);
+
+    app(EnvironmentService::class)->restartAll($site, 'email config change', $user);
+
+    expect($site->actions()->where('type', 'restart')->pluck('environment_id')->sort()->values()->all())->toBe([$env->id, $started->id])
+        ->and($paused->fresh()->status)->toBe('paused');
+});
+
+test('a restart that was already queued does not start a preview paused since', function (): void {
+    [$user, $site, $env] = restartSite();
+    $env->update(['type' => 'update', 'status' => 'paused']);
+    $action = app(App\Services\ActionRecorder::class)->start('restart', $site, $env, $user, 'Auto-restart security-3');
+    $provisioner = Mockery::mock(SiteProvisioningService::class);
+    $provisioner->shouldNotReceive('createEnvironment');
+
+    (new RestartEnvironmentJob($env->id, $action->id, 'Restarted.', 'Failed.'))->handle($provisioner, app(EnvironmentService::class));
+
+    expect($env->fresh()->status)->toBe('paused')
+        ->and($action->fresh()->status)->toBe('success')
+        ->and($action->fresh()->message)->toContain('was not restarted');
 });

@@ -1,6 +1,6 @@
 # Workspace plans, billing and the move off per-site pricing
 
-One subscription per personal or team workspace, sized by how many servers Lifna manages. Websites, environments and people are not charged for. Servers are paid separately.
+One subscription per personal or team workspace, sized by its number of servers. Websites, environments and people are not charged for. Servers are paid separately.
 
 Everything here ships switched off. Prices stay off public pages and nobody can subscribe until the switches below are set.
 
@@ -95,7 +95,7 @@ They stay on it, at the same price, until each one agrees to move. Nothing is mo
 
 Each step can be repeated safely and is kept in the workspace's history. If the older subscription also holds add-ons, Lifna leaves it running, logs it as critical and marks the workspace, because a person has to decide.
 
-A site on Lifna's pooled servers needs a server of its owner's first. For sites on the oldest pooled servers that is `lifna:servers:adopt-pooled <email>`, which only previews without `--apply`. A server handed over this way starts to be billed, so preview the move before applying it.
+A site on Lifna's pooled servers needs a server of its owner's first. For sites on the oldest pooled servers that is `lifna:servers:adopt-pooled <email>`, which only previews without `--apply`. A server handed over this way starts to be billed, so preview the move before applying it. One that Lifna created for its own pool has no cost recorded, so it shows as not invoiced: `lifna:servers:record-costs` previews the provider's price for its current size, and `--apply` records it and bills from that day.
 
 ## Client accounts
 

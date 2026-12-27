@@ -16,8 +16,10 @@ use App\Services\Billing\StripeCoupons;
 use App\Services\Billing\StripeVatRate;
 use App\Services\BillingDealResolver;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Log;
 use Laravel\Cashier\Cashier;
 use Stripe\Discount;
+use Stripe\Exception\InvalidRequestException;
 use Stripe\PaymentMethod;
 use Stripe\StripeClient;
 use Stripe\Subscription;
@@ -59,7 +61,17 @@ class StripeSubscriptionGateway implements SubscriptionGateway
             $data['default_tax_rates'] = [$this->vat->id(FeeTerms::number('vat_percent'))];
         }
 
-        $url = $this->stripe()->checkout->sessions->create([...$session, 'subscription_data' => $data])->url;
+        $session['subscription_data'] = $data;
+
+        try {
+            $url = $this->stripe()->checkout->sessions->create($session)->url;
+        } catch (InvalidRequestException $e) {
+            // A customer saved under other keys (test mode, or another Stripe account) is unknown to these ones.
+            if ($e->getStripeParam() !== 'customer' || $e->getStripeCode() !== 'resource_missing') {
+                throw $e;
+            }
+            $url = $this->stripe()->checkout->sessions->create([...$session, 'customer' => $this->replaceCustomer($workspace, $by)])->url;
+        }
 
         return $url ?? throw new \RuntimeException('Stripe returned a checkout without an address.');
     }
@@ -210,12 +222,27 @@ class StripeSubscriptionGateway implements SubscriptionGateway
         if ($workspace->stripe_id !== null) {
             return $workspace->stripe_id;
         }
-        // The key makes two people starting at once share one customer.
-        $customer = $this->stripe()->customers->create([
-            'email' => $by->email,
-            'name' => $workspace->name(),
-            'metadata' => ['lifna_workspace_id' => (string) $workspace->id],
-        ], ['idempotency_key' => "lifna-workspace-{$workspace->id}-by-{$by->id}"]);
+
+        return $this->createCustomer($workspace, $by);
+    }
+
+    private function replaceCustomer(Workspace $workspace, User $by): string
+    {
+        $unknown = (string) $workspace->stripe_id;
+        // The old id is written down because it is the only way back if the wrong keys were in place.
+        Log::warning('Stripe does not know a workspace\'s customer, so it gets a new one', ['workspace' => $workspace->id, 'customer' => $unknown]);
+        $workspace->update(['pm_type' => null, 'pm_last_four' => null]);
+
+        return $this->createCustomer($workspace, $by, $unknown);
+    }
+
+    private function createCustomer(Workspace $workspace, User $by, string $replaces = ''): string
+    {
+        $details = ['email' => $by->email, 'name' => $workspace->name(), 'metadata' => ['lifna_workspace_id' => (string) $workspace->id]];
+        // The key makes two clicks at once share one customer. Stripe refuses a key reused with other details,
+        // and answers a repeat with the first customer even after it was deleted, so the details and the customer being replaced are part of the key.
+        $key = hash('sha256', (string) json_encode([$details, $replaces]));
+        $customer = $this->stripe()->customers->create($details, ['idempotency_key' => "lifna-workspace-{$workspace->id}-by-{$by->id}-{$key}"]);
         $workspace->update(['stripe_id' => $customer->id]);
 
         return $customer->id;

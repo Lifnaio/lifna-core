@@ -4,12 +4,15 @@ namespace App\Services;
 
 use App\Exceptions\ReleaseArtifactException;
 use App\Jobs\DeployEnvironmentJob;
+use App\Jobs\FinishDeployJob;
 use App\Models\Action;
 use App\Models\Deployment;
 use App\Models\Environment;
+use App\Models\PodJob;
 use App\Models\Release;
 use App\Models\Site;
 use App\Models\User;
+use Illuminate\Queue\MaxAttemptsExceededException;
 use Illuminate\Queue\TimeoutExceededException;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -17,6 +20,9 @@ use Illuminate\Support\Facades\Log;
 
 class DeploymentService
 {
+    // A deploy that keeps losing its worker is probably what kills it, so it stops and asks after this many.
+    private const int MAX_RESUMES = 2;
+
     public function __construct(
         private readonly SiteProvisioningService $provisioner,
         private readonly BackupService $backupService,
@@ -607,6 +613,10 @@ class DeploymentService
     /** @param  array<int, array<string, mixed>>  $steps */
     private function finishSuccessfulDeployment(Deployment $deployment, Environment $env, Site $site, Action $action, array $steps, ?string $targetGitHead, ?Release $release): void
     {
+        // From here a new worker can finish the deploy from what is recorded, should this one be killed.
+        $deployment->update(['commit_hash' => $deployment->commit_hash ?: $targetGitHead, 'steps' => $steps]);
+        $action->update(['metadata' => [...($action->metadata ?? []), 'finishing' => true]]);
+
         // Step 6: Health check
         $action->startStep('health', 95, 'Running health checks...');
         $deployment->appendLog('Running health checks...');
@@ -717,6 +727,10 @@ class DeploymentService
     {
         $status = DB::transaction(function () use ($action, $changingSite): ?string {
             $current = Action::query()->lockForUpdate()->find($action->id);
+            if ($current instanceof Action && $this->resumes($current) !== $this->resumes($action)) {
+                // Another worker took the deploy over while this one was silent.
+                return null;
+            }
             if ($changingSite && $current?->isRunning()) {
                 $action->update(['metadata' => [...($action->metadata ?? []), 'changing_site' => true]]);
             }
@@ -748,11 +762,109 @@ class DeploymentService
     public function recordWorkerFailure(?int $actionId, ?\Throwable $e): void
     {
         $action = $actionId !== null ? Action::find($actionId) : null;
+        if ($action instanceof Action && $e instanceof MaxAttemptsExceededException && $this->resumes($action) > 0) {
+            // The queue handing back the dead worker's job, half an hour later. Its replacement has the deploy now.
+            return;
+        }
         if ($action instanceof Action) {
             $this->recordInterruption($action, $e instanceof TimeoutExceededException
                 ? 'The deploy ran out of time and was stopped.'
                 : 'The deploy stopped unexpectedly' . ($e instanceof \Throwable ? ': ' . $e->getMessage() : '.'));
         }
+    }
+
+    /**
+     * Carries on a deploy whose worker is gone, where that is safe: from the start if nothing on the site has
+     * changed, or from the health check if everything has. Anything in between is left for a person.
+     * Returns null while the Pod is still busy with the dead worker's last step.
+     */
+    public function resumeInterrupted(Action $action): ?bool
+    {
+        $metadata = $action->metadata ?? [];
+        $deployment = Deployment::find($metadata['deployment_id'] ?? null);
+        $env = $action->environment;
+        $site = $env?->site;
+        $finishing = ($metadata['finishing'] ?? false) === true;
+        if (! $deployment instanceof Deployment || $deployment->status !== 'pending' || ! $env instanceof Environment || ! $site instanceof Site
+            || $this->resumes($action) >= self::MAX_RESUMES
+            || (! $finishing && ($metadata['changing_site'] ?? false) === true)) {
+            return false;
+        }
+
+        $podJobs = PodJob::where('environment_id', $env->id);
+        if ((clone $podJobs)->whereIn('status', PodJob::ACTIVE)->exists()) {
+            return null;
+        }
+
+        $resumed = DB::transaction(function () use ($action, $finishing): bool {
+            $current = Action::query()->lockForUpdate()->find($action->id);
+            // Cancelled, closed, or its worker turned out to be alive.
+            if (! $current instanceof Action || $current->status !== 'running' || $current->getRawOriginal('heartbeat_at') !== $action->getRawOriginal('heartbeat_at')) {
+                return false;
+            }
+            $current->update([
+                'heartbeat_at' => null,
+                'metadata' => [...array_diff_key($current->metadata ?? [], $finishing ? [] : ['deployment_id' => true]), 'resumes' => $this->resumes($current) + 1],
+                ...$finishing ? [] : [
+                    'status' => 'pending',
+                    'progress' => 0,
+                    'message' => 'Interrupted, most likely because Lifna itself was being updated. Starting again.',
+                    'steps' => array_map(fn (array $step): array => ['key' => $step['key'], 'label' => $step['label'], 'status' => 'pending'], $current->steps ?? []),
+                ],
+            ]);
+
+            return true;
+        });
+        if (! $resumed) {
+            return null;
+        }
+
+        $podJobs->where('status', 'queued')->get()->each(fn (PodJob $job) => app(PodJobService::class)->cancel($job));
+        $action->refresh();
+        if ($finishing) {
+            $action->appendLog('The deploy was interrupted at its last step. Finishing it.');
+            $deployment->appendLog('Interrupted, most likely because Lifna itself was being updated. Finishing the deploy.');
+            FinishDeployJob::dispatch($action->id)->onQueue('deployments');
+
+            return true;
+        }
+
+        $action->appendLog('Interrupted before anything on the site was changed. Starting again.');
+        $finished = now();
+        $deployment->update(['status' => 'cancelled', 'finished_at' => $finished, 'duration_seconds' => (int) abs(Carbon::parse($deployment->started_at)->diffInSeconds($finished))]);
+        $deployment->appendLog('Interrupted before anything on the site was changed. Started again as a new deployment.');
+        DeployEnvironmentJob::dispatch($site, $env, (string) $deployment->branch, User::find($deployment->triggered_by), (string) $deployment->trigger, $action->id, $deployment->commit_hash, $deployment->commit_message)
+            ->onQueue('deployments');
+
+        return true;
+    }
+
+    /** The last part of a deploy, run again by a new worker after the first one was killed during it. */
+    public function finishInterrupted(int $actionId): void
+    {
+        $action = Action::find($actionId);
+        $deployment = Deployment::find($action?->metadata['deployment_id'] ?? null);
+        $env = $action?->environment;
+        $site = $env?->site;
+        if (! $action instanceof Action || ! $action->isRunning() || ($action->metadata['finishing'] ?? false) !== true
+            || ! $deployment instanceof Deployment || $deployment->status !== 'pending' || ! $env instanceof Environment || ! $site instanceof Site) {
+            return;
+        }
+
+        try {
+            $this->heartbeat->during($action, fn () => $this->finishSuccessfulDeployment($deployment, $env, $site, $action, is_array($deployment->steps) ? $deployment->steps : [], $deployment->commit_hash, Release::find($deployment->release_id)));
+        } catch (\Throwable $e) {
+            $this->failDeployment($deployment, $env, 'Unexpected error: ' . $e->getMessage());
+            $action->fail('Unexpected error: ' . $e->getMessage());
+            Log::error('Finishing an interrupted deployment failed', ['deployment_id' => $deployment->id, 'error' => $e->getMessage()]);
+        }
+    }
+
+    private function resumes(Action $action): int
+    {
+        $resumes = $action->metadata['resumes'] ?? 0;
+
+        return is_int($resumes) ? $resumes : 0;
     }
 
     /** Closes every record of a deploy whose worker is gone and says whether the site was touched. */

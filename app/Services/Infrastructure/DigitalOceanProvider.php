@@ -191,6 +191,11 @@ class DigitalOceanProvider implements ServerProvider
         return ['ipv4' => $find('v4'), 'ipv6' => $find('v6')];
     }
 
+    public function sizeAvailable(string $serverType, string $location): ?bool
+    {
+        return null;
+    }
+
     public function configured(): bool
     {
         $token = config('lifna.digitalocean.api_token');
