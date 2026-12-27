@@ -82,11 +82,11 @@ class HelpArticles
             'keywords' => 'email mail smtp relay spf dkim dmarc symfony mailer',
         ],
         'site-services' => [
-            'title' => 'PHP, Redis, search and access',
-            'summary' => 'Change the PHP version, add Redis, Meilisearch or RabbitMQ, and limit who can see a site.',
+            'title' => 'PHP, Valkey, search and access',
+            'summary' => 'Change the PHP version, add Valkey, Meilisearch or RabbitMQ, and limit who can see a site.',
             'icon' => 'lucide:sliders-horizontal',
             'category' => 'go-live',
-            'keywords' => 'php version redis meilisearch rabbitmq queues search engines noindex ip allow list restrict',
+            'keywords' => 'php version valkey redis cache meilisearch rabbitmq queues search engines noindex ip allow list restrict',
         ],
         'backups' => [
             'title' => 'Backups and restores',

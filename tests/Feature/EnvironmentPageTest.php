@@ -641,7 +641,7 @@ test('connection info lists a labelled clone command for GitHub sites', function
     $this->actingAs($user)
         ->get(route('environments.show', [$site->slug, $env->slug]))
         ->assertOk()
-        ->assertSeeInOrder(['Work on it locally', 'Clone the repository', 'git clone https://github.com/acme/shop.git', 'Runtime', 'PHP', 'Database', 'Redis', 'Email'])
+        ->assertSeeInOrder(['Work on it locally', 'Clone the repository', 'git clone https://github.com/acme/shop.git', 'Runtime', 'PHP', 'Database', 'Valkey', 'Email'])
         ->assertSee('data-copy-command="git clone https://github.com/acme/shop.git"', false)
         ->assertSee('aria-label="Copy the clone the repository command"', false);
 });

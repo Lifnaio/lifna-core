@@ -419,7 +419,7 @@ return [
         // Memory cap for each environment container (e.g. 2g), so one site can't starve the others on a Pod. Empty for none.
         // Live sites get more than this when everything on the Pod still fits in its memory (EnvironmentMemoryService).
         'environment_memory' => env('LIFNA_POD_ENVIRONMENT_MEMORY', '2g'),
-        // Admins (and a dedicated server's owner) are emailed when a Pod goes offline or passes these.
+        // Admins (and whoever owns a dedicated server) are emailed when a Pod goes offline or passes these.
         'alert_disk_percent' => (int) env('LIFNA_POD_ALERT_DISK_PERCENT', 85),
         'alert_memory_percent' => (int) env('LIFNA_POD_ALERT_MEMORY_PERCENT', 90),
         // "bunny" makes Lifna add each environment's hostname to Bunny DNS, pointing at its Pod, and remove it again.

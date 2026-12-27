@@ -142,6 +142,12 @@ class EnvironmentController extends Controller
         }
         $data = ['site' => $site, 'env' => $env, 'source' => $source, 'lines' => $lines];
 
+        // A read waits for the server to pick up the job, longer while it is busy, so the page opens first and fetches the log itself.
+        $bare = $request->boolean('fragment') || $request->boolean('modal');
+        if (! $bare && $logService->readsFromServer($source)) {
+            return view('environments.drupal-logs', $data + ['pending' => true]);
+        }
+
         if ($source !== 'drupal') {
             return view('environments.drupal-logs', $data + match ($source) {
                 'access', 'error' => ['server' => $logService->serverLog($env, $source, $lines)],

@@ -31,6 +31,7 @@ use App\Http\Controllers\CompromisedPasswordController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DashboardOverviewController;
 use App\Http\Controllers\DataExportController;
+use App\Http\Controllers\DataUploadWindowController;
 use App\Http\Controllers\Demo\DemoPaymentController;
 use App\Http\Controllers\DeploymentController;
 use App\Http\Controllers\EnvironmentController;
@@ -211,6 +212,11 @@ Route::middleware(['auth', 'not_blocked', 'password.safe', 'two_factor'])->group
     Route::get('/workspace/usage', [WorkspaceController::class, 'usage'])->name('workspace.usage');
     Route::get('/workspace/billing', [WorkspaceController::class, 'billing'])->name('workspace.billing');
     Route::post('/workspace/billing/portal', [WorkspaceController::class, 'billingPortal'])->middleware('throttle:10,1')->name('workspace.billing.portal');
+    Route::middleware('throttle:20,1,workspace-payment')->group(function (): void {
+        Route::put('/workspace/billing/details', [Workspaces\PaymentDetailsController::class, 'update'])->name('workspace.billing.details');
+        Route::post('/workspace/billing/card', [Workspaces\PaymentDetailsController::class, 'startCard'])->name('workspace.billing.card');
+        Route::get('/workspace/billing/card/saved', [Workspaces\PaymentDetailsController::class, 'cardSaved'])->name('workspace.billing.card.saved');
+    });
     // Stripe's pages, simulated. They answer 404 unless this is a demo install.
     Route::middleware(['signed', 'throttle:30,1'])->group(function (): void {
         Route::get('/demo/checkout/{workspace}/{plan}', [DemoPaymentController::class, 'checkout'])->name('demo.checkout');
@@ -240,6 +246,7 @@ Route::middleware(['auth', 'not_blocked', 'password.safe', 'two_factor'])->group
     Route::patch('/servers/{server}/own-cost', [ServerController::class, 'ownCost'])->name('servers.own-cost');
     Route::post('/servers/{server}/team', [ServerController::class, 'moveToTeam'])->name('servers.team');
     Route::get('/servers/{server}', [ServerController::class, 'show'])->name('servers.show');
+    Route::get('/servers/{server}/usage', [ServerController::class, 'usage'])->middleware('throttle:60,1')->name('servers.usage');
     Route::delete('/servers/{server}', [ServerController::class, 'destroy'])->name('servers.destroy');
     Route::get('/servers/{server}/transfer', [ServerTransferController::class, 'create'])->name('servers.transfer');
     Route::post('/servers/{server}/transfer', [ServerTransferController::class, 'store'])->middleware('throttle:10,1')->name('servers.transfer.store');
@@ -424,6 +431,9 @@ Route::middleware(['auth', 'not_blocked', 'password.safe', 'two_factor'])->group
     Route::post('/sites/{slug}/security-updates/{task}/cancel', [SecurityUpdateController::class, 'cancel'])->name('security-updates.cancel');
     Route::post('/sites/{slug}/security-updates/{task}/rerun', [SecurityUpdateController::class, 'rerun'])->name('security-updates.rerun');
     Route::get('/sites/{slug}/security-updates/{task}', [SecurityUpdateController::class, 'show'])->name('security-updates.show');
+
+    Route::post('/sites/{slug}/environments/{environment}/data-uploads', [DataUploadWindowController::class, 'store'])->whereNumber('environment')->name('environments.data-uploads.store');
+    Route::delete('/sites/{slug}/environments/{environment}/data-uploads', [DataUploadWindowController::class, 'destroy'])->whereNumber('environment')->name('environments.data-uploads.destroy');
 
     // Data exports (DDEV/local dev support)
     Route::get('/sites/{slug}/export', [DataExportController::class, 'create'])->name('exports.create');

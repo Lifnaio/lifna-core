@@ -68,6 +68,9 @@ Schedule::command('model:prune', ['--model' => [App\Models\ErrorEvent::class, Ap
 // Purge expired data export files after their short download window
 Schedule::command('lifna:expire-exports')->hourly()->withoutOverlapping(120);
 
+// Closes DDEV transfers whose worker died, putting the site back if one was half-way in, and deletes old copies
+Schedule::command('lifna:sweep-data-transfers')->everyMinute()->withoutOverlapping(30)->onOneServer();
+
 // Auto-clean actions left running by killed workers (every minute). Keep the
 // window longer than queue job timeouts so legitimate long deploy/sync steps
 // are not marked failed just because a child process is quiet. Every minute, because a deploy
@@ -123,7 +126,7 @@ Schedule::command('lifna:prune-releases')->dailyAt('04:30')->withoutOverlapping(
 // Pod heartbeats arrive every 30 seconds; flag Pods that stop reporting. No-op until a Pod enrols.
 Schedule::command('lifna:mark-stale-pods')->everyMinute()->withoutOverlapping(30)->onOneServer();
 Schedule::command('lifna:sweep-pod-jobs')->everyMinute()->withoutOverlapping(30)->onOneServer();
-Schedule::command('lifna:check-pod-alerts')->everyFiveMinutes()->withoutOverlapping(30)->onOneServer()
+Schedule::command('lifna:check-pod-alerts')->everyMinute()->withoutOverlapping(30)->onOneServer()
     ->when(static fn (): bool => (bool) config('lifna.pod.enabled'));
 // Push notifications for new incidents. Everyone's count is worked out afresh, so a missed run loses nothing.
 Schedule::command('lifna:notify-incidents')->everyMinute()->withoutOverlapping(30)->onOneServer()

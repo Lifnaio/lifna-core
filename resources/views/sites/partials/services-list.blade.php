@@ -13,9 +13,9 @@
         [
             'key' => 'redis_enabled',
             'icon' => 'lucide:zap',
-            'name' => 'Redis cache',
+            'name' => 'Valkey cache',
             'price' => 'free',
-            'description' => 'Page and entity cache for faster Drupal responses, most noticeable for logged-in visitors.',
+            'description' => 'Page and entity cache for faster Drupal responses, most noticeable for logged-in visitors. Drupal’s Redis module works with it.',
             'docs' => null,
             'vars' => null,
             'loses' => 'Turning it off empties the cache.',
@@ -49,6 +49,23 @@
         ],
     ];
     $legacyPhp = in_array($site->php_version, config('lifna.legacy_php_versions', []), true);
+    $differentPhp = $site->environments->filter(fn($environment) => $environment->phpVersion() !== $site->php_version);
+    $differentPhpText = $differentPhp->map(fn($environment) => $environment->label() . ' runs PHP ' . $environment->phpVersion())->join(', ', ' and ');
+    $legacyInUse = $site->environments
+        ->toBase()
+        ->map(fn($environment) => $environment->phpVersion())
+        ->push((string) $site->php_version)
+        ->intersect(config('lifna.legacy_php_versions', []))
+        ->unique();
+    $phpWarnings = collect($phpVersions)->mapWithKeys(function ($version) use ($legacyInUse) {
+        $lost = $legacyInUse->reject(fn($legacy) => $legacy === $version)->join(', ', ' or ');
+
+        return [
+            $version =>
+                "Every environment on this site restarts on PHP {$version}. Check your modules support it first." .
+                ($lost !== '' ? " You can't switch back to PHP {$lost} afterwards." : ''),
+        ];
+    });
 @endphp
 
 <section id="add-ons" class="scroll-mt-6" aria-labelledby="services-heading" data-services-list>
@@ -67,9 +84,27 @@
                         <p class="mt-1 text-xs text-warning-fg">
                             {{ 'PHP ' . $site->php_version . " keeps working on this site. Once you switch to a newer version you can't switch back." }}</p>
                     @endif
+                    @if ($differentPhp->isNotEmpty())
+                        <p class="mt-1 text-xs text-fg-muted">{{ $differentPhpText }}. Picking a version here moves every environment to it.</p>
+                    @endif
+                    @error('php_version')
+                        <p class="mt-1 text-xs text-danger-fg">{{ $message }}</p>
+                    @enderror
+                    @error('confirm_runtime_change')
+                        <p class="mt-1 text-xs text-danger-fg">{{ $message }}</p>
+                    @enderror
                 </div>
             </div>
-            <x-lifna::button variant="secondary" size="sm" type="button" data-lifna-open="service-runtime">Change runtime</x-lifna::button>
+            <div class="flex shrink-0 flex-wrap gap-2" role="group" aria-label="PHP version">
+                @foreach ($phpVersions as $version)
+                    @php
+                        $isSitePhp = $version === $site->php_version;
+                        $alreadyEverywhere = $isSitePhp && $differentPhp->isEmpty();
+                    @endphp
+                    <x-lifna::button size="sm" :variant="$isSitePhp ? 'primary' : 'secondary'" type="button" aria-pressed="{{ $isSitePhp ? 'true' : 'false' }}" :disabled="$alreadyEverywhere"
+                        :onclick="$alreadyEverywhere ? null : 'openConfirmModal(\'confirm-site-php-' . str_replace('.', '-', $version) . '\')'">PHP {{ $version }}</x-lifna::button>
+                @endforeach
+            </div>
         </div>
         <div id="database" class="flex scroll-mt-6 flex-wrap items-center justify-between gap-3 p-4" data-service="database">
             <div class="flex min-w-0 items-start gap-3">
@@ -147,31 +182,13 @@
         <x-lifna::link :href="route('sites.usage', $site->slug)">Usage page</x-lifna::link>.
     </p>
 
-    <x-lifna::dialog id="service-runtime" title="Change runtime" description="Changing PHP restarts every provisioned environment on this site.">
-        <form method="POST" action="{{ route('sites.runtime', $site->slug) }}" class="space-y-4">
-            @csrf
-            <div>
-                <x-lifna::label for="service-php-version">PHP version</x-lifna::label>
-                <x-lifna::select id="service-php-version" name="php_version" :error="$errors->get('php_version')">
-                    @foreach ($phpVersions as $version)
-                        <option value="{{ $version }}" @selected(old('php_version', $site->php_version) === $version)>
-                            {{ 'PHP ' . $version . (in_array($version, config('lifna.legacy_php_versions', []), true) ? ' (not offered for new sites)' : '') }}
-                        </option>
-                    @endforeach
-                </x-lifna::select>
-            </div>
-            <label class="flex cursor-pointer items-start gap-2 text-sm text-fg-muted">
-                <input type="checkbox" name="confirm_runtime_change" value="1" required
-                    class="mt-0.5 rounded border-line-control text-accent-fg focus:ring-accent">
-                <span>Restart every provisioned environment on this site</span>
-            </label>
-            @error('confirm_runtime_change')
-                <p class="text-xs text-danger-fg">{{ $message }}</p>
-            @enderror
-            <div class="flex justify-end gap-2">
-                <x-lifna::button variant="secondary" type="button" data-lifna-close>Cancel</x-lifna::button>
-                <x-lifna::button type="submit">Save site runtime</x-lifna::button>
-            </div>
-        </form>
-    </x-lifna::dialog>
+    @foreach ($phpVersions as $version)
+        @continue($version === $site->php_version && $differentPhp->isEmpty())
+        <x-lifna::confirm-modal :id="'confirm-site-php-' . str_replace('.', '-', $version)" :title="'Switch every environment to PHP ' . $version . '?'" :message="$phpWarnings[$version]" :confirmLabel="'Switch to PHP ' . $version" confirmTone="warning" :action="route('sites.runtime', $site->slug)">
+            <x-slot:form>
+                <input type="hidden" name="php_version" value="{{ $version }}">
+                <input type="hidden" name="confirm_runtime_change" value="1">
+            </x-slot:form>
+        </x-lifna::confirm-modal>
+    @endforeach
 </section>

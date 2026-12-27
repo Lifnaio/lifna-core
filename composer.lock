@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "5bcac5cc50970b1da127ee9601136b9a",
+    "content-hash": "5db6e4f29669531e9350f82b7a296781",
     "packages": [
         {
             "name": "aws/aws-crt-php",
@@ -2485,11 +2485,11 @@
         },
         {
             "name": "lifnaio/lifna-ui",
-            "version": "v0.4.3",
+            "version": "dev-claude/project-thread-t01iyk",
             "source": {
                 "type": "git",
                 "url": "https://github.com/Lifnaio/lifna-ui.git",
-                "reference": "8fb86bf6b2b8baa17526e9dc961c3197818daa03"
+                "reference": "0b2f17712650adac51bc3224a03451747af74d2c"
             },
             "require": {
                 "illuminate/support": "^11.0|^12.0|^13.0",
@@ -2531,7 +2531,7 @@
                 "MIT"
             ],
             "description": "Lifna's shared Blade components",
-            "time": "2026-12-27T11:27:32+00:00"
+            "time": "2026-12-27T11:52:57+00:00"
         },
         {
             "name": "minishlink/web-push",
@@ -11215,9 +11215,18 @@
             "time": "2026-11-15T13:41:13+00:00"
         }
     ],
-    "aliases": [],
+    "aliases": [
+        {
+            "package": "lifnaio/lifna-ui",
+            "version": "dev-claude/project-thread-t01iyk",
+            "alias": "0.4.3",
+            "alias_normalized": "0.4.3.0"
+        }
+    ],
     "minimum-stability": "stable",
-    "stability-flags": {},
+    "stability-flags": {
+        "lifnaio/lifna-ui": 20
+    },
     "prefer-stable": true,
     "prefer-lowest": false,
     "platform": {

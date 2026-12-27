@@ -7,6 +7,7 @@ use App\Models\Environment;
 use App\Models\LocalAccessToken;
 use App\Models\Site;
 use App\Services\DataExportService;
+use App\Services\DataTransferService;
 use App\Services\PodBackupService;
 use Illuminate\Http\Request;
 
@@ -51,6 +52,7 @@ class DataExportController extends Controller
                 ->where(fn ($query) => $query->whereNull('expires_at')->orWhere('expires_at', '>', now()))
                 ->with(['user', 'environment'])
                 ->latest()->get(),
+            'liveEnvironment' => Environment::where('site_id', $site->id)->where('type', 'production')->get()->first(fn (Environment $env): bool => app(DataTransferService::class)->handles($env)),
             'codeExportsUnavailable' => $selectedEnvironment instanceof Environment && app(PodBackupService::class)->handles($selectedEnvironment),
         ]);
     }

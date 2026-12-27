@@ -26,7 +26,7 @@
                 'tone' => 'progress',
                 'lead' => 'Push the database and files from DDEV with the Lifna add-on.',
                 'terminal' =>
-                    "\$ ddev push lifna\nDatabase  acme.sql.gz    186 MB  done\nFiles     files.tar.gz   1.2 GB  done\ndrush updb, cim, cr              done",
+                    "\$ ddev push lifna\nUploading db: 100%\nBacking up main first...\nChecking and importing the upload...\nData imported from DDEV.\nUploading files: 100%\nData imported from DDEV.",
             ],
             [
                 'tab' => 'Check it at a temporary address',
@@ -84,8 +84,8 @@
         ['title' => 'Errors and slow pages', 'text' => 'PHP errors grouped by cause, response times by page, and Drupal’s own logs.', 'status' => 'available'],
         ['title' => 'Workers and scheduled jobs', 'text' => 'Queue workers and cron, with nothing to install in Drupal.', 'status' => 'available'],
         [
-            'logos' => ['redis', 'meilisearch', 'rabbitmq'],
-            'title' => 'Redis, Meilisearch and RabbitMQ',
+            'logos' => ['valkey', 'meilisearch', 'rabbitmq'],
+            'title' => 'Valkey, Meilisearch and RabbitMQ',
             'text' => 'Switch them on for the sites that need them.',
             'status' => 'available',
         ],
@@ -161,7 +161,7 @@
             'status' => $offer->status('multi_server_scaling'),
         ],
         [
-            'title' => 'MySQL and Redis servers',
+            'title' => 'MySQL and Valkey servers',
             'text' => 'Give databases and caches a server of their own, away from the one serving pages.',
             'status' => $offer->status('dedicated_service_servers'),
         ],

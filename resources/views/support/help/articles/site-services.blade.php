@@ -1,14 +1,14 @@
 <p>These options are in the site's <strong>Settings</strong> and apply to every environment of the site.</p>
 
 <h2>PHP version</h2>
-<p>Under <strong>Services</strong>, choose <strong>Change runtime</strong> and pick a PHP version. Every environment restarts to use it, so tick
-    the box to confirm and choose <strong>Save site runtime</strong>. Test the new version on a test environment first. <a href="{{ route('docs.php') }}">PHP on
+<p>Under <strong>Services</strong>, pick a PHP version and confirm. Every environment restarts to use it. To try a new version on
+    a test environment first, switch it in that environment's own settings. <a href="{{ route('docs.php') }}">PHP on
         Lifna</a> lists the supported versions.</p>
 
-<h2>Redis, Meilisearch and RabbitMQ</h2>
+<h2>Valkey, Meilisearch and RabbitMQ</h2>
 <dl>
-    <dt>Redis cache</dt>
-    <dd>Free. Speeds up Drupal's cache.</dd>
+    <dt>Valkey cache</dt>
+    <dd>Free. Speeds up Drupal's cache. It is an open-source fork of Redis, so Drupal's Redis module works with it unchanged.</dd>
     <dt>Meilisearch</dt>
     <dd>A fast search server for Drupal's Search API.</dd>
     <dt>RabbitMQ</dt>

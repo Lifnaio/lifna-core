@@ -21,6 +21,12 @@ class SecureResponseHeaders
             $formAction .= ' ' . $extra;
         }
 
+        // Only the page with Stripe's card form loads Stripe's script.
+        $scripts = "script-src 'self' 'unsafe-inline' https://code.iconify.design https://cdn.jsdelivr.net";
+        if ($request->attributes->get('csp_stripe_js') === true) {
+            $scripts .= ' https://js.stripe.com https://*.js.stripe.com';
+        }
+
         $response->headers->set('X-Content-Type-Options', 'nosniff');
         $response->headers->set('X-Frame-Options', 'DENY');
         $response->headers->set('Referrer-Policy', 'strict-origin-when-cross-origin');
@@ -30,7 +36,7 @@ class SecureResponseHeaders
         $response->headers->set('X-Download-Options', 'noopen');
         $response->headers->set('Content-Security-Policy', implode('; ', [
             "default-src 'self' https: data: blob:",
-            "script-src 'self' 'unsafe-inline' https://code.iconify.design https://cdn.jsdelivr.net",
+            $scripts,
             "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdn.jsdelivr.net",
             "font-src 'self' https://fonts.gstatic.com data:",
             "img-src 'self' data: https:",

@@ -5,11 +5,11 @@
 <p>Variables are layered, and later layers win:</p>
 <ol>
     <li><strong>Site-wide variables</strong>, shared by every environment, previews included. Keep Production's own passwords and keys under Production.</li>
-    <li>The environment it was copied from. Previews leave these out unless you turn on <strong>Previews use these too</strong>.</li>
+    <li>The environment it was copied from. Previews leave these out unless you turn on <strong>Previews of pull requests</strong>.</li>
     <li>The environment's own variables.</li>
 </ol>
 <p>All of them are in the site's <strong>Settings</strong>, under <strong>Variables and secrets</strong>, where you pick site-wide or an environment. Inherited
-    variables are listed beside the editor and say where they come from. Choose <strong>Override</strong> to give that environment its own value.</p>
+    variables are listed under the editor and say where they come from. Choose <strong>Override</strong> to give that environment its own value.</p>
 
 <h2>Add or change variables</h2>
 <p>Type or paste <code>KEY=value</code> lines into the editor. Comments, quotes and <code>export</code> are fine. Names use <code>UPPER_SNAKE_CASE</code> and a
