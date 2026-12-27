@@ -64,10 +64,19 @@ class ServiceUsageService
         $hours = ServiceUsageHour::where('server_id', $server->id)->where('hour', $hour)->get()->keyBy('container');
 
         foreach ($readings as $reading) {
-            if (! is_array($reading) || ! is_string($reading['container'] ?? null) || ! isset($expected[$reading['container']])) {
+            if (! is_array($reading)) {
                 continue;
             }
-            if (! is_numeric($reading['cpu_percent'] ?? null) || ! is_numeric($reading['memory_bytes'] ?? null)) {
+            if (! is_string($reading['container'] ?? null)) {
+                continue;
+            }
+            if (! isset($expected[$reading['container']])) {
+                continue;
+            }
+            if (! is_numeric($reading['cpu_percent'] ?? null)) {
+                continue;
+            }
+            if (! is_numeric($reading['memory_bytes'] ?? null)) {
                 continue;
             }
             $cpu = round(min(100, max(0, (float) $reading['cpu_percent'] / $cores)), 2);
@@ -115,10 +124,10 @@ class ServiceUsageService
             // A deleted environment's figures go with it.
             ->filter(fn (ServiceUsageHour $row): bool => $row->environment_id === null || $row->environment instanceof Environment);
 
-        $order = $site->hostingServers()->pluck('id')->flip();
+        $order = array_flip($site->hostingServers()->map(fn (Server $server): int => $server->id)->all());
 
         return array_values($hours->groupBy('server_id')
-            ->sortBy(fn (Collection $rows, int|string $serverId): int => $order->get((int) $serverId, PHP_INT_MAX))
+            ->sortBy(fn (Collection $rows, int|string $serverId): int => $order[(int) $serverId] ?? PHP_INT_MAX)
             ->map(fn (Collection $rows): array => [
                 'server' => $rows->firstOrFail()->server,
                 'rows' => $this->rows($rows),
@@ -136,32 +145,33 @@ class ServiceUsageService
      */
     private function rows(Collection $hours): array
     {
-        $services = array_keys(self::SERVICES);
+        $rows = [];
+        foreach ($hours->groupBy('container') as $container => $own) {
+            $latest = $own->last();
+            if (! $latest instanceof ServiceUsageHour) {
+                continue;
+            }
+            if (! isset(self::SERVICES[$latest->service])) {
+                continue;
+            }
+            $position = array_search($latest->service, array_keys(self::SERVICES), true);
+            $rows[$position . ($latest->environment?->isProduction() ? '-0-' : '-1-') . $container] = [
+                'service' => $latest->service,
+                'name' => self::SERVICES[$latest->service]['name'],
+                'note' => self::SERVICES[$latest->service]['note'],
+                'environment' => $latest->environment?->label(),
+                'current' => $latest->recorded_at->gt(now()->subMinutes(self::CURRENT_MINUTES)),
+                'cpu' => $latest->cpu_last,
+                'cpu_average' => $this->averageCpu($own),
+                'cpu_max' => max([0.0, ...$own->map(fn (ServiceUsageHour $row): float => $row->cpu_max)->all()]),
+                'memory' => $latest->memory_last,
+                'memory_max' => max([0, ...$own->map(fn (ServiceUsageHour $row): int => $row->memory_max)->all()]),
+                'memory_limit' => $latest->memory_limit,
+            ];
+        }
+        ksort($rows);
 
-        return array_values($hours->groupBy('container')
-            ->map(function (Collection $rows) use ($services): array {
-                $latest = $rows->last();
-                $samples = max(1, (int) $rows->sum('samples'));
-
-                return [
-                    'sort' => [array_search($latest->service, $services, true), $latest->environment?->isProduction() ? 0 : 1, $latest->container],
-                    'row' => [
-                        'service' => $latest->service,
-                        ...self::SERVICES[$latest->service],
-                        'environment' => $latest->environment?->label(),
-                        'current' => $latest->recorded_at->gt(now()->subMinutes(self::CURRENT_MINUTES)),
-                        'cpu' => $latest->cpu_last,
-                        'cpu_average' => round((float) $rows->sum('cpu_total') / $samples, 2),
-                        'cpu_max' => (float) $rows->max('cpu_max'),
-                        'memory' => $latest->memory_last,
-                        'memory_max' => (int) $rows->max('memory_max'),
-                        'memory_limit' => $latest->memory_limit,
-                    ],
-                ];
-            })
-            ->sortBy('sort')
-            ->pluck('row')
-            ->all());
+        return array_values($rows);
     }
 
     /**
@@ -182,15 +192,31 @@ class ServiceUsageService
             $cpu = $memory = [];
             for ($at = $start; $at <= $end; $at += $bucket) {
                 $containers = $grouped->get($at)?->groupBy('container');
-                $average = fn (string $column): ?float => $containers === null ? null : round((float) $containers
-                    ->sum(fn (Collection $c): float => (float) $c->sum($column) / max(1, (int) $c->sum('samples'))), 2);
-                $cpu[] = $average('cpu_total');
-                $memory[] = $average('memory_total');
+                $cpu[] = $containers === null ? null : round(array_sum($containers->map(fn (Collection $own): float => $this->averageCpu($own))->all()), 2);
+                $memory[] = $containers === null ? null : round(array_sum($containers->map(fn (Collection $own): float => $this->averageMemory($own))->all()));
             }
             $series[] = ['name' => $service['name'], 'cpu' => $cpu, 'memory' => $memory];
         }
 
         return $series;
+    }
+
+    /** @param  Collection<int, ServiceUsageHour>  $hours */
+    private function averageCpu(Collection $hours): float
+    {
+        return round(array_sum($hours->map(fn (ServiceUsageHour $row): float => $row->cpu_total)->all()) / $this->samples($hours), 2);
+    }
+
+    /** @param  Collection<int, ServiceUsageHour>  $hours */
+    private function averageMemory(Collection $hours): float
+    {
+        return array_sum($hours->map(fn (ServiceUsageHour $row): int => $row->memory_total)->all()) / $this->samples($hours);
+    }
+
+    /** @param  Collection<int, ServiceUsageHour>  $hours */
+    private function samples(Collection $hours): int
+    {
+        return max(1, array_sum($hours->map(fn (ServiceUsageHour $row): int => $row->samples)->all()));
     }
 
     /** @return array<string, array{site_id: int, environment_id: int|null, service: string}> */

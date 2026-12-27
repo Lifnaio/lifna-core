@@ -12,7 +12,9 @@
         $series,
     );
     // Lifna's own servers aren't the customer's to see, so they go unnamed here as on the rest of the page.
-    $serverName = fn(\App\Models\Server $server, int $number): string => auth()->user() && $server->isVisibleTo(auth()->user()) ? $server->name : 'Server ' . $number;
+    $serverName = fn(\App\Models\Server $server, int $number): string => auth()->user() && $server->isVisibleTo(auth()->user())
+        ? $server->name
+        : 'Server ' . $number;
 @endphp
 <section id="services" class="scroll-mt-6 space-y-4" aria-labelledby="usage-services-h" data-usage-services>
     <div class="flex flex-wrap items-end justify-between gap-3">
@@ -52,12 +54,15 @@
                             <span class="font-medium text-fg">{{ $row['name'] }}</span>
                             <span class="block text-xs text-fg-muted">{{ $row['environment'] ?? $row['note'] . ', shared by every environment' }}</span>
                         </th>
-                        <td class="px-4 py-2.5 text-right tabular-nums text-fg" data-label="CPU now">{{ $row['current'] ? $percent($row['cpu']) : 'No reading' }}</td>
+                        <td class="px-4 py-2.5 text-right tabular-nums text-fg" data-label="CPU now">
+                            {{ $row['current'] ? $percent($row['cpu']) : 'No reading' }}</td>
                         <td class="px-4 py-2.5 text-right tabular-nums text-fg-muted" data-label="CPU average">{{ $percent($row['cpu_average']) }}</td>
                         <td class="px-4 py-2.5 text-right tabular-nums text-fg-muted" data-label="CPU peak">{{ $percent($row['cpu_max']) }}</td>
                         <td class="px-4 py-2.5 text-right tabular-nums text-fg" data-label="Memory now">
                             @if ($row['current'])
-                                {{ $size($row['memory']) }}@if ($row['memory_limit'] > 0)<span class="text-fg-muted"> of {{ $size($row['memory_limit']) }}</span>@endif
+                                {{ $size($row['memory']) }}@if ($row['memory_limit'] > 0)
+                                    <span class="text-fg-muted"> of {{ $size($row['memory_limit']) }}</span>
+                                @endif
                             @else
                                 No reading
                             @endif
@@ -73,12 +78,13 @@
             <x-lifna::chart title="CPU by service" :level="3" height="h-32" :axis="true" missing="No reading" data-usage-chart="service-cpu"
                 :labels="$group['labels']" :format="$percent" :series="$lines($group['series'], 'cpu')" :description="'Average share of the server’s CPU, ' . $serviceRangeLabel . '.'" />
         </div>
-    @empty
-        <x-lifna::empty-state :level="3" icon="lucide:activity" title="No readings yet"
-            description="Readings start within ten minutes of the site’s server moving to the latest Lifna agent, which happens by itself."
-            class="rounded-card border border-line bg-surface" data-usage-services-empty />
-    @endforelse
-    @if ($services !== [])
-        <p class="text-xs text-fg-muted">CPU is a share of the whole server. The graphs add a service’s environments together. Memory leaves out file cache the server can take back at any time.</p>
-    @endif
-</section>
+        @empty
+            <x-lifna::empty-state :level="3" icon="lucide:activity" title="No readings yet"
+                description="Readings start within ten minutes of the site’s server moving to the latest Lifna agent, which happens by itself."
+                class="rounded-card border border-line bg-surface" data-usage-services-empty />
+        @endforelse
+        @if ($services !== [])
+            <p class="text-xs text-fg-muted">CPU is a share of the whole server. The graphs add a service’s environments together. Memory leaves out file cache the
+                server can take back at any time.</p>
+        @endif
+    </section>
