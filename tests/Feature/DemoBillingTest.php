@@ -49,7 +49,7 @@ test('the simulated journey pays, moves up, cancels and keeps a plan without Str
 test('a trial buys a plan through the simulated checkout, and a declined card changes nothing', function (): void {
     $workspace = demoWorkspace('Quayside Collective');
     $this->actingAs($this->person)->withSession(['current_team_id' => $workspace->team_id]);
-    $url = $this->post(route('workspace.subscription.checkout', 'starter'))->headers->get('Location');
+    $url = $this->post(route('workspace.subscription.checkout', 'starter'), ['terms_accepted' => '1'])->headers->get('Location');
 
     $this->get($url)->assertOk();
     $this->post($url, ['card' => 'declined'])->assertRedirect(route('workspace.subscription'));
@@ -80,7 +80,7 @@ test('billing details can be edited on a demo, and no real card is asked for', f
 test('the demo starts a plan yearly, renews it a year later and can go back to monthly', function (): void {
     $workspace = demoWorkspace('Quayside Collective');
     $this->actingAs($this->person)->withSession(['current_team_id' => $workspace->team_id]);
-    $url = $this->post(route('workspace.subscription.checkout', 'starter'), ['billing' => 'year'])->headers->get('Location');
+    $url = $this->post(route('workspace.subscription.checkout', 'starter'), ['billing' => 'year', 'terms_accepted' => '1'])->headers->get('Location');
     $this->get($url)->assertOk()->assertSee('£150 a year');
     $this->post($url, ['card' => 'accepted']);
     $paid = $workspace->fresh()->subscription();

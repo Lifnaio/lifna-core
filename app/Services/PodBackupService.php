@@ -111,6 +111,9 @@ class PodBackupService
             'files' => $this->path($backup, $site, $env, 'files', "files_{$stamp}.tar.gz.enc"),
         ];
 
+        // Recorded before the upload, so a backup that fails part-way still says what there is to delete.
+        $backup->update(['storage_disk' => $disk, 'offsite_paths' => $paths]);
+
         $run = $this->runner->run($this->serverOf($env), 'environment.backup', [
             'site' => $site->slug,
             'container' => app(SiteProvisioningService::class)->containerNameFor($env),
@@ -207,17 +210,6 @@ class PodBackupService
         ], $target, self::JOB_TIMEOUT_SECONDS, idempotent: false);
         if (! $run['success']) {
             throw new RuntimeException('The Pod could not restore the backup: ' . $run['error']);
-        }
-    }
-
-    /** Removes a Pod backup's archives; offsite is its only copy. */
-    public function deleteArchives(Backup $backup): void
-    {
-        if (! $backup->isPodArchive() || ! $backup->storage_disk) {
-            return;
-        }
-        foreach ($backup->offsite_paths ?? [] as $path) {
-            Storage::disk($backup->storage_disk)->delete($path);
         }
     }
 

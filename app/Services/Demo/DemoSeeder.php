@@ -114,6 +114,7 @@ class DemoSeeder
         $user->forceFill($extra + [
             'name' => $name, 'email' => DemoMode::email($localPart), 'password' => Hash::make($password), 'account_type' => $type,
             'email_verified_at' => $this->now, 'terms_accepted_at' => $this->now->copy()->subMonths(9), 'privacy_accepted_at' => $this->now->copy()->subMonths(9),
+            'terms_version' => config('lifna.legal.terms_version'),
             'created_at' => $this->now->copy()->subMonths(9),
         ])->save();
         $user->assignRole($type);

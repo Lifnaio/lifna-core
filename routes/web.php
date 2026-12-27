@@ -56,6 +56,7 @@ use App\Http\Controllers\SiteIntegrationController;
 use App\Http\Controllers\SiteRepositoryController;
 use App\Http\Controllers\SupportTicketController;
 use App\Http\Controllers\Teams;
+use App\Http\Controllers\TermsController;
 use App\Http\Controllers\TwoFactorController;
 use App\Http\Controllers\WorkspaceController;
 use App\Http\Controllers\Workspaces;
@@ -97,6 +98,7 @@ Route::get('/drupal-preview-environments', fn () => view('marketing.previews'))-
 Route::get('/drupal-security-updates', fn () => view('marketing.security'))->name('marketing.security');
 Route::get('/privacy', fn () => view('marketing.privacy'))->name('privacy');
 Route::get('/terms', fn () => view('marketing.terms'))->name('terms');
+Route::get('/what-we-do-and-what-you-do', fn () => view('marketing.responsibilities'))->name('marketing.responsibilities');
 Route::get('/dpa', fn () => view('marketing.dpa'))->name('dpa');
 Route::get('/cookies', fn () => view('marketing.cookies'))->name('cookies');
 Route::get('/subprocessors', fn () => view('marketing.subprocessors'))->name('subprocessors');
@@ -177,8 +179,14 @@ Route::middleware(['auth', 'not_blocked', 'password.safe'])->group(function (): 
     Route::get('/account/two-factor/continue', [TwoFactorController::class, 'continue'])->name('account.two-factor.continue');
 });
 
-// Authenticated user routes
+// Terms gate
 Route::middleware(['auth', 'not_blocked', 'password.safe', 'two_factor'])->group(function (): void {
+    Route::get('/account/terms', [TermsController::class, 'show'])->name('terms.review');
+    Route::post('/account/terms', [TermsController::class, 'accept'])->name('terms.accept');
+});
+
+// Authenticated user routes
+Route::middleware(['auth', 'not_blocked', 'password.safe', 'two_factor', 'terms'])->group(function (): void {
     Route::post('/account/two-factor/recovery-codes', [TwoFactorController::class, 'regenerateRecoveryCodes'])->middleware('throttle:6,1')->name('account.two-factor.recovery-codes.regenerate');
     Route::delete('/account/two-factor', [TwoFactorController::class, 'destroy'])->middleware('throttle:6,1')->name('account.two-factor.destroy');
 
@@ -241,8 +249,8 @@ Route::middleware(['auth', 'not_blocked', 'password.safe', 'two_factor'])->group
 
     // Customers' own servers
     Route::get('/servers', [ServerController::class, 'index'])->name('servers.index');
-    Route::get('/servers/create', [ServerController::class, 'create'])->name('servers.create');
-    Route::post('/servers', [ServerController::class, 'store'])->middleware('throttle:10,1')->name('servers.store');
+    Route::get('/servers/create', [ServerController::class, 'create'])->middleware('terms:now')->name('servers.create');
+    Route::post('/servers', [ServerController::class, 'store'])->middleware(['terms:now', 'throttle:10,1'])->name('servers.store');
     Route::patch('/servers/{server}/own-cost', [ServerController::class, 'ownCost'])->name('servers.own-cost');
     Route::post('/servers/{server}/team', [ServerController::class, 'moveToTeam'])->name('servers.team');
     Route::get('/servers/{server}', [ServerController::class, 'show'])->name('servers.show');
@@ -510,7 +518,7 @@ Route::middleware(['auth', 'not_blocked', 'password.safe', 'two_factor'])->group
         Route::post('/billing-deals/{deal}/move', [AdminBillingDealController::class, 'move'])->name('billing-deals.move');
         Route::put('/revenue/customers/{user}/terms', [AdminRevenueController::class, 'updateTerms'])->name('revenue.terms');
         Route::get('/servers', [AdminServerController::class, 'index'])->name('servers');
-        Route::get('/servers/create', [AdminServerController::class, 'create'])->name('servers.create');
+        Route::get('/servers/create', [AdminServerController::class, 'create'])->middleware('terms:now')->name('servers.create');
         Route::get('/servers/ssh-key', [AdminServerController::class, 'sshKey'])->name('servers.ssh-key');
         Route::get('/servers/progress', [AdminServerController::class, 'progress'])->name('servers.progress');
         Route::get('/servers/{server}/usage', [AdminServerController::class, 'usage'])->name('servers.usage');

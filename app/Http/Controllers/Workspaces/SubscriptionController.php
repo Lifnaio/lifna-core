@@ -19,6 +19,7 @@ use App\Services\Billing\Workspaces\WorkspaceBilling;
 use App\Services\Billing\Workspaces\WorkspaceOverview;
 use App\Services\Billing\Workspaces\WorkspaceSubscriptions;
 use App\Services\CurrentTeam;
+use App\Services\Legal\TermsAcceptance;
 use App\Services\WorkspaceBillingService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -37,6 +38,7 @@ class SubscriptionController extends Controller
         private readonly WorkspaceSubscriptions $subscriptions,
         private readonly SubscriptionGateway $gateway,
         private readonly StripeFailure $failure,
+        private readonly TermsAcceptance $terms,
     ) {}
 
     public function overview(Request $request): View|RedirectResponse
@@ -98,17 +100,21 @@ class SubscriptionController extends Controller
         if ($this->plans->trialNeedsCard()) {
             return $this->checkout($request, $plan->key);
         }
+        $this->validateTerms($request);
         $this->subscriptions->startTrial($this->workspace($request), $plan, $this->signedInUser($request));
+        $this->terms->record($this->signedInUser($request));
 
         return to_route('workspace.setup')->with('success', "Your {$this->plans->trialDays()}-day trial has started.");
     }
 
     public function checkout(Request $request, string $plan): RedirectResponse
     {
+        $target = $this->plan($plan);
+        $this->validateTerms($request);
         try {
             $url = $this->subscriptions->checkout(
                 $this->workspace($request),
-                $this->plan($plan),
+                $target,
                 $this->signedInUser($request),
                 route('workspace.overview', ['started' => 1]),
                 route('workspace.subscription'),
@@ -117,6 +123,8 @@ class SubscriptionController extends Controller
         } catch (ApiErrorException $e) {
             return $this->stripeFailed($request, $e);
         }
+
+        $this->terms->record($this->signedInUser($request));
 
         return redirect()->away($url);
     }
@@ -217,6 +225,11 @@ class SubscriptionController extends Controller
         }
 
         return redirect()->away($url);
+    }
+
+    private function validateTerms(Request $request): void
+    {
+        $request->validate(['terms_accepted' => ['accepted']], ['terms_accepted.accepted' => 'Agree to the terms before you choose a plan.']);
     }
 
     private function workspace(Request $request): Workspace

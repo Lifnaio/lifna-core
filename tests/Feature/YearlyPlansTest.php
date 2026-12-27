@@ -72,8 +72,8 @@ test('a new customer who picks yearly pays the yearly price without the launch p
     $this->get(route('workspace.setup', ['billing' => 'year', 'plan' => 'professional']))->assertOk()
         ->assertSee('£350')->assertSee('£29.17 a month, paid once a year')->assertDontSee('data-launch-price', false)
         ->assertSee('name="billing" value="year"', false);
-    $this->post(route('workspace.subscription.checkout', 'professional'), ['billing' => 'year'])->assertRedirect('https://checkout.stripe.com/test');
-    $this->post(route('workspace.subscription.checkout', 'professional'))->assertRedirect('https://checkout.stripe.com/test');
+    $this->post(route('workspace.subscription.checkout', 'professional'), ['billing' => 'year', 'terms_accepted' => '1'])->assertRedirect('https://checkout.stripe.com/test');
+    $this->post(route('workspace.subscription.checkout', 'professional'), ['terms_accepted' => '1'])->assertRedirect('https://checkout.stripe.com/test');
 
     expect($this->gateway->calls)->toBe(['checkout:professional:14:year', 'checkout:professional:14:launch3']);
 });

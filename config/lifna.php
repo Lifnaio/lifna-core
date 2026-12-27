@@ -139,7 +139,10 @@ return [
         'security_email' => env('LIFNA_SECURITY_EMAIL', 'security@lifna.io'),
         'support_email' => env('LIFNA_SUPPORT_EMAIL', 'support@lifna.io'),
         'ico_registration' => env('LIFNA_ICO_REGISTRATION', 'To be confirmed'),
-        'terms_version' => env('LIFNA_TERMS_VERSION', '2026-05-13'),
+        // Not an environment variable: it names the text of the terms and ServiceCommitments, so it has to ship with them.
+        // The day they are published. Customers who agreed to earlier terms get the notice days below to agree.
+        'terms_version' => '2026-12-27',
+        'terms_notice_days' => 30,
         'privacy_version' => env('LIFNA_PRIVACY_VERSION', '2026-05-13'),
         'dpa_version' => env('LIFNA_DPA_VERSION', '2026-05-13'),
     ],

@@ -3,6 +3,8 @@
 use App\Enums\PilotTaskState;
 use App\Jobs\ReconcilePilotUpdatesJob;
 use App\Models\Environment;
+use App\Models\PilotTask;
+use App\Models\SecurityFinding;
 use App\Models\Site;
 use App\Services\PilotLockAuditor;
 use App\Services\PilotReconciliationService;
@@ -153,4 +155,84 @@ test('manual Pilot startup waits for reconciliation and refuses a resolved task 
     $environment->refresh()->update(['status' => 'paused']);
     expect(fn () => $job->handle(app(App\Services\SiteProvisioningService::class), app(App\Services\TraefikRouter::class)))->toThrow(RuntimeException::class, 'no longer available');
     expect($environment->refresh()->status)->toBe('paused');
+});
+
+function pilotJavaScriptTask(Site $site): PilotTask
+{
+    $task = pilotSecurityTask($site);
+    $task->finding->update([
+        'package' => 'lodash',
+        'ecosystem' => SecurityFinding::ECOSYSTEM_NPM,
+        'advisory_id' => 'npm-1106913',
+        'installed_version' => '4.17.20',
+        'lockfiles' => ['web/themes/custom/acme/package-lock.json'],
+    ]);
+    $task->update(['state' => PilotTaskState::ReadyForReview, 'branch' => 'pilot/security/javascript-run-1', 'pull_request_number' => '12']);
+
+    return $task->refresh();
+}
+
+function pilotJavaScriptLockfile(string $version): string
+{
+    return (string) json_encode(['lockfileVersion' => 3, 'packages' => ['node_modules/lodash' => ['version' => $version]]]);
+}
+
+function pilotJavaScriptGitHub(Site $site, string $lockfile, int $status = 200, int $npmStatus = 200): void
+{
+    Http::fake([
+        'api.github.com/repos/acme/site/contents/web/themes/custom/acme/package-lock.json*' => Http::response($lockfile, $status),
+        'registry.npmjs.org/*' => Http::response(['lodash' => [['id' => 1106913, 'title' => 'Command Injection in lodash', 'severity' => 'high', 'vulnerable_versions' => '<4.17.21']]], $npmStatus),
+    ]);
+    pilotReconciliationGitHub($site);
+}
+
+test('a push to main keeps a JavaScript run open while its lockfile is still vulnerable', function (): void {
+    $site = Site::factory()->create();
+    $task = pilotJavaScriptTask($site);
+    $env = Environment::factory()->create(['site_id' => $site->id, 'type' => 'update', 'branch' => $task->branch, 'status' => 'active']);
+    $task->update(['environment_id' => $env->id]);
+    pilotJavaScriptGitHub($site, pilotJavaScriptLockfile('4.17.20'));
+
+    app(PilotReconciliationService::class)->reconcile($site);
+
+    expect($task->refresh()->state)->toBe(PilotTaskState::ReadyForReview)
+        ->and($task->environment_id)->toBe($env->id)
+        ->and($env->refresh()->status)->toBe('active');
+    Http::assertNotSent(fn ($request): bool => $request->method() === 'PATCH');
+    Process::assertNothingRan();
+});
+
+test('a JavaScript run is resolved once the lockfile on main no longer has its advisory', function (): void {
+    $site = Site::factory()->create();
+    $task = pilotJavaScriptTask($site);
+    pilotJavaScriptGitHub($site, pilotJavaScriptLockfile('4.17.21'));
+
+    app(PilotReconciliationService::class)->reconcile($site);
+
+    expect($task->refresh()->state)->toBe(PilotTaskState::Resolved);
+    Http::assertSent(fn ($request): bool => str_contains((string) $request->url(), 'acme/package-lock.json') && $request['ref'] === str_repeat('a', 40) && $request->hasHeader('Accept', 'application/vnd.github.raw+json'));
+    Http::assertSent(fn ($request): bool => $request->method() === 'PATCH' && $request['state'] === 'closed');
+    Http::assertNotSent(fn ($request): bool => str_contains((string) $request->url(), 'composer.lock'));
+});
+
+test('a JavaScript run stays open when its lockfile on main cannot be audited', function (string $lockfile, int $status): void {
+    $site = Site::factory()->create();
+    $task = pilotJavaScriptTask($site);
+    pilotJavaScriptGitHub($site, $lockfile, $status);
+
+    app(PilotReconciliationService::class)->reconcile($site);
+
+    expect($task->refresh()->state)->toBe(PilotTaskState::ReadyForReview);
+})->with(['missing' => ['{"message":"Not Found"}', 404], 'malformed' => ['<<<<<<< HEAD', 200]]);
+
+test('an npm registry failure is retried and does not hold up Composer runs', function (): void {
+    $site = Site::factory()->create();
+    $javascript = pilotJavaScriptTask($site);
+    $composer = pilotSecurityTask($site);
+    pilotJavaScriptGitHub($site, pilotJavaScriptLockfile('4.17.21'), npmStatus: 503);
+
+    expect(fn () => app(PilotReconciliationService::class)->reconcile($site))->toThrow(RuntimeException::class, 'npm advisory database');
+
+    expect($javascript->refresh()->state)->toBe(PilotTaskState::ReadyForReview)
+        ->and($composer->refresh()->state)->toBe(PilotTaskState::Superseded);
 });

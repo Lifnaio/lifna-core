@@ -30,6 +30,7 @@
                 run.
                 They differ in how many servers they include.</p>
             @include('workspace._billing_switch', ['route' => 'workspace.subscription'])
+            @includeWhen($checkoutOpen && !$paid && $canManage, 'workspace._agree')
             @include('workspace._plans', [
                 'paidEvery' => $paid ? $subscription->billing_interval : $billing,
                 'trialing' => $paid && $subscription->onTrial(),
@@ -57,10 +58,8 @@
                 </p>
             @endif
             @if ($trialDays > 0 && !$trialNeedsCard && $canManage)
-                <form method="POST" action="{{ route('workspace.subscription.trial') }}" class="mt-4">
-                    <x-lifna::button variant="secondary">Try {{ $plans[0]->label }} free for {{ $trialDays }} days</x-lifna::button>
-                    @csrf
-                </form>
+                <x-lifna::button form="choose-plan" :formaction="route('workspace.subscription.trial')" variant="secondary" class="mt-4">Try
+                    {{ $plans[0]->label }} free for {{ $trialDays }} days</x-lifna::button>
             @endif
             @unless ($canManage)
                 <p class="mt-3 text-sm text-fg-muted">An owner or admin of {{ $workspace->name() }} can change the plan.</p>

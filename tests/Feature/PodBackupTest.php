@@ -295,6 +295,17 @@ test('discarding a pod backup deletes its offsite archives', function (): void {
     Storage::disk('s3')->assertMissing($backup->offsite_paths['files']);
 });
 
+test('a pod backup that fails after uploading can still be discarded', function (): void {
+    $env = podSiteEnvironment();
+    $this->pod->sizeSkew = 1;
+    $backup = app(BackupService::class)->createAutomatedBackup($env->site, $env);
+    expect($backup->status)->toBe('failed')->and(Storage::disk('s3')->allFiles())->toHaveCount(2);
+
+    app(BackupService::class)->discardBackup($backup);
+
+    expect(Storage::disk('s3')->allFiles())->toBe([]);
+});
+
 test('the owner can download a decrypted copy of a pod backup', function (): void {
     $env = podSiteEnvironment();
     $backup = app(BackupService::class)->createAutomatedBackup($env->site, $env);
