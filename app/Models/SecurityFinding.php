@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasOne;
@@ -35,6 +36,28 @@ class SecurityFinding extends Model
     public const string ECOSYSTEM_COMPOSER = 'composer';
 
     public const string ECOSYSTEM_NPM = 'npm';
+
+    public const string STATUS_ACTIONABLE = 'actionable';
+
+    /** Fixed on the default branch while production still runs the vulnerable version. */
+    public const string STATUS_AWAITING_DEPLOY = 'awaiting_deploy';
+
+    public const string STATUS_RESOLVED = 'resolved';
+
+    /**
+     * Everything production is still exposed to, including fixes that only need a deploy.
+     *
+     * @param  Builder<SecurityFinding>  $query
+     */
+    public function scopeOpen(Builder $query): void
+    {
+        $query->whereIn('status', [self::STATUS_ACTIONABLE, self::STATUS_AWAITING_DEPLOY]);
+    }
+
+    public function awaitsDeploy(): bool
+    {
+        return $this->status === self::STATUS_AWAITING_DEPLOY;
+    }
 
     public function isJavaScript(): bool
     {

@@ -25,7 +25,7 @@ class SecurityPackageSummary
         $rows = [];
         $groups = $findings
             ->sortByDesc(fn (SecurityFinding $finding): int => $finding->severityRank())
-            ->groupBy(fn (SecurityFinding $finding): string => $finding->ecosystem . '|' . $finding->package . '|' . $finding->installed_version . '|' . ($runs[$finding->id] ?? ''));
+            ->groupBy(fn (SecurityFinding $finding): string => $finding->ecosystem . '|' . $finding->package . '|' . $finding->installed_version . '|' . $finding->status . '|' . ($runs[$finding->id] ?? ''));
 
         foreach ($groups as $group) {
             $first = $group->first();

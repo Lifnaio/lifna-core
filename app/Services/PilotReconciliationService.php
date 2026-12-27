@@ -12,7 +12,7 @@ use RuntimeException;
 
 class PilotReconciliationService
 {
-    public function __construct(private readonly GitHubService $github, private readonly PilotLockAuditor $auditor, private readonly PilotEnvironmentService $environments, private readonly ActionRecorder $recorder) {}
+    public function __construct(private readonly GitHubService $github, private readonly PilotLockAuditor $auditor, private readonly PilotEnvironmentService $environments, private readonly ActionRecorder $recorder, private readonly PilotSecurityService $security) {}
 
     public function reconcile(Site $site): void
     {
@@ -73,6 +73,10 @@ class PilotReconciliationService
             }
             $this->github->closeSecurityPullRequest($task);
             $task->transitionTo($task->state === PilotTaskState::ReadyForReview ? PilotTaskState::Resolved : PilotTaskState::Superseded, 'All run advisories resolved on default branch commit ' . $sha . '.');
+            // Only Composer packages were checked on the default branch.
+            if (! $task->fixesJavaScript()) {
+                $this->security->markAwaitingDeploy($task);
+            }
             $task->events()->create([
                 'site_id' => $task->site_id,
                 'type' => 'resolved_on_default_branch',
