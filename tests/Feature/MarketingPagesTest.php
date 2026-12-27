@@ -40,7 +40,8 @@ test('marketing homepage keeps unbuilt server features on the roadmap', function
     $available = Str::between($html, 'id="servers"', 'id="roadmap"');
     $roadmap = Str::between($html, 'id="roadmap"', '</section>');
 
-    foreach (['Production and staging apart', 'Move a site between your servers', 'Balance sites across servers', 'Auto scaling', 'MySQL and Valkey servers', 'Worker servers'] as $title) {
+    expect($available)->toContain('Keep staging apart from production');
+    foreach (['Move a site between your servers', 'Balance sites across servers', 'Auto scaling', 'MySQL and Valkey servers', 'Worker servers'] as $title) {
         expect($roadmap)->toContain($title)
             ->and($available)->not->toContain($title);
     }
@@ -180,8 +181,9 @@ test('public setup guide explains site and Git onboarding', function (): void {
         ->assertSee('Lifna relay')
         ->assertSee('Custom SMTP')
         ->assertSee('Use the Lifna relay with Drupal')
-        ->assertSee('Email DNS')
-        ->assertSee('Verify email')
+        ->assertSee('Sending domain')
+        ->assertSee('Verify records')
+        ->assertDontSee('Runtime is site-wide')
         ->assertSee('Symfony Mailer')
         ->assertSee('Webform PHP mailer')
         ->assertSee('Default PHP Mailer')
@@ -202,8 +204,9 @@ test('public php reference explains supported versions and runtime details', fun
         ->assertSee('PHP 8.3')
         ->assertSee('Existing sites only')
         ->assertSee('Security support until 31 Dec 2027', false)
-        ->assertSee('Site settings')
-        ->assertSee('Runtime')
+        ->assertSee('Each environment runs its own PHP version')
+        ->assertSee('Environment settings')
+        ->assertDontSee('site-wide')
         ->assertSee('pdo_mysql')
         ->assertSee('Composer 2')
         ->assertSee('memory_limit')

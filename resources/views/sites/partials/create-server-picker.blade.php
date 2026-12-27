@@ -66,6 +66,24 @@
                                             <p class="mt-2 text-sm text-danger-fg">{{ $message }}</p>
                                         @enderror
                                     </fieldset>
+                                    @if ($stagingServers->whereNotIn('id', $dedicatedServers->count() === 1 ? $dedicatedServers->modelKeys() : [])->isNotEmpty())
+                                        <label class="mt-4 block" data-staging-server>
+                                            <span class="mb-1 block text-sm font-medium text-fg">Staging and previews</span>
+                                            <x-lifna::select name="staging_server_id">
+                                                <option value="">Same server as the live site</option>
+                                                @foreach ($stagingServers as $server)
+                                                    <option value="{{ $server->id }}" @selected((int) old('staging_server_id') === $server->id) @disabled(!$server->canHostNewSites())>
+                                                        {{ $server->name . ($server->canHostNewSites() ? '' : ' (not ready)') }}</option>
+                                                @endforeach
+                                            </x-lifna::select>
+                                            <span class="mt-1 block text-xs text-fg-muted">A second server keeps test copies from using the live site’s memory.
+                                                You can
+                                                change this later.</span>
+                                            @error('staging_server_id')
+                                                <span class="mt-1 block text-sm text-danger-fg">{{ $message }}</span>
+                                            @enderror
+                                        </label>
+                                    @endif
                                     <p class="mt-3 text-sm text-fg-muted">Need another? <x-lifna::link :href="route('servers.create', ['return_to' => 'sites.create'])" data-save-site-draft>Add a
                                             server</x-lifna::link></p>
                                 @else

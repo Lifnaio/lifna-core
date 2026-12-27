@@ -285,7 +285,7 @@ class McpToolbox
             'status' => $site->status,
             'url' => $site->main_url,
             'domains' => $site->domains->pluck('domain')->values()->all(),
-            'open_security_findings' => $site->securityFindings()->where('status', 'actionable')->count(),
+            'open_security_findings' => $site->securityFindings()->open()->count(),
             'environments' => $this->environmentsOf($site)->map(fn (Environment $env): array => $this->environmentSummary($grant, $env) + [
                 'latest_deployment' => $this->latestDeployment($env),
             ])->values()->all(),
@@ -428,7 +428,7 @@ class McpToolbox
     {
         $site = $this->site($grant, $args, $log, 'view');
 
-        return ['data' => ['findings' => $site->securityFindings()->latest('id')->limit(50)->get()
+        return ['data' => ['findings' => $site->securityFindings()->open()->latest('id')->limit(50)->get()
             ->map(fn (SecurityFinding $f): array => [
                 'package' => $f->package,
                 'title' => $f->title,

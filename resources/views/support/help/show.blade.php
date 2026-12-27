@@ -29,7 +29,7 @@
 
         <div class="min-w-0 max-w-prose space-y-6">
             <article data-help-article="{{ $slug }}"
-                class="prose prose-sm prose-slate max-w-none dark:prose-invert prose-headings:font-semibold prose-headings:text-fg prose-h2:mt-8 prose-h2:text-base first:prose-h2:mt-0 prose-p:text-fg prose-a:font-medium prose-a:text-accent-fg prose-a:no-underline hover:prose-a:underline prose-strong:text-fg prose-code:rounded prose-code:bg-subtle prose-code:px-1 prose-code:py-0.5 prose-code:font-normal prose-code:text-fg prose-code:before:content-none prose-code:after:content-none prose-pre:bg-slate-950 prose-pre:text-slate-100 prose-li:my-0.5 prose-li:text-fg prose-table:text-sm">
+                class="prose prose-sm prose-slate max-w-none dark:prose-invert prose-headings:font-semibold prose-headings:text-fg prose-h2:mt-8 prose-h2:text-base first:prose-h2:mt-0 prose-p:text-fg prose-a:font-medium prose-a:text-accent-fg prose-a:no-underline hover:prose-a:underline prose-strong:text-fg prose-code:rounded prose-code:bg-subtle prose-code:px-1 prose-code:py-0.5 prose-code:font-normal prose-code:text-fg prose-code:before:content-none prose-code:after:content-none prose-pre:bg-slate-950 prose-pre:text-slate-100 [&_pre_code]:bg-transparent [&_pre_code]:p-0 [&_pre_code]:text-slate-100 prose-li:my-0.5 prose-li:text-fg prose-table:text-sm">
                 @include('support.help.articles.' . $slug)
             </article>
 

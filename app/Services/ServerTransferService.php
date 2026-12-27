@@ -280,6 +280,7 @@ class ServerTransferService
             $message = "Moved with {$server->name} from {$fromName} to {$to->name()}.";
             $this->actions->start('ownership_change', $site, null, $actor, $message)->succeed($message);
         }
+        app(StagingServerService::class)->forgetUnusable($server);
     }
 
     private function moveSite(Site $site, Workspace $to, User $newOwner): void

@@ -21,6 +21,7 @@ use App\Services\GitHubService;
 use App\Services\JavaScriptSecurityFixer;
 use App\Services\OperationHeartbeat;
 use App\Services\PilotEnvironmentService;
+use App\Services\PilotSecurityService;
 use App\Services\PodBackupService;
 use App\Services\Repositories\RepositoryProvider;
 use App\Services\Repositories\RepositoryProviderFactory;
@@ -680,6 +681,7 @@ class PreparePilotSecurityUpdateJob implements ShouldBeUnique, ShouldQueue
             try {
                 app(GitHubService::class)->mergeSecurityPullRequest($task->refresh());
                 $task->transitionTo(PilotTaskState::Resolved, 'GitHub CI passed and the security update pull request was merged.');
+                app(PilotSecurityService::class)->markAwaitingDeploy($task);
                 // Queued, not run here: this job holds the run's lock, so the discard waits until it finishes.
                 DiscardPilotEnvironmentJob::dispatch($task->id, 'Temporary security environment deleted now that the pull request is merged.')->onQueue('provisioning');
 

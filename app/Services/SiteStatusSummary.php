@@ -6,6 +6,7 @@ use App\Models\Backup;
 use App\Models\Deployment;
 use App\Models\Environment;
 use App\Models\SecurityAudit;
+use App\Models\SecurityFinding;
 use App\Models\Site;
 use App\Models\SiteDomain;
 use App\Services\Demo\DemoMode;
@@ -164,6 +165,9 @@ class SiteStatusSummary
                     : ['status' => 'neutral', 'state' => 'After the first deploy']),
                 $audit->status === 'failed' => $item + ['status' => 'warning', 'state' => 'Last scan failed',
                     'note' => 'The last security scan did not finish, so Lifna cannot say whether updates are needed.',
+                    'href' => route('security-updates.index', $site->slug)],
+                $site->securityFindings()->where('status', SecurityFinding::STATUS_AWAITING_DEPLOY)->exists() => $item + ['status' => 'warning', 'state' => 'Fixes waiting for a deploy',
+                    'note' => 'Security fixes are on the default branch but not on production yet.',
                     'href' => route('security-updates.index', $site->slug)],
                 ($ended = $this->endOfLife->endedDrupalMajor($site)) !== null => $item + ['status' => 'danger', 'state' => 'Drupal ' . $ended['major'] . ' is end of life',
                     'note' => 'Drupal ' . $ended['major'] . ' no longer gets security fixes.',

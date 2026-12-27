@@ -6,7 +6,7 @@
 <h2>Before you start</h2>
 <ul>
     <li>Update to the latest Drupal 10.6 release. You need at least Drupal 10.3.</li>
-    <li>Use PHP 8.3 or later. You can change it under <strong>Services</strong> in the site's <strong>Settings</strong>.</li>
+    <li>Use PHP 8.3 or later. See <a href="{{ route('support.help.show', 'upgrade-php') }}">Upgrade PHP</a>.</li>
     <li>Install the <a href="https://www.drupal.org/project/upgrade_status" target="_blank" rel="noopener">Upgrade Status</a> module on a local or test copy. It
         lists
         the modules, themes and custom code that are not ready for Drupal 11.</li>
