@@ -108,7 +108,6 @@
                         <tr>
                             <th class="px-5 py-3 text-left text-xs text-fg-muted">Site</th>
                             <th class="px-5 py-3 text-left text-xs text-fg-muted">User</th>
-                            <th class="px-5 py-3 text-left text-xs text-fg-muted">Agency</th>
                             <th class="px-5 py-3 text-left text-xs text-fg-muted">Status</th>
                             <th class="px-5 py-3 text-left text-xs text-fg-muted">Server</th>
                             <th class="px-5 py-3 text-left text-xs text-fg-muted">Envs</th>
@@ -143,9 +142,6 @@
                                 <td class="px-5 py-3">
                                     <p class="text-sm font-medium text-fg">{{ $site->user->name ?? 'No owner' }}</p>
                                     <p class="text-xs text-fg-muted">{{ $site->user->email ?? '—' }}</p>
-                                </td>
-                                <td class="px-5 py-3 text-sm text-fg-muted">
-                                    {{ $site->agency->name ?? '—' }}
                                 </td>
                                 <td class="px-5 py-3">
                                     <div class="flex flex-wrap gap-1.5">
