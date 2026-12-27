@@ -157,6 +157,9 @@
                             <x-lifna::dropdown-item :href="route('account.show', ['tab' => 'connected'])" icon="lucide:plug">Integrations</x-lifna::dropdown-item>
                             <x-lifna::dropdown-item :href="route('workspace.billing')" icon="lucide:credit-card">Billing</x-lifna::dropdown-item>
                             <x-lifna::dropdown-item :href="route('support.index')" icon="lucide:life-buoy">Help and support</x-lifna::dropdown-item>
+                            @if (app(\App\Services\Feedback\FeatureBacklog::class)->enabled())
+                                <x-lifna::dropdown-item :href="route('feature-requests.index')" icon="lucide:lightbulb">Feature requests</x-lifna::dropdown-item>
+                            @endif
                             @if (config('lifna.uptime.status_page_url'))
                                 <x-lifna::dropdown-item :href="config('lifna.uptime.status_page_url')" icon="lucide:radio-tower" target="_blank" rel="noopener">Lifna
                                     status</x-lifna::dropdown-item>

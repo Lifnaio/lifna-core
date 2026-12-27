@@ -144,6 +144,13 @@ class HelpArticles
             'category' => 'tools',
             'keywords' => 'ai assistant mcp claude connector chatgpt',
         ],
+        'feature-requests' => [
+            'title' => 'Feature requests and releases',
+            'summary' => 'See which release of Lifna you are on, vote for ideas and ask for new ones.',
+            'icon' => 'lucide:lightbulb',
+            'category' => 'tools',
+            'keywords' => 'feature request idea vote roadmap release version changelog suggestion feedback',
+        ],
     ];
 
     /** Articles to suggest on the new ticket form, keyed by ticket type. */
