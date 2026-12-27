@@ -36,7 +36,7 @@ class SecurityUpdateController extends Controller
         $latestAudit = $site->securityAudits()->whereNotNull('completed_at')->first();
         $history = $site->pilotTasks()->whereIn('state', $closed)->with(['finding', 'findings'])->paginate(10, pageName: 'history');
         $events = $site->pilotEvents()->limit(30)->get();
-        $findings = $site->securityFindings()->where('status', 'actionable')->get()
+        $findings = $site->securityFindings()->open()->get()
             ->sortByDesc(fn (SecurityFinding $finding): int => $finding->severityRank())
             ->map(fn (SecurityFinding $finding): array => ['finding' => $finding, 'task' => $pilot->coveringTask($site, $finding)])
             ->values();
@@ -64,7 +64,7 @@ class SecurityUpdateController extends Controller
             'severityMix' => $packages->mix($findings->map(fn (array $row): SecurityFinding => $row['finding'])),
             'runtimes' => $runtimes,
             'summary' => [
-                'advisories' => $site->securityFindings()->where('status', 'actionable')->count(),
+                'advisories' => $findings->count(),
                 'waiting' => $openTasks->filter(fn (PilotTask $task): bool => in_array($task->state, [PilotTaskState::ReadyForReview, PilotTaskState::NeedsReview], true))->count(),
                 'running' => $openTasks->filter(fn (PilotTask $task): bool => $task->isInProgress())->count(),
                 'audited' => $latestAudit?->completed_at,

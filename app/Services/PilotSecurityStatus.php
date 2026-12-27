@@ -9,6 +9,7 @@ use App\Jobs\SecurityUpdateCheckJob;
 use App\Models\PilotEvent;
 use App\Models\PilotTask;
 use App\Models\SecurityAudit;
+use App\Models\SecurityFinding;
 use App\Models\Site;
 use Illuminate\Database\Eloquent\Collection;
 
@@ -50,8 +51,14 @@ class PilotSecurityStatus
             return $this->status('audit_failed', 'warning', 'lucide:circle-alert', 'Last audit failed', 'Lifna could not check dependencies. See the activity log for details.');
         }
 
+        if ($latestAudit->status === 'findings_detected' && $site->securityFindings()->where('status', SecurityFinding::STATUS_AWAITING_DEPLOY)->exists()) {
+            $branch = $site->git_default_branch ?: 'main';
+
+            return $this->status('awaiting_deploy', 'warning', 'lucide:rocket', 'Fixes are waiting for a deploy', "The fixes are on {$branch}, but production still runs the vulnerable versions. Deploy production to apply them.");
+        }
+
         if ($latestAudit->status === 'findings_detected') {
-            return $this->status('outstanding', 'warning', 'lucide:shield-alert', 'Advisories outstanding', 'The last audit found advisories with no open update run. If a fix is already on the default branch, deploy production to apply it.');
+            return $this->status('outstanding', 'warning', 'lucide:shield-alert', 'Advisories outstanding', 'The last audit found advisories with no open update run. The next audit starts one.');
         }
 
         return $this->status('secure', 'success', 'lucide:shield-check', 'No known vulnerabilities', 'The last audit found no Composer advisories.');

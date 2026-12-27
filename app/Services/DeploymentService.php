@@ -33,6 +33,7 @@ class DeploymentService
         private readonly EnvironmentCommandService $commands,
         private readonly EnvironmentWorkerService $workers,
         private readonly OperationHeartbeat $heartbeat,
+        private readonly PilotSecurityService $security,
     ) {}
 
     /**
@@ -679,6 +680,7 @@ class DeploymentService
         ]);
 
         $site->update(['last_deploy_at' => $finished]);
+        $this->security->auditAfterDeploy($site, $env);
     }
 
     /**
