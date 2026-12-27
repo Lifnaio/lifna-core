@@ -175,6 +175,7 @@ class DataTransferService
         if ($claimed !== 1) {
             throw new DataTransferRefused("{$env->name} is busy. Run the command again in a few minutes.");
         }
+        $transfer->action?->progress(20, 'Upload received.');
         $this->queue($transfer, 'backup');
     }
 
@@ -390,9 +391,16 @@ class DataTransferService
         if (! ($bootstrap['success'] ?? false) || ! str_contains((string) ($bootstrap['output'] ?? ''), 'Successful')) {
             return "Drupal didn't start with this data. The code on this environment may not match your local code.";
         }
-        $cache = $this->provisioner->runDrushCommand($env, 'cache:rebuild');
+        foreach (['updb -y' => 'run the database updates its code needs', 'cache:rebuild' => 'rebuild its caches'] as $command => $purpose) {
+            $run = $this->provisioner->runDrushCommand($env, $command);
+            if (! ($run['success'] ?? false)) {
+                return "Drupal could not {$purpose} with this data: " . Str::limit(trim((string) ($run['output'] ?? '')), 500);
+            }
+        }
+        $status = $this->provisioner->runHealthCheck($env)['http_status'] ?? 0;
 
-        return ($cache['success'] ?? false) ? null : 'Drupal could not rebuild its caches with this data: ' . Str::limit(trim((string) ($cache['output'] ?? '')), 500);
+        // Anything else can be how the site is set up, such as a front page that asks people to log in.
+        return is_int($status) && $status >= 500 ? "The site's front page failed with this data (HTTP {$status})." : null;
     }
 
     private function queueUndo(DataTransfer $transfer, string $reason): void

@@ -112,6 +112,8 @@ beforeEach(function (): void {
 
         public string $bootstrap = 'Successful';
 
+        public int $httpStatus = 200;
+
         public function run(Server $server, string $operation, array $params, ?Environment $environment = null, int $timeoutSeconds = 600, bool $idempotent = true, int $operationVersion = 1): array
         {
             $this->calls[] = $operation;
@@ -125,6 +127,7 @@ beforeEach(function (): void {
                 'environment.export' => $this->store($params['uploads']),
                 'environment.drush' => ['exit_code' => 0, 'output' => $this->bootstrap],
                 'environment.import' => ['changed' => true],
+                'environment.health' => ['running' => true, 'http_status' => $this->httpStatus],
                 default => [],
             };
 
@@ -184,7 +187,7 @@ test('a push backs the environment up, imports the upload and checks Drupal', fu
     $transfer = ($this->pushAll)(['archives' => ['db' => ['bytes' => 100, 'sha256' => str_repeat('a', 64)], 'files' => ['bytes' => 200, 'sha256' => str_repeat('b', 64)]]]);
 
     expect($transfer->status)->toBe('complete')
-        ->and($this->pod->calls)->toBe(['environment.backup', 'environment.import', 'environment.drush', 'environment.drush'])
+        ->and($this->pod->calls)->toBe(['environment.backup', 'environment.import', 'environment.drush', 'environment.drush', 'environment.drush', 'environment.health', 'environment.drush'])
         ->and($this->pod->params['environment.import']['downloads']['files'])->toMatchArray(['bytes' => 200, 'sha256' => str_repeat('b', 64)])
         ->and($transfer->backup->status)->toBe('complete')
         ->and($transfer->archives_deleted_at)->not->toBeNull()
@@ -285,6 +288,7 @@ test('the backup goes back when the import fails or Drupal does not start', func
 })->with([
     'an import that failed part-way' => [fn ($pod): array => $pod->failures['environment.import'] = ['disk full', ['changed' => true]]],
     'an import that never reported back' => [fn ($pod): array => $pod->failures['environment.import'] = ['timed out', []]],
+    'a front page that fails' => [fn ($pod): int => $pod->httpStatus = 500],
     'Drupal not starting' => [fn ($pod): string => $pod->bootstrap = ''],
 ]);
 

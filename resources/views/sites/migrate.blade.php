@@ -14,7 +14,7 @@
         [
             'title' => 'Bring your database and files',
             'body' =>
-                'This step is done from your own computer with DDEV. On the new site, open Export, allow uploads to production for an hour and create a DDEV access token. Connect your project with the command it shows, then run this one to send your database and files. Lifna takes a backup first.',
+                'This step is done from your own computer with DDEV. On the new site, open Export, allow uploads to production for an hour and create a DDEV access token that can push. Connect your project with the command it shows, then run this one to send your database and files. Lifna takes a backup first.',
             'code' => 'ddev push lifna',
         ],
         [

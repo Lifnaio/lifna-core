@@ -135,17 +135,18 @@
                     @endforeach
                 </ol>
                 <p class="mt-4 border-t border-line pt-3 text-xs text-fg-muted">
-                    A copy of production has personal data removed before it leaves Lifna: email addresses, passwords, sessions, logs and form submissions. Code
-                    travels through Git, never through DDEV.
+                    @if ($liveEnvironment)
+                        When you pull production, Lifna removes personal data before it leaves: email addresses, passwords, sessions, logs and form submissions.
+                    @else
+                        A pulled database can contain personal data, so look after it.
+                    @endif
+                    Code travels through Git, never through DDEV.
                 </p>
             </x-card>
 
             @if ($liveEnvironment)
                 @php $uploadsOpen = $liveEnvironment->acceptsDataUploads(); @endphp
                 <x-card title="Uploads to production" data-upload-window>
-                    <x-slot name="action">
-                        <x-badge :tone="$uploadsOpen ? 'warning' : 'neutral'">{{ $uploadsOpen ? 'Allowed' : 'Off' }}</x-badge>
-                    </x-slot>
                     <p class="text-sm text-fg-muted">
                         @if ($uploadsOpen)
                             <code class="text-xs">ddev push lifna</code> can replace the database and public files of {{ $liveEnvironment->name }} until
@@ -234,7 +235,7 @@
                                 Pull
                             </label>
                             <label class="flex items-center gap-2 rounded-control border border-line px-3 py-2 text-sm text-fg-muted">
-                                <input type="checkbox" name="abilities[]" value="push" checked
+                                <input type="checkbox" name="abilities[]" value="push"
                                     class="rounded border-line-control text-accent-fg focus:ring-accent">
                                 Push
                             </label>
