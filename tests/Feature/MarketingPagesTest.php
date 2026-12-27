@@ -134,7 +134,8 @@ test('the access page is honest about what administrators can open', function ()
     $this->get(route('access'))
         ->assertOk()
         ->assertSee('id="administrators"', false)
-        ->assertSee('This does not need your approval first.')
+        ->assertSee('until you give them access')
+        ->assertDontSee('This does not need your approval first.')
         ->assertSee('id="outside-the-dashboard"', false);
 
     $this->get(route('welcome'))->assertSee(route('access'), false);
