@@ -22,8 +22,10 @@
 
     <h2>Personal data we collect</h2>
     <ul>
-        <li>Account data: name, email address, company, account type, role, team membership, sign-in security settings, and when you accepted our terms. If you
+        <li>Account data: name, email address, company, account type, role, team membership, and sign-in security settings. If you
             sign up with GitHub, we get your name, username and verified email address from GitHub.</li>
+        <li>Agreement records: which version of our terms, privacy policy and data processing agreement you agreed to, when, and the IP address and browser you
+            used. We also record when we email you about new terms.</li>
         <li>Billing data: Stripe customer IDs, plan and server charges, invoices, and payment status. Stripe holds your card details. We never see or store the
             full card number.</li>
         <li>Hosted site data: the Drupal files, databases, logs, backups, environment variables, domains and deploy history of customer sites.</li>
@@ -109,6 +111,7 @@
         ['Support messages', 'As long as the account of the person who opened the ticket exists.'],
         ['Server use figures', config('lifna.autoscale.usage_retention_days') . ' days.'],
         ['Uptime incidents', \App\Models\UptimeIncident::RETENTION_DAYS . ' days after they end.'],
+        ['Agreement records', 'As long as your account exists.'],
         ['Invoices and payment records', 'As long as tax and accounting law requires.'],
     ] as [$what, $howLong])
                     <tr>
