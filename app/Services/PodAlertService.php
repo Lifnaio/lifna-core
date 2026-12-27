@@ -105,8 +105,11 @@ class PodAlertService
     /** A resize switches the server off on purpose, and its last check-in stays old until it has started again. */
     private function isDownForResize(Server $server): bool
     {
-        return $server->isResizing()
-            || ($server->status === 'offline' && $server->last_resized_at?->gt(now()->subMinutes(self::RESIZE_GRACE_MINUTES)) === true);
+        if ($server->isResizing()) {
+            return true;
+        }
+
+        return $server->status === 'offline' && $server->last_resized_at?->gt(now()->subMinutes(self::RESIZE_GRACE_MINUTES)) === true;
     }
 
     private function send(Server $server, PodAlertNotification $notification): void
