@@ -78,10 +78,7 @@ class ServerUsageService
      */
     public function history(Server $server, string $range = '24h'): array
     {
-        $window = self::RANGES[$range] ?? self::RANGES['24h'];
-        $bucket = $window['bucket_minutes'] * 60;
-        $end = intdiv(now()->getTimestamp(), $bucket) * $bucket;
-        $start = $end - $window['hours'] * 3600 + $bucket;
+        [$start, $end, $bucket] = $this->buckets($range);
 
         $grouped = $server->usageSamples()
             ->where('recorded_at', '>=', Carbon::createFromTimestamp($start))
@@ -113,6 +110,20 @@ class ServerUsageService
         }
 
         return $points;
+    }
+
+    /**
+     * The first and last bucket of a range and the seconds each covers, so other graphs can share its time axis.
+     *
+     * @return array{int, int, int}
+     */
+    public function buckets(string $range): array
+    {
+        $window = self::RANGES[$range] ?? self::RANGES['24h'];
+        $bucket = $window['bucket_minutes'] * 60;
+        $end = intdiv(now()->getTimestamp(), $bucket) * $bucket;
+
+        return [$end - $window['hours'] * 3600 + $bucket, $end, $bucket];
     }
 
     /** Why the server needs more room, or null when a day of use fits the current size. */

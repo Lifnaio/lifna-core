@@ -12,10 +12,20 @@
 
 <h2>Work locally with DDEV</h2>
 <ol>
-    <li>Prepare a <strong>Lifna local dev kit</strong> export and download it.</li>
-    <li>Unpack it and run <code>./lifna-local-setup.sh</code> to create a DDEV project with the site's code, database and files.</li>
-    <li>From then on, run <code>ddev pull lifna</code> to fetch the latest database and files.</li>
+    <li>Clone the site's repository and open it with DDEV. No repository? Prepare a <strong>Lifna local dev kit</strong> export, unpack it and run
+        <code>./lifna-local-setup.sh</code>.
+    </li>
+    <li>In the project, run <code>ddev add-on get lifnaio/ddev-lifna</code>.</li>
+    <li>Create a <strong>DDEV access token</strong> on the Export page, choose what it can do, and run the <code>ddev lifna connect</code> command it shows.
+        The token is shown once and lasts 90 days.</li>
+    <li>Run <code>ddev pull lifna</code> whenever you want a fresh database and files.</li>
 </ol>
-<p>To link an existing DDEV project instead, create a <strong>DDEV access token</strong> on the Export page, choose what it can do, and run the <code>ddev lifna
-        connect</code> command it shows. The token is shown once and lasts 90 days.</p>
+<p>A database pulled from production has personal data removed before it leaves Lifna: email addresses, passwords, sessions, logs and form submissions.
+    Private files are never copied. Code travels through Git, never through DDEV.</p>
+
+<h2>Send a database and files to Lifna</h2>
+<p>Run <code>ddev push lifna</code> with a token that is allowed to push. Lifna takes a backup, checks the upload, imports it and checks that Drupal starts. If
+    anything fails, it puts the backup back. If your connection drops, run the command again and it carries on where it stopped.</p>
+<p>Production is locked. The site's owner can allow uploads for an hour under <strong>Uploads to production</strong> on the Export page, for example when moving
+    a site in.</p>
 <p>The <a href="{{ route('support.help.show', 'cli') }}">lifna command-line tool</a> can also pull a database or files without a full export.</p>

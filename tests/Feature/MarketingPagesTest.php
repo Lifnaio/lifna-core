@@ -41,7 +41,7 @@ test('marketing homepage keeps unbuilt server features on the roadmap', function
     $roadmap = Str::between($html, 'id="roadmap"', '</section>');
 
     expect($available)->toContain('Keep staging apart from production');
-    foreach (['Move a site between your servers', 'Balance sites across servers', 'Auto scaling', 'MySQL and Redis servers', 'Worker servers'] as $title) {
+    foreach (['Move a site between your servers', 'Balance sites across servers', 'Auto scaling', 'MySQL and Valkey servers', 'Worker servers'] as $title) {
         expect($roadmap)->toContain($title)
             ->and($available)->not->toContain($title);
     }
@@ -200,3 +200,11 @@ test('walkthroughs can be stepped through by hand', function (string $route): vo
         ->assertOk()
         ->assertSeeInOrder(['data-play', 'Pause', 'data-previous', 'Previous', 'data-next', 'Next step', 'Read the walkthrough as text', 'Demo data · no sound'], false);
 })->with(['welcome', 'migrate', 'marketing.security']);
+
+test('marketing homepage names Valkey as the cache sites can switch on', function (): void {
+    $this->get(route('welcome'))
+        ->assertOk()
+        ->assertSee('Valkey, Meilisearch and RabbitMQ')
+        ->assertSee('data-brand-logo="valkey"', false)
+        ->assertDontSee('Redis, Meilisearch and RabbitMQ');
+});

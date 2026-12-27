@@ -53,7 +53,7 @@ test('the logs page offers every log and keeps Drupal as the default', function 
         ->assertSee('data-log-sources', false)
         ->assertSeeInOrder(['Drupal', 'Access', 'Error', 'Cron', 'Deploy'])
         ->assertSee('href="' . route('environments.drupal-logs', [$site->slug, $env->slug, 'log' => 'access']) . '"', false)
-        ->assertSee('drush watchdog:show');
+        ->assertSee('data-log-pending', false);
 });
 
 test('the access log is read from the container and redacted', function (): void {
@@ -65,7 +65,7 @@ test('the access log is read from the container and redacted', function (): void
     ]);
 
     $this->actingAs($user)
-        ->get(route('environments.drupal-logs', [$site->slug, $env->slug, 'log' => 'access', 'lines' => 500]))
+        ->get(route('environments.drupal-logs', [$site->slug, $env->slug, 'log' => 'access', 'lines' => 500, 'fragment' => 1]))
         ->assertOk()
         ->assertSee('/var/log/lifna/access.log')
         ->assertSee('Last 500 lines')
@@ -80,7 +80,7 @@ test('an unknown line count falls back to the smallest choice', function (): voi
     $provisioner = fakeLogReader(fn (): array => ['success' => true, 'output' => '', 'exit_code' => 0]);
 
     $this->actingAs($user)
-        ->get(route('environments.drupal-logs', [$site->slug, $env->slug, 'log' => 'error', 'lines' => 999999]))
+        ->get(route('environments.drupal-logs', [$site->slug, $env->slug, 'log' => 'error', 'lines' => 999999, 'fragment' => 1]))
         ->assertOk()
         ->assertSee('/var/log/lifna/error.log')
         ->assertSee('Nothing logged yet');
@@ -97,7 +97,7 @@ test('containers on an older runner say the server logs are not recording yet', 
     ]);
 
     $this->actingAs($user)
-        ->get(route('environments.drupal-logs', [$site->slug, $env->slug, 'log' => 'error']))
+        ->get(route('environments.drupal-logs', [$site->slug, $env->slug, 'log' => 'error', 'fragment' => 1]))
         ->assertOk()
         ->assertSee('Not recording yet')
         ->assertDontSee('Could not read the error log');
@@ -108,7 +108,7 @@ test('a failed read shows the error', function (): void {
     fakeLogReader(fn (): array => ['success' => false, 'output' => 'Error: No such container: lifna-jane-main', 'exit_code' => 1]);
 
     $this->actingAs($user)
-        ->get(route('environments.drupal-logs', [$site->slug, $env->slug, 'log' => 'access']))
+        ->get(route('environments.drupal-logs', [$site->slug, $env->slug, 'log' => 'access', 'fragment' => 1]))
         ->assertOk()
         ->assertSee('Could not read the access log')
         ->assertSee('No such container');
@@ -192,3 +192,60 @@ test('logs are a view of the site\'s Monitoring page with the environment picker
         ->get(route('environments.drupal-logs', [$site->slug, $env->slug, 'env' => 'develop', 'log' => 'cron']))
         ->assertRedirect(route('environments.drupal-logs', [$site->slug, 'develop', 'log' => 'cron']));
 });
+
+test('the page opens without waiting for the server and then fetches the log', function (string $source): void {
+    [$user, $site, $env] = logsEnvironment();
+    $provisioner = new class extends MockSiteProvisioningService
+    {
+        public int $reads = 0;
+
+        public function browserInstallPending(Environment $env): bool
+        {
+            $this->reads++;
+
+            return false;
+        }
+
+        public function runDrushCommand(Environment $env, string $command): array
+        {
+            $this->reads++;
+
+            return ['success' => true, 'output' => 'a line from the server', 'exit_code' => 0];
+        }
+
+        public function runUsageCommand(Environment $env, array $argv): array
+        {
+            $this->reads++;
+
+            return ['success' => true, 'output' => 'a line from the server', 'exit_code' => 0];
+        }
+    };
+    app()->instance(SiteProvisioningService::class, $provisioner);
+
+    $html = (string) $this->actingAs($user)
+        ->get(route('environments.drupal-logs', [$site->slug, $env->slug, 'log' => $source, 'lines' => 500]))
+        ->assertOk()
+        ->assertSee('Loading the log')
+        ->assertDontSee('a line from the server')
+        ->getContent();
+
+    expect($provisioner->reads)->toBe(0)
+        ->and(preg_match('/data-log-pending data-url="([^"]+)"/', $html, $match))->toBe(1);
+
+    $this->get(html_entity_decode($match[1]))
+        ->assertOk()
+        ->assertSee('a line from the server')
+        ->assertDontSee('data-log-pending', false)
+        ->assertDontSee('<html', false);
+
+    expect($provisioner->reads)->toBeGreaterThan(0);
+})->with(['drupal', 'access', 'error']);
+
+test('the cron and deploy logs come with the page, as they need no server', function (string $source): void {
+    [$user, $site, $env] = logsEnvironment();
+
+    $this->actingAs($user)
+        ->get(route('environments.drupal-logs', [$site->slug, $env->slug, 'log' => $source]))
+        ->assertOk()
+        ->assertDontSee('data-log-pending', false);
+})->with(['cron', 'deploy']);

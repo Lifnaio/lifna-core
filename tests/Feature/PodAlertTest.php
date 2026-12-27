@@ -1,7 +1,9 @@
 <?php
 
 use App\Models\Server;
+use App\Models\Team;
 use App\Models\User;
+use App\Models\Workspace;
 use App\Notifications\PodAlertNotification;
 use App\Services\PodAlertService;
 use Illuminate\Support\Facades\Notification;
@@ -94,4 +96,45 @@ test('the alert email names the server and what to do', function (): void {
     expect($mail->subject)->toBe('[Lifna] production-2 is running out of disk space')
         ->and($mail->introLines[0])->toContain('91% full')
         ->and($mail->actionUrl)->toBe(route('admin.servers'));
+});
+
+test('a team server\'s owners and admins are told, not whoever added it or the rest of the team', function (): void {
+    $team = Team::factory()->create();
+    [$owner, $manager, $developer, $added] = User::factory()->count(4)->create();
+    $team->members()->attach([$owner->id => ['role' => 'owner'], $manager->id => ['role' => 'admin'], $developer->id => ['role' => 'developer']]);
+    $server = alertPod([
+        'user_id' => $added->id, 'workspace_id' => Workspace::firstOrCreate(['team_id' => $team->id])->id,
+        'status' => 'offline', 'last_heartbeat_at' => now()->subMinutes(20),
+    ]);
+
+    app(PodAlertService::class)->check($server);
+
+    Notification::assertSentTo([$this->admin, $owner, $manager], PodAlertNotification::class);
+    Notification::assertNotSentTo([$developer, $added], PodAlertNotification::class);
+});
+
+test('a server switched off for a resize is not reported as offline', function (): void {
+    $server = alertPod(['status' => 'offline', 'last_heartbeat_at' => now()->subMinutes(6), 'resizing_to' => 'cx32', 'resize_started_at' => now()->subMinutes(6)]);
+    $alerts = app(PodAlertService::class);
+    expect($alerts->check($server))->toBe(0);
+
+    $server->update(['resizing_to' => null, 'resize_started_at' => null, 'last_resized_at' => now()]);
+    expect($alerts->check($server->fresh()))->toBe(0);
+    Notification::assertNothingSent();
+
+    $this->travel(PodAlertService::RESIZE_GRACE_MINUTES + 1)->minutes();
+    expect($alerts->check($server->fresh()))->toBe(1);
+    Notification::assertSentTo($this->admin, PodAlertNotification::class, fn (PodAlertNotification $n): bool => $n->kind === 'offline' && ! $n->resolved);
+});
+
+test('a server that stops checking in is emailed about once, and again when it is back', function (): void {
+    $server = alertPod(['last_heartbeat_at' => now()->subMinutes(6)]);
+
+    $this->artisan('lifna:mark-stale-pods')->assertSuccessful();
+    $this->artisan('lifna:check-pod-alerts')->expectsOutputToContain('Sent 1 Pod alert(s).')->assertSuccessful();
+    $this->artisan('lifna:check-pod-alerts')->expectsOutputToContain('Sent 0 Pod alert(s).')->assertSuccessful();
+
+    $server->fresh()->update(['status' => 'active', 'last_heartbeat_at' => now()]);
+    $this->artisan('lifna:check-pod-alerts')->expectsOutputToContain('Sent 1 Pod alert(s).')->assertSuccessful();
+    Notification::assertSentToTimes($this->admin, PodAlertNotification::class, 2);
 });

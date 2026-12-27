@@ -2,7 +2,9 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Exceptions\DataTransferRefused;
 use App\Exceptions\ServerExecutionUnavailableException;
+use App\Http\Controllers\Api\Concerns\AuthorisesLocalAccessTokens;
 use App\Http\Controllers\Controller;
 use App\Models\DataExportRequest;
 use App\Models\Environment;
@@ -10,12 +12,12 @@ use App\Models\LocalAccessToken;
 use App\Models\Site;
 use App\Services\ActionRecorder;
 use App\Services\DataExportService;
+use App\Services\DataTransferService;
 use App\Services\LocalAccessTokenService;
-use App\Services\PodBackupService;
 use App\Services\SiteProvisioningService;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
@@ -23,12 +25,14 @@ use Symfony\Component\Process\Process;
 
 class DdevEnvironmentController extends Controller
 {
+    use AuthorisesLocalAccessTokens;
+
     public function __construct(
         private readonly LocalAccessTokenService $tokens,
         private readonly DataExportService $exports,
         private readonly SiteProvisioningService $provisioner,
         private readonly ActionRecorder $recorder,
-        private readonly PodBackupService $pods,
+        private readonly DataTransferService $transfers,
     ) {}
 
     public function status(Request $request, string $siteSlug, string $envSlug): JsonResponse
@@ -39,9 +43,9 @@ class DdevEnvironmentController extends Controller
         return response()->json($this->environmentPayload($site, $env, $token));
     }
 
-    public function pullDatabase(Request $request, string $siteSlug, string $envSlug): BinaryFileResponse|JsonResponse|\Symfony\Component\HttpFoundation\StreamedResponse
+    public function pullDatabase(Request $request, string $siteSlug, string $envSlug): BinaryFileResponse|JsonResponse|RedirectResponse|\Symfony\Component\HttpFoundation\StreamedResponse
     {
-        [$site, $env, $token] = $this->authorise($request, $siteSlug, $envSlug, LocalAccessTokenService::ABILITY_PULL);
+        [$site, $env, $token, $user] = $this->authorise($request, $siteSlug, $envSlug, LocalAccessTokenService::ABILITY_PULL);
 
         if (! $site->usesMariadb()) {
             return response()->json([
@@ -49,7 +53,11 @@ class DdevEnvironmentController extends Controller
             ], 409);
         }
 
-        $export = $this->exports->createExport($token->user, $site, $env, 'site_db', false);
+        if (($copy = $this->copyOnPod($request, $env, $token, 'db')) !== null) {
+            return $copy;
+        }
+
+        $export = $this->exports->createExport($user, $site, $env, 'site_db', false);
         if (! $export->isReady()) {
             return $this->exportFailure($env, $export, 'Database export could not be prepared.');
         }
@@ -60,11 +68,15 @@ class DdevEnvironmentController extends Controller
         return $this->exports->getDownloadResponse($export);
     }
 
-    public function pullFiles(Request $request, string $siteSlug, string $envSlug): BinaryFileResponse|JsonResponse|\Symfony\Component\HttpFoundation\StreamedResponse
+    public function pullFiles(Request $request, string $siteSlug, string $envSlug): BinaryFileResponse|JsonResponse|RedirectResponse|\Symfony\Component\HttpFoundation\StreamedResponse
     {
-        [$site, $env, $token] = $this->authorise($request, $siteSlug, $envSlug, LocalAccessTokenService::ABILITY_PULL);
+        [$site, $env, $token, $user] = $this->authorise($request, $siteSlug, $envSlug, LocalAccessTokenService::ABILITY_PULL);
 
-        $export = $this->exports->createExport($token->user, $site, $env, 'site_files', false);
+        if (($copy = $this->copyOnPod($request, $env, $token, 'files')) !== null) {
+            return $copy;
+        }
+
+        $export = $this->exports->createExport($user, $site, $env, 'site_files', false);
         if (! $export->isReady()) {
             return $this->exportFailure($env, $export, 'Files export could not be prepared.');
         }
@@ -121,7 +133,7 @@ class DdevEnvironmentController extends Controller
             return response()->json([
                 'ok' => true,
                 'message' => 'Database restored from DDEV.',
-                'environment' => $this->environmentPayload($site, $env->fresh(), $token)['environment'],
+                'environment' => $this->environmentPayload($site, $env->refresh(), $token)['environment'],
             ]);
         } finally {
             Storage::delete($path);
@@ -218,7 +230,7 @@ class DdevEnvironmentController extends Controller
             return response()->json([
                 'ok' => true,
                 'message' => 'Database restored from DDEV.',
-                'environment' => $this->environmentPayload($site, $env->fresh(), $token)['environment'],
+                'environment' => $this->environmentPayload($site, $env->refresh(), $token)['environment'],
             ]);
         } finally {
             Storage::deleteDirectory($directory);
@@ -262,7 +274,7 @@ class DdevEnvironmentController extends Controller
             return response()->json([
                 'ok' => true,
                 'message' => 'Files restored from DDEV.',
-                'environment' => $this->environmentPayload($site, $env->fresh(), $token)['environment'],
+                'environment' => $this->environmentPayload($site, $env->refresh(), $token)['environment'],
             ]);
         } finally {
             Storage::delete($path);
@@ -344,7 +356,7 @@ class DdevEnvironmentController extends Controller
             return response()->json([
                 'ok' => true,
                 'message' => 'Files restored from DDEV.',
-                'environment' => $this->environmentPayload($site, $env->fresh(), $token)['environment'],
+                'environment' => $this->environmentPayload($site, $env->refresh(), $token)['environment'],
             ]);
         } finally {
             Storage::deleteDirectory($directory);
@@ -375,7 +387,7 @@ class DdevEnvironmentController extends Controller
         return response()->json([
             'ok' => true,
             'message' => 'Environment is running.',
-            'environment' => $this->environmentPayload($site, $env->fresh(), $token)['environment'],
+            'environment' => $this->environmentPayload($site, $env->refresh(), $token)['environment'],
         ]);
     }
 
@@ -403,36 +415,37 @@ class DdevEnvironmentController extends Controller
         return response()->json([
             'ok' => true,
             'message' => 'Environment paused.',
-            'environment' => $this->environmentPayload($site, $env->fresh(), $token)['environment'],
+            'environment' => $this->environmentPayload($site, $env->refresh(), $token)['environment'],
         ]);
     }
 
-    private function authorise(Request $request, string $siteSlug, string $envSlug, string $ability): array
+    /**
+     * Older add-ons and the CLI expect the archive in this one answer. They get the same scrubbed copy as newer
+     * clients, by redirect, or null when a Pod's agent is too old and what leaves holds no production database.
+     */
+    private function copyOnPod(Request $request, Environment $env, LocalAccessToken $token, string $kind): JsonResponse|RedirectResponse|null
     {
-        $plainToken = $request->bearerToken();
-
-        if (! $plainToken) {
-            abort(401, 'Missing Lifna local access token.');
+        if (! $this->transfers->handles($env)) {
+            return null;
         }
-
-        $site = Site::where('slug', $siteSlug)->first();
-        $env = $site?->environments()->where('slug', $envSlug)->first();
-        if (! $site instanceof Site || ! $env instanceof Environment) {
-            // Only a working token learns that a site doesn't exist, or anyone could list customers' slugs.
-            abort($this->tokens->findValidCliToken($plainToken, $ability) instanceof LocalAccessToken ? 404 : 401, 'Unknown site or environment, or invalid Lifna local access token.');
+        if (! $this->transfers->canExport($env) && ! ($kind === 'db' && $this->transfers->scrubs($env))) {
+            return null;
         }
-
-        $token = $this->tokens->findValidToken($plainToken, $site, $env, $ability);
-        if (! $token instanceof LocalAccessToken) {
-            abort(401, 'Invalid Lifna local access token.');
+        try {
+            $transfer = $this->transfers->startPull($env, $token->user, [$kind], [
+                'source' => 'ddev_api',
+                'local_access_token_id' => $token->id,
+                'ip' => $request->ip(),
+                'user_agent' => substr($request->userAgent() ?? '', 0, 255),
+            ], wait: true);
+        } catch (DataTransferRefused $e) {
+            return response()->json(['message' => $e->getMessage()], $e->status);
         }
+        $url = $this->transfers->downloads($transfer)[$kind]['url'] ?? null;
 
-        $policy = $ability === LocalAccessTokenService::ABILITY_PULL ? 'view' : 'deploy';
-        if (Gate::forUser($token->user)->denies($policy, $site)) {
-            abort(403);
-        }
-
-        return [$site, $env, $token];
+        return $url === null
+            ? response()->json(['message' => $transfer->error ?? 'The copy could not be made.'], 409)
+            : redirect()->away($url);
     }
 
     private function exportFailure(Environment $env, DataExportRequest $export, string $fallback): JsonResponse
@@ -446,8 +459,8 @@ class DdevEnvironmentController extends Controller
 
     private function refusePushToPod(Environment $env): void
     {
-        if ($this->pods->handles($env)) {
-            abort(409, 'Pushing from DDEV is not available yet for environments on Pods. Nothing was changed.');
+        if ($this->transfers->handles($env)) {
+            abort(409, 'Your copy of the DDEV add-on is too old to push to this environment. Update it with `ddev add-on get lifnaio/ddev-lifna`, then push again. Nothing was changed.');
         }
     }
 
@@ -633,6 +646,8 @@ class DdevEnvironmentController extends Controller
                 'type' => $env->type,
                 'branch' => $env->branch,
                 'url' => $env->url,
+                'transfers' => $this->transfers->handles($env),
+                'accepts_uploads' => $env->acceptsDataUploads(),
                 'status' => $env->status,
                 'php_version' => $env->php_version,
                 'health_ok' => $env->health_ok,

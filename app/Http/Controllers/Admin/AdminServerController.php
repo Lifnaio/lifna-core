@@ -87,10 +87,11 @@ class AdminServerController extends Controller
     {
         $range = array_key_exists($request->string('range')->toString(), ServerUsageService::RANGES) ? $request->string('range')->toString() : '24h';
 
-        return view('admin.servers._usage', [
+        return view('servers._usage', [
             'server' => $server,
             'range' => $range,
             'points' => $usage->history($server, $range),
+            'network' => null,
         ]);
     }
 

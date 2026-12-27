@@ -39,6 +39,12 @@ class EnvironmentLogService
         return is_string($source) && array_key_exists($source, self::SOURCES) ? $source : 'drupal';
     }
 
+    /** The cron and deploy logs are in Lifna's own database; the rest are read live from the environment's server. */
+    public function readsFromServer(string $source): bool
+    {
+        return $source === 'drupal' || array_key_exists($source, self::FILES);
+    }
+
     public function normaliseLines(mixed $lines): int
     {
         $lines = is_numeric($lines) ? (int) $lines : 0;

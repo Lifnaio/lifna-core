@@ -74,7 +74,42 @@
             'note' => 'Updates on this server only take effect after a restart. Sites stay online until then.',
         ]
         : ['name' => 'Updates', 'icon' => 'lucide:refresh-cw', 'status' => 'success', 'state' => 'No restart needed'];
-    $healthItems = [$serverItem, $sitesItem, $capacityItem, $updatesItem];
+    $backupsItem = null;
+    if ($backups !== null) {
+        $providerName = $server->providerLabel();
+        $backupsItem =
+            ['name' => 'Server backups', 'icon' => 'lucide:archive'] +
+            match ($backups['state']) {
+                'ok' => ['status' => 'success', 'state' => 'Up to date', 'detail' => 'last ' . $backups['latest']->diffForHumans()],
+                'waiting' => ['status' => 'pending', 'state' => 'First one due', 'detail' => 'daily at ' . $providerName],
+                'overdue' => [
+                    'status' => 'warning',
+                    'state' => 'Overdue',
+                    'detail' => 'last ' . $backups['latest']->diffForHumans(),
+                    'note' => $providerName . ' has not finished a backup of this server since ' . $backups['latest']->format('j M Y') . '.',
+                ],
+                'off' => [
+                    'status' => 'warning',
+                    'state' => 'Off',
+                    'note' =>
+                        $providerName . '’s daily backups of the whole server are turned off. The backups on each site’s Backups page are separate from these.',
+                ],
+                'unknown' => ['status' => 'unknown', 'state' => 'Not available', 'detail' => 'couldn’t reach ' . $providerName],
+            };
+    }
+    $healthItems = array_values(array_filter([$serverItem, $sitesItem, $capacityItem, $backupsItem, $updatesItem]));
+
+    $backupStats = [];
+    if ($backups !== null && $backups['latest'] !== null) {
+        $backupStats = [
+            ['label' => 'Last backup', 'value' => $backups['latest']->utc()->format('j M, H:i') . ' UTC', 'hint' => $backups['latest']->diffForHumans()],
+            ['label' => 'Kept', 'value' => (string) $backups['kept'], 'hint' => 'copies of the whole server'],
+            ['label' => 'Size', 'value' => number_format($backups['size_gb'], 1) . ' GB', 'hint' => 'of the last backup'],
+        ];
+        if ($backups['window'] !== null) {
+            $backupStats[] = ['label' => 'Runs daily', 'value' => $backups['window'], 'hint' => 'at ' . $server->providerLabel()];
+        }
+    }
 
     $capacityStats = [];
     if ($usage !== null) {
@@ -106,6 +141,17 @@
                     : 'up to ' . $nextSpell->to_server_type . ' on ' . $nextSpell->startsLabel();
         }
         $capacityStats[] = ['label' => 'Size', 'value' => $server->provider_server_type, 'hint' => $sizeHint];
+    }
+
+    if (($provider['traffic_out'] ?? null) !== null) {
+        $traffic = fn(int $bytes): string => $bytes >= 1024 ** 4
+            ? rtrim(rtrim(number_format($bytes / 1024 ** 4, 1), '0'), '.') . ' TB'
+            : number_format($bytes / 1024 ** 3, $bytes < 10 * 1024 ** 3 ? 1 : 0) . ' GB';
+        $capacityStats[] = [
+            'label' => 'Traffic out, this month',
+            'value' => $traffic($provider['traffic_out']),
+            'hint' => $provider['traffic_included'] ? 'of ' . $traffic($provider['traffic_included']) . ' included' : null,
+        ];
     }
 
     $groupStatus = $serverItem['status'] === 'pending' ? 'pending' : ($server->needsRestart() ? 'warning' : $serverItem['status']);
@@ -220,6 +266,41 @@
             @endif
         </section>
 
+        @unless ($ordered)
+            <section aria-label="Usage graphs" data-server-usage="{{ route('servers.usage', $server) }}" aria-live="polite" class="min-h-48">
+                <p class="py-16 text-center text-sm text-fg-muted">Loading graphs…</p>
+            </section>
+        @endunless
+
+        @if ($backupStats !== [])
+            <section aria-labelledby="server-backups-heading" data-server-backups>
+                <div class="mb-3 flex flex-wrap items-baseline gap-x-2">
+                    <h2 id="server-backups-heading" class="text-sm font-semibold text-fg">{{ $server->providerLabel() }} backups</h2>
+                    <span class="text-xs text-fg-muted">Copies of the whole server. Each site also has its own backups on its Backups page.</span>
+                </div>
+                <x-lifna::stats :items="$backupStats" />
+            </section>
+        @endif
+
+        @if ($stack !== [])
+            <section aria-labelledby="server-stack-heading" data-server-stack>
+                <h2 id="server-stack-heading" class="mb-3 text-sm font-semibold text-fg">Tech stack</h2>
+                <dl class="grid grid-cols-2 gap-px overflow-hidden rounded-card border border-line bg-surface shadow-surface lg:grid-cols-4">
+                    @foreach ($stack as $item)
+                        <div class="min-w-0 px-4 py-3 outline outline-1 outline-line">
+                            <dt class="text-xs text-fg-muted">{{ $item['role'] }}</dt>
+                            <dd class="mt-1 flex flex-wrap items-baseline gap-x-2">
+                                <span class="text-sm font-medium text-fg">{{ $item['name'] }}</span>
+                                @if ($item['versions'] !== [])
+                                    <span class="font-mono text-xs text-fg-muted">{{ implode(', ', $item['versions']) }}</span>
+                                @endif
+                            </dd>
+                        </div>
+                    @endforeach
+                </dl>
+            </section>
+        @endif
+
         <section aria-labelledby="server-sites-heading" data-server-sites>
             <h2 id="server-sites-heading" class="mb-3 text-sm font-semibold text-fg">What runs here</h2>
             @if ($updatePreviews > 0)
@@ -242,4 +323,36 @@
             @endif
         </section>
     </div>
+
+    <script>
+        (function() {
+            const section = document.querySelector('[data-server-usage]');
+            if (!section) return;
+
+            async function load(range) {
+                const url = new URL(section.dataset.serverUsage, window.location.href);
+                if (range) url.searchParams.set('range', range);
+                section.style.minHeight = section.offsetHeight + 'px';
+                try {
+                    const response = await fetch(url, {
+                        headers: {
+                            Accept: 'text/html'
+                        }
+                    });
+                    if (!response.ok) throw new Error(response.status);
+                    section.innerHTML = await response.text();
+                } catch (e) {
+                    section.innerHTML = '<p class="py-16 text-center text-sm text-danger-fg">Could not load the graphs. Reload the page to try again.</p>';
+                }
+                section.style.minHeight = '';
+                section.querySelectorAll('[data-usage-range-button]').forEach((button) => {
+                    button.addEventListener('click', async () => {
+                        await load(button.dataset.usageRangeButton);
+                        section.querySelector('[data-usage-range-button="' + button.dataset.usageRangeButton + '"]')?.focus();
+                    });
+                });
+            }
+            load();
+        })();
+    </script>
 </x-app-layout>

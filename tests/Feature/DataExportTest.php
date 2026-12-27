@@ -250,10 +250,6 @@ test('local dev kit export bundles DDEV and agent setup files', function (): voi
 
         $ddev = file_get_contents($extractPath . '/.ddev/config.yaml');
         $manifest = json_decode(file_get_contents($extractPath . '/.lifna/environment.json'), true);
-        $provider = file_get_contents($extractPath . '/.ddev/providers/lifna.yaml');
-        $ddevCommand = file_get_contents($extractPath . '/.ddev/commands/host/lifna');
-        $ddevCommandPath = $extractPath . '/.ddev/commands/host/lifna';
-        $client = file_get_contents($extractPath . '/.ddev/lifna/client.sh');
         $claude = file_get_contents($extractPath . '/CLAUDE.md');
         $agents = file_get_contents($extractPath . '/AGENTS.md');
         $setup = file_get_contents($extractPath . '/lifna-local-setup.sh');
@@ -273,27 +269,8 @@ test('local dev kit export bundles DDEV and agent setup files', function (): voi
             ->and($manifest['database']['driver'])->toBe('mariadb')
             ->and($manifest['local_runner']['name'])->toBe('ddev')
             ->and($manifest['local_runner']['provider'])->toBe('.ddev/providers/lifna.yaml')
-            ->and($provider)
-            ->toContain('db_pull_command')
-            ->toContain('db_push_command')
-            ->toContain('files_pull_command')
-            ->toContain('files_push_command')
-            ->and($ddevCommand)
-            ->toContain('Usage: lifna [connect|status|spinup|pause|open|auth|login]')
-            ->toContain('ddev lifna connect --site=<site> --environment=<environment> [--base-url=https://app.lifna.io] [--dev]')
-            ->toContain('--base-url should be the Lifna app URL')
-            ->and($client)
-            ->toContain('/api/ddev/v1/sites/${lifna_site}/environments/${lifna_environment}')
-            ->toContain('database_chunk_size="${LIFNA_DATABASE_CHUNK_SIZE:-768k}"')
-            ->toContain('files_chunk_size="${LIFNA_FILES_CHUNK_SIZE:-${database_chunk_size}}"')
-            ->toContain('upload_retry_count="${LIFNA_UPLOAD_RETRIES:-5}"')
-            ->toContain('--retry-all-errors')
-            ->toContain('upload_lifna -X POST')
-            ->toContain('/push/files/chunk')
-            ->toContain('/push/files/complete')
-            ->toContain('local trusted_url="https://app.lifna.io"')
-            ->toContain('pull-db')
-            ->toContain('push-files')
+            ->and(file_exists($extractPath . '/.ddev/lifna/client.sh'))->toBeFalse('the add-on ships these, so the kit never carries an old copy')
+            ->and($setup)->toContain('ddev add-on get lifnaio/ddev-lifna')
             ->and($claude)
             ->toContain('Lifna is the source of truth')
             ->toContain('ddev pull lifna')
@@ -312,50 +289,6 @@ test('local dev kit export bundles DDEV and agent setup files', function (): voi
             ->and(File::exists($extractPath . '/lifna-export/database.sql.gz'))->toBeTrue()
             ->and(File::exists($extractPath . '/lifna-export/files.tar.gz'))->toBeTrue()
             ->and(File::exists($extractPath . '/lifna-export/code.tar.gz'))->toBeTrue();
-
-        $fakeBin = $extractPath . '/fake-bin';
-        $ddevLog = $extractPath . '/ddev.log';
-        File::makeDirectory($fakeBin, 0755, true);
-        file_put_contents($fakeBin . '/ddev', "#!/usr/bin/env bash\nprintf '%s\\n' \"\$*\" >> \"\$DDEV_LOG\"\n");
-        chmod($fakeBin . '/ddev', 0755);
-
-        $connect = new Process([
-            $ddevCommandPath,
-            'connect',
-            '--site=dream-site',
-            '--environment=main',
-        ], $extractPath, [
-            'PATH' => $fakeBin . ':' . getenv('PATH'),
-            'DDEV_LOG' => $ddevLog,
-        ]);
-        $connect->setInput("lft_visible_once\n");
-        $connect->mustRun();
-
-        expect($connect->getOutput())
-            ->toContain('Connected this DDEV project to Lifna dream-site/main')
-            ->and(file_get_contents($ddevLog))
-            ->toContain('config --web-environment-add=LIFNA_BASE_URL=https://app.lifna.io')
-            ->toContain('config --web-environment-add=LIFNA_SITE=dream-site')
-            ->toContain('config --web-environment-add=LIFNA_ENVIRONMENT=main')
-            ->toContain('config --web-environment-add=LIFNA_TOKEN=lft_visible_once')
-            ->toContain('restart');
-
-        $wrongBaseUrl = new Process([
-            $ddevCommandPath,
-            'connect',
-            '--site=dream-site',
-            '--environment=main',
-            '--base-url=https://dream-site.lifna.site',
-        ], $extractPath, [
-            'PATH' => $fakeBin . ':' . getenv('PATH'),
-            'DDEV_LOG' => $ddevLog,
-        ]);
-        $wrongBaseUrl->run();
-
-        expect($wrongBaseUrl->getExitCode())
-            ->toBe(64)
-            ->and($wrongBaseUrl->getErrorOutput())
-            ->toContain('--base-url should be the Lifna app URL');
     } finally {
         File::deleteDirectory($extractPath);
         File::deleteDirectory($exportsPath);

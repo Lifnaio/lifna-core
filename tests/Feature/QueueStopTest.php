@@ -163,6 +163,7 @@ test('deletions cannot be stopped', function (): void {
 });
 
 test('a security update waiting for its next check shows its site, and stopping it cancels the run', function (): void {
+    $this->freezeSecond();
     $task = PilotTask::create(['site_id' => $this->env->site_id, 'type' => 'security_update', 'state' => PilotTaskState::CiPending, 'environment_id' => $this->env->id, 'branch' => 'pilot/security/run-1']);
     PreparePilotSecurityUpdateJob::dispatch($task->id)->onQueue('security-updates')->delay(120);
     $uuid = ($this->jobUuid)();

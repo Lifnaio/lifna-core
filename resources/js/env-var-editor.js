@@ -56,13 +56,14 @@ export function setUpEnvEditor(form) {
     const errorsBox = form.querySelector('[data-env-errors]');
     const status = form.querySelector('[data-env-status]');
     const reviewButton = form.querySelector('[data-env-review]');
+    const resetButton = form.querySelector('[data-env-reset]');
     const panel = form.querySelector('[data-env-review-panel]');
     const list = form.querySelector('[data-env-review-list]');
     const confirmRow = form.querySelector('[data-env-confirm-row]');
     const confirm = form.querySelector('[data-env-confirm]');
     const confirmText = form.querySelector('[data-env-confirm-text]');
     const save = form.querySelector('[data-env-save]');
-    const toggles = Array.from(document.querySelectorAll(`[data-env-sharing-toggle][form="${form.id}"]`));
+    const toggles = Array.from(form.querySelectorAll('[data-env-sharing-toggle]'));
     const toast = document.getElementById('env-var-toast');
     const csrf = document.querySelector('meta[name="csrf-token"]')?.content;
     const inheritedFrom = JSON.parse(form.dataset.inheritedFrom || '{}');
@@ -110,9 +111,10 @@ export function setUpEnvEditor(form) {
         const dirty = (textDirty() && changeCount() > 0) || togglesDirty();
         const hasErrors = errorLines.size > 0;
         reviewButton.disabled = !dirty || hasErrors;
+        resetButton.hidden = !textDirty() && !togglesDirty();
         status.textContent = hasErrors
             ? `Fix ${errorLines.size === 1 ? '1 line' : `${errorLines.size} lines`} first`
-            : (dirty ? `${changeCount() + (togglesDirty() ? 1 : 0)} unsaved ${changeCount() + (togglesDirty() ? 1 : 0) === 1 ? 'change' : 'changes'}` : '');
+            : (dirty ? `${changeCount() + (togglesDirty() ? 1 : 0)} unsaved ${changeCount() + (togglesDirty() ? 1 : 0) === 1 ? 'change' : 'changes'}` : 'No unsaved changes');
         if (!dirty || hasErrors) hideReview();
     };
 
@@ -161,10 +163,13 @@ export function setUpEnvEditor(form) {
         clearTimeout(previewTimer);
         previewTimer = setTimeout(runPreview, 250);
         reviewButton.disabled = true;
+        resetButton.hidden = !textDirty() && !togglesDirty();
+        hideReview(); // the list describes the text as it was, so it must not be confirmed for newer text
     };
 
     function hideReview() {
         panel.classList.add('hidden');
+        reviewButton.hidden = false;
     }
 
     const showReview = () => {
@@ -177,7 +182,7 @@ export function setUpEnvEditor(form) {
         if (plan && textDirty()) {
             ['added', 'changed', 'removed'].forEach(bucket => plan[bucket].forEach(item => {
                 const [tone, label] = tones[bucket];
-                items.push(`<li class="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 ${bucket === 'removed' ? 'bg-danger-soft/40' : ''}" data-env-review-item="${bucket}">`
+                items.push(`<li class="flex flex-wrap items-center justify-between gap-2 px-5 py-2.5 ${bucket === 'removed' ? 'bg-danger-soft/40' : ''}" data-env-review-item="${bucket}">`
                     + `<span class="min-w-0"><span class="block break-all font-mono text-xs text-fg">${escapeHtml(item.key)}</span>`
                     + (item.note ? `<span class="block text-xs text-fg-muted">${escapeHtml(item.note)}</span>` : '') + '</span>'
                     + `<span class="inline-flex h-5 items-center rounded-full border px-2 text-xs font-medium ${tone}">${label}</span></li>`);
@@ -185,8 +190,8 @@ export function setUpEnvEditor(form) {
         }
         toggles.forEach((t, i) => {
             if (t.checked !== togglesInitial[i]) {
-                const label = t.closest('label')?.querySelector('.text-sm')?.textContent.trim() ?? 'Sharing';
-                items.push(`<li class="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5"><span class="text-xs text-fg">${escapeHtml(label)}</span>`
+                const label = t.closest('label')?.querySelector('.text-sm')?.textContent.trim() ?? 'sharing';
+                items.push(`<li class="flex flex-wrap items-center justify-between gap-2 px-5 py-2.5"><span class="text-sm text-fg">Share with ${escapeHtml(label.charAt(0).toLowerCase() + label.slice(1))}</span>`
                     + `<span class="inline-flex h-5 items-center rounded-full border px-2 text-xs font-medium bg-subtle text-fg-muted border-line">${t.checked ? 'Turn on' : 'Turn off'}</span></li>`);
             }
         });
@@ -198,6 +203,7 @@ export function setUpEnvEditor(form) {
         confirm.required = removed.length > 0;
         confirmText.textContent = `Yes, remove ${listNames(removed)} from ${scopeName}`;
         panel.classList.remove('hidden');
+        reviewButton.hidden = true;
         panel.focus();
     };
 
@@ -245,6 +251,13 @@ export function setUpEnvEditor(form) {
 
     document.querySelectorAll('[data-env-override]').forEach(button => button.addEventListener('click', () => {
         const key = button.dataset.envOverride;
+        const existing = textarea.value.split('\n').findIndex(line => parseKey(line) === key);
+        if (existing !== -1) {
+            const end = textarea.value.split('\n').slice(0, existing + 1).join('\n').length;
+            textarea.focus();
+            textarea.setSelectionRange(end, end);
+            return;
+        }
         const prefix = textarea.value === '' || textarea.value.endsWith('\n') ? '' : '\n';
         textarea.value += `${prefix}${key}=`;
         textarea.focus();
@@ -252,13 +265,16 @@ export function setUpEnvEditor(form) {
         onChange();
     }));
 
-    toggles.forEach(t => t.addEventListener('change', updateState));
+    toggles.forEach(t => t.addEventListener('change', () => {
+        hideReview();
+        updateState();
+    }));
     reviewButton.addEventListener('click', showReview);
     form.querySelector('[data-env-back]')?.addEventListener('click', () => {
         hideReview();
         textarea.focus();
     });
-    form.querySelector('[data-env-reset]')?.addEventListener('click', () => {
+    resetButton.addEventListener('click', () => {
         textarea.value = initial;
         toggles.forEach((t, i) => { t.checked = togglesInitial[i]; });
         onChange();

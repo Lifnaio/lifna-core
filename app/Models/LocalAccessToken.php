@@ -5,6 +5,10 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
+/**
+ * @property int|null $user_id
+ * @property-read User|null $user
+ */
 class LocalAccessToken extends Model
 {
     protected $fillable = [
