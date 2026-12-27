@@ -5,10 +5,10 @@
     a test environment first, switch it in that environment's own settings. <a href="{{ route('docs.php') }}">PHP on
         Lifna</a> lists the supported versions.</p>
 
-<h2>Redis, Meilisearch and RabbitMQ</h2>
+<h2>Valkey, Meilisearch and RabbitMQ</h2>
 <dl>
-    <dt>Redis cache</dt>
-    <dd>Free. Speeds up Drupal's cache.</dd>
+    <dt>Valkey cache</dt>
+    <dd>Free. Speeds up Drupal's cache. It is an open-source fork of Redis, so Drupal's Redis module works with it unchanged.</dd>
     <dt>Meilisearch</dt>
     <dd>A fast search server for Drupal's Search API.</dd>
     <dt>RabbitMQ</dt>

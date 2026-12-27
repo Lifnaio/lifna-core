@@ -84,8 +84,8 @@
         ['title' => 'Errors and slow pages', 'text' => 'PHP errors grouped by cause, response times by page, and Drupal’s own logs.', 'status' => 'available'],
         ['title' => 'Workers and scheduled jobs', 'text' => 'Queue workers and cron, with nothing to install in Drupal.', 'status' => 'available'],
         [
-            'logos' => ['redis', 'meilisearch', 'rabbitmq'],
-            'title' => 'Redis, Meilisearch and RabbitMQ',
+            'logos' => ['valkey', 'meilisearch', 'rabbitmq'],
+            'title' => 'Valkey, Meilisearch and RabbitMQ',
             'text' => 'Switch them on for the sites that need them.',
             'status' => 'available',
         ],
@@ -161,7 +161,7 @@
             'status' => $offer->status('multi_server_scaling'),
         ],
         [
-            'title' => 'MySQL and Redis servers',
+            'title' => 'MySQL and Valkey servers',
             'text' => 'Give databases and caches a server of their own, away from the one serving pages.',
             'status' => $offer->status('dedicated_service_servers'),
         ],

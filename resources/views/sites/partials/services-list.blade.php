@@ -13,9 +13,9 @@
         [
             'key' => 'redis_enabled',
             'icon' => 'lucide:zap',
-            'name' => 'Redis cache',
+            'name' => 'Valkey cache',
             'price' => 'free',
-            'description' => 'Page and entity cache for faster Drupal responses, most noticeable for logged-in visitors.',
+            'description' => 'Page and entity cache for faster Drupal responses, most noticeable for logged-in visitors. Drupal’s Redis module works with it.',
             'docs' => null,
             'vars' => null,
             'loses' => 'Turning it off empties the cache.',
