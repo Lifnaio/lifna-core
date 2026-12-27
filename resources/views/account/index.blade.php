@@ -290,7 +290,7 @@
                 <div class="{{ $row }}" data-privacy-terms>
                     <div>
                         <p class="font-medium text-fg">Terms and privacy</p>
-                        <p class="text-sm text-fg-muted">{{ $accepted . $privacyAccepted . '. Your data is hosted in the EU.' }}</p>
+                        <p class="text-sm text-fg-muted">{{ $accepted . $privacyAccepted . '.' }}</p>
                         @if ($user->company_name)
                             <p class="text-sm text-fg-muted">{{ 'Company: ' . $user->company_name }}</p>
                         @endif

@@ -52,32 +52,45 @@
     <h2>Customer instructions</h2>
     <p>
         Lifna will process Customer personal data only to provide the service, follow documented Customer instructions, comply with law, or protect the
-        service from urgent security or abuse risk. The Customer is responsible for ensuring its instructions are lawful.
+        service from urgent security or abuse risk. The Customer is responsible for ensuring its instructions are lawful. Lifna will tell the Customer if it
+        believes an instruction breaks data protection law, or if a law requires processing the Customer did not ask for, unless that law forbids it.
+    </p>
+
+    <h2>Confidentiality and access</h2>
+    <p>
+        Everyone Lifna authorises to process Customer personal data must keep it confidential. <a href="{{ route('access') }}">What Lifna can access</a>
+        describes which data Lifna’s software and administrators can reach.
     </p>
 
     <h2>Security measures</h2>
     <ul>
-        <li>HTTPS for app and tenant traffic.</li>
-        <li>Encrypted Laravel secrets and tenant environment variables at rest.</li>
-        <li>Role-based access controls and policy checks around sites, exports, deploys, shells, and secrets.</li>
-        <li>Tenant isolation through Docker containers and dedicated environment routing.</li>
-        <li>Host firewall, fail2ban, queue supervision, and restricted deploy sudoers rules.</li>
-        <li>Audit logs for sensitive actions such as downloads, deploys, backups, and environment operations.</li>
-        <li>Backup retention, export expiry, and scheduled cleanup jobs to reduce stale sensitive data.</li>
+        <li>HTTPS for the dashboard and hosted sites.</li>
+        <li>Environment variables and other secrets encrypted in Lifna’s database.</li>
+        <li>Site backups encrypted on the server before upload, each with its own key.</li>
+        <li>Two-factor sign-in, and role checks on sites, exports, deploys, consoles and secrets.</li>
+        <li>A separate network and separate containers for each site.</li>
+        <li>Signed jobs from a fixed list between Lifna and each server.</li>
+        <li>SSH by key only, protection against repeated sign-in attempts, and daily operating system security updates on servers.</li>
+        <li>A record of deploys, backups, downloads, console sessions, database queries and environment variable changes, with the name of the person who made
+            them.</li>
+        <li>Removal of common personal data when production is copied to a test environment or pulled to a developer’s machine. This covers Drupal accounts,
+            sessions, logs, Webform submissions and contact messages. It does not find personal data in other fields, and it does not apply to databases
+            downloaded from the Export page.</li>
     </ul>
 
     <h2>Subprocessors</h2>
     <p>
         The Customer gives general authorisation for Lifna to use subprocessors needed to provide the service. Current subprocessors are listed at
         <a href="{{ route('subprocessors') }}">Subprocessors</a>. Lifna will update the list before adding or replacing material subprocessors, giving
-        Customers a reasonable opportunity to object where required by applicable data protection law.
+        Customers a reasonable opportunity to object where required by applicable data protection law. Lifna will hold each subprocessor to data protection
+        terms equivalent to these, and stays responsible to the Customer for what its subprocessors do.
     </p>
 
     <h2>International transfers</h2>
     <p>
-        Lifna is designed to host customer site data in EU Hetzner infrastructure. Some subprocessors, such as payment or email providers, may process limited
-        operational data outside the UK or EEA. Where required, Lifna relies on appropriate transfer safeguards such as adequacy regulations, the UK
-        International Data Transfer Addendum, or EU Standard Contractual Clauses.
+        The Customer chooses the Hetzner region its sites run in, which can be in Germany, Finland, the United States or Singapore. Choosing a region is an
+        instruction to process site data there. Backups, email and other services may be processed elsewhere, as listed on the Subprocessors page. Where
+        required, Lifna relies on safeguards such as adequacy regulations, the UK International Data Transfer Addendum, or EU Standard Contractual Clauses.
     </p>
 
     <h2>Assistance</h2>
@@ -94,13 +107,15 @@
 
     <h2>Return and deletion</h2>
     <p>
-        Customers can export site databases, files, and code from Lifna. On deletion, Lifna will delete or anonymise Customer personal data unless retention is
-        required for legal, billing, security, or dispute purposes. Backups and exports are deleted according to configured retention periods.
+        Customers can export site databases and public files from Lifna, and their code stays in their own repository. When the service ends, Lifna will
+        return or delete Customer personal data, as the Customer chooses, unless the law requires Lifna to keep it. Deleting a site removes it from the server.
+        Encrypted backup copies of a deleted site are not removed automatically yet. Lifna will delete them when the Customer asks.
     </p>
 
     <h2>Audit</h2>
     <p>
-        Lifna will make reasonable information available to demonstrate compliance with this DPA. Audits must be scoped, scheduled in advance, and conducted
+        Lifna will make available the information needed to demonstrate compliance with this DPA, and will allow and contribute to audits by the Customer or
+        an auditor it appoints. Audits must be scoped, scheduled in advance, and conducted
         without compromising the security or confidentiality of other customers.
     </p>
 

@@ -100,6 +100,7 @@ Route::get('/terms', fn () => view('marketing.terms'))->name('terms');
 Route::get('/dpa', fn () => view('marketing.dpa'))->name('dpa');
 Route::get('/cookies', fn () => view('marketing.cookies'))->name('cookies');
 Route::get('/subprocessors', fn () => view('marketing.subprocessors'))->name('subprocessors');
+Route::get('/what-lifna-can-access', fn () => view('marketing.access'))->name('access');
 Route::get('/docs', fn () => view('marketing.docs.index'))->name('docs.index');
 Route::get('/docs/php', fn () => view('marketing.docs.php'))->name('docs.php');
 Route::get('/docs/setting-up-a-site', fn () => view('marketing.docs.setting-up-a-site'))->name('docs.setting-up-a-site');

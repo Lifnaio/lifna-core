@@ -132,8 +132,8 @@ return [
         'support_email' => env('LIFNA_SUPPORT_EMAIL', 'support@lifna.io'),
         'ico_registration' => env('LIFNA_ICO_REGISTRATION', 'To be confirmed'),
         'terms_version' => env('LIFNA_TERMS_VERSION', '2026-05-13'),
-        'privacy_version' => env('LIFNA_PRIVACY_VERSION', '2026-05-13'),
-        'dpa_version' => env('LIFNA_DPA_VERSION', '2026-05-13'),
+        'privacy_version' => env('LIFNA_PRIVACY_VERSION', '2026-12-27'),
+        'dpa_version' => env('LIFNA_DPA_VERSION', '2026-12-27'),
     ],
     'support' => [
         'notification_email' => env('LIFNA_SUPPORT_NOTIFICATION_EMAIL', 'admin@lifna.io'),

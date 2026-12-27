@@ -41,7 +41,7 @@ class MarketingPages
         ],
     ];
 
-    private const array LEGAL = ['privacy', 'terms', 'dpa', 'cookies', 'subprocessors'];
+    private const array LEGAL = ['privacy', 'terms', 'dpa', 'cookies', 'subprocessors', 'access'];
 
     /**
      * Footer groups with resolved links; a route that does not exist yet is left out rather than linked.

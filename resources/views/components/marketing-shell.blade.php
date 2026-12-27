@@ -61,12 +61,13 @@
                 </div>
                 <span class="font-semibold text-white">Lifna</span>
             </div>
-            <div class="flex gap-6">
+            <div class="flex flex-wrap gap-x-6 gap-y-2">
                 <a href="{{ route('privacy') }}" class="hover:text-white transition-colors">Privacy</a>
                 <a href="{{ route('terms') }}" class="hover:text-white transition-colors">Terms</a>
                 <a href="{{ route('dpa') }}" class="hover:text-white transition-colors">DPA</a>
                 <a href="{{ route('cookies') }}" class="hover:text-white transition-colors">Cookies</a>
                 <a href="{{ route('subprocessors') }}" class="hover:text-white transition-colors">Subprocessors</a>
+                <a href="{{ route('access') }}" class="hover:text-white transition-colors">What Lifna can access</a>
                 @if (config('lifna.uptime.status_page_url'))
                     <a href="{{ config('lifna.uptime.status_page_url') }}" class="hover:text-white transition-colors">Status</a>
                 @endif
