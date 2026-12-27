@@ -4,11 +4,13 @@ declare(strict_types=1);
 
 namespace Tests\Support;
 
+use App\Enums\BillingInterval;
 use App\Models\BillingDeal;
 use App\Models\User;
 use App\Models\Workspace;
 use App\Models\WorkspaceSubscription;
 use App\Services\Billing\Plan;
+use App\Services\Billing\PlanCatalogue;
 use App\Services\Billing\StripeCoupons;
 use App\Services\Billing\Workspaces\BillingDetails;
 use App\Services\Billing\Workspaces\PlanChangePreview;
@@ -45,29 +47,37 @@ class FakeSubscriptionGateway implements SubscriptionGateway
         return $this->retrieve($id);
     }
 
-    public function checkoutUrl(Workspace $workspace, Plan $plan, User $by, int $trialDays, string $successUrl, string $cancelUrl, int $launchMonths = 0): string
+    public function checkoutUrl(Workspace $workspace, Plan $plan, User $by, int $trialDays, string $successUrl, string $cancelUrl, int $launchMonths = 0, BillingInterval $interval = BillingInterval::Month): string
     {
         if ($this->failure instanceof \Throwable) {
             throw $this->failure;
         }
-        $this->calls[] = "checkout:{$plan->key}:{$trialDays}" . ($launchMonths > 0 ? ":launch{$launchMonths}" : '');
+        $this->calls[] = "checkout:{$plan->key}:{$trialDays}" . ($launchMonths > 0 ? ":launch{$launchMonths}" : '') . ($interval === BillingInterval::Year ? ':year' : '');
 
         return 'https://checkout.stripe.com/test';
     }
 
-    public function preview(WorkspaceSubscription $subscription, Plan $plan): PlanChangePreview
+    public function preview(WorkspaceSubscription $subscription, Plan $plan, BillingInterval $interval = BillingInterval::Month): PlanChangePreview
     {
         return new PlanChangePreview(2258, 0, 'GBP', Carbon::now()->getTimestamp());
     }
 
-    public function changeNow(WorkspaceSubscription $subscription, Plan $plan, int $prorationDate): StripeSubscriptionState
+    public function changeNow(WorkspaceSubscription $subscription, Plan $plan, int $prorationDate, BillingInterval $interval = BillingInterval::Month): StripeSubscriptionState
     {
-        return $this->change('now', $subscription, (string) $plan->stripePriceId, $plan->pricePence);
+        return $this->change('now', $subscription, (string) $plan->stripePrice($interval), $plan->pence($interval), $interval);
     }
 
     public function changeAtRenewal(WorkspaceSubscription $subscription, string $stripePriceId): StripeSubscriptionState
     {
-        return $this->change('renewal', $subscription, $stripePriceId, 1500);
+        $interval = app(PlanCatalogue::class)->findByStripePrice($stripePriceId)?->intervalOf($stripePriceId) ?? $subscription->billing_interval;
+        if ($interval !== $subscription->billing_interval) {
+            // Stripe keeps the running price until the schedule reaches the next one.
+            $this->calls[] = "schedule:{$stripePriceId}";
+
+            return $this->retrieve((string) $subscription->stripe_subscription_id);
+        }
+
+        return $this->change('renewal', $subscription, $stripePriceId, 1500, $interval);
     }
 
     public function applyDiscount(WorkspaceSubscription $subscription, ?BillingDeal $deal): ?string
@@ -75,7 +85,7 @@ class FakeSubscriptionGateway implements SubscriptionGateway
         if ($this->failure instanceof \Throwable) {
             throw $this->failure;
         }
-        $coupon = $deal instanceof BillingDeal ? StripeCoupons::idFor($deal) : null;
+        $coupon = $deal instanceof BillingDeal ? StripeCoupons::idFor($deal, $subscription->billing_interval) : null;
         $this->calls[] = 'discount:' . ($coupon ?? 'none');
 
         return $coupon;
@@ -164,13 +174,13 @@ class FakeSubscriptionGateway implements SubscriptionGateway
         return 'https://billing.stripe.com/test';
     }
 
-    private function change(string $when, WorkspaceSubscription $subscription, string $priceId, int $pence): StripeSubscriptionState
+    private function change(string $when, WorkspaceSubscription $subscription, string $priceId, int $pence, BillingInterval $interval): StripeSubscriptionState
     {
         if ($this->failure instanceof \Throwable) {
             throw $this->failure;
         }
         $this->calls[] = "{$when}:{$priceId}";
 
-        return $this->put((string) $subscription->stripe_subscription_id, ['priceId' => $priceId, 'pricePence' => $pence]);
+        return $this->put((string) $subscription->stripe_subscription_id, ['priceId' => $priceId, 'pricePence' => $pence, 'interval' => $interval]);
     }
 }

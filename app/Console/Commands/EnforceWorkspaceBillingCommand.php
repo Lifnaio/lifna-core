@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Console\Commands;
 
+use App\Enums\BillingInterval;
 use App\Models\Workspace;
 use App\Models\WorkspaceSubscription;
 use App\Notifications\WorkspaceBillingNotification;
@@ -12,6 +13,7 @@ use App\Services\Billing\PlanCatalogue;
 use App\Services\Billing\Workspaces\SubscriptionGateway;
 use App\Services\Billing\Workspaces\WorkspaceBilling;
 use App\Services\Billing\Workspaces\WorkspaceSubscriptions;
+use App\Services\BillingDealResolver;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Notification;
 
@@ -62,6 +64,15 @@ class EnforceWorkspaceBillingCommand extends Command
             : null;
     }
 
+    private function yearlyPrice(Workspace $workspace, WorkspaceSubscription $subscription): ?string
+    {
+        $deal = app(BillingDealResolver::class)->forWorkspace($workspace);
+
+        return $subscription->billing_interval === BillingInterval::Year
+            ? Money::short($subscription->price_pence - ($deal?->discountPence($subscription->price_pence, BillingInterval::Year) ?? 0))
+            : null;
+    }
+
     private function remind(Workspace $workspace, WorkspaceSubscription $subscription, WorkspaceBilling $billing, WorkspaceSubscriptions $subscriptions): void
     {
         $send = function (string $name, string $summary, WorkspaceBillingNotification $notification) use ($workspace, $subscription, $subscriptions): void {
@@ -71,7 +82,7 @@ class EnforceWorkspaceBillingCommand extends Command
         };
 
         if ($subscription->onTrial() && $subscription->trial_ends_at !== null && $subscription->trial_ends_at->lte(now()->addDays(3))) {
-            $send('trial', 'Reminded about the end of the trial', WorkspaceBillingNotification::trialEnding($workspace, $subscription->trial_ends_at, $subscription->isPaid(), $this->launchPrice($subscription)));
+            $send('trial', 'Reminded about the end of the trial', WorkspaceBillingNotification::trialEnding($workspace, $subscription->trial_ends_at, $subscription->isPaid(), $this->launchPrice($subscription) ?? $this->yearlyPrice($workspace, $subscription), $subscription->billing_interval));
 
             return;
         }
@@ -81,6 +92,14 @@ class EnforceWorkspaceBillingCommand extends Command
             $send('launch', 'Told that the launch price is about to end', WorkspaceBillingNotification::launchEnding(
                 $workspace, $subscription->launch_ends_at, $plan->label, Money::short($subscription->price_pence - $plan->launchOffPence()), Money::short($subscription->price_pence),
             ));
+        }
+
+        // A year is long enough to forget about, so nobody is charged for the next one without notice.
+        $renews = $subscription->current_period_ends_at;
+        $yearly = $this->yearlyPrice($workspace, $subscription);
+        if ($yearly !== null && $yearly !== Money::short(0) && $subscription->isPaid() && ! $subscription->onTrial() && ! $subscription->hasEnded() && $subscription->past_due_since === null
+            && $subscription->cancels_at === null && $subscription->next_plan_key === null && $renews?->isFuture() === true && $renews->lte(now()->addDays(30))) {
+            $send("renewal:{$renews->toDateString()}", "Reminded that the plan renews on {$renews->format('j M Y')}", WorkspaceBillingNotification::yearlyRenewal($workspace, $renews, $plan->label ?? 'Your plan', $yearly));
         }
 
         $pausesAt = $billing->pausesAt($subscription);

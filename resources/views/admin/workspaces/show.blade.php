@@ -5,7 +5,11 @@
             'Plan',
             $plan?->label ?? 'None',
             $subscription ? Money::full($subscription->price_pence) : '–',
-            $subscription ? (app(\App\Services\Billing\PlanCatalogue::class)->chargesVat() ? 'a month, before VAT' : 'a month') : null,
+            $subscription
+                ? (app(\App\Services\Billing\PlanCatalogue::class)->chargesVat()
+                    ? $subscription->billing_interval->per() . ', before VAT'
+                    : $subscription->billing_interval->per())
+                : null,
         ],
         [
             'Discount',
