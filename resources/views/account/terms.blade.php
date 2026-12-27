@@ -40,7 +40,8 @@
                 <input type="checkbox" name="terms_accepted" value="1" required
                     class="mt-0.5 h-4 w-4 flex-shrink-0 rounded-[4px] border-line-control bg-surface text-accent focus:ring-2 focus:ring-accent/25 focus:ring-offset-0">
                 <span>I agree to the <x-lifna::link :href="route('terms')" :external="true">terms</x-lifna::link> and the <x-lifna::link :href="route('dpa')"
-                        :external="true">data processing agreement</x-lifna::link>, and have read the <x-lifna::link :href="route('privacy')" :external="true">privacy
+                        :external="true">data processing agreement</x-lifna::link>, and have read the <x-lifna::link :href="route('privacy')"
+                        :external="true">privacy
                         policy</x-lifna::link>.</span>
             </label>
             <x-button>Agree and continue</x-button>

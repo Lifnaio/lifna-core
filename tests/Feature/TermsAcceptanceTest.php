@@ -47,9 +47,7 @@ test('the sign-up email carries the version that was on show', function (): void
     Notification::fake();
     app(EmailSignupService::class)->sendLink('Jane', 'jane@example.com');
 
-    Notification::assertSentOnDemand(App\Notifications\EmailSignupLinkNotification::class, function ($notification): bool {
-        return str_contains($notification->toMail(new stdClass)->actionUrl, 'terms=2030-03-01');
-    });
+    Notification::assertSentOnDemand(App\Notifications\EmailSignupLinkNotification::class, fn ($notification): bool => str_contains((string) $notification->toMail(new stdClass)->actionUrl, 'terms=2030-03-01'));
 });
 
 test('an account created without the sign-up form agrees before anything else', function (): void {

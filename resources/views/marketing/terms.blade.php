@@ -64,11 +64,13 @@
             </tbody>
         </table>
     </div>
-    <p>The hosting provider runs the hardware, network and data centre. We are not responsible for the provider’s own failures, but we will tell you what we know
+    <p>The hosting provider runs the hardware, network and data centre. We are not responsible for the provider’s own failures, but we will tell you what we
+        know
         and help you get your sites running again.</p>
 
     <h2 id="service-levels">4. Service levels</h2>
-    <p>Working days and support hours are as set out below. Reply times are targets. We do not pay credits if we miss one, and this does not affect any rights you
+    <p>Working days and support hours are as set out below. Reply times are targets. We do not pay credits if we miss one, and this does not affect any rights
+        you
         have by law.</p>
     <dl>
         @foreach ($commitments->serviceLevels() as $level)
@@ -82,7 +84,8 @@
         <li>Give us accurate account and billing details, and keep them up to date.</li>
         <li>Keep passwords, API keys, SSH keys and environment secrets safe, and remove people who no longer need access.</li>
         <li>Tell us about a suspected security problem straight away at
-            <a href="mailto:{{ $legal['security_email'] }}">{{ $legal['security_email'] }}</a>.</li>
+            <a href="mailto:{{ $legal['security_email'] }}">{{ $legal['security_email'] }}</a>.
+        </li>
     </ul>
 
     <h2 id="acceptable-use">6. What you must not host or do</h2>
@@ -93,12 +96,14 @@
 
     <h2 id="paying">7. Paying for Lifna</h2>
     <ul>
-        <li>There are two charges: the Lifna plan, sized by how many servers you have, and the servers themselves. You see both prices before you agree to them.</li>
+        <li>There are two charges: the Lifna plan, sized by how many servers you have, and the servers themselves. You see both prices before you agree to them.
+        </li>
         <li>The plan is paid in advance. It renews until you cancel, and then runs to the end of the time you have paid for.</li>
         <li>A server is charged from the day it is created until you delete it, on a separate monthly invoice. This includes any free trial of the plan, and
             continues after a plan is cancelled.</li>
         <li>The server price follows what the provider charges us, so it can change when theirs does.</li>
-        <li>If a plan payment fails, we email you. After {{ $plans->graceDays() }} days you cannot add servers, sites or environments, and pushes stop deploying by
+        <li>If a plan payment fails, we email you. After {{ $plans->graceDays() }} days you cannot add servers, sites or environments, and pushes stop
+            deploying by
             themselves. Your sites keep running.</li>
         <li>Sites on the earlier per-site plan keep their price of £{{ number_format(config('lifna.base_price_pence') / 100, 2) }} a month for each live site,
             unless we agreed another. If a payment for one fails, deploys pause after 7 days and the site is suspended after 14.</li>
@@ -135,8 +140,10 @@
 
     <h2 id="changes">12. Changes to these terms</h2>
     <p>
-        When we change these terms in a way that affects you, we email you at least {{ $noticeDays }} days before the new version applies and ask you to agree to
-        it. If you have not agreed by then, your sites keep running and you can still export your data, cancel and close your account. You need to agree before you
+        When we change these terms in a way that affects you, we email you at least {{ $noticeDays }} days before the new version applies and ask you to
+        agree to
+        it. If you have not agreed by then, your sites keep running and you can still export your data, cancel and close your account. You need to agree before
+        you
         make other changes in Lifna. Until you agree to a new version, the version you last agreed to applies.
     </p>
 

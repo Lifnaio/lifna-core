@@ -92,7 +92,7 @@ class ServiceCommitments
     /** @return list<array{title: string, promise: string, detail: string}> */
     public function serviceLevels(): array
     {
-        $keep = config()->array('lifna.backup.retention');
+        $keep = fn (string $tier): int => config()->integer("lifna.backup.retention.{$tier}");
 
         return [
             ['title' => 'Support hours', 'promise' => self::SUPPORT_HOURS . '.', 'detail' => 'There is no support in the evening, at night or at weekends.'],
@@ -109,7 +109,7 @@ class ServiceCommitments
             [
                 'title' => 'Backups',
                 'promise' => 'Every live site, every night, starting at 02:00 UTC.',
-                'detail' => "The database and public files. We keep backups from the last {$keep['daily']} days, plus {$keep['weekly']} weekly and {$keep['monthly']} monthly ones as the site gets older. You can restore one yourself at any time.",
+                'detail' => "The database and public files. We keep backups from the last {$keep('daily')} days, plus {$keep('weekly')} weekly and {$keep('monthly')} monthly ones as the site gets older. You can restore one yourself at any time.",
             ],
             [
                 'title' => 'Planned maintenance',

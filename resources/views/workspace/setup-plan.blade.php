@@ -32,7 +32,7 @@
                         Servers are not part of the trial.</p>
                 </div>
                 <x-lifna::button form="choose-plan" :formaction="route('workspace.subscription.trial')" :variant="$suggested && $suggested->key !== $trialPlan->key ? 'secondary' : 'primary'">Start a {{ $trialDays }}-day
-                        trial</x-lifna::button>
+                    trial</x-lifna::button>
             </section>
         @endif
         <p class="mt-4 text-sm text-fg-muted">For {{ $workspace->name() }}. {{ $taxNote ? $taxNote . ' ' : '' }}Servers are paid for separately.
