@@ -21,6 +21,29 @@ use Illuminate\Support\Facades\Log;
  */
 class PodSiteProvisioningService extends SiteProvisioningService
 {
+    /**
+     * Checks and empties in one command, so an install can't finish in between. The installer names user 1 last,
+     * as Core's own hosts check too. Any answer it can't read stops it before the database is touched.
+     */
+    private const string EMPTY_UNFINISHED_INSTALL = <<<'SH'
+        set -e
+        tables="$(vendor/bin/drush sql:query "SELECT CONCAT('tables=', COUNT(*)) FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name IN ('config', 'users_field_data')")"
+        case "$tables" in
+            *tables=2*)
+                admin="$(vendor/bin/drush sql:query "SELECT CONCAT('admin=[', COALESCE(MAX(name), ''), ']') FROM users_field_data WHERE uid = 1")"
+                case "$admin" in
+                    *'admin=[]'* | *'admin=[placeholder-for-uid-1]'*) ;;
+                    *'admin=['*) echo lifna-installed; exit 0 ;;
+                    *) echo "Could not tell whether Drupal is installed." >&2; exit 1 ;;
+                esac
+                ;;
+            *tables=0* | *tables=1*) ;;
+            *) echo "Could not read the database." >&2; exit 1 ;;
+        esac
+        vendor/bin/drush sql:drop -y
+        echo lifna-emptied
+        SH;
+
     private const int ENSURE_WAIT_SECONDS = 900;
 
     public const string ENSURE = 'environment.ensure@1';
@@ -474,7 +497,29 @@ class PodSiteProvisioningService extends SiteProvisioningService
 
     public function restartBrowserInstall(Environment $env): array
     {
-        throw $this->unavailable('Restarting the installer');
+        $site = $this->siteOf($env);
+        if (! $site->usesMariadb() || ! $env->db_name || ! $env->db_user) {
+            return ['success' => false, 'message' => "{$env->name} has no managed database to reset."];
+        }
+        $installed = ['success' => false, 'message' => "Drupal is already installed on {$env->name}, so its database was left alone."];
+        if ($env->drupal_installed_at !== null) {
+            return $installed;
+        }
+
+        try {
+            $run = $this->exec($env, ['sh', '-c', self::EMPTY_UNFINISHED_INSTALL], timeout: 180);
+        } catch (ServerExecutionUnavailableException $e) {
+            return ['success' => false, 'message' => $e->getMessage()];
+        }
+        if (! $run['success']) {
+            return ['success' => false, 'message' => 'Resetting the database failed: ' . trim($run['output'])];
+        }
+
+        return match (true) {
+            str_contains($run['output'], 'lifna-installed') => $installed,
+            str_contains($run['output'], 'lifna-emptied') => ['success' => true, 'message' => "Emptied the {$env->name} database. Open the installer and run it in one browser tab."],
+            default => ['success' => false, 'message' => 'Resetting the database failed: the server gave no clear answer.'],
+        };
     }
 
     // Same steps as Core's own hosts, through the production checkout and its mirror.
