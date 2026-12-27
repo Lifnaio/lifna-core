@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services\Infrastructure;
 
 use App\Models\Server;
+use App\Models\Site;
 use App\Services\PodAgentUpgradeService;
 use App\Services\PodEnrolmentService;
 use App\Services\PodJobSigner;
@@ -177,6 +178,7 @@ class PodHostService
         if ($server->provider !== 'manual') {
             $this->providerFor($server->provider)->destroyServer($server);
         }
+        Site::query()->where('staging_server_id', $server->id)->update(['staging_server_id' => null]);
         Log::warning('Pod host destroyed', ['server' => $server->slug, 'provider' => $server->provider]);
     }
 

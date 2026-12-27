@@ -28,6 +28,7 @@
         'access' => 'access',
         'support-access' => 'access',
         'plan' => 'plan',
+        'staging-server' => 'plan',
         'site-details' => 'plan',
         'team' => 'plan',
         'export' => 'export',
@@ -145,6 +146,9 @@
                     'billingDeal' => app(\App\Services\BillingDealResolver::class)->effectiveFor($site),
                 ])
             </section>
+            @if ($site->isDedicated())
+                @include('sites.partials.settings-staging-server')
+            @endif
             <x-card :level="2" id="site-details" class="scroll-mt-6" title="Site details"
                 subtitle="Change the display name shown in Lifna. The site URL stays the same.">
                 <form method="POST" action="{{ route('sites.name.update', $site->slug) }}" class="flex flex-col gap-3 sm:flex-row sm:items-end">

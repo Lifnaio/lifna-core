@@ -64,6 +64,53 @@ test('search ranks title matches first and searches article text', function (): 
         ->and($articles->search('  '))->toBe([]);
 });
 
+test('searching for a common job finds its guide first', function (string $query, string $slug): void {
+    expect(array_key_first(app(HelpArticles::class)->search($query)))->toBe($slug);
+})->with([
+    ['upgrade php', 'upgrade-php'],
+    ['services', 'site-services'],
+    ['meilisearch', 'site-services'],
+    ['create a site', 'create-a-site'],
+    ['gitlab', 'connect-a-repository'],
+    ['create repository', 'connect-a-repository'],
+    ['migrate', 'migrate-a-site'],
+    ['resize', 'resize-a-server'],
+    ['uptime', 'monitoring'],
+    ['2fa', 'account-and-sign-in'],
+]);
+
+test('every guide sits in a category, so none is left off the support page', function (): void {
+    $articles = app(HelpArticles::class);
+    $listed = array_merge(...array_map(fn (array $category): array => array_keys($category['articles']), array_values($articles->byCategory())));
+
+    expect($listed)->toEqualCanonicalizing(array_keys($articles->all()));
+    foreach ($articles->byCategory() as $category) {
+        expect($category['articles'])->not->toBeEmpty();
+    }
+});
+
+test('links from one guide to another lead somewhere', function (): void {
+    $articles = app(HelpArticles::class);
+    $slugs = array_keys($articles->all());
+    $html = array_combine($slugs, array_map(fn (string $slug): string => view('support.help.articles.' . $slug)->render(), $slugs));
+
+    foreach ($html as $slug => $body) {
+        preg_match_all('~/support/help/([a-z-]+)(?:#([a-z-]+))?"~', $body, $links, PREG_SET_ORDER);
+        foreach ($links as $link) {
+            expect($articles->find($link[1]))->not->toBeNull("{$slug} links to {$link[1]}");
+            if (isset($link[2])) {
+                expect($html[$link[1]])->toContain('id="' . $link[2] . '"');
+            }
+        }
+    }
+});
+
+test('guides never suggest Lifna manages a customer\'s server or offer other providers', function (string $slug): void {
+    $body = strip_tags(view('support.help.articles.' . $slug)->render());
+
+    expect($body)->not->toMatch('/managed servers?|servers? Lifna manages|DigitalOcean|\bAWS\b|Google Cloud/i');
+})->with(fn (): array => array_keys(app(HelpArticles::class)->all()));
+
 test('the help search page shows matching articles', function (): void {
     $user = User::factory()->create();
 

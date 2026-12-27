@@ -99,6 +99,9 @@ class TeamService
         }
 
         $site->update(['team_id' => $team?->id]);
+        if ($site->stagingServer?->acceptsSite($site) === false) {
+            $site->update(['staging_server_id' => null]);
+        }
     }
 
     /**

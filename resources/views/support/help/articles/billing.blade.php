@@ -75,5 +75,8 @@
 <h2>Card and invoices</h2>
 <p>Open <a href="{{ route('workspace.billing') }}">Usage and billing</a> in the sidebar for your card, your bill so far and your invoices, each with a link to
     view or download it.
-    Changing a card opens Stripe's secure page. If anything on an invoice looks wrong, <a href="{{ route('support.create', ['type' => 'billing_issue']) }}">open
+    Choose <strong>Add a card</strong> or <strong>Change card</strong>, type the new one and choose <strong>Save card</strong>. The card number goes straight to
+    Stripe and Lifna never sees it.</p>
+<p>Under billing details, enter the company or name, address, invoice email and VAT or tax number to show on invoices, then choose <strong>Save billing
+        details</strong>. If anything on an invoice looks wrong, <a href="{{ route('support.create', ['type' => 'billing_issue']) }}">open
         a billing ticket</a>.</p>

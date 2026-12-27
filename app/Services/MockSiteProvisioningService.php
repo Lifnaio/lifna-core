@@ -37,7 +37,7 @@ class MockSiteProvisioningService extends SiteProvisioningService
 
         // A demo shows the journey a customer gets: the site lands on the server they picked, then waits for the Drupal installer.
         if (DemoMode::enabled() && $env->server_id === null && $site->server_id !== null) {
-            $env->update(['server_id' => $site->server_id]);
+            $env->update(['server_id' => $env->type === 'production' ? $site->server_id : ($site->staging_server_id ?? $site->server_id)]);
         }
 
         $path = config('lifna.sites_path') . '/' . $site->slug . '/' . $env->slug;

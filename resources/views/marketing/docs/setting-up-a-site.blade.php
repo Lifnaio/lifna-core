@@ -63,7 +63,7 @@
                 </ul>
                 <p>Then pick where it runs: a server Lifna creates and sets up for you at Hetzner. Several sites can share one server, and Lifna shows the
                     server's monthly
-                    cost before you create anything.</p>
+                    cost before you create anything. With a second server, you can keep staging and previews there, away from the live site.</p>
 
                 <h2 id="supported-runtimes-and-databases">2. Supported runtimes and databases</h2>
                 <p>
@@ -83,7 +83,7 @@
                             <tr>
                                 <td class="px-4 py-3 font-medium text-fg">PHP</td>
                                 <td class="px-4 py-3 text-fg-muted">8.4 and 8.5</td>
-                                <td class="px-4 py-3 text-fg-muted">Choose during site creation or change later from Runtime settings. Existing sites on 8.3
+                                <td class="px-4 py-3 text-fg-muted">Choose during site creation or change it later for each environment. Existing sites on 8.3
                                     keep running.</td>
                             </tr>
                             <tr>
@@ -157,9 +157,9 @@
                     environment tracks the test branch.
                 </p>
                 <p>
-                    Choose the PHP version during site creation. Runtime is site-wide, so production, development, and preview environments use the same PHP
-                    runner image. You can change the PHP version later from site settings; Lifna will ask for confirmation and restart provisioned
-                    environments.
+                    Choose the PHP version during site creation. Every environment starts on it. Later, each environment can move to another version by itself
+                    under <strong>Environment settings</strong>, so you can try a new PHP on the test environment before production. <a
+                        href="{{ route('docs.php') }}">PHP on Lifna</a> has the steps.
                 </p>
 
                 <h2 id="wait-for-provisioning">6. Wait for provisioning</h2>
@@ -183,7 +183,7 @@
 
                 <h2 id="add-environment-variables">8. Add environment variables</h2>
                 <p>
-                    Use project variables for values shared by every environment, such as API keys or third-party service credentials. Use
+                    Use site-wide variables for values shared by every environment, such as API keys or third-party service credentials. Use
                     environment-specific variables when production, development, or preview environments need different values.
                 </p>
                 <p>
@@ -206,14 +206,16 @@
                 </p>
                 <h3>Use the Lifna relay with Drupal</h3>
                 <ol>
-                    <li>Open the site settings in Lifna, keep <strong>Lifna relay</strong> selected, and set a from address on the site's verified domain, such
-                        as <code>info@example.com</code>.</li>
-                    <li>Use <strong>Email DNS</strong> on the matching domain to view the records Lifna generates for sending. Add those records at the domain's
-                        DNS provider, then use <strong>Verify email</strong> in Lifna.</li>
+                    <li>Open the site's <strong>Settings</strong>, then <strong>Email</strong>, and choose <strong>Lifna</strong>.</li>
+                    <li>Under <strong>Sending domain</strong>, enter the domain to send from. Add the records Lifna shows at the domain's DNS provider, then
+                        choose
+                        <strong>Verify records</strong>.
+                    </li>
+                    <li>Set a from address on that domain, such as <code>info@example.com</code>.</li>
                     <li>Save the email settings or restart/redeploy the environment so Lifna rewrites Drupal's managed settings file.</li>
                 </ol>
                 <p>
-                    Email DNS is for outbound sending only. Keep the client's existing incoming mail records, such as their normal MX records for hosted
+                    These records are for sending only. Keep the client's existing incoming mail records, such as their normal MX records for hosted
                     mailboxes, unless their mail provider tells them to change those records.
                 </p>
                 <p>
@@ -257,7 +259,7 @@
                     <li><strong>Meilisearch</strong>: optional search engine for Drupal Search API, with its own index in every environment.</li>
                     <li><strong>RabbitMQ</strong>: optional message broker for Drupal queues, with its own broker in every environment.</li>
                     <li><strong>Access</strong>: hide environments from search engines or restrict viewer IP addresses.</li>
-                    <li><strong>Runtime</strong>: update the site-wide PHP version.</li>
+                    <li><strong>PHP</strong>: move every environment to another PHP version at once.</li>
                 </ul>
                 <p>
                     Lifna writes platform-managed Drupal settings into <code>web/sites/default/lifna.settings.php</code> inside each tenant environment.
@@ -324,7 +326,7 @@ drush en bunny -y</code></pre>
                     Create preview environments for feature branches or pull requests. Each preview gets its own URL, container, volume, deploy history, and
                     activity feed, so changes can be tested away from production.
                 </p>
-                <p>Preview environment limits are controlled by the site plan. Delete old previews when they are no longer needed.</p>
+                <p>A site can have up to 5 test and preview environments. Delete old previews when they are no longer needed.</p>
 
                 <h2 id="go-live">12. Go live</h2>
                 <p>

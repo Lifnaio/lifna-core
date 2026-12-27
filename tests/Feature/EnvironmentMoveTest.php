@@ -19,6 +19,7 @@ use App\Services\PodJobRunner;
 use App\Services\PodJobService;
 use App\Services\RoutingSiteProvisioningService;
 use App\Services\SiteProvisioningService;
+use App\Services\SyncService;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
@@ -497,6 +498,27 @@ test('a dedicated site only moves between servers its owner has', function (): v
 
     $this->target->update(['user_id' => $this->site->user_id]);
     expect(app(EnvironmentMoveService::class)->refusal($this->env->fresh(), $this->target->fresh()))->toBeNull();
+});
+
+test('a staging copy moves to its own server, takes data from the live one there and leaves the live site alone', function (): void {
+    $owner = $this->site->user;
+    Server::query()->update(['user_id' => $owner->id, 'pool' => 'shared']);
+    $this->site->update(['hosting' => 'dedicated', 'server_id' => $this->source->id, 'staging_server_id' => $this->target->id]);
+    $staging = Environment::factory()->for($this->site)->create([
+        'slug' => 'develop', 'name' => 'Test', 'type' => 'development', 'status' => 'active', 'server_id' => $this->source->id,
+        'server_path' => "lifna-acme-develop-{$this->site->id}-data", 'drupal_docroot' => '/var/www/html/web', 'url' => 'https://develop.acme.lifna.test',
+    ]);
+
+    expect(app(EnvironmentMoveService::class)->move($staging, $this->target->fresh()))->toBeTrue()
+        ->and($staging->fresh()->server_id)->toBe($this->target->id)
+        ->and($this->env->fresh()->server_id)->toBe($this->source->id);
+
+    $this->runner->calls = [];
+    app(SyncService::class)->runSync($this->env->fresh(), $staging->fresh(), $owner, 'data');
+
+    expect($this->runner->on('pod-a'))->toContain('environment.backup')->not->toContain('environment.restore')
+        ->and($this->runner->on('pod-b'))->toContain('environment.restore')
+        ->and($staging->fresh()->health_message)->toBe('Sync (data) complete from Production.');
 });
 
 test('a pooled site can move onto a server that became its owner\'s', function (): void {

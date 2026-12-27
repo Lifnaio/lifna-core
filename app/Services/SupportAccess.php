@@ -57,6 +57,7 @@ class SupportAccess
         'actions.json' => 'Activity details',
         'sites.settings' => 'Settings',
         'sites.support-access' => 'Support access page',
+        'sites.staging-server.update' => 'Staging server setting',
         'api.cli.sites.show' => 'Site details, from the CLI',
         'api.cli.environments.shell' => 'Console session, from the CLI',
         'api.ddev.environments.pull-database' => 'Database copy, from the CLI or DDEV',

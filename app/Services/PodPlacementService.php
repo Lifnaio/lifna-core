@@ -10,7 +10,7 @@ use App\Models\Site;
 use Illuminate\Support\Collection;
 
 /**
- * Chooses the Pod a new environment should run on: the customer's own server for a dedicated site,
+ * Chooses the Pod a new environment should run on: the customer's own servers for a dedicated site,
  * otherwise Lifna's shared Pods by the roles operators gave them. Returns null when no Pod fits,
  * so the environment stays on Core's own host.
  */
@@ -72,9 +72,10 @@ class PodPlacementService
             return null;
         }
 
-        // A dedicated site lives only on the server its owner picked, never on the shared pool.
+        // A dedicated site lives only on the servers its owner picked, never on the shared pool. A staging server that
+        // isn't ready is not swapped for the live one: keeping test copies off that is why it was chosen.
         if ($site->isDedicated()) {
-            $server = $site->server;
+            $server = $env->type === 'production' ? $site->server : ($site->stagingServer ?? $site->server);
 
             return $server instanceof Server && $server->canHostNewSites() && $server->acceptsSite($site)
                 && $server->hasCapabilities($this->pods->requiredCapabilitiesFor($site)) ? $server : null;
