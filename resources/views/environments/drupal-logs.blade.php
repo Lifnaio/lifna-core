@@ -1,8 +1,11 @@
 @php
     $source ??= 'drupal';
     $lines ??= 100;
+    $pending ??= false;
 @endphp
-@if (request()->boolean('modal'))
+@if (request()->boolean('fragment'))
+    @include('environments.partials.logs-body')
+@elseif (request()->boolean('modal'))
     <div class="space-y-4">
         @include('environments.partials.log-sources', ['modal' => true])
         @include('environments.partials.logs-body')
@@ -62,7 +65,11 @@
                 @include('environments.partials.log-sources', ['modal' => false])
             </div>
             <x-lifna::card>
-                @include('environments.partials.logs-body')
+                @if ($pending)
+                    @include('environments.partials.logs-pending')
+                @else
+                    @include('environments.partials.logs-body')
+                @endif
             </x-lifna::card>
         </section>
     </x-app-layout>

@@ -21,6 +21,7 @@
     $securityReviews = $overview->securityReviews($site);
     $recent = $overview->recent($site);
     $hostingServer = app(\App\Services\SiteCardSummary::class)->server($site);
+    $deletionWaiting = $site->deletionWaitingReason();
     $canDeploy = auth()->user()?->can('deploy', $site) ?? false;
     $needsInstaller = $deployCount === 0 && $site->status === 'active' && !$prodEnv?->drupal_installed_at;
     // Where a site still being made has got to, shown until Drupal is set up.
@@ -83,6 +84,15 @@
 
     @if ($newSiteStep !== null)
         @include('sites.partials.new-site-steps', ['current' => $newSiteStep, 'failed' => $site->status === 'failed', 'class' => 'mb-6 max-w-3xl'])
+    @endif
+
+    @if ($deletionWaiting !== null)
+        <x-lifna::alert tone="warning" title="This site is not deleted yet" class="mb-6" data-site-deletion-waiting>
+            {{ $deletionWaiting }} Lifna tries again every hour and removes the site once the server confirms.
+            @if ($site->runsOnOwnServer())
+                If the server is gone for good, <x-lifna::link :href="route('servers.index')">remove it from Lifna</x-lifna::link> and the deletion finishes.
+            @endif
+        </x-lifna::alert>
     @endif
 
     {{-- Problems that stop the site working or being billed come before everything else. --}}
@@ -353,6 +363,12 @@
                         </div>
                         <p class="mt-3 text-xs text-fg-muted">Figures are for the whole server, not this site alone.</p>
                     @endif
+                    <p class="mt-3 text-sm text-fg-muted" data-staging-server>Staging and previews:
+                        {{ $site->stagingServer ? $site->stagingServer->name : 'on the same server' }}.
+                        @can('update', $site)
+                            <x-lifna::link :href="route('sites.settings', [$site->slug, 'tab' => 'plan']) . '#staging-server'">Change</x-lifna::link>
+                        @endcan
+                    </p>
                     @if ($canOpenServer && config('lifna.pod.enabled'))
                         <div class="mt-3 flex flex-wrap gap-2">
                             <x-button variant="secondary" size="sm" :href="route('servers.show', $site->server)">Open the server</x-button>

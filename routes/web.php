@@ -31,6 +31,7 @@ use App\Http\Controllers\CompromisedPasswordController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DashboardOverviewController;
 use App\Http\Controllers\DataExportController;
+use App\Http\Controllers\DataUploadWindowController;
 use App\Http\Controllers\Demo\DemoPaymentController;
 use App\Http\Controllers\DeploymentController;
 use App\Http\Controllers\EnvironmentController;
@@ -53,8 +54,10 @@ use App\Http\Controllers\SiteController;
 use App\Http\Controllers\SiteEmailController;
 use App\Http\Controllers\SiteIntegrationController;
 use App\Http\Controllers\SiteRepositoryController;
+use App\Http\Controllers\SiteStagingServerController;
 use App\Http\Controllers\SupportTicketController;
 use App\Http\Controllers\Teams;
+use App\Http\Controllers\TermsController;
 use App\Http\Controllers\TwoFactorController;
 use App\Http\Controllers\WorkspaceController;
 use App\Http\Controllers\Workspaces;
@@ -96,9 +99,11 @@ Route::get('/drupal-preview-environments', fn () => view('marketing.previews'))-
 Route::get('/drupal-security-updates', fn () => view('marketing.security'))->name('marketing.security');
 Route::get('/privacy', fn () => view('marketing.privacy'))->name('privacy');
 Route::get('/terms', fn () => view('marketing.terms'))->name('terms');
+Route::get('/what-we-do-and-what-you-do', fn () => view('marketing.responsibilities'))->name('marketing.responsibilities');
 Route::get('/dpa', fn () => view('marketing.dpa'))->name('dpa');
 Route::get('/cookies', fn () => view('marketing.cookies'))->name('cookies');
 Route::get('/subprocessors', fn () => view('marketing.subprocessors'))->name('subprocessors');
+Route::get('/what-lifna-can-access', fn () => view('marketing.access'))->name('access');
 Route::get('/docs', fn () => view('marketing.docs.index'))->name('docs.index');
 Route::get('/docs/php', fn () => view('marketing.docs.php'))->name('docs.php');
 Route::get('/docs/setting-up-a-site', fn () => view('marketing.docs.setting-up-a-site'))->name('docs.setting-up-a-site');
@@ -176,8 +181,14 @@ Route::middleware(['auth', 'not_blocked', 'password.safe'])->group(function (): 
     Route::get('/account/two-factor/continue', [TwoFactorController::class, 'continue'])->name('account.two-factor.continue');
 });
 
-// Authenticated user routes
+// Terms gate
 Route::middleware(['auth', 'not_blocked', 'password.safe', 'two_factor'])->group(function (): void {
+    Route::get('/account/terms', [TermsController::class, 'show'])->name('terms.review');
+    Route::post('/account/terms', [TermsController::class, 'accept'])->name('terms.accept');
+});
+
+// Authenticated user routes
+Route::middleware(['auth', 'not_blocked', 'password.safe', 'two_factor', 'terms'])->group(function (): void {
     Route::post('/account/two-factor/recovery-codes', [TwoFactorController::class, 'regenerateRecoveryCodes'])->middleware('throttle:6,1')->name('account.two-factor.recovery-codes.regenerate');
     Route::delete('/account/two-factor', [TwoFactorController::class, 'destroy'])->middleware('throttle:6,1')->name('account.two-factor.destroy');
 
@@ -211,6 +222,11 @@ Route::middleware(['auth', 'not_blocked', 'password.safe', 'two_factor'])->group
     Route::get('/workspace/usage', [WorkspaceController::class, 'usage'])->name('workspace.usage');
     Route::get('/workspace/billing', [WorkspaceController::class, 'billing'])->name('workspace.billing');
     Route::post('/workspace/billing/portal', [WorkspaceController::class, 'billingPortal'])->middleware('throttle:10,1')->name('workspace.billing.portal');
+    Route::middleware('throttle:20,1,workspace-payment')->group(function (): void {
+        Route::put('/workspace/billing/details', [Workspaces\PaymentDetailsController::class, 'update'])->name('workspace.billing.details');
+        Route::post('/workspace/billing/card', [Workspaces\PaymentDetailsController::class, 'startCard'])->name('workspace.billing.card');
+        Route::get('/workspace/billing/card/saved', [Workspaces\PaymentDetailsController::class, 'cardSaved'])->name('workspace.billing.card.saved');
+    });
     // Stripe's pages, simulated. They answer 404 unless this is a demo install.
     Route::middleware(['signed', 'throttle:30,1'])->group(function (): void {
         Route::get('/demo/checkout/{workspace}/{plan}', [DemoPaymentController::class, 'checkout'])->name('demo.checkout');
@@ -235,11 +251,12 @@ Route::middleware(['auth', 'not_blocked', 'password.safe', 'two_factor'])->group
 
     // Customers' own servers
     Route::get('/servers', [ServerController::class, 'index'])->name('servers.index');
-    Route::get('/servers/create', [ServerController::class, 'create'])->name('servers.create');
-    Route::post('/servers', [ServerController::class, 'store'])->middleware('throttle:10,1')->name('servers.store');
+    Route::get('/servers/create', [ServerController::class, 'create'])->middleware('terms:now')->name('servers.create');
+    Route::post('/servers', [ServerController::class, 'store'])->middleware(['terms:now', 'throttle:10,1'])->name('servers.store');
     Route::patch('/servers/{server}/own-cost', [ServerController::class, 'ownCost'])->name('servers.own-cost');
     Route::post('/servers/{server}/team', [ServerController::class, 'moveToTeam'])->name('servers.team');
     Route::get('/servers/{server}', [ServerController::class, 'show'])->name('servers.show');
+    Route::get('/servers/{server}/usage', [ServerController::class, 'usage'])->middleware('throttle:60,1')->name('servers.usage');
     Route::delete('/servers/{server}', [ServerController::class, 'destroy'])->name('servers.destroy');
     Route::get('/servers/{server}/transfer', [ServerTransferController::class, 'create'])->name('servers.transfer');
     Route::post('/servers/{server}/transfer', [ServerTransferController::class, 'store'])->middleware('throttle:10,1')->name('servers.transfer.store');
@@ -298,6 +315,7 @@ Route::middleware(['auth', 'not_blocked', 'password.safe', 'two_factor'])->group
     Route::get('/sites/{slug}/settings', [SiteController::class, 'settings'])->name('sites.settings');
     Route::patch('/sites/{slug}/settings/name', [SiteController::class, 'updateName'])->name('sites.name.update');
     Route::post('/sites/{slug}/settings/previews', [SiteController::class, 'updatePreviewSettings'])->name('sites.previews.save');
+    Route::patch('/sites/{slug}/settings/staging-server', [SiteStagingServerController::class, 'update'])->name('sites.staging-server.update');
     Route::patch('/sites/{slug}/settings/team', [Teams\SiteTeamController::class, 'update'])->name('sites.team.update');
     Route::post('/sites/{slug}/settings/repository', [SiteRepositoryController::class, 'store'])->name('sites.repository.connect');
     Route::get('/sites/{slug}/usage', [App\Http\Controllers\SiteUsageController::class, 'show'])->name('sites.usage');
@@ -428,6 +446,9 @@ Route::middleware(['auth', 'not_blocked', 'password.safe', 'two_factor'])->group
     Route::post('/sites/{slug}/security-updates/{task}/rerun', [SecurityUpdateController::class, 'rerun'])->name('security-updates.rerun');
     Route::get('/sites/{slug}/security-updates/{task}', [SecurityUpdateController::class, 'show'])->name('security-updates.show');
 
+    Route::post('/sites/{slug}/environments/{environment}/data-uploads', [DataUploadWindowController::class, 'store'])->whereNumber('environment')->name('environments.data-uploads.store');
+    Route::delete('/sites/{slug}/environments/{environment}/data-uploads', [DataUploadWindowController::class, 'destroy'])->whereNumber('environment')->name('environments.data-uploads.destroy');
+
     // Data exports (DDEV/local dev support)
     Route::get('/sites/{slug}/export', [DataExportController::class, 'create'])->name('exports.create');
     Route::post('/sites/{slug}/export', [DataExportController::class, 'store'])->middleware('throttle:6,1')->name('exports.store');
@@ -503,7 +524,7 @@ Route::middleware(['auth', 'not_blocked', 'password.safe', 'two_factor'])->group
         Route::post('/billing-deals/{deal}/move', [AdminBillingDealController::class, 'move'])->name('billing-deals.move');
         Route::put('/revenue/customers/{user}/terms', [AdminRevenueController::class, 'updateTerms'])->name('revenue.terms');
         Route::get('/servers', [AdminServerController::class, 'index'])->name('servers');
-        Route::get('/servers/create', [AdminServerController::class, 'create'])->name('servers.create');
+        Route::get('/servers/create', [AdminServerController::class, 'create'])->middleware('terms:now')->name('servers.create');
         Route::get('/servers/ssh-key', [AdminServerController::class, 'sshKey'])->name('servers.ssh-key');
         Route::get('/servers/progress', [AdminServerController::class, 'progress'])->name('servers.progress');
         Route::get('/servers/{server}/usage', [AdminServerController::class, 'usage'])->name('servers.usage');

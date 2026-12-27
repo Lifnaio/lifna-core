@@ -121,10 +121,10 @@ test('the licence named for Lifna Core is the one in the repository', function (
         ->assertSee('no tagged releases or one-command installer');
 });
 
-test('marketing pages do not promise uptime, savings or a data location', function (string $route): void {
+test('marketing pages do not promise uptime, on-call support, savings or a data location', function (string $route): void {
     $text = strip_tags((string) $this->get(route($route))->getContent());
 
-    expect($text)->not->toMatch('/99\.\d|guaranteed (uptime|savings)|EU[- ]hosted|hosted in the EU|hosted in the UK|unlimited/i');
+    expect($text)->not->toMatch('/99\.\d|24\/7|on[- ]call|around the clock|guaranteed (uptime|savings)|EU[- ]hosted|hosted in the EU|hosted in the UK|unlimited/i');
 })->with('cloud pages');
 
 /** Hetzner's sizes as the catalogue caches them, with taxes and extras switched off so a cost reads straight from here. */
@@ -152,7 +152,7 @@ test('the calculator suggests a server with its specs and today’s price', func
         ->assertSee('data-pricing-calculator', false)
         ->assertSee('aria-label="More: Drupal websites"', false)->assertSee('aria-label="Fewer: Servers"', false)
         ->assertDontSee('data-input="provider"', false)->assertDontSee('data-input="billed"', false)->assertDontSee('data-input="cost"', false)
-        ->assertSeeInOrder(['One server', '4 vCPU', '8 GB', '80 GB', Money::short(1500 + $cost)])
+        ->assertSeeInOrder(['One server', 'Server 1', 'Production', Money::short($cost), '4 vCPU · 8 GB memory · 80 GB disk', Money::short(1500 + $cost)])
         ->assertSee('Lifna creates each server and sets it up for Drupal')
         ->assertDontSee('ervers Lifna manages');
 

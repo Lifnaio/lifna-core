@@ -2,6 +2,10 @@
     <strong>Settings</strong>, under <strong>Workers and jobs</strong>, where you pick the environment.
 </p>
 
+<p>Scheduled jobs run on every server. Workers and custom processes don't run on every server yet: where they can't, the page says <strong>This server does not
+        run
+        workers yet</strong>. Use a scheduled job there instead, such as <code>drush queue:run</code> every few minutes.</p>
+
 <h2>Kinds of worker</h2>
 <dl>
     <dt>Queue worker</dt>
@@ -25,6 +29,7 @@
     latest code. An environment can have up to 20 workers and jobs, and up to 10 processes in total.</p>
 
 <h2>Drupal cron</h2>
-<p>Lifna runs <code>drush cron</code> on production every 15 minutes. If you add your own scheduled job that runs cron, Lifna leaves cron to that job instead.
+<p>Lifna runs <code>drush cron</code> on Production every 15 minutes, and only there. Add a scheduled job if Test needs cron. If you add your own scheduled job
+    that runs cron, Lifna leaves cron to that job instead.
     An environment can have only one job running Drupal cron at a time.
 </p>

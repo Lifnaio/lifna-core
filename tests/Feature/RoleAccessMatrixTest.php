@@ -75,6 +75,7 @@ function siteWriteRoutes(Site $site): array
     $ids = [
         'slug' => $site->slug,
         'envSlug' => $env->slug,
+        'environment' => $env->id,
         'action' => Action::where('site_id', $site->id)->where('status', 'failed')->where('type', 'deploy')->value('id'),
         'addon' => 'storage',
         'backup' => Backup::where('site_id', $site->id)->value('id'),

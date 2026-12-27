@@ -208,6 +208,8 @@ class Action extends Model
         return match ($this->type) {
             'deploy' => 'Deploy',
             'sync' => 'Sync',
+            'data_push' => 'Data upload',
+            'data_pull' => 'Data download',
             'cache_clear' => 'Clear cache',
             'backup' => 'Backup',
             'restore' => 'Restore',
@@ -231,6 +233,7 @@ class Action extends Model
             'move' => 'Move to another server',
             'connect_repository' => 'Connect repository',
             'ownership_change' => 'Change of owner',
+            'staging_server' => 'Staging server',
             default => ucfirst(str_replace('_', ' ', $this->type)),
         };
     }
@@ -278,6 +281,8 @@ class Action extends Model
         return match ($this->type) {
             'deploy' => 'lucide:rocket',
             'sync' => 'lucide:refresh-cw',
+            'data_push' => 'lucide:upload',
+            'data_pull' => 'lucide:download',
             'cache_clear' => 'lucide:eraser',
             'backup' => 'lucide:archive',
             'restore' => 'lucide:history',
@@ -300,6 +305,7 @@ class Action extends Model
             'environment_delete' => 'lucide:trash-2',
             'move' => 'lucide:arrow-right-left',
             'ownership_change' => 'lucide:user-round-check',
+            'staging_server' => 'lucide:server',
             default => $this->getStatusIconAttribute(),
         };
     }
@@ -312,7 +318,7 @@ class Action extends Model
 
         return match ($this->type) {
             'deploy', 'provision', 'restart', 'move', 'ownership_change' => 'purple',
-            'sync', 'promote', 'code_push' => 'blue',
+            'sync', 'data_push', 'data_pull', 'promote', 'code_push' => 'blue',
             'cache_clear', 'cron' => 'amber',
             'backup', 'restore' => 'slate',
             'env_var_change', 'commands_change', 'workers_change', 'shell', 'drupal_admin_login' => 'violet',
@@ -404,6 +410,9 @@ class Action extends Model
             'code_push' => 'Code push',
             'environment_delete' => 'Environment deletion',
             'ownership_change' => 'Change of owner',
+            'staging_server' => 'Staging server',
+            'data_push' => 'DDEV upload',
+            'data_pull' => 'DDEV download',
         ];
         $verb = $verbs[$this->type] ?? ucfirst(str_replace('_', ' ', $this->type));
         $outcome = match ($this->status) {

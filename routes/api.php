@@ -6,6 +6,7 @@ use App\Http\Controllers\Api\CdnPurgeController;
 use App\Http\Controllers\Api\Cli\CliAuthController;
 use App\Http\Controllers\Api\Cli\CliSiteController;
 use App\Http\Controllers\Api\DdevEnvironmentController;
+use App\Http\Controllers\Api\DdevTransferController;
 use App\Http\Controllers\Api\ErrorIngestController;
 use App\Http\Controllers\Api\PerformanceIngestController;
 use App\Http\Controllers\Api\Pilot\PreviewController as PilotPreviewController;
@@ -46,6 +47,10 @@ Route::prefix('ddev/v1/sites/{siteSlug}/environments/{envSlug}')
         Route::post('/push/files', [DdevEnvironmentController::class, 'pushFiles'])->name('push-files');
         Route::post('/push/files/chunk', [DdevEnvironmentController::class, 'pushFilesChunk'])->name('push-files-chunk');
         Route::post('/push/files/complete', [DdevEnvironmentController::class, 'completeFilesPush'])->name('push-files-complete');
+        Route::post('/transfers', [DdevTransferController::class, 'store'])->middleware('throttle:20,1')->name('transfers.store');
+        Route::get('/transfers/{ulid}', [DdevTransferController::class, 'show'])->name('transfers.show');
+        Route::post('/transfers/{ulid}/complete', [DdevTransferController::class, 'complete'])->name('transfers.complete');
+        Route::delete('/transfers/{ulid}', [DdevTransferController::class, 'destroy'])->name('transfers.destroy');
         Route::post('/spinup', [DdevEnvironmentController::class, 'spinup'])->name('spinup');
         Route::post('/pause', [DdevEnvironmentController::class, 'pause'])->name('pause');
     });

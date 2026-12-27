@@ -17,6 +17,7 @@ beforeEach(function (): void {
         'lifna.server_billing' => [
             'management_percent' => 15,
             'management_minimum_pence' => 2500,
+            'cover_offered' => true,
             'cover_margin_percent' => 40,
             'cover_partner_cost_pence' => 10000,
             'vat_percent' => 20,
@@ -90,4 +91,53 @@ test('a customer turns 24/7 cover on and off on their server, priced with their 
         ->and($server->billingPeriods()->whereNull('ends_at')->sole()->cover_enabled)->toBeTrue();
 
     $this->actingAs(User::factory()->create())->put(route('servers.cover', $server), ['cover_enabled' => '0'])->assertNotFound();
+});
+
+test('while 24/7 cover is not offered, nobody can see it or turn it on', function (): void {
+    config(['lifna.server_billing.cover_offered' => false]);
+    $user = User::factory()->create();
+    $server = Server::factory()->dedicatedFor($user)->create();
+    Http::fake(['*' => Http::response([], 503)]);
+
+    $this->actingAs($user)->get(route('servers.size', $server))->assertOk()->assertDontSee('24/7 cover');
+    $this->actingAs($user)->get(route('servers.show', $server))->assertOk()->assertDontSee('24/7 cover');
+
+    $this->actingAs($user)->put(route('servers.cover', $server), ['cover_enabled' => '1'])
+        ->assertRedirect(route('servers.size', $server))
+        ->assertSessionHas('error');
+    expect($server->fresh()->cover_enabled)->toBeFalse()
+        ->and($server->billingPeriods()->count())->toBe(1);
+});
+
+test('a customer who still has 24/7 cover is told it has ended and can turn it off', function (): void {
+    config(['lifna.server_billing.cover_offered' => false]);
+    $user = User::factory()->create();
+    $server = Server::factory()->dedicatedFor($user)->create(['cover_enabled' => true]);
+    Http::fake(['*' => Http::response([], 503)]);
+
+    $this->actingAs($user)->get(route('servers.show', $server))->assertOk()->assertSee('24/7 cover: on');
+    $this->actingAs($user)->get(route('servers.size', $server))->assertOk()
+        ->assertSee('Lifna no longer offers 24/7 cover.')
+        ->assertSee('Turn off 24/7 cover')
+        ->assertDontSee('99.9%')
+        ->assertDontSee('£140.00');
+
+    $this->actingAs($user)->put(route('servers.cover', $server), ['cover_enabled' => '0'])->assertSessionHas('success');
+    expect($server->fresh()->cover_enabled)->toBeFalse();
+});
+
+test('admins see which servers still have 24/7 cover once it is no longer offered', function (): void {
+    config(['lifna.server_billing.cover_offered' => false]);
+    $customer = User::factory()->create(['name' => 'Acme', 'cover_margin_percent' => 25]);
+    $server = Server::factory()->dedicatedFor($customer)->create(['name' => 'Acme server', 'cover_enabled' => true]);
+
+    $this->actingAs($this->admin)->get(route('admin.revenue'))->assertOk()
+        ->assertSeeInOrder(['24/7 cover is still on for these servers', 'Acme server', $customer->email])
+        ->assertDontSee('24/7 cover margin %');
+
+    $this->actingAs($this->admin)->put(route('admin.revenue.terms', $customer), ['management_fee_percent' => '12.5', 'management_fee_minimum' => ''])->assertRedirect();
+    expect((float) $customer->refresh()->cover_margin_percent)->toBe(25.0);
+
+    $server->update(['cover_enabled' => false]);
+    $this->actingAs($this->admin)->get(route('admin.revenue'))->assertOk()->assertDontSee('24/7 cover');
 });

@@ -87,6 +87,10 @@
                                 <span class="text-xs text-fg-muted">{{ $site->environments_count }} {{ Str::plural('environment', $site->environments_count) }}
                                     · PHP {{ $site->php_version }} · Created {{ $site->created_at->format('j M Y') }}</span>
                             </span>
+                            @if ($waiting = $site->deletionWaitingReason())
+                                <span class="mt-1 block max-w-md text-xs text-warning-fg" data-deletion-waiting>Not deleted yet. {{ $waiting }} Lifna
+                                    tries again every hour.</span>
+                            @endif
                         </td>
                         <td data-label="Owner" class="px-4 py-3">
                             <div class="min-w-0">

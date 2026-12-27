@@ -550,16 +550,26 @@ class GitHubService
         return $decoded;
     }
 
+    /** Null when the file does not exist at that commit. */
+    public function fileAtCommit(Site $site, string $path, string $sha): ?string
+    {
+        $encodedPath = implode('/', array_map(rawurlencode(...), explode('/', $path)));
+        // GitHub leaves the content out of its JSON answer above 1 MB, which npm lockfiles often pass.
+        $response = $this->pilotRepositoryRequest($site, '/contents/' . $encodedPath, ['ref' => $sha], 'application/vnd.github.raw+json', allowMissing: true);
+
+        return $response->notFound() ? null : $response->body();
+    }
+
     /** @param array<string, string> $query */
-    private function pilotRepositoryRequest(Site $site, string $path, array $query = []): \Illuminate\Http\Client\Response
+    private function pilotRepositoryRequest(Site $site, string $path, array $query = [], string $accept = 'application/json', bool $allowMissing = false): \Illuminate\Http\Client\Response
     {
         $fullName = $this->repositoryFullNameFromRemoteUrl($site->git_remote_url);
         $token = $this->siteToken($site);
         if ($site->git_provider !== 'github' || ! $fullName || ! $token) {
             throw new RuntimeException('GitHub credentials unavailable for security update reconciliation.');
         }
-        $response = $this->api($token)->get(self::API_URL . '/repos/' . $this->encodeRepositoryFullName($fullName) . $path, $query);
-        if (! $response->successful()) {
+        $response = $this->api($token)->accept($accept)->get(self::API_URL . '/repos/' . $this->encodeRepositoryFullName($fullName) . $path, $query);
+        if (! $response->successful() && ! ($allowMissing && $response->notFound())) {
             throw new RuntimeException('Could not read the default branch for security update reconciliation.');
         }
 

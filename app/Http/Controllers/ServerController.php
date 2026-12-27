@@ -26,11 +26,13 @@ use App\Services\Demo\DemoMode;
 use App\Services\Demo\DemoSeeder;
 use App\Services\Infrastructure\PodHostService;
 use App\Services\Infrastructure\ServerCatalogue;
+use App\Services\Infrastructure\ServerInsights;
 use App\Services\Infrastructure\ServerOrderService;
 use App\Services\Infrastructure\ServerProviderException;
 use App\Services\Infrastructure\ServerResizeService;
 use App\Services\Infrastructure\ServerSizeGuide;
 use App\Services\Infrastructure\ServerSizeScheduleService;
+use App\Services\Infrastructure\ServerStack;
 use App\Services\PodEnrolmentService;
 use App\Services\ServerTransferService;
 use App\Services\ServerUsageService;
@@ -192,7 +194,7 @@ class ServerController extends Controller
     }
 
     /** One server: how it is doing, how full it is, then the sites and environments it runs. */
-    public function show(Request $request, Server $server, ServerUsageService $usage, ServerTransferService $transfers): View
+    public function show(Request $request, Server $server, ServerUsageService $usage, ServerTransferService $transfers, ServerInsights $insights, ServerStack $stack): View
     {
         abort_unless($server->isVisibleTo($this->user($request)) && ! $server->isRevoked(), 404);
 
@@ -222,6 +224,24 @@ class ServerController extends Controller
             ], fn (?int $percent): bool => $percent !== null),
             'usage' => $usage->summary($server),
             'pressure' => $usage->pressure($server),
+            'provider' => $details = $insights->details($server),
+            'backups' => $insights->backupStatus($server, $details),
+            'stack' => $stack->for($server, $environments, $details['os'] ?? null),
+        ]);
+    }
+
+    /** The resource and network graphs, loaded after the page because the network figures come from the provider. */
+    public function usage(Request $request, Server $server, ServerUsageService $usage, ServerInsights $insights): View
+    {
+        abort_unless($server->isVisibleTo($this->user($request)) && ! $server->isRevoked(), 404);
+        $range = $request->string('range')->toString();
+        $range = array_key_exists($range, ServerUsageService::RANGES) ? $range : '24h';
+
+        return view('servers._usage', [
+            'server' => $server,
+            'range' => $range,
+            'points' => $usage->history($server, $range),
+            'network' => $insights->network($server, $range),
         ]);
     }
 
@@ -250,7 +270,8 @@ class ServerController extends Controller
             'chargesManagement' => $fees->managementFee(10000, FeeTerms::forWorkspace($server->workspace))['fee_pence'] > 0,
             'usage' => $usage->summary($server),
             'pressure' => $usage->pressure($server),
-            'coverPricePence' => $server->user !== null ? $fees->coverAddon($server->cover_partner_cost_pence ?? (int) FeeTerms::number('cover_partner_cost_pence'), FeeTerms::for($server->user)) : null,
+            'coverOffered' => FeeTerms::coverOffered(),
+            'coverPricePence' => $server->user !== null && (FeeTerms::coverOffered() || $server->cover_enabled) ? $fees->coverAddon($server->cover_partner_cost_pence ?? (int) FeeTerms::number('cover_partner_cost_pence'), FeeTerms::for($server->user)) : null,
         ]);
     }
 
@@ -304,11 +325,18 @@ class ServerController extends Controller
         abort_unless($server->isOwnedBy($this->user($request)) && $server->user_id !== null, 404);
         $data = $request->validate(['cover_enabled' => ['required', 'boolean']]);
 
+        $offered = FeeTerms::coverOffered();
+        if ($data['cover_enabled'] && ! $offered) {
+            return to_route('servers.size', $server)->with('error', "Lifna doesn't offer 24/7 cover, so nothing has changed.");
+        }
+
         $server->update(['cover_enabled' => (bool) $data['cover_enabled']]);
 
-        return to_route('servers.size', $server)->with('success', $server->cover_enabled
-            ? "24/7 cover is on for {$server->name}, billed from today."
-            : "24/7 cover is off for {$server->name}. You're billed for it up to today.");
+        return to_route('servers.size', $server)->with('success', match (true) {
+            $server->cover_enabled => "24/7 cover is on for {$server->name}, billed from today.",
+            $offered => "24/7 cover is off for {$server->name}. You're billed for it up to today.",
+            default => "24/7 cover is off for {$server->name}.",
+        });
     }
 
     public function destroy(Request $request, Server $server, PodHostService $hosts): RedirectResponse

@@ -16,6 +16,7 @@ use Illuminate\Support\Facades\Crypt;
  * @property \Illuminate\Support\Carbon|null $uptime_status_changed_at
  * @property \Illuminate\Support\Carbon|null $uptime_checked_at
  * @property \Illuminate\Support\Carbon|null $uptime_monitored_since
+ * @property \Illuminate\Support\Carbon|null $data_uploads_allowed_until
  */
 class Environment extends Model
 {
@@ -36,7 +37,7 @@ class Environment extends Model
         'custom_domain', 'custom_domain_verified', 'domain_status', 'ssl_status',
         'domain_last_checked_at', 'domain_check_error',
         'db_name', 'db_user', 'db_password', 'meilisearch_master_key', 'rabbitmq_password',
-        'runtime_versions', 'runtime_versions_checked_at',
+        'runtime_versions', 'runtime_versions_checked_at', 'data_uploads_allowed_until',
     ];
 
     #[\Override]
@@ -81,6 +82,7 @@ class Environment extends Model
             'uptime_status_changed_at' => 'datetime',
             'uptime_checked_at' => 'datetime',
             'uptime_monitored_since' => 'datetime',
+            'data_uploads_allowed_until' => 'datetime',
         ];
     }
 
@@ -324,6 +326,16 @@ class Environment extends Model
     public function isProduction(): bool
     {
         return $this->type === 'production';
+    }
+
+    /** Whether a developer may replace this environment's data. Production needs an owner to allow it for a while. */
+    public function acceptsDataUploads(): bool
+    {
+        if (! $this->isProduction()) {
+            return true;
+        }
+
+        return $this->data_uploads_allowed_until?->isFuture() === true;
     }
 
     public function isDevelopment(): bool

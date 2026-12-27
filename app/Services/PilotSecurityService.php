@@ -6,6 +6,7 @@ use App\Enums\PilotTaskState;
 use App\Jobs\DiscardPilotEnvironmentJob;
 use App\Jobs\PreparePilotSecurityUpdateJob;
 use App\Jobs\SecurityUpdateCheckJob;
+use App\Models\Environment;
 use App\Models\PilotEvent;
 use App\Models\PilotTask;
 use App\Models\PodJob;
@@ -44,6 +45,7 @@ class PilotSecurityService
                 $covered = [];
                 $uncovered = [];
                 $awaitingDeploy = [];
+                $reported = [];
                 foreach ($findings as $data) {
                     $finding = SecurityFinding::firstOrCreate([
                         'site_id' => $site->id,
@@ -57,6 +59,7 @@ class PilotSecurityService
                         'detected_at' => now(),
                     ]);
                     assert($finding instanceof SecurityFinding);
+                    $reported[] = $finding->id;
 
                     $coveringTask = $this->coveringTask($site, $finding);
                     if ($coveringTask instanceof PilotTask) {
@@ -72,6 +75,8 @@ class PilotSecurityService
                     }
                     $uncovered[$finding->id] = $finding;
                 }
+
+                $this->syncFindingStatuses($site, SecurityFinding::ECOSYSTEM_COMPOSER, $reported, array_map(fn (SecurityFinding $finding): int => $finding->id, $awaitingDeploy));
 
                 foreach ($covered as ['task' => $coveringTask, 'findings' => $coveredFindings]) {
                     $count = count($coveredFindings);
@@ -140,6 +145,7 @@ class PilotSecurityService
         return DB::transaction(function () use ($site, $audit, $advisories): ?PilotTask {
             Site::whereKey($site->id)->lockForUpdate()->firstOrFail();
             $uncovered = [];
+            $reported = [];
             foreach ($advisories as $advisory) {
                 $finding = SecurityFinding::firstOrCreate([
                     'site_id' => $site->id,
@@ -158,10 +164,12 @@ class PilotSecurityService
                 ]);
                 assert($finding instanceof SecurityFinding);
                 $finding->update(['lockfiles' => $advisory['lockfiles']]);
+                $reported[] = $finding->id;
                 if (! $this->coveringTask($site, $finding) instanceof PilotTask) {
                     $uncovered[$finding->id] = $finding;
                 }
             }
+            $this->syncFindingStatuses($site, SecurityFinding::ECOSYSTEM_NPM, $reported);
             if ($uncovered === []) {
                 return null;
             }
@@ -181,6 +189,39 @@ class PilotSecurityService
 
             return $task;
         });
+    }
+
+    /**
+     * Makes the stored findings match what production's audit just reported: anything it no longer
+     * reports is resolved, and a finding that came back (after a rollback, say) is open again.
+     *
+     * @param  array<int, int>  $reported
+     * @param  array<int, int>  $awaitingDeploy
+     */
+    private function syncFindingStatuses(Site $site, string $ecosystem, array $reported, array $awaitingDeploy = []): void
+    {
+        $findings = fn () => SecurityFinding::query()->where('site_id', $site->id)->where('ecosystem', $ecosystem);
+
+        $findings()->open()->whereKeyNot($reported)->update(['status' => SecurityFinding::STATUS_RESOLVED]);
+        $findings()->whereKey(array_diff($reported, $awaitingDeploy))->update(['status' => SecurityFinding::STATUS_ACTIONABLE]);
+        $findings()->whereKey($awaitingDeploy)->update(['status' => SecurityFinding::STATUS_AWAITING_DEPLOY]);
+    }
+
+    /** The run's fix reached the default branch, so all that is left for its findings is a production deploy. */
+    public function markAwaitingDeploy(PilotTask $task): void
+    {
+        SecurityFinding::query()
+            ->whereKey($task->advisoryFindings()->modelKeys())
+            ->where('status', SecurityFinding::STATUS_ACTIONABLE)
+            ->update(['status' => SecurityFinding::STATUS_AWAITING_DEPLOY]);
+    }
+
+    /** Without this, vulnerabilities a deploy just fixed stay listed until the nightly audit. */
+    public function auditAfterDeploy(Site $site, Environment $environment): void
+    {
+        if ($environment->type === 'production' && $site->pilot_security_updates_enabled && $site->securityFindings()->open()->exists()) {
+            $this->queueAudit($site, null);
+        }
     }
 
     public function coveringTask(Site $site, SecurityFinding $finding): ?PilotTask

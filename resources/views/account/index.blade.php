@@ -287,14 +287,16 @@
         @else
             @php
                 $retention = config('lifna.deletion_retention_days');
-                $accepted = $user->terms_accepted_at ? 'Terms accepted ' . $user->terms_accepted_at->format('j M Y') : 'Terms not recorded';
+                $accepted = $user->terms_accepted_at
+                    ? 'Terms accepted ' . $user->terms_accepted_at->format('j M Y') . ($user->terms_version ? ' (version ' . $user->terms_version . ')' : '')
+                    : 'Terms not recorded';
                 $privacyAccepted = $user->privacy_accepted_at ? ', privacy policy accepted ' . $user->privacy_accepted_at->format('j M Y') : '';
             @endphp
             <div class="divide-y divide-line rounded-card border border-line bg-surface shadow-surface">
                 <div class="{{ $row }}" data-privacy-terms>
                     <div>
                         <p class="font-medium text-fg">Terms and privacy</p>
-                        <p class="text-sm text-fg-muted">{{ $accepted . $privacyAccepted . '. Your data is hosted in the EU.' }}</p>
+                        <p class="text-sm text-fg-muted">{{ $accepted . $privacyAccepted . '.' }}</p>
                         @if ($user->company_name)
                             <p class="text-sm text-fg-muted">{{ 'Company: ' . $user->company_name }}</p>
                         @endif

@@ -40,7 +40,7 @@
         ['Several sites on one server', 'Yes', 'Yes, if you set it up', 'Usually a separate plan each'],
         ['Server set-up and backups', 'Done for you', 'Your job', 'The host’s job'],
         ['Previews and Git deploys', 'Included', 'Build your own', 'Often on higher plans'],
-        ['Someone to call at 3 am', 'No round-the-clock support in the standard service', 'You', 'Often, at a price'],
+        ['Someone to call at 3 am', 'No, Lifna has no round-the-clock support', 'You', 'Often, at a price'],
     ];
 
     $faq = [

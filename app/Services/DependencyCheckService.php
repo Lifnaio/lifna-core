@@ -109,7 +109,7 @@ class DependencyCheckService
             'metadata' => ['advisories' => $count, 'lockfiles' => $result['lockfiles']],
         ]);
 
-        if ($count > 0 && $site->pilot_security_updates_enabled) {
+        if ($site->pilot_security_updates_enabled) {
             $this->pilot->recordJavaScriptFindings($site, $audit, $result['advisories']);
         }
     }

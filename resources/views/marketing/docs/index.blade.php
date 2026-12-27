@@ -25,15 +25,12 @@
                     <span class="h-2.5 w-2.5 rounded-full bg-danger"></span>
                     <span class="h-2.5 w-2.5 rounded-full bg-warning"></span>
                     <span class="h-2.5 w-2.5 rounded-full bg-success"></span>
-                    <span class="ml-2 text-slate-300">lifna deploy</span>
+                    <span class="ml-2 text-slate-300">lifna</span>
                 </div>
-                <pre class="whitespace-pre-wrap leading-7"><code>$ lifna create site drupal-cms
-✓ Production environment created
-✓ Git repository connected
-✓ Preview routes enabled
-✓ Backups scheduled
-
-https://project.lifna.io</code></pre>
+                <pre class="whitespace-pre-wrap leading-7"><code>$ lifna login
+$ lifna sites
+$ lifna drush acme.main status
+$ lifna db pull acme.main</code></pre>
             </div>
         </div>
     </section>
@@ -53,7 +50,7 @@ https://project.lifna.io</code></pre>
         ['lucide:git-branch', 'Environments', 'Work with production, development, and preview environments.', route('docs.setting-up-a-site') . '#use-preview-environments'],
         ['lucide:key-round', 'Environment variables', 'Add shared and environment-specific secrets safely.', route('docs.setting-up-a-site') . '#add-environment-variables'],
         ['lucide:mail', 'Email delivery', 'Use the Lifna relay with Drupal, or bring your own SMTP provider when needed.', route('docs.setting-up-a-site') . '#set-up-email-delivery'],
-        ['lucide:shield-check', 'Access controls', 'Configure Redis, Meilisearch, RabbitMQ, search visibility, and IP restrictions.', route('docs.setting-up-a-site') . '#configure-site-services'],
+        ['lucide:shield-check', 'Access controls', 'Configure Valkey, Meilisearch, RabbitMQ, search visibility, and IP restrictions.', route('docs.setting-up-a-site') . '#configure-site-services'],
         ['lucide:globe', 'Go live', 'Add DNS, warm certificates, and check launch readiness.', route('docs.setting-up-a-site') . '#go-live'],
     ] as [$icon, $title, $copy, $href])
                     <a href="{{ $href }}" class="group rounded-xl border border-line bg-surface p-5 shadow-sm hover:border-accent-line hover:shadow-md">

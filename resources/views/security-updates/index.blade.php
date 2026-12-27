@@ -53,7 +53,11 @@
         @elseif (!in_array($status['key'], ['secure', 'review', 'updating'], true))
             <x-lifna::alert :tone="$alertTones[$status['tone']] ?? 'neutral'" :title="$status['title']" :live="false" class="mb-6">
                 {{ $status['detail'] }}
-                @if ($status['task'] || ($canUpdate && $status['key'] === 'disabled'))
+                @if ($status['key'] === 'awaiting_deploy')
+                    <x-slot:actions>
+                        <x-lifna::button size="sm" variant="secondary" :href="route('deployments.index', $site->slug)">Go to deployments</x-lifna::button>
+                    </x-slot:actions>
+                @elseif ($status['task'] || ($canUpdate && $status['key'] === 'disabled'))
                     <x-slot:actions>
                         @if ($status['task'])
                             <x-lifna::button size="sm" variant="secondary" :href="route('security-updates.show', [$site->slug, $status['task']])">View run #{{ $status['task']->id }}</x-lifna::button>
@@ -149,6 +153,11 @@
                 $task = $tasksByFinding[$row['findings']->first()->id] ?? null;
                 if ($task === null) {
                     return match (true) {
+                        $row['findings']->first()->awaitsDeploy() => [
+                            'warning',
+                            'Fixed on ' . ($site->git_default_branch ?: 'main') . ', not deployed yet',
+                            null,
+                        ],
                         !$site->pilot_security_updates_enabled => ['neutral', 'Security updates are off', null],
                         $row['fixed'] === null => ['neutral', 'Waiting for a fix to be published', null],
                         default => ['neutral', 'A fix starts after the next audit', null],

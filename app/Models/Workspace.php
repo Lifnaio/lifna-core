@@ -68,6 +68,17 @@ class Workspace extends Model
         return $this->team->name ?? $this->user->name ?? 'Workspace';
     }
 
+    /** What it pays with, such as "Visa ending 4242", or "Link" where there is no card number to show. */
+    public function paymentMethodLabel(): ?string
+    {
+        if ($this->pm_type === null && $this->pm_last_four === null) {
+            return null;
+        }
+        $type = (string) str($this->pm_type ?? 'card')->replace('_', ' ')->ucfirst();
+
+        return $this->pm_last_four === null ? $type : "{$type} ending {$this->pm_last_four}";
+    }
+
     /** @return BelongsTo<User, $this> */
     public function user(): BelongsTo
     {

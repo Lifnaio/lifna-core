@@ -106,7 +106,7 @@
     <x-lifna::card>
         <h2 class="text-sm font-semibold text-fg">Runtime</h2>
         <dl class="mt-3 grid grid-cols-2 gap-2 text-sm">
-            @foreach (['PHP' => $currentPhp, 'Database' => 'MariaDB', 'Redis' => $site->redis_enabled ? 'On' : 'Off', 'Meilisearch' => $site->meilisearch_enabled ? 'On' : 'Off', 'RabbitMQ' => $site->rabbitmq_enabled ? 'On' : 'Off', 'Email' => 'Lifna relay'] as $label => $value)
+            @foreach (['PHP' => $currentPhp, 'Database' => 'MariaDB', 'Valkey' => $site->redis_enabled ? 'On' : 'Off', 'Meilisearch' => $site->meilisearch_enabled ? 'On' : 'Off', 'RabbitMQ' => $site->rabbitmq_enabled ? 'On' : 'Off', 'Email' => 'Lifna relay'] as $label => $value)
                 <div>
                     <dt class="text-xs text-fg-muted">{{ $label }}</dt>
                     <dd class="font-medium text-fg">{{ $value }}</dd>

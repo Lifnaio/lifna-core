@@ -5,7 +5,7 @@
         ['cells' => ['Router', 'Receives visitors, redirects to HTTPS and renews certificates', 'one per server']],
         ['cells' => ['Drupal container', 'PHP, the web server and your code, with its own memory limit', 'one per environment']],
         ['cells' => ['Database', 'MariaDB, reachable only from that site’s private network', 'one server per site']],
-        ['cells' => ['Services', 'Redis, Meilisearch or RabbitMQ, when a site needs them', 'optional']],
+        ['cells' => ['Services', 'Valkey, Meilisearch or RabbitMQ, when a site needs them', 'optional']],
         ['cells' => ['Lifna agent', 'Collects signed jobs from Lifna and reports the server’s health', 'one per server']],
         ['cells' => ['Backups', 'Encrypted on the server, then stored away from it', 'outside the server']],
     ];

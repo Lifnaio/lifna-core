@@ -7,7 +7,7 @@ const plans = [
     { key: 'professional', servers: 5, price_pence: 3500 },
     { key: 'agency', servers: 15, price_pence: 7500 },
 ];
-const run = (input) => estimate({ plans, sites: 1, servers: 1, costPence: 800, billedBy: 'provider', fee: null, ...input });
+const run = ({ servers = 1, costPence = 800, ...input }) => estimate({ plans, sites: 1, groups: [{ count: servers, costPence }], billedBy: 'provider', fee: null, ...input });
 
 test('the plan follows the number of servers', () => {
     for (const [servers, key] of [[1, 'starter'], [2, 'professional'], [5, 'professional'], [6, 'agency'], [15, 'agency'], [16, undefined]]) {
@@ -66,18 +66,39 @@ test('servers and their size follow the websites, how busy they are and staging'
         [1, 5.5, true, 1, 8], [4, 5.5, false, 1, 32], [1, 11, true, 1, 16], [3, 11, false, 2, 32],
     ]) {
         const result = suggest({ sites, weight, staging });
-        assert.deepEqual([result.suggested, result.size.memory_gb, result.fits, result.tooBig], [servers, memory, true, false], `${sites} × ${weight}`);
+        assert.deepEqual([result.suggested, result.groups[0].size.memory_gb, result.fits, result.groups[0].tooBig], [servers, memory, true, false], `${sites} × ${weight}`);
     }
 });
 
 test('fewer servers than suggested is called out, and more is not', () => {
     const one = suggest({ sites: 20, chosen: 1 });
-    assert.deepEqual([one.suggested, one.servers, one.sitesEach, one.fits], [2, 1, 20, false]);
+    assert.deepEqual([one.suggested, one.servers, one.groups[0].sites, one.fits], [2, 1, 20, false]);
     const four = suggest({ sites: 20, chosen: 4 });
-    assert.deepEqual([four.sitesEach, four.size.memory_gb, four.fits], [5, 8, true]);
+    assert.deepEqual([four.groups.length, four.groups[0].sites, four.groups[0].size.memory_gb, four.fits], [1, 5, 8, true]);
 });
 
 test('sites too big for any size on sale get the biggest and say so', () => {
     const result = suggest({ steps: steps.slice(0, 2), weight: 11 });
-    assert.deepEqual([result.servers, result.size.memory_gb, result.tooBig], [1, 8, true]);
+    assert.deepEqual([result.servers, result.groups[0].size.memory_gb, result.groups[0].tooBig], [1, 8, true]);
+});
+
+test('each server gets the size its own sites need, and an empty one the smallest', () => {
+    const shape = (input) => suggest(input).groups.map(({ count, sites, size }) => [count, sites, size.memory_gb]);
+    assert.deepEqual(shape({ sites: 9, weight: 5.5, chosen: 6 }), [[3, 2, 16], [3, 1, 8]]);
+    assert.deepEqual(shape({ sites: 1, chosen: 3 }), [[1, 1, 4], [2, 0, 4]]);
+});
+
+test('servers of different sizes are each charged at their own price, fee included', () => {
+    const groups = [{ count: 3, costPence: 2000 }, { count: 3, costPence: 1000 }];
+    const result = run({ sites: 9, groups, billedBy: 'lifna', fee: { percent: 15, minimum_pence: 200 } });
+    assert.deepEqual([result.servers, result.plan.key, result.infrastructure, result.management], [6, 'agency', 9000, 1500]);
+    assert.equal(run({ groups: [{ count: 1, costPence: 1000 }, { count: 1, costPence: null }] }).monthly, null);
+});
+
+test('staging on its own servers leaves the live ones as they were', () => {
+    const shape = (input) => suggest({ staging: true, apart: true, ...input }).groups.map(({ count, sites, staging, size }) => [count, sites, staging, size.memory_gb]);
+    assert.deepEqual(shape({ sites: 1 }), [[1, 1, false, 4], [1, 1, true, 4]]);
+    assert.deepEqual(shape({ sites: 20 }), [[2, 10, false, 16], [1, 20, true, 16]]);
+    assert.deepEqual(shape({ sites: 60, chosen: 5 }), [[5, 12, false, 16], [2, 30, true, 32]]);
+    assert.deepEqual(suggest({ sites: 5, apart: true }).groups.length, 1);
 });

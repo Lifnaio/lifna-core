@@ -36,6 +36,7 @@ use App\Services\SiteBuildStepService;
 use App\Services\SiteCardSummary;
 use App\Services\SiteCdnSetup;
 use App\Services\SiteProvisioningService;
+use App\Services\StagingServerService;
 use App\Services\VisitorCountService;
 use App\Services\WorkspaceBillingService;
 use Illuminate\Contracts\View\View;
@@ -193,6 +194,7 @@ class SiteController extends Controller
             ->orderBy('name')
             ->get();
         $hasPreviewServers = $dedicatedServers->contains(fn (Server $server): bool => ! $server->takesLiveSites());
+        $stagingServers = $dedicatedServers->filter(fn (Server $server): bool => $server->takesTestCopies())->values();
         $dedicatedServers = $dedicatedServers->filter(fn (Server $server): bool => $server->takesLiveSites())->values();
 
         return view('sites.create', [
@@ -206,6 +208,7 @@ class SiteController extends Controller
             'needsOwnServer' => $this->placement->needsOwnServer(),
             'dedicatedServers' => $dedicatedServers,
             'hasPreviewServers' => $hasPreviewServers,
+            'stagingServers' => $stagingServers,
             'githubReadyServerIds' => $dedicatedServers
                 ->filter(fn (Server $server): bool => $this->placement->serverCanHost($server, 'github'))
                 ->pluck('id')
@@ -241,6 +244,7 @@ class SiteController extends Controller
             'drupal_package' => ['nullable', Rule::in(array_keys(Site::starters()))],
             'php_version' => ['nullable', Rule::in(Site::phpVersionsForNewSites())],
             'server_id' => [Rule::requiredIf($this->placement->needsOwnServer()), 'nullable', 'integer'],
+            'staging_server_id' => ['nullable', 'integer'],
         ], [
             'server_id.required' => 'Pick one of your servers for this site, or order one first.',
         ]);
@@ -258,6 +262,17 @@ class SiteController extends Controller
         $refusal = $this->placement->newSiteRefusal($validated['type'], $dedicated);
         if ($refusal !== null) {
             return back()->withInput()->withErrors(['server_id' => $refusal]);
+        }
+
+        // The same server for both is what no staging server means.
+        $stagingId = (int) ($validated['staging_server_id'] ?? 0);
+        $staging = null;
+        if ($dedicated instanceof Server && $stagingId !== 0 && $stagingId !== $dedicated->id) {
+            $staging = Server::whereKey($stagingId)->usableIn($currentTeam->workspace($user), $user)->first();
+            $refusal = $staging instanceof Server ? app(StagingServerService::class)->refusal($staging, $validated['type']) : 'Choose one of your servers for staging.';
+            if ($refusal !== null) {
+                return back()->withInput()->withErrors(['staging_server_id' => $refusal]);
+            }
         }
 
         $gitRemoteUrl = null;
@@ -325,6 +340,7 @@ class SiteController extends Controller
             'type' => $validated['type'],
             'hosting' => $dedicated instanceof Server ? 'dedicated' : 'shared',
             'server_id' => $dedicated?->id,
+            'staging_server_id' => $staging?->id,
             'git_remote_url' => $gitRemoteUrl,
             'git_provider' => $validated['type'] !== 'new' ? $validated['type'] : null,
             'git_token' => $gitToken,
@@ -445,7 +461,7 @@ class SiteController extends Controller
         return $branches;
     }
 
-    public function settings(string $slug, EnvVariableOverview $overview, EnvVariableBulkEditor $editor, LifnaManagedCron $cron, EnvironmentWorkerService $workers, RepositoryConnectionService $connections)
+    public function settings(string $slug, EnvVariableOverview $overview, EnvVariableBulkEditor $editor, LifnaManagedCron $cron, EnvironmentWorkerService $workers, RepositoryConnectionService $connections, StagingServerService $staging)
     {
         $site = $this->getSiteForUser($slug);
         $this->authorize('update', $site);
@@ -468,6 +484,8 @@ class SiteController extends Controller
             'phpVersions' => $site->phpVersionChoices(),
             'needsCardToActivate' => $this->billingService->needsCardToActivate($site, $this->signedInUser(request())),
             'repository' => $this->repositoryCard($site, $connections),
+            'stagingChoices' => $staging->choices($site, $this->signedInUser(request())),
+            'stagingElsewhere' => $staging->elsewhere($site)->pluck('name')->all(),
         ]);
     }
 

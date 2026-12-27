@@ -476,7 +476,8 @@ test('DDEV export page shows one-time token separately from connect command', fu
         ->assertSee('lft_visible_once')
         ->assertDontSee('Account-wide token (all sites you can access)')
         ->assertSee("ddev lifna connect --site={$site->slug} --environment={$env->slug}", false)
-        ->assertDontSee('--base-url=https://app.lifna.io', false)
+        ->assertSee('--base-url=https://app.lifna.io', false)
+        ->assertDontSee('--base-url=https://app.lifna.io --dev', false)
         ->assertDontSee('ddev config --web-environment-add', false)
         ->assertDontSee('LIFNA_TOKEN=lft_visible_once', false);
 });
@@ -534,7 +535,7 @@ test('a DDEV pull does not email the person who ran it', function (): void {
     Notification::assertNothingSent();
 });
 
-test('a push to an environment on a Pod is refused before anything is uploaded', function (): void {
+test('an older add-on pushing to a Pod is told to update before anything is uploaded', function (): void {
     [$user, $site, $env] = createDdevSite();
     $env->update(['server_id' => Server::factory()->create()->id]);
     $this->withToken(issueDdevToken($user, $site, $env, ['push']));
@@ -542,7 +543,7 @@ test('a push to an environment on a Pod is refused before anything is uploaded',
     foreach (['push/database', 'push/database/chunk', 'push/database/complete', 'push/files', 'push/files/chunk', 'push/files/complete'] as $path) {
         $this->postJson("/api/ddev/v1/sites/{$site->slug}/environments/{$env->slug}/{$path}")
             ->assertStatus(409)
-            ->assertJsonPath('message', 'Pushing from DDEV is not available yet for environments on Pods. Nothing was changed.');
+            ->assertJsonPath('message', 'Your copy of the DDEV add-on is too old to push to this environment. Update it with `ddev add-on get lifnaio/ddev-lifna`, then push again. Nothing was changed.');
     }
 
     expect(Action::where('type', 'sync')->count())->toBe(0);

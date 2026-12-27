@@ -65,12 +65,17 @@ Schedule::command('lifna:invoice-servers')->monthlyOn(1, '07:00')->withoutOverla
 
 // Process pending deletions daily at 4 AM
 Schedule::command('lifna:process-deletions')->dailyAt('04:00')->withoutOverlapping(720);
+// Deletions held up by a server that was offline or didn't answer
+Schedule::command('lifna:process-deletions --waiting')->hourlyAt(25)->withoutOverlapping(120)->onOneServer();
 
 // Drop tenant error events and issues past LIFNA_ERROR_TRACKING_RETENTION_DAYS.
 Schedule::command('model:prune', ['--model' => [App\Models\ErrorEvent::class, App\Models\ErrorIssue::class, App\Models\PerformanceHour::class, App\Models\PerformanceRoute::class, App\Models\ServerUsageSample::class, App\Models\UptimeIncident::class, App\Models\UptimeMonitorGap::class]])->dailyAt('04:30')->withoutOverlapping(720)->onOneServer();
 
 // Purge expired data export files after their short download window
 Schedule::command('lifna:expire-exports')->hourly()->withoutOverlapping(120);
+
+// Closes DDEV transfers whose worker died, putting the site back if one was half-way in, and deletes old copies
+Schedule::command('lifna:sweep-data-transfers')->everyMinute()->withoutOverlapping(30)->onOneServer();
 
 // Auto-clean actions left running by killed workers (every minute). Keep the
 // window longer than queue job timeouts so legitimate long deploy/sync steps
@@ -128,7 +133,7 @@ Schedule::command('lifna:prune-releases')->dailyAt('04:30')->withoutOverlapping(
 // Pod heartbeats arrive every 30 seconds; flag Pods that stop reporting. No-op until a Pod enrols.
 Schedule::command('lifna:mark-stale-pods')->everyMinute()->withoutOverlapping(30)->onOneServer();
 Schedule::command('lifna:sweep-pod-jobs')->everyMinute()->withoutOverlapping(30)->onOneServer();
-Schedule::command('lifna:check-pod-alerts')->everyFiveMinutes()->withoutOverlapping(30)->onOneServer()
+Schedule::command('lifna:check-pod-alerts')->everyMinute()->withoutOverlapping(30)->onOneServer()
     ->when(static fn (): bool => (bool) config('lifna.pod.enabled'));
 // Push notifications for new incidents. Everyone's count is worked out afresh, so a missed run loses nothing.
 Schedule::command('lifna:notify-incidents')->everyMinute()->withoutOverlapping(30)->onOneServer()

@@ -26,7 +26,7 @@
                 'tone' => 'progress',
                 'lead' => 'Push the database and files from DDEV with the Lifna add-on.',
                 'terminal' =>
-                    "\$ ddev push lifna\nDatabase  acme.sql.gz    186 MB  done\nFiles     files.tar.gz   1.2 GB  done\ndrush updb, cim, cr              done",
+                    "\$ ddev push lifna\nUploading db: 100%\nBacking up main first...\nChecking and importing the upload...\nData imported from DDEV.\nUploading files: 100%\nData imported from DDEV.",
             ],
             [
                 'tab' => 'Check it at a temporary address',
@@ -84,8 +84,8 @@
         ['title' => 'Errors and slow pages', 'text' => 'PHP errors grouped by cause, response times by page, and Drupal’s own logs.', 'status' => 'available'],
         ['title' => 'Workers and scheduled jobs', 'text' => 'Queue workers and cron, with nothing to install in Drupal.', 'status' => 'available'],
         [
-            'logos' => ['redis', 'meilisearch', 'rabbitmq'],
-            'title' => 'Redis, Meilisearch and RabbitMQ',
+            'logos' => ['valkey', 'meilisearch', 'rabbitmq'],
+            'title' => 'Valkey, Meilisearch and RabbitMQ',
             'text' => 'Switch them on for the sites that need them.',
             'status' => 'available',
         ],
@@ -135,16 +135,17 @@
             ],
             'status' => 'available',
         ],
+        [
+            'cells' => [
+                'Keep staging apart from production',
+                'Pick a second server for a site’s staging and previews, so test copies never use the live site’s memory.',
+            ],
+            'status' => $offer->status('split_environments_across_servers'),
+        ],
     ];
 
     // New Relic is switched off until per-account setup ships; both stay labelled Planned until then.
     $roadmap = [
-        [
-            'title' => 'Production and staging apart',
-            'text' =>
-                'Keep live sites on one server and their staging and preview environments on another. Today a site and all its environments share one server.',
-            'status' => $offer->status('split_environments_across_servers'),
-        ],
         [
             'title' => 'Move a site between your servers',
             'text' => 'Start the move yourself when a site outgrows its server or a new server has more room.',
@@ -161,7 +162,7 @@
             'status' => $offer->status('multi_server_scaling'),
         ],
         [
-            'title' => 'MySQL and Redis servers',
+            'title' => 'MySQL and Valkey servers',
             'text' => 'Give databases and caches a server of their own, away from the one serving pages.',
             'status' => $offer->status('dedicated_service_servers'),
         ],
@@ -275,9 +276,7 @@
     <x-marketing.section :n="4" id="servers" title="What you can do with your servers" alt
         intro="Start with one server and add more when you need them. These all work today.">
         <x-marketing.table :cols="['What you can do', 'How it works', 'Status']" :rows="$servers" />
-        <x-marketing.prose :paragraphs="[
-            'Some things you can’t do yet: keep a site’s staging on a different server from its production, move a site to another of your servers yourself, or spread one site over several servers.',
-        ]" :link="['See what’s planned', '#roadmap']" />
+        <x-marketing.prose :paragraphs="['Some things you can’t do yet: move a live site to another of your servers yourself, or spread one site over several servers.']" :link="['See what’s planned', '#roadmap']" />
     </x-marketing.section>
 
     <x-marketing.section :n="5" id="roadmap" title="Coming next"

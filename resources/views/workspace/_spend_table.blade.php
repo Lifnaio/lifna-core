@@ -3,8 +3,10 @@
     $money = fn(int $pence): string => '£' . number_format($pence / 100, 2);
     $size = fn(float $mb): string => $mb >= 1024 ? number_format($mb / 1024, 1) . ' GB' : number_format($mb, 0) . ' MB';
     $serverCosts = $serverCosts ?? [];
+    $subscriptionCost = $subscriptionCost ?? null;
+    $subscriptionNote = ($subscriptionCost['note'] ?? null) === null ? '' : ', ' . $subscriptionCost['note'];
     $badgeTone = ['purple' => 'neutral', 'success' => 'success', 'warning' => 'warning', 'neutral' => 'neutral'];
-    $grandTotal = $summary['total_pence'] + array_sum(array_column($serverCosts, 'pence'));
+    $grandTotal = $summary['total_pence'] + array_sum(array_column($serverCosts, 'pence')) + ($subscriptionCost['pence'] ?? 0);
 @endphp
 <div data-spend-section="{{ $headingId }}">
     <div class="mb-3 flex flex-wrap items-baseline justify-between gap-2">
@@ -113,8 +115,12 @@
         </x-lifna::table>
         <p class="mt-2 text-right text-sm"><span class="text-fg-muted">Estimated total this month</span> <span class="ml-3 font-mono font-medium text-fg"
                 data-spend-total>{{ $money($grandTotal) }}</span></p>
-        @if ($serverCosts !== [])
+        @if ($serverCosts !== [] || $subscriptionCost !== null)
             <ul class="mt-1 space-y-1 text-right text-xs text-fg-muted">
+                @if ($subscriptionCost !== null)
+                    <li data-spend-subscription>Includes your Lifna {{ $subscriptionCost['plan'] }} subscription: <span
+                            class="font-mono text-fg">{{ $money($subscriptionCost['pence']) }}</span>{{ $subscriptionNote }}</li>
+                @endif
                 @foreach ($serverCosts as $cost)
                     <li data-spend-server="{{ $cost['server']->slug }}">Includes {{ $cost['server']->name }}, server billed by Lifna: <span
                             class="font-mono text-fg">{{ $money($cost['pence']) }}</span>{{ $cost['billed_from'] ? ' from ' . \Illuminate\Support\Carbon::parse($cost['billed_from'])->format('j M') . ', then ' . $money($cost['full_month_pence']) . ' a month' : '' }}

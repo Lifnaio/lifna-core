@@ -208,13 +208,131 @@ class StripeSubscriptionGateway implements SubscriptionGateway
     }
 
     #[\Override]
-    public function portalUrl(Workspace $workspace, string $returnUrl): string
+    public function billingDetails(Workspace $workspace): ?BillingDetails
     {
         if ($workspace->stripe_id === null) {
-            throw new WorkspaceBillingException('Choose a plan first. You add your card and billing details on the way.');
+            return null;
+        }
+        $customer = $this->stripe()->customers->retrieve($workspace->stripe_id, ['expand' => ['invoice_settings.default_payment_method', 'tax_ids']])->toArray();
+        $subscriptionId = $this->runningSubscriptionId($workspace);
+        $method = $subscriptionId === null ? null : $this->stripe()->subscriptions->retrieve($subscriptionId, ['expand' => ['default_payment_method']])->default_payment_method;
+        // A plan's own card comes before the customer's, as it does when Stripe charges it.
+        $method = $method instanceof PaymentMethod ? $method->toArray() : data_get($customer, 'invoice_settings.default_payment_method');
+        $month = data_get($method, 'card.exp_month');
+        $year = data_get($method, 'card.exp_year');
+        $text = fn (mixed $from, string $key): string => is_string($value = data_get($from, $key)) ? $value : '';
+
+        return new BillingDetails(
+            name: $text($customer, 'name'),
+            email: $text($customer, 'email'),
+            line1: $text($customer, 'address.line1'),
+            line2: $text($customer, 'address.line2'),
+            city: $text($customer, 'address.city'),
+            state: $text($customer, 'address.state'),
+            postalCode: $text($customer, 'address.postal_code'),
+            country: $text($customer, 'address.country'),
+            taxNumber: $text($customer, 'tax_ids.data.0.value'),
+            paymentType: $text($method, 'card.brand') ?: $text($method, 'type') ?: null,
+            cardLastFour: $text($method, 'card.last4') ?: null,
+            cardExpires: is_int($month) && is_int($year) ? sprintf('%02d/%d', $month, $year) : null,
+        );
+    }
+
+    #[\Override]
+    public function updateBillingDetails(Workspace $workspace, BillingDetails $details): void
+    {
+        $customerId = $this->existingCustomer($workspace);
+        $old = $this->stripe()->customers->allTaxIds($customerId, ['limit' => 1])->data[0] ?? null;
+        $plain = fn (string $number): string => (string) preg_replace('/[^A-Z0-9]/', '', strtoupper($number));
+        $taxChanged = $plain($details->taxNumber) !== $plain((string) ($old->value ?? ''));
+
+        // The new number goes on first: Stripe refuses one that is badly formed, and then nothing else has changed.
+        if ($taxChanged && $details->taxNumber !== '') {
+            $type = BillingCountries::taxType($details->country, $details->taxNumber)
+                ?? throw new WorkspaceBillingException('We can’t add a tax number for this country yet. Leave it empty, or contact support.', 'tax_number');
+            try {
+                $this->stripe()->customers->createTaxId($customerId, ['type' => $type, 'value' => $details->taxNumber]);
+            } catch (InvalidRequestException $e) {
+                if ($e->getStripeCode() !== 'tax_id_invalid') {
+                    throw $e;
+                }
+                throw new WorkspaceBillingException('That doesn’t look like a tax number for this country. Check it and try again.', 'tax_number');
+            }
+        }
+        $this->stripe()->customers->update($customerId, [
+            'name' => $details->name,
+            'email' => $details->email,
+            'address' => [
+                'line1' => $details->line1, 'line2' => $details->line2, 'city' => $details->city,
+                'state' => $details->state, 'postal_code' => $details->postalCode, 'country' => $details->country,
+            ],
+        ]);
+        if ($taxChanged && $old !== null) {
+            $this->stripe()->customers->deleteTaxId($customerId, $old->id);
+        }
+    }
+
+    #[\Override]
+    public function cardFormKey(): ?string
+    {
+        $key = config('cashier.key');
+        $secret = config('cashier.secret');
+        // Stripe refuses a card saved with a test key when the server uses a live one, and the other way round.
+        $mode = fn (mixed $value): ?string => is_string($value) && preg_match('/^(?:pk|sk|rk)_(live|test)_/', $value, $found) === 1 ? $found[1] : null;
+
+        return is_string($key) && str_starts_with($key, 'pk_') && $mode($key) !== null && $mode($key) === $mode($secret) ? $key : null;
+    }
+
+    #[\Override]
+    public function startCardChange(Workspace $workspace): string
+    {
+        $setup = $this->stripe()->setupIntents->create([
+            'customer' => $this->existingCustomer($workspace),
+            'payment_method_types' => ['card'],
+            'usage' => 'off_session',
+        ]);
+
+        return $setup->client_secret ?? throw new \RuntimeException('Stripe returned a card setup without a secret.');
+    }
+
+    #[\Override]
+    public function finishCardChange(Workspace $workspace, string $setupId): bool
+    {
+        $customerId = $this->existingCustomer($workspace);
+        $setup = $this->stripe()->setupIntents->retrieve($setupId, ['expand' => ['payment_method']]);
+        $method = $setup->payment_method;
+        if ($this->id($setup->customer) !== $customerId || $setup->status !== 'succeeded' || ! $method instanceof PaymentMethod) {
+            return false;
         }
 
-        return $this->stripe()->billingPortal->sessions->create(['customer' => $workspace->stripe_id, 'return_url' => $returnUrl])->url;
+        // Servers are invoiced on their own and use the customer's card; the plan has one of its own.
+        $this->stripe()->customers->update($customerId, ['invoice_settings' => ['default_payment_method' => $method->id]]);
+        $subscriptionId = $this->runningSubscriptionId($workspace);
+        if ($subscriptionId !== null) {
+            $this->stripe()->subscriptions->update($subscriptionId, ['default_payment_method' => $method->id]);
+        }
+        $card = $method->card?->toArray() ?? [];
+        $workspace->update(['pm_type' => $card['brand'] ?? $method->type, 'pm_last_four' => $card['last4'] ?? null]);
+
+        return true;
+    }
+
+    #[\Override]
+    public function portalUrl(Workspace $workspace, string $returnUrl): string
+    {
+        return $this->stripe()->billingPortal->sessions->create(['customer' => $this->existingCustomer($workspace), 'return_url' => $returnUrl])->url;
+    }
+
+    private function existingCustomer(Workspace $workspace): string
+    {
+        return $workspace->stripe_id ?? throw new WorkspaceBillingException('Choose a plan first. You add your card and billing details on the way.');
+    }
+
+    private function runningSubscriptionId(Workspace $workspace): ?string
+    {
+        $subscription = $workspace->subscription();
+
+        return $subscription instanceof WorkspaceSubscription && ! $subscription->hasEnded() ? $subscription->stripe_subscription_id : null;
     }
 
     private function customerId(Workspace $workspace, User $by): string
@@ -257,7 +375,8 @@ class StripeSubscriptionGateway implements SubscriptionGateway
     {
         $price = $stripe->items->data[0]->price;
         $months = $stripe->metadata['lifna_launch_months'] ?? null;
-        $card = $stripe->default_payment_method instanceof PaymentMethod ? $stripe->default_payment_method->card?->toArray() ?? [] : [];
+        $method = $stripe->default_payment_method instanceof PaymentMethod ? $stripe->default_payment_method : null;
+        $card = $method?->card?->toArray() ?? [];
 
         return new StripeSubscriptionState(
             id: $stripe->id,
@@ -270,7 +389,8 @@ class StripeSubscriptionGateway implements SubscriptionGateway
             periodEndsAt: $this->time($stripe->current_period_end),
             cancelsAt: $stripe->cancel_at_period_end ? $this->time($stripe->current_period_end) : $this->time($stripe->cancel_at),
             endedAt: $this->time($stripe->ended_at),
-            cardBrand: is_string($card['brand'] ?? null) ? $card['brand'] : null,
+            // Link and other wallets have no card number, only a type.
+            cardBrand: is_string($card['brand'] ?? null) ? $card['brand'] : $method?->type,
             cardLastFour: is_string($card['last4'] ?? null) ? $card['last4'] : null,
             launchMonths: is_numeric($months) ? (int) $months : 0,
         );

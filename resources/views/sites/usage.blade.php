@@ -233,7 +233,7 @@
 
         <p class="text-xs text-fg-muted" data-usage-definition>{{ $traffic['source'] }} Visitors are different people each day, added up, so someone who comes
             back on
-            another day counts again. The workspace usage page shows the same count for this month. Days are in UTC. Services such as Redis and search are in
+            another day counts again. The workspace usage page shows the same count for this month. Days are in UTC. Services such as Valkey and search are in
             @can('update', $site)
                 <x-lifna::link :href="route('sites.settings', [$site->slug, 'tab' => 'services'])">Settings</x-lifna::link>
             @else

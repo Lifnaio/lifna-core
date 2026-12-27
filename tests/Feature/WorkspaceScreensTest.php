@@ -14,6 +14,7 @@ use App\Models\Workspace;
 use App\Services\Billing\PlanCatalogue;
 use App\Services\Billing\Workspaces\SubscriptionGateway;
 use App\Services\Billing\Workspaces\WorkspaceBilling;
+use App\Services\Billing\Workspaces\WorkspaceOverview;
 use App\Services\Billing\Workspaces\WorkspaceSubscriptions;
 use App\Services\PodEnrolmentService;
 use Illuminate\Support\Facades\Log;
@@ -78,6 +79,56 @@ test('every role can look at the plan, and only owners and admins get the button
     'developer' => [TeamRole::Developer, false], 'viewer' => [TeamRole::Viewer, false],
 ]);
 
+test('the usage estimate counts the subscription in the month it is charged', function (array $state, ?int $launchMonths, string $pence, string $line): void {
+    $this->travelTo('2026-12-27 12:00');
+    startPlan($this->workspace);
+    $dates = array_map(fn (string $value): mixed => str_starts_with($value, '20') ? now()->parse($value) : $value, $state);
+    app(WorkspaceSubscriptions::class)->sync($this->gateway->put('sub_1', $dates));
+    if ($launchMonths !== null) {
+        $this->workspace->subscription()?->update(['launch_ends_at' => ($dates['trialEndsAt'] ?? now())->copy()->addMonths($launchMonths)]);
+    }
+    Site::factory()->create(['user_id' => $this->owner->id, 'team_id' => $this->team->id, 'billing_status' => 'server', 'hosting' => 'dedicated']);
+    openTeam($this->owner, $this->team);
+
+    $html = (string) $this->get(route('workspace.usage'))->assertOk()->getContent();
+    $text = (string) preg_replace('/\s+/', ' ', strip_tags($html));
+
+    expect($text)->toContain("{$pence} subscription")
+        ->toContain("Estimated total this month {$pence}")
+        ->toContain("Includes your Lifna Professional subscription: {$line}");
+})->with([
+    'trial past the month end' => [['status' => 'trialing', 'trialEndsAt' => '2027-01-09', 'periodEndsAt' => '2027-01-09'], null, '£0.00', '£0.00, free trial until 9 Jan, then £35.00 a month'],
+    'trial at the launch price' => [['status' => 'trialing', 'trialEndsAt' => '2027-01-09', 'periodEndsAt' => '2027-01-09'], 3, '£0.00', '£0.00, free trial until 9 Jan, then £25.00 a month at the launch price'],
+    'trial ending this month' => [['status' => 'trialing', 'trialEndsAt' => '2026-12-30', 'periodEndsAt' => '2026-12-30'], null, '£35.00', '£35.00, free trial until 30 Dec, then £35.00 a month'],
+    'cancelled trial' => [['status' => 'trialing', 'trialEndsAt' => '2026-12-30', 'periodEndsAt' => '2026-12-30', 'cancelsAt' => '2026-12-30'], null, '£0.00', '£0.00, free trial until 30 Dec'],
+    'already charged this month' => [['periodEndsAt' => '2027-01-15'], null, '£35.00', '£35.00'],
+    'renewing later this month' => [['periodEndsAt' => '2026-12-29'], null, '£35.00', '£35.00'],
+    'launch price' => [['periodEndsAt' => '2027-01-27'], 3, '£25.00', '£25.00, the launch price'],
+    'cancelled after this month\'s payment' => [['periodEndsAt' => '2027-01-15', 'cancelsAt' => '2027-01-15'], null, '£35.00', '£35.00, ends on 15 Jan'],
+    'cancelled before this month\'s renewal' => [['periodEndsAt' => '2026-12-29', 'cancelsAt' => '2026-12-29'], null, '£0.00', '£0.00, ends on 29 Dec'],
+]);
+
+test('the usage estimate takes the account discount off the subscription and uses a booked move down', function (): void {
+    $this->travelTo('2026-12-27 12:00');
+    $deal = new BillingDeal(['kind' => 'percent', 'percent_off' => 50, 'reason' => 'Early customer']);
+    $deal->dealable()->associate($this->team)->save();
+    startPlan($this->workspace);
+    $subscription = $this->workspace->subscription();
+    $overview = app(WorkspaceOverview::class);
+
+    expect($overview->subscriptionThisMonth($this->workspace)['pence'] ?? null)->toBe(1750);
+
+    $subscription?->update(['current_period_ends_at' => now()->addDays(2), 'next_plan_key' => 'starter', 'next_plan_at' => now()->addDays(2)]);
+
+    expect($overview->subscriptionThisMonth($this->workspace)['pence'] ?? null)->toBe(750);
+});
+
+test('a workspace with no plan has no subscription in its usage estimate', function (): void {
+    openTeam($this->owner, $this->team);
+
+    $this->get(route('workspace.usage'))->assertOk()->assertDontSee('data-spend-subscription', false)->assertSee('nothing billed by Lifna');
+});
+
 test('someone outside the team never sees or changes its plan', function (): void {
     startPlan($this->workspace);
     openTeam(User::factory()->create(), $this->team);
@@ -94,14 +145,14 @@ test('nothing changes on screen while workspace billing is off', function (): vo
 
     $this->get(route('workspace.overview'))->assertRedirect(route('workspace.usage'));
     $this->get(route('workspace.setup'))->assertRedirect(route('sites.index'));
-    $this->post(route('workspace.subscription.checkout', 'starter'));
+    $this->post(route('workspace.subscription.checkout', 'starter'), ['terms_accepted' => '1']);
     expect($this->gateway->calls)->toBe([]);
 });
 
 test('checkout takes the plan from the catalogue and ignores a price sent by the browser', function (): void {
     openTeam($this->owner, $this->team);
-    $this->post(route('workspace.subscription.checkout', 'professional'), ['price' => 1, 'servers' => 500])->assertRedirect('https://checkout.stripe.com/test');
-    $this->post(route('workspace.subscription.checkout', 'made-up'))->assertNotFound();
+    $this->post(route('workspace.subscription.checkout', 'professional'), ['terms_accepted' => '1', 'price' => 1, 'servers' => 500])->assertRedirect('https://checkout.stripe.com/test');
+    $this->post(route('workspace.subscription.checkout', 'made-up'), ['terms_accepted' => '1'])->assertNotFound();
 
     expect($this->gateway->calls)->toHaveCount(1)->and($this->gateway->calls[0])->toStartWith('checkout:professional');
 });
@@ -112,7 +163,7 @@ test('a refusal from Stripe is logged with its reason, which only an admin also 
     Log::spy();
 
     openTeam($this->owner, $this->team);
-    $this->post(route('workspace.subscription.checkout', 'professional'))->assertRedirect(route('workspace.subscription'))
+    $this->post(route('workspace.subscription.checkout', 'professional'), ['terms_accepted' => '1'])->assertRedirect(route('workspace.subscription'))
         ->assertSessionHas('error', fn (string $error): bool => str_contains($error, 'contact support') && ! str_contains($error, 'No such price'));
     Log::shouldHaveReceived('error')->withArgs(fn (string $message, array $context): bool => $message === 'Stripe refused a workspace billing request'
         && $context['message'] === "No such price: 'price_professional' for [email]"
@@ -122,14 +173,14 @@ test('a refusal from Stripe is logged with its reason, which only an admin also 
 
     Role::findOrCreate('admin');
     $this->owner->assignRole('admin');
-    $this->post(route('workspace.subscription.checkout', 'professional'))
+    $this->post(route('workspace.subscription.checkout', 'professional'), ['terms_accepted' => '1'])
         ->assertSessionHas('error', fn (string $error): bool => str_ends_with($error, "Stripe said: No such price: 'price_professional' for [email]"));
 });
 
 test('only a passing problem at Stripe asks people to try again', function (): void {
     $this->gateway->failure = ApiConnectionException::factory('Could not connect');
     openTeam($this->owner, $this->team);
-    $this->post(route('workspace.subscription.checkout', 'professional'))
+    $this->post(route('workspace.subscription.checkout', 'professional'), ['terms_accepted' => '1'])
         ->assertSessionHas('error', 'Stripe could not do that just now, and nothing has changed. Please try again in a minute.');
 });
 
@@ -139,12 +190,26 @@ test('setup suggests what the calculator recommended and moves on as each step i
     expect(session('setup_preferences'))->toBe(['servers' => 3]);
 
     config()->set('lifna.plans.trial.card_required', false);
-    $this->post(route('workspace.subscription.trial'))->assertRedirect(route('workspace.setup'));
+    $this->post(route('workspace.subscription.trial'), ['terms_accepted' => '1'])->assertRedirect(route('workspace.setup'));
     expect(app(WorkspaceBilling::class)->state($this->workspace))->toBe(State::Trial);
     $this->get(route('workspace.setup'))->assertOk()->assertSee('Add your first server')->assertDontSee('Connect a server');
 
     app(PodEnrolmentService::class)->register('one', userId: $this->owner->id, workspaceId: $this->workspace->id);
     $this->get(route('workspace.setup'))->assertRedirect(route('sites.create'));
+});
+
+test('choosing a plan needs the terms, and records the agreement', function (): void {
+    openTeam($this->owner, $this->team);
+    $this->get(route('workspace.setup'))->assertOk()->assertSee('data-agree-terms', false)->assertSee('form="choose-plan"', false);
+
+    foreach ([route('workspace.subscription.checkout', 'starter'), route('workspace.subscription.trial')] as $address) {
+        $this->post($address)->assertSessionHasErrors('terms_accepted');
+    }
+    expect($this->gateway->calls)->toBe([])->and($this->owner->consentRecords()->count())->toBe(0);
+
+    $this->post(route('workspace.subscription.checkout', 'starter'), ['terms_accepted' => '1'])->assertRedirect('https://checkout.stripe.com/test');
+    $agreed = $this->owner->consentRecords()->where('type', 'terms')->sole();
+    expect($agreed->version)->toBe(config('lifna.legal.terms_version'))->and($agreed->created_at->isToday())->toBeTrue();
 });
 
 test('the trial says the plan is free, a card is taken and the server is charged', function (): void {
@@ -153,7 +218,7 @@ test('the trial says the plan is free, a card is taken and the server is charged
     foreach ([route('workspace.setup'), route('workspace.subscription')] as $page) {
         $this->get($page)->assertOk()->assertSee('Try Starter free')->assertSee('data-trial-terms', false)->assertDontSee('No card needed');
     }
-    $this->post(route('workspace.subscription.trial'))->assertRedirect('https://checkout.stripe.com/test');
+    $this->post(route('workspace.subscription.trial'), ['terms_accepted' => '1'])->assertRedirect('https://checkout.stripe.com/test');
     expect($this->gateway->calls)->toBe(['checkout:starter:14:launch3']);
     $this->get(route('pricing'))->assertSee('What does the free trial cover?');
 });
