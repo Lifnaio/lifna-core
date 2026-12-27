@@ -101,10 +101,10 @@
             </div>
             <div class="grid gap-6 border-t border-line p-4 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)] sm:p-5">
                 @if ($limit !== null && $limit > 0)
-                    <x-lifna::progress :label="$used . ' of ' . $limit . ' managed ' . str('server')->plural($limit)" :value="min($used, $limit)" :max="$limit" :showValue="false" />
+                    <x-lifna::progress :label="$used . ' of ' . $limit . ' ' . str('server')->plural($limit)" :value="min($used, $limit)" :max="$limit" :showValue="false" />
                 @else
                     <div>
-                        <p class="text-xs text-fg-muted">Managed servers</p>
+                        <p class="text-xs text-fg-muted">Servers</p>
                         <p class="mt-0.5 font-mono text-lg text-fg">{{ $used }}</p>
                     </div>
                 @endif

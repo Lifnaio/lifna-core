@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Enums\TeamRole;
 use App\Enums\WorkspaceBillingState as State;
+use App\Models\BillingDeal;
 use App\Models\Environment;
 use App\Models\Server;
 use App\Models\Site;
@@ -224,6 +225,46 @@ test('a server with no price recorded is shown as not invoiced, with the update 
     $server->update(['monthly_price_pence' => 779]);
     $this->get(route('workspace.infrastructure'))->assertSee('£7.79')->assertDontSee('Not invoiced');
     $this->get(route('workspace.overview'))->assertSee('invoiced on the 1st')->assertDontSee('Servers not invoiced');
+});
+
+test('every page prompts for a plan until there is one', function (): void {
+    openTeam($this->owner, $this->team);
+    foreach (['sites.index', 'servers.index', 'workspace.infrastructure', 'account.show', 'support.index'] as $page) {
+        $this->get(route($page))->assertOk()->assertSee('data-plan-prompt', false)->assertSee('Studio has no plan yet.');
+    }
+    foreach (['workspace.setup', 'workspace.subscription', 'workspace.overview'] as $page) {
+        $this->get(route($page))->assertOk()->assertDontSee('data-plan-prompt', false);
+    }
+
+    openTeam(teamMember($this->team, TeamRole::Developer), $this->team);
+    $this->get(route('sites.index'))->assertDontSee('data-plan-prompt', false);
+
+    openTeam($this->owner, $this->team);
+    config()->set('lifna.plans.tax_mode');
+    $this->get(route('sites.index'))->assertDontSee('data-plan-prompt', false);
+    config()->set('lifna.plans.tax_mode', 'none');
+
+    $deal = new BillingDeal(['kind' => 'free', 'reason' => 'Friend']);
+    $deal->dealable()->associate($this->team)->save();
+    $this->get(route('sites.index'))->assertDontSee('data-plan-prompt', false);
+    $deal->delete();
+
+    startPlan($this->workspace);
+    $this->get(route('sites.index'))->assertDontSee('data-plan-prompt', false);
+    $this->workspace->subscription()?->update(['ended_at' => now()]);
+    $this->get(route('sites.index'))->assertSee('Studio’s plan has ended.');
+});
+
+test('the admin overview adds up plans, and is prompted for one like any other account', function (): void {
+    Role::findOrCreate('admin');
+    $this->owner->assignRole('admin');
+    startPlan($this->workspace);
+    $this->actingAs($this->owner)->get(route('admin.dashboard'))->assertOk()
+        ->assertSee('Plans, a month')->assertSee('£35')->assertSee('1 on a plan')->assertDontSee('paying')->assertDontSee('× £25')
+        ->assertSee('You have no plan yet.');
+
+    config()->set('lifna.plans.billing_enabled', false);
+    $this->get(route('admin.dashboard'))->assertOk()->assertSee('Projected monthly')->assertSee('0 × £25')->assertDontSee('data-plan-prompt', false);
 });
 
 test('the simulated payment pages exist only on a demo', function (): void {

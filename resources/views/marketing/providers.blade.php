@@ -30,13 +30,13 @@
         ['Is there a region in the UK?', 'No. Hetzner has none. Germany is the nearest, and is close enough that UK visitors are unlikely to notice.'],
         [
             'Can I bring my own server, or use another provider?',
-            'Not on Lifna Cloud. Every server is created at Hetzner, so each one is set up and looked after the same way. To use your own machines, you can run Lifna Core yourself.',
+            'Not on Lifna Cloud. Every server is created at Hetzner, so each one is set up the same way. To use your own machines, you can run Lifna Core yourself.',
         ],
     ];
 @endphp
 <x-marketing.page current="marketing.providers" crumb="Drupal on Hetzner" checked="2026-12-25" title="Drupal Hosting on Hetzner Cloud | Lifna Cloud"
-    description="Run Drupal on a Hetzner Cloud server that Lifna creates and looks after. See the regions, how to choose a size, and what Lifna does to the server.">
-    <x-marketing.hero eyebrow="Drupal on Hetzner" title="Your own Hetzner server, looked after for Drupal."
+    description="Run Drupal on a Hetzner Cloud server that Lifna creates and sets up. See the regions, how to choose a size, and what Lifna does to the server.">
+    <x-marketing.hero eyebrow="Drupal on Hetzner" title="Your own Hetzner server, set up for Drupal."
         lead="Hetzner gives you a lot of server for the money. Lifna creates one for your sites, sets it up for Drupal, and keeps it backed up and updated.">
         <x-slot:actions>
             <x-lifna::button size="lg" :href="route('register')">Create an account</x-lifna::button>

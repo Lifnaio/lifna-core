@@ -14,7 +14,7 @@ return [
     'live_plan_stripe_price_id' => env('LIFNA_LIVE_PLAN_STRIPE_PRICE_ID'),
     'agency_seat_price_pence' => (int) env('LIFNA_AGENCY_SEAT_PRICE_PENCE', 500),
     'agency_seat_stripe_price_id' => env('LIFNA_AGENCY_SEAT_STRIPE_PRICE_ID'),
-    // Workspace plans: one flat monthly Lifna fee by number of managed servers. PlanCatalogue is the only reader.
+    // Workspace plans: one flat monthly Lifna fee by number of servers. PlanCatalogue is the only reader.
     // Servers are paid separately. Nothing here changes an existing subscription: each one keeps the price it was
     // sold at, and Stripe prices are never edited, only replaced.
     'plans' => [
