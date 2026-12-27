@@ -543,7 +543,7 @@ test('runner supports current Drupal commerce platform requirements', function (
 });
 
 test('every supported PHP version has a runner image and a weekly rebuild', function (): void {
-    $rebuild = file_get_contents(base_path('.github/workflows/rebuild-runner.yml'));
+    $publish = file_get_contents(base_path('.github/workflows/runner-image.yml'));
 
     $images = config('lifna.docker.runner_images');
 
@@ -554,7 +554,7 @@ test('every supported PHP version has a runner image and a weekly rebuild', func
     expect(config('lifna.supported_php_versions'))->toContain('8.3', '8.4', '8.5')->not->toContain('8.6')
         ->and(Site::phpVersionsForNewSites())->toBe(['8.4', '8.5'])
         ->and(Site::phpVersionsForNewSites())->toContain(config('lifna.default_php_version'))
-        ->and(substr_count($rebuild, 'for version in 8.3 8.4 8.5; do'))->toBe(2);
+        ->and($publish)->toContain("- cron: '17 4 * * 1'", 'for tag in 8.3 8.4 8.5 1.0; do');
 });
 
 test('runner images are published where pods can pull them', function (): void {

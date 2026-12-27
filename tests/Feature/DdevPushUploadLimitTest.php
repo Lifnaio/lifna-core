@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 test('production upload limits allow DDEV database pushes', function (): void {
     $deployScript = file_get_contents(base_path('scripts/deploy-hetzner.sh'));
-    $deployWorkflow = file_get_contents(base_path('.github/workflows/deploy-production.yml'));
     $controller = file_get_contents(app_path('Http/Controllers/Api/DdevEnvironmentController.php'));
 
     expect($controller)
@@ -19,12 +18,4 @@ test('production upload limits allow DDEV database pushes', function (): void {
         ->toContain('storage/framework"/{cache,sessions,views}')
         ->toContain('chown -R ${LIFNA_USER}:${PHP_FPM_USER} "${LIFNA_DIR}/storage" "${LIFNA_DIR}/bootstrap/cache"')
         ->toContain('chmod -R ug+rwX "${LIFNA_DIR}/storage" "${LIFNA_DIR}/bootstrap/cache"');
-
-    expect($deployWorkflow)
-        ->toContain('ensure_docker_access()')
-        ->toContain('usermod -aG "$docker_group" "$php_fpm_user"')
-        ->toContain('Production deploy user cannot apply Docker socket permissions automatically.')
-        ->toContain("supervisorctl restart 'lifna-queue:*'")
-        ->toContain('systemctl restart php8.3-fpm')
-        ->toContain("refresh_app() {\n              cd \"\$APP_DIR\"");
 });

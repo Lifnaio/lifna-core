@@ -29,7 +29,8 @@ test('only the approved job can read the deploy hook', function (): void {
     }
 });
 
-test('jobs for a Hetzner host stay off unless the repository turns them on', function (): void {
-    expect(releaseWorkflow('deploy-production.yml')['jobs']['deploy']['if'])->toStartWith("vars.LIFNA_HETZNER_DEPLOY == 'true' &&")
-        ->and(releaseWorkflow('rebuild-runner.yml')['jobs']['rebuild']['if'])->toBe("vars.LIFNA_HETZNER_DEPLOY == 'true'");
+test('no workflow deploys over SSH', function (): void {
+    foreach (glob(base_path('.github/workflows/*.yml')) as $path) {
+        expect(file_get_contents($path))->not->toContain('PRODUCTION_SSH');
+    }
 });
