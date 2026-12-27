@@ -107,7 +107,45 @@ test('legal marketing pages render', function (string $route, string $expectedTe
     ['dpa', 'Data Processing Agreement'],
     ['cookies', 'Cookie Policy'],
     ['subprocessors', 'Subprocessors'],
+    ['access', 'What Lifna can access'],
 ]);
+
+// Regions are the customer's choice and include the US and Singapore, so no page may promise EU-only hosting.
+test('privacy pages say where data goes', function (): void {
+    foreach (['privacy', 'dpa', 'subprocessors', 'access'] as $page) {
+        $this->get(route($page))->assertOk()->assertDontSee('in the EU')->assertDontSee('EU Hetzner');
+    }
+    $this->get(route('privacy'))
+        ->assertSee('Finland, the United States and Singapore')
+        ->assertSee(route('access'), false)
+        ->assertSee('within 30 days');
+    $this->get(route('subprocessors'))
+        ->assertSee('Cloudflare, Inc.')
+        ->assertSee('bunny.net')
+        ->assertDontSee('OpenAI');
+
+    config()->set('lifna.features.client_access', true);
+    config()->set('lifna.ai.openai_api_key', 'test');
+    $this->get(route('subprocessors'))->assertSee('OpenAI');
+});
+
+// Change this together with the page when administrators can no longer open a site without the customer's approval.
+test('the access page is honest about what administrators can open', function (): void {
+    $this->get(route('access'))
+        ->assertOk()
+        ->assertSee('id="administrators"', false)
+        ->assertSee('This does not need your approval first.')
+        ->assertSee('id="outside-the-dashboard"', false);
+
+    $this->get(route('welcome'))->assertSee(route('access'), false);
+    $this->get('/sitemap.xml')->assertSee('/what-lifna-can-access');
+});
+
+test('the cookie policy names the session cookie this site really sets', function (): void {
+    config()->set('session.cookie', 'example_session');
+
+    $this->get(route('cookies'))->assertSee('example_session')->assertSee('__cf_bm');
+});
 
 test('security contact file is published', function (): void {
     $this->get(route('security.txt'))
