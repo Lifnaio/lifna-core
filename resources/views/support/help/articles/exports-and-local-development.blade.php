@@ -1,10 +1,12 @@
-<p>Export a copy of a site to keep, to move it, or to work on it locally with DDEV. Choose <strong>Export</strong> in the site sidebar.</p>
+<p>Export a copy of a site to keep, to move it, or to work on it locally with DDEV. In the site's <strong>Settings</strong>, open <strong>Export and
+        delete</strong> and choose <strong>Export the site</strong>.</p>
 
 <h2>Export a site</h2>
 <ol>
     <li>Choose the environment to export.</li>
     <li>Choose what to include: a <strong>Lifna local dev kit</strong>, the <strong>Complete site</strong>, the <strong>Database only</strong>, <strong>Public
-            files only</strong>, or the <strong>Source code</strong>.</li>
+            files only</strong>, or the <strong>Source code</strong>. On servers, only the database and the public files can be exported for now. Get the code
+        from your GitHub repository.</li>
     <li>Confirm you understand the export may contain personal data, and choose <strong>Prepare export</strong>.</li>
 </ol>
 <p>Lifna emails you when the export is ready. Exports are encrypted, kept for 7 days and only downloadable by you. Download links last ten minutes, so reopen
@@ -12,10 +14,9 @@
 
 <h2>Work locally with DDEV</h2>
 <ol>
-    <li>Clone the site's repository and open it with DDEV. No repository? Prepare a <strong>Lifna local dev kit</strong> export, unpack it and run
-        <code>./lifna-local-setup.sh</code>.
-    </li>
-    <li>In the project, run <code>ddev add-on get lifnaio/ddev-lifna</code>.</li>
+    <li>Clone the site's repository and open it with DDEV. No repository? <a href="{{ route('support.help.show', 'connect-a-repository') }}">Connect one</a>
+        first, and Lifna puts the site's code in it.</li>
+    <li>In the project, run <code>ddev add-on get lifnaio/ddev-lifna</code>, then <code>ddev restart</code>.</li>
     <li>Create a <strong>DDEV access token</strong> on the Export page, choose what it can do, and run the <code>ddev lifna connect</code> command it shows.
         The token is shown once and lasts 90 days.</li>
     <li>Run <code>ddev pull lifna</code> whenever you want a fresh database and files.</li>
