@@ -92,7 +92,7 @@ class ServerInvoiceService
         $end = $start->endOfMonth()->startOfDay();
         $daysInMonth = $start->daysInMonth;
         $agreed = FeeTerms::for($user);
-        $billedElsewhere = $payers === null ? collect() : $this->serversAlreadyInvoiced($user, $start, $payers);
+        $billedElsewhere = $payers === null ? collect() : $this->linesInvoicedElsewhere($user, $start, $payers);
         // Euro costs are converted at the rate on the day the invoice is raised, the 1st of the next month.
         $rateDay = $end->addDay()->min(now()->toImmutable()->startOfDay());
         $vatPercent = $this->plans->chargesVat() ? FeeTerms::number('vat_percent') : 0.0;
@@ -101,7 +101,7 @@ class ServerInvoiceService
         $lines = [];
         foreach ($this->periodsQuery($start)->where('user_id', $user->id)->with('workspace')->orderBy('starts_at')->get() as $period) {
             $payer = $period->workspace?->paysForServers() ? $period->workspace_id : null;
-            if ($payers !== null && (! in_array($payer, array_map(fn (?Workspace $workspace): ?int => $workspace?->id, $payers), true) || $billedElsewhere->contains($period->server_id))) {
+            if ($payers !== null && ! in_array($payer, array_map(fn (?Workspace $workspace): ?int => $workspace?->id, $payers), true)) {
                 continue;
             }
             $terms = $period->workspace?->coversManagementIn($start) ? $agreed->withoutManagementFee() : $agreed;
@@ -110,6 +110,9 @@ class ServerInvoiceService
             $until = $period->ends_at !== null ? $period->ends_at->toImmutable()->startOfDay()->min($end->addDay()) : $end->addDay();
             $days = (int) round($from->diffInDays($until));
             if ($days <= 0) {
+                continue;
+            }
+            if ($this->alreadyInvoiced($billedElsewhere, $period, $from, $until->subDay())) {
                 continue;
             }
 
@@ -187,19 +190,30 @@ class ServerInvoiceService
     }
 
     /**
-     * Servers on an invoice already sent for this month to someone else, such as the person before their workspace had a
-     * plan. Building the month again must not charge for them twice.
+     * Lines on an invoice already sent for this month to someone else, such as the person before their workspace had a
+     * plan. Building the month again must not charge for the same days twice.
      *
      * @param  list<Workspace|null>  $payers
-     * @return \Illuminate\Support\Collection<array-key, mixed>
+     * @return \Illuminate\Support\Collection<int, \App\Models\ServerInvoiceLine>
      */
-    private function serversAlreadyInvoiced(User $user, CarbonImmutable $start, array $payers): \Illuminate\Support\Collection
+    private function linesInvoicedElsewhere(User $user, CarbonImmutable $start, array $payers): \Illuminate\Support\Collection
     {
         $ids = array_map(fn (?Workspace $workspace): ?int => $workspace?->id, $payers);
 
         return ServerInvoice::with('lines')->where('user_id', $user->id)->whereDate('period_start', $start->toDateString())->where('status', '!=', 'draft')->get()
             ->reject(fn (ServerInvoice $invoice): bool => in_array($invoice->workspace_id, $ids, true))
-            ->flatMap(fn (ServerInvoice $invoice) => $invoice->lines->pluck('server_id'))->filter();
+            ->flatMap(fn (ServerInvoice $invoice) => $invoice->lines)->values();
+    }
+
+    /**
+     * A server that changed workspace part way through the month has days with each, so only the days that overlap count.
+     *
+     * @param  \Illuminate\Support\Collection<int, \App\Models\ServerInvoiceLine>  $lines
+     */
+    private function alreadyInvoiced(\Illuminate\Support\Collection $lines, ServerBillingPeriod $period, CarbonImmutable $from, CarbonImmutable $lastDay): bool
+    {
+        return $period->server_id !== null && $lines->contains(fn (\App\Models\ServerInvoiceLine $line): bool => $line->server_id === $period->server_id
+            && $line->starts_on->toDateString() <= $lastDay->toDateString() && $line->ends_on->toDateString() >= $from->toDateString());
     }
 
     /** @return \Illuminate\Database\Eloquent\Builder<ServerBillingPeriod> */

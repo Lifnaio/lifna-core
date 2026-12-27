@@ -134,6 +134,9 @@
                                     @if ($canResize)
                                         <x-lifna::dropdown-item icon="lucide:scaling" :href="route('servers.size', $server)">Resize</x-lifna::dropdown-item>
                                     @endif
+                                    @if (!$ordered && in_array($server->id, $canGive, true))
+                                        <x-lifna::dropdown-item icon="lucide:arrow-right-left" :href="route('servers.transfer', $server)">Move to a new owner</x-lifna::dropdown-item>
+                                    @endif
                                     @if ($canManage)
                                         <x-lifna::dropdown-separator />
                                         <x-lifna::dropdown-item icon="lucide:trash-2" :danger="true"
