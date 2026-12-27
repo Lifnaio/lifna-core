@@ -270,7 +270,8 @@ class ServerController extends Controller
             'chargesManagement' => $fees->managementFee(10000, FeeTerms::forWorkspace($server->workspace))['fee_pence'] > 0,
             'usage' => $usage->summary($server),
             'pressure' => $usage->pressure($server),
-            'coverPricePence' => $server->user !== null ? $fees->coverAddon($server->cover_partner_cost_pence ?? (int) FeeTerms::number('cover_partner_cost_pence'), FeeTerms::for($server->user)) : null,
+            'coverOffered' => FeeTerms::coverOffered(),
+            'coverPricePence' => $server->user !== null && (FeeTerms::coverOffered() || $server->cover_enabled) ? $fees->coverAddon($server->cover_partner_cost_pence ?? (int) FeeTerms::number('cover_partner_cost_pence'), FeeTerms::for($server->user)) : null,
         ]);
     }
 
@@ -324,11 +325,18 @@ class ServerController extends Controller
         abort_unless($server->isOwnedBy($this->user($request)) && $server->user_id !== null, 404);
         $data = $request->validate(['cover_enabled' => ['required', 'boolean']]);
 
+        $offered = FeeTerms::coverOffered();
+        if ($data['cover_enabled'] && ! $offered) {
+            return to_route('servers.size', $server)->with('error', "Lifna doesn't offer 24/7 cover, so nothing has changed.");
+        }
+
         $server->update(['cover_enabled' => (bool) $data['cover_enabled']]);
 
-        return to_route('servers.size', $server)->with('success', $server->cover_enabled
-            ? "24/7 cover is on for {$server->name}, billed from today."
-            : "24/7 cover is off for {$server->name}. You're billed for it up to today.");
+        return to_route('servers.size', $server)->with('success', match (true) {
+            $server->cover_enabled => "24/7 cover is on for {$server->name}, billed from today.",
+            $offered => "24/7 cover is off for {$server->name}. You're billed for it up to today.",
+            default => "24/7 cover is off for {$server->name}.",
+        });
     }
 
     public function destroy(Request $request, Server $server, PodHostService $hosts): RedirectResponse

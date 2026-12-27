@@ -26,6 +26,7 @@
     ['Terms', route('terms')],
     ['DPA', route('dpa')],
     ['Subprocessors', route('subprocessors')],
+    ['What Lifna can access', route('access')],
     ['Pilot', 'https://pilot.lifna.io'],
 ]"
     :schema="$schema" :social-image="['images/social/lifna-cloud.png', 'Lifna Cloud: Drupal on your own cloud server, without the server work.']">

@@ -131,12 +131,13 @@ return [
         'security_email' => env('LIFNA_SECURITY_EMAIL', 'security@lifna.io'),
         'support_email' => env('LIFNA_SUPPORT_EMAIL', 'support@lifna.io'),
         'ico_registration' => env('LIFNA_ICO_REGISTRATION', 'To be confirmed'),
-        // Not an environment variable: it names the text of the terms and ServiceCommitments, so it has to ship with them.
-        // The day they are published. Customers who agreed to earlier terms get the notice days below to agree.
+        // Not environment variables: each names the text of its page, so it has to change with it.
+        // terms_version also covers ServiceCommitments and is the day the terms are published. Customers who agreed to
+        // earlier terms get the notice days below to agree.
         'terms_version' => '2026-12-27',
         'terms_notice_days' => 30,
-        'privacy_version' => env('LIFNA_PRIVACY_VERSION', '2026-05-13'),
-        'dpa_version' => env('LIFNA_DPA_VERSION', '2026-05-13'),
+        'privacy_version' => '2026-12-27',
+        'dpa_version' => '2026-12-27',
     ],
     'support' => [
         'notification_email' => env('LIFNA_SUPPORT_NOTIFICATION_EMAIL', 'admin@lifna.io'),
@@ -489,6 +490,9 @@ return [
     'server_billing' => [
         'management_percent' => (float) env('LIFNA_MANAGEMENT_FEE_PERCENT', 15),
         'management_minimum_pence' => (int) env('LIFNA_MANAGEMENT_FEE_MINIMUM_PENCE', 2500),
+        // Off until a support partner provides it: nobody can turn cover on, and servers that still have it aren't charged.
+        // Turning this on charges those servers again for the whole month, so clear any listed on the admin Revenue page first.
+        'cover_offered' => (bool) env('LIFNA_COVER_OFFERED', false),
         'cover_margin_percent' => (float) env('LIFNA_COVER_MARGIN_PERCENT', 40),
         'cover_partner_cost_pence' => (int) env('LIFNA_COVER_PARTNER_COST_PENCE', 5000),
         'vat_percent' => (float) env('LIFNA_VAT_PERCENT', 20),

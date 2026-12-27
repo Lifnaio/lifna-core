@@ -19,41 +19,39 @@
                 </tr>
             </thead>
             <tbody class="divide-y divide-line">
-                <tr class="hover:bg-subtle">
-                    <td class="px-5 py-3 font-medium text-fg">Hetzner Online GmbH</td>
-                    <td class="px-5 py-3 text-fg-muted">Cloud hosting, networking, volumes, object storage, and server infrastructure.</td>
-                    <td class="px-5 py-3 text-fg-muted">Application data, tenant Drupal data, backups, exports, logs, and infrastructure metadata.</td>
-                    <td class="px-5 py-3 text-fg-muted">EU data centres selected for Lifna production. Hetzner DPA and TOMs apply.</td>
-                </tr>
-                <tr class="hover:bg-subtle">
-                    <td class="px-5 py-3 font-medium text-fg">Stripe Payments Europe / Stripe, Inc.</td>
-                    <td class="px-5 py-3 text-fg-muted">Payment processing, subscriptions, invoices, and billing webhooks.</td>
-                    <td class="px-5 py-3 text-fg-muted">Billing contact, Stripe customer ID, subscription data, invoice/payment status, and payment metadata.
-                    </td>
-                    <td class="px-5 py-3 text-fg-muted">UK, EEA, and US processing with Stripe transfer safeguards.</td>
-                </tr>
-                <tr class="hover:bg-subtle">
-                    <td class="px-5 py-3 font-medium text-fg">Plus Five Five, Inc. (Resend)</td>
-                    <td class="px-5 py-3 text-fg-muted">Transactional email for account, billing, security, platform, and optional tenant-site email relay.
-                    </td>
-                    <td class="px-5 py-3 text-fg-muted">Recipient email, sender details, message content, delivery logs, and SMTP metadata.</td>
-                    <td class="px-5 py-3 text-fg-muted">US processing with Resend DPA and transfer safeguards.</td>
-                </tr>
-                <tr class="hover:bg-subtle">
-                    <td class="px-5 py-3 font-medium text-fg">Git provider configured by customer</td>
-                    <td class="px-5 py-3 text-fg-muted">Repository import, deploys, branch workflows, and update branches.</td>
-                    <td class="px-5 py-3 text-fg-muted">Repository URL, branch metadata, commit metadata, and customer-provided access token.</td>
-                    <td class="px-5 py-3 text-fg-muted">Depends on customer configuration and provider terms.</td>
-                </tr>
-                <tr class="hover:bg-subtle">
-                    <td class="px-5 py-3 font-medium text-fg">Error monitoring provider, if enabled</td>
-                    <td class="px-5 py-3 text-fg-muted">Production exception and reliability monitoring.</td>
-                    <td class="px-5 py-3 text-fg-muted">Error traces, request metadata, environment metadata, and redacted diagnostic context.</td>
-                    <td class="px-5 py-3 text-fg-muted">Optional. Enable only with a signed DPA and configured data scrubbing.</td>
-                </tr>
+                @foreach ([
+        ['Hetzner Online GmbH', 'Servers that run customer sites, and daily copies of each server.', 'Site databases, files, logs and settings.', 'The region chosen for the server: Germany, Finland, the United States or Singapore.'],
+        ['Laravel Cloud', 'Runs the Lifna dashboard and its database, queues and scheduled jobs.', 'Account, team, billing and support data, site settings, encrypted secrets, and activity records.', 'Contact us for the current region.'],
+        ['Cloudflare, Inc.', 'Object storage and web traffic protection, supplied through Laravel Cloud.', 'Encrypted site backups, temporary site exports, and visitor IP addresses for Lifna’s own pages.', 'Contact us for the current storage region. Web traffic is handled at Cloudflare’s nearest location.'],
+        ['Stripe', 'Payments, subscriptions and invoices.', 'Billing contact, card details entered in Stripe’s form, invoices and payment status.', 'UK, EEA and US, with Stripe’s transfer safeguards.'],
+        ['Plus Five Five, Inc. (Resend)', 'Email from Lifna, and email from sites that use the Lifna relay.', 'Recipient address, sender, message content and delivery logs.', 'United States, under Standard Contractual Clauses and the UK Addendum.'],
+        ['bunny.net', 'DNS for sites, and the CDN for sites that switch it on.', 'Visitor requests to those sites, cached pages and files, and access logs with shortened IP addresses.', 'Worldwide edge network.'],
+        ...config('lifna.features.client_access') && filled(config('lifna.ai.openai_api_key')) ? [['OpenAI', 'Suggests client tasks when an agency asks for them.', 'Client site names, addresses, status and billing status.', 'United States.']] : [],
+    ] as [$company, $purpose, $data, $location])
+                    <tr class="hover:bg-subtle">
+                        <td class="px-5 py-3 font-medium text-fg">{{ $company }}</td>
+                        <td class="px-5 py-3 text-fg-muted">{{ $purpose }}</td>
+                        <td class="px-5 py-3 text-fg-muted">{{ $data }}</td>
+                        <td class="px-5 py-3 text-fg-muted">{{ $location }}</td>
+                    </tr>
+                @endforeach
             </tbody>
         </table>
     </div>
+
+    <h2>Services you connect yourself</h2>
+    <p>
+        These work under your own agreement with them, and only receive data once you connect them: GitHub, AI assistants, your own email provider, and log or
+        performance services such as Logz.io and New Relic.
+    </p>
+
+    <h2>Services that get no customer site data</h2>
+    <ul>
+        <li>UptimeRobot checks that Lifna itself is running.</li>
+        <li>Have I Been Pwned checks for leaked passwords. It receives the first five characters of a scrambled form of the password, never the password or your
+            email address.</li>
+        <li>The npm registry receives the names and versions of packages your site uses, to look for security advisories.</li>
+    </ul>
 
     <h2>Changes</h2>
     <p>

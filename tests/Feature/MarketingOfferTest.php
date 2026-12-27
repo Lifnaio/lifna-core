@@ -121,10 +121,10 @@ test('the licence named for Lifna Core is the one in the repository', function (
         ->assertSee('no tagged releases or one-command installer');
 });
 
-test('marketing pages do not promise uptime, savings or a data location', function (string $route): void {
+test('marketing pages do not promise uptime, on-call support, savings or a data location', function (string $route): void {
     $text = strip_tags((string) $this->get(route($route))->getContent());
 
-    expect($text)->not->toMatch('/99\.\d|guaranteed (uptime|savings)|EU[- ]hosted|hosted in the EU|hosted in the UK|unlimited/i');
+    expect($text)->not->toMatch('/99\.\d|24\/7|on[- ]call|around the clock|guaranteed (uptime|savings)|EU[- ]hosted|hosted in the EU|hosted in the UK|unlimited/i');
 })->with('cloud pages');
 
 /** Hetzner's sizes as the catalogue caches them, with taxes and extras switched off so a cost reads straight from here. */

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Models\Server;
 use App\Models\User;
 use App\Services\Billing\FeeTerms;
 use App\Services\Billing\ServerRevenueReport;
@@ -33,6 +34,8 @@ class AdminRevenueController extends Controller
                 'subtotal_pence' => array_sum(array_column($rows, 'subtotal_pence')),
             ],
             'defaults' => FeeTerms::defaults(),
+            'coverOffered' => FeeTerms::coverOffered(),
+            'coveredServers' => Server::with('user')->where('cover_enabled', true)->whereNull('revoked_at')->orderBy('name')->get(),
         ]);
     }
 
@@ -47,7 +50,8 @@ class AdminRevenueController extends Controller
         $user->forceFill([
             'management_fee_percent' => $data['management_fee_percent'] ?? null,
             'management_fee_minimum_pence' => isset($data['management_fee_minimum']) ? (int) round((float) $data['management_fee_minimum'] * 100) : null,
-            'cover_margin_percent' => $data['cover_margin_percent'] ?? null,
+            // The form leaves this out while cover isn't offered, which must not clear what was agreed.
+            ...$request->has('cover_margin_percent') ? ['cover_margin_percent' => $data['cover_margin_percent'] ?? null] : [],
         ])->save();
 
         return back()->with('success', "Saved {$user->name}'s terms. They apply from their next invoice.");
