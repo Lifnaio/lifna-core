@@ -61,6 +61,8 @@ Schedule::command('lifna:invoice-servers')->monthlyOn(1, '07:00')->withoutOverla
 
 // Process pending deletions daily at 4 AM
 Schedule::command('lifna:process-deletions')->dailyAt('04:00')->withoutOverlapping(720);
+// Deletions held up by a server that was offline or didn't answer
+Schedule::command('lifna:process-deletions --waiting')->hourlyAt(25)->withoutOverlapping(120)->onOneServer();
 
 // Drop tenant error events and issues past LIFNA_ERROR_TRACKING_RETENTION_DAYS.
 Schedule::command('model:prune', ['--model' => [App\Models\ErrorEvent::class, App\Models\ErrorIssue::class, App\Models\PerformanceHour::class, App\Models\PerformanceRoute::class, App\Models\ServerUsageSample::class, App\Models\UptimeIncident::class, App\Models\UptimeMonitorGap::class]])->dailyAt('04:30')->withoutOverlapping(720)->onOneServer();

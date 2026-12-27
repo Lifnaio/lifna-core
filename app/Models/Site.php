@@ -479,6 +479,17 @@ class Site extends Model
         return $this->morphMany(DeletionRequest::class, 'deletable');
     }
 
+    /** What is holding up this site's deletion, or null when nothing is. */
+    public function deletionWaitingReason(): ?string
+    {
+        if ($this->status !== 'deleting') {
+            return null;
+        }
+        $reason = $this->deletionRequests()->where('status', 'pending')->whereNotNull('waiting_reason')->latest('id')->value('waiting_reason');
+
+        return is_string($reason) ? $reason : null;
+    }
+
     public function getMainUrlAttribute(): string
     {
         $host = $this->verifiedLiveDomainHost();

@@ -52,6 +52,11 @@ class SiteStatusSummary
     /** @return array<string, mixed> */
     private function site(Site $site, mixed $production, ?Deployment $latest, bool $everDeployed, bool $needsInstaller): array
     {
+        $waiting = $site->deletionWaitingReason();
+        if ($waiting !== null) {
+            return ['name' => 'Site', 'icon' => 'lucide:globe', 'status' => 'warning', 'state' => 'Deletion waiting for a server', 'note' => $waiting];
+        }
+
         if ($needsInstaller) {
             return ['name' => 'Site', 'icon' => 'lucide:globe', 'status' => 'warning', 'state' => 'Setup not finished', 'detail' => 'Visitors see the Drupal installer'];
         }

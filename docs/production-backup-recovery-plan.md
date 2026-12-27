@@ -102,6 +102,11 @@ storage refuses, the deletion is marked failed and the site stays, so it can be
 deleted again. An account is deleted `LIFNA_DELETION_RETENTION_DAYS` (30 by default)
 after its owner asks, with all its sites; until then nothing is removed.
 
+If a server is offline or doesn't confirm the removal, the site and its backups stay and
+the site is shown as waiting. Core tries again every hour. For a server that is gone for
+good, remove it on the Servers page or run `lifna:pod-revoke`: the next try then finishes
+without it, and the deletion's log names the server whose copy was not removed.
+
 `php artisan lifna:leftover-archives` lists files in storage that nothing in Lifna
 points to any more, such as backups left by sites deleted before this was in place.
 It deletes nothing. Add `--files` to see every file.
