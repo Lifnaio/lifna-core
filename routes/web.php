@@ -240,6 +240,7 @@ Route::middleware(['auth', 'not_blocked', 'password.safe', 'two_factor'])->group
     Route::patch('/servers/{server}/own-cost', [ServerController::class, 'ownCost'])->name('servers.own-cost');
     Route::post('/servers/{server}/team', [ServerController::class, 'moveToTeam'])->name('servers.team');
     Route::get('/servers/{server}', [ServerController::class, 'show'])->name('servers.show');
+    Route::get('/servers/{server}/usage', [ServerController::class, 'usage'])->middleware('throttle:60,1')->name('servers.usage');
     Route::delete('/servers/{server}', [ServerController::class, 'destroy'])->name('servers.destroy');
     Route::get('/servers/{server}/transfer', [ServerTransferController::class, 'create'])->name('servers.transfer');
     Route::post('/servers/{server}/transfer', [ServerTransferController::class, 'store'])->middleware('throttle:10,1')->name('servers.transfer.store');

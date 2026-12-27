@@ -6,6 +6,7 @@ namespace App\Services\Infrastructure;
 
 use App\Models\OperatorSshKey;
 use App\Models\Server;
+use Carbon\CarbonInterface;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Cache;
@@ -269,6 +270,79 @@ class HetznerCloudProvider implements ServerProvider
 
             return ['locations' => $locationRows, 'server_types' => $typeRows];
         });
+    }
+
+    /**
+     * What Hetzner knows about a server that its agent doesn't report: the image, the month's traffic and its
+     * whole-server backups. Called while a page loads, so it gives up after a few seconds.
+     *
+     * @return array{os: string|null, traffic_out: int|null, traffic_included: int|null, backup_window: string|null, backups: list<array{created: string, status: string, size_gb: float}>}
+     */
+    public function details(Server $server): array
+    {
+        $id = $this->idOf($server);
+        $found = $this->client()->timeout(5)->get('/servers/' . rawurlencode($id));
+        $this->assertOk($found, 'look up the server');
+        $images = $this->client()->timeout(5)->get('/images', ['type' => 'backup', 'bound_to' => $id, 'sort' => 'created:desc', 'per_page' => 50]);
+        $this->assertOk($images, 'list the server backups');
+
+        $backups = [];
+        foreach ((array) $images->json('images', []) as $image) {
+            if (is_array($image) && is_string($image['created'] ?? null)) {
+                $backups[] = ['created' => $image['created'], 'status' => $this->text($image['status'] ?? null), 'size_gb' => $this->number($image['image_size'] ?? null)];
+            }
+        }
+        $flavor = $this->text($found->json('server.image.os_flavor'));
+        $window = $this->text($found->json('server.backup_window'));
+        $out = $found->json('server.outgoing_traffic');
+        $included = $found->json('server.included_traffic');
+
+        return [
+            'os' => in_array($flavor, ['', 'unknown'], true) ? null : trim(ucfirst($flavor) . ' ' . $this->text($found->json('server.image.os_version'))),
+            'traffic_out' => is_numeric($out) ? (int) $out : null,
+            'traffic_included' => is_numeric($included) ? (int) $included : null,
+            'backup_window' => $window === '' ? null : $window,
+            'backups' => $backups,
+        ];
+    }
+
+    /**
+     * Network traffic through the server's public interface, in bytes per second.
+     *
+     * @return array{in: list<array{int, float}>, out: list<array{int, float}>}
+     */
+    public function networkUsage(Server $server, CarbonInterface $start, CarbonInterface $end, int $stepSeconds): array
+    {
+        $response = $this->client()->timeout(5)->get('/servers/' . rawurlencode($this->idOf($server)) . '/metrics', [
+            'type' => 'network',
+            'start' => $start->toIso8601String(),
+            'end' => $end->toIso8601String(),
+            'step' => $stepSeconds,
+        ]);
+        $this->assertOk($response, 'read the network use');
+        // The series names contain dots, so they can't be reached with a json() path.
+        $series = $response->json('metrics.time_series');
+        $series = is_array($series) ? $series : [];
+
+        return ['in' => $this->samples($series['network.0.bandwidth.in'] ?? null), 'out' => $this->samples($series['network.0.bandwidth.out'] ?? null)];
+    }
+
+    /** @return list<array{int, float}> */
+    private function samples(mixed $series): array
+    {
+        $samples = [];
+        foreach (is_array($series) && is_array($series['values'] ?? null) ? $series['values'] : [] as $value) {
+            if (is_array($value) && is_numeric($value[0] ?? null) && is_numeric($value[1] ?? null)) {
+                $samples[] = [(int) $value[0], (float) $value[1]];
+            }
+        }
+
+        return $samples;
+    }
+
+    private function idOf(Server $server): string
+    {
+        return $server->provider_server_id ?? throw new ServerProviderException("{$server->name} has no Hetzner server.");
     }
 
     private function text(mixed $value): string
