@@ -143,8 +143,9 @@ test('sites already on PHP 8.3 keep it but cannot switch back once upgraded', fu
 
     $this->actingAs($user)->get(route('sites.settings', $site->slug))
         ->assertOk()
-        ->assertSee('value="8.3"', false)
-        ->assertSee('not offered for new sites');
+        ->assertSee('value="8.4"', false)
+        ->assertDontSee('confirm-site-php-8-3', false)
+        ->assertSee("You can't switch back to PHP 8.3 afterwards.");
 
     $this->actingAs($user)->get(route('sites.settings', $newer->slug))
         ->assertOk()
@@ -165,6 +166,28 @@ test('sites already on PHP 8.3 keep it but cannot switch back once upgraded', fu
         ->and($newer->fresh()->php_version)->toBe('8.4');
 });
 
+test('the site PHP switch names environments on another version and can bring them in line', function (): void {
+    $user = User::factory()->create(['account_type' => 'customer']);
+    $user->assignRole('customer');
+    $site = Site::factory()->for($user)->create(['php_version' => '8.4']);
+    Environment::factory()->for($site)->create(['slug' => 'main', 'type' => 'production', 'php_version' => '8.4']);
+    $develop = Environment::factory()->for($site)->create(['name' => 'develop', 'slug' => 'develop', 'type' => 'development', 'php_version' => '8.4']);
+
+    $this->actingAs($user)->get(route('sites.settings', $site->slug))
+        ->assertOk()
+        ->assertDontSee('Picking a version here')
+        ->assertDontSee('id="confirm-site-php-8-4"', false)
+        ->assertSee('id="confirm-site-php-8-5"', false);
+
+    $develop->update(['php_version' => '8.3']);
+
+    $this->actingAs($user)->get(route('sites.settings', $site->slug))
+        ->assertOk()
+        ->assertSee('develop runs PHP 8.3. Picking a version here moves every environment to it.')
+        ->assertSee('id="confirm-site-php-8-4"', false)
+        ->assertSee("You can't switch back to PHP 8.3 afterwards.");
+});
+
 test('site settings page exposes runtime email and access controls', function (): void {
     $user = User::factory()->create(['account_type' => 'customer']);
     $user->assignRole('customer');
@@ -176,7 +199,8 @@ test('site settings page exposes runtime email and access controls', function ()
         ->assertSee('Site details')
         ->assertSee('Save site name')
         ->assertSee(route('sites.name.update', $site->slug), false)
-        ->assertSee('Change runtime')
+        ->assertDontSee('Change runtime')
+        ->assertSee('confirm-site-php-8-5', false)
         ->assertSee('Database')
         ->assertSee('data-services-list', false)
         ->assertSee('Redis cache')
