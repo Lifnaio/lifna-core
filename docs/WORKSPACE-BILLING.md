@@ -24,15 +24,15 @@ Everything here ships switched off. Prices stay off public pages and nobody can 
 
 `config('lifna.plans.tiers')`, read only by `App\Services\Billing\PlanCatalogue`.
 
-| Plan | Servers | A month | Launch price | Variables |
-| --- | --- | --- | --- | --- |
-| Starter | 1 | £15 | £10 | `LIFNA_PLAN_STARTER_*` |
-| Professional | 5 | £35 | £25 | `LIFNA_PLAN_PROFESSIONAL_*` |
-| Agency | 15 | £75 | £50 | `LIFNA_PLAN_AGENCY_*` |
+| Plan | Servers | A month | Launch price | A year | Variables |
+| --- | --- | --- | --- | --- | --- |
+| Starter | 1 | £15 | £10 | £150 | `LIFNA_PLAN_STARTER_*` |
+| Professional | 5 | £35 | £25 | £350 | `LIFNA_PLAN_PROFESSIONAL_*` |
+| Agency | 15 | £75 | £50 | £750 | `LIFNA_PLAN_AGENCY_*` |
 
-Each has `SERVERS`, `PRICE_PENCE`, `LAUNCH_PRICE_PENCE`, `STRIPE_PRODUCT_ID`, `STRIPE_PRICE_ID` and `PREVIOUS_STRIPE_PRICE_IDS`.
+Each has `SERVERS`, `PRICE_PENCE`, `LAUNCH_PRICE_PENCE`, `YEARLY_PRICE_PENCE`, `STRIPE_PRODUCT_ID`, `STRIPE_PRICE_ID`, `STRIPE_YEARLY_PRICE_ID` and `PREVIOUS_STRIPE_PRICE_IDS`.
 
-To change a price: create a new Stripe price, move the old ID to `PREVIOUS_STRIPE_PRICE_IDS`, and set the new ID and pence. A subscription keeps the price and allowance it was sold with, so nobody already subscribed is affected. Other sites read `/plans.json`, which holds no price until prices are published.
+To change a price, monthly or yearly: create a new Stripe price, move the old ID to `PREVIOUS_STRIPE_PRICE_IDS`, and set the new ID and pence. A subscription keeps the price and allowance it was sold with, so nobody already subscribed is affected. Other sites read `/plans.json`, which holds no price until prices are published.
 
 An agreed price or allowance for one workspace is set under **Admin › Billing › Workspaces**, with a reason.
 
@@ -79,7 +79,7 @@ Paying brings everything back at once. Nothing is ever deleted. `lifna:workspace
 
 Use test mode first.
 
-1. `php artisan lifna:billing-plans --plans` shows what is missing. With `--create` it creates the monthly GBP prices and prints the lines to set. Don't run `--create` with live keys until the prices are approved.
+1. `php artisan lifna:billing-plans --plans` shows what is missing. With `--create` it creates the monthly and yearly GBP prices and prints the lines to set. Don't run `--create` with live keys until the prices are approved.
 2. Set the price IDs and `LIFNA_PLAN_TAX_MODE`.
 3. The webhook at `/stripe/webhook` needs `customer.subscription.created`, `customer.subscription.updated`, `customer.subscription.deleted`, `customer.subscription.trial_will_end`, `invoice.paid`, `invoice.payment_failed` and `customer.updated` (a card changed in the portal).
 4. Set `STRIPE_KEY` to the publishable key (`pk_…`) from the same account and mode as `STRIPE_SECRET`. The billing page needs it to show Stripe's card form.
@@ -90,6 +90,25 @@ Use test mode first.
 Owners and admins change the card, and the name, email, address and tax number on invoices, under **Invoices and payment**. Stripe keeps all of it, and the page reads it from there. The card number is typed into Stripe's own frame, so it never reaches Lifna. A new card becomes the default for both the plan's subscription and the customer, because servers are invoiced on their own.
 
 If `STRIPE_KEY` is missing, or is a test key beside a live secret, **Change card** opens Stripe's customer portal instead. Paying an unpaid invoice always happens on Stripe's page.
+
+## Paying yearly
+
+A year costs ten months. It covers the Lifna plan only: servers stay on their monthly invoice, because their price follows Hetzner's. Nothing about it shows on any page until `STRIPE_YEARLY_PRICE_ID` is set for a plan, so a deploy changes nothing by itself.
+
+| Change | When | What is paid |
+| --- | --- | --- |
+| Monthly to yearly, same or bigger plan | Today | The year, less what is left of the month. The year starts today |
+| Yearly to monthly | When the year ends | Nothing until then |
+| Bigger plan, staying yearly | Today | The difference for the rest of the year |
+| Smaller plan, monthly or yearly | At renewal | Nothing until then |
+| Yearly to a bigger plan paid monthly | Refused | Move up on yearly first, then switch to monthly |
+| Either way during a trial, same or bigger plan | Today | Nothing until the trial ends |
+
+- Cancelling keeps the plan to the end of the year. Nothing is refunded by Lifna.
+- Stripe charges at once when a price with another interval replaces the current one, so a change of interval that has to wait goes in a Stripe subscription schedule. Cancelling, or keeping the current plan, releases the schedule.
+- The launch price is for monthly payments. Yearly prices need a Stripe product of their own, which `lifna:billing-plans --create` gives them: the launch coupon is tied to the monthly product, and would otherwise come off a whole year.
+- A discount with an end date, or an agreed price, keeps a workspace on monthly, because one yearly payment would stretch it over twelve months. A discount given while a workspace is already on yearly applies at its next yearly payment, if it is still running then. A fixed amount off a month comes off a year twelve times.
+- Billing contacts get an email 30 days before a yearly plan renews.
 
 ## Launch price
 

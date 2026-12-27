@@ -6,6 +6,7 @@ use App\Models\Backup;
 use App\Models\Deployment;
 use App\Models\Environment;
 use App\Models\SecurityAudit;
+use App\Models\SecurityFinding;
 use App\Models\Site;
 use App\Models\SiteDomain;
 use App\Services\Demo\DemoMode;
@@ -20,7 +21,7 @@ use Illuminate\Support\Facades\Gate;
  */
 class SiteStatusSummary
 {
-    public function __construct(private readonly RadarService $radar) {}
+    public function __construct(private readonly RadarService $radar, private readonly EndOfLifeService $endOfLife) {}
 
     /** @return list<array<string, mixed>> */
     public function for(Site $site): array
@@ -52,6 +53,11 @@ class SiteStatusSummary
     /** @return array<string, mixed> */
     private function site(Site $site, mixed $production, ?Deployment $latest, bool $everDeployed, bool $needsInstaller): array
     {
+        $waiting = $site->deletionWaitingReason();
+        if ($waiting !== null) {
+            return ['name' => 'Site', 'icon' => 'lucide:globe', 'status' => 'warning', 'state' => 'Deletion waiting for a server', 'note' => $waiting];
+        }
+
         if ($needsInstaller) {
             return ['name' => 'Site', 'icon' => 'lucide:globe', 'status' => 'warning', 'state' => 'Setup not finished', 'detail' => 'Visitors see the Drupal installer'];
         }
@@ -160,6 +166,12 @@ class SiteStatusSummary
                 $audit->status === 'failed' => $item + ['status' => 'warning', 'state' => 'Last scan failed',
                     'note' => 'The last security scan did not finish, so Lifna cannot say whether updates are needed.',
                     'href' => route('security-updates.index', $site->slug)],
+                $site->securityFindings()->where('status', SecurityFinding::STATUS_AWAITING_DEPLOY)->exists() => $item + ['status' => 'warning', 'state' => 'Fixes waiting for a deploy',
+                    'note' => 'Security fixes are on the default branch but not on production yet.',
+                    'href' => route('security-updates.index', $site->slug)],
+                ($ended = $this->endOfLife->endedDrupalMajor($site)) !== null => $item + ['status' => 'danger', 'state' => 'Drupal ' . $ended['major'] . ' is end of life',
+                    'note' => 'Drupal ' . $ended['major'] . ' no longer gets security fixes.',
+                    'href' => route('support.help.show', 'upgrade-drupal')],
                 default => $item + ['status' => 'success', 'state' => 'No updates waiting',
                     'detail' => $audit->completed_at ? 'Scanned ' . Carbon::parse($audit->completed_at)->diffForHumans() : null],
             };

@@ -7,6 +7,7 @@ use App\Models\Server;
 use App\Models\ServerInvoice;
 use App\Models\User;
 use App\Services\Billing\ServerInvoiceService;
+use App\Services\Billing\ServerMonthlyPrice;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Http;
 use Stripe\StripeClient;
@@ -18,6 +19,7 @@ beforeEach(function (): void {
         'lifna.server_billing' => [
             'management_percent' => 15,
             'management_minimum_pence' => 2500,
+            'cover_offered' => true,
             'cover_margin_percent' => 40,
             'cover_partner_cost_pence' => 10000,
             'vat_percent' => 20,
@@ -132,6 +134,22 @@ test('24/7 cover is added at partner cost plus margin from the day it is turned 
         ->and($withCover->cover_pence)->toBe(7000)
         ->and((float) $withCover->cover_margin_percent)->toBe(40.0)
         ->and($invoice->cover_pence)->toBe(7000);
+});
+
+test('24/7 cover is not charged while it is not offered, even on a server that still has it', function (): void {
+    config(['lifna.server_billing.cover_offered' => false]);
+    $user = User::factory()->create();
+    $this->travelTo('2026-10-01');
+    $server = Server::factory()->dedicatedFor($user, 5000)->create(['cover_enabled' => true]);
+    $this->travelTo('2026-12-01');
+
+    $invoice = invoiceFor($user);
+    $withCover = app(ServerMonthlyPrice::class)->pence($server->refresh());
+    $server->update(['cover_enabled' => false]);
+
+    expect($invoice->cover_pence)->toBe(0)
+        ->and($invoice->lines->sole()->cover_partner_cost_pence)->toBeNull()
+        ->and($withCover)->toBe(app(ServerMonthlyPrice::class)->pence($server->refresh()));
 });
 
 test('negotiated terms on the customer replace the defaults', function (): void {

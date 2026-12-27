@@ -21,6 +21,29 @@ test('emits redis block when redis_enabled', function (): void {
         ->and($out)->toContain('cache_prefix');
 });
 
+test('valkey only becomes the cache once the redis module is in the code', function (bool $hasModule): void {
+    $site = Site::factory()->create(['slug' => 'acme', 'redis_enabled' => true, 'email_use_platform_relay' => false]);
+    $env = Environment::factory()->create(['site_id' => $site->id]);
+    $generated = (new SiteSettingsGenerator)->generate($env->fresh()->load('site'));
+    $block = substr($generated, (int) strpos($generated, '// --- Redis'));
+    $block = substr($block, 0, (int) strpos($block, "\n// ---", 5));
+
+    $app_root = sys_get_temp_dir() . '/lifna-redis-' . bin2hex(random_bytes(4));
+    mkdir($app_root . '/modules/contrib/redis/src', 0755, true);
+    if ($hasModule) {
+        touch($app_root . '/modules/contrib/redis/redis.services.yml');
+    }
+    $class_loader = new Composer\Autoload\ClassLoader;
+    $settings = [];
+    eval($block);
+
+    expect($settings['redis.connection']['host'])->toBe('lifna-acme-redis')
+        ->and($settings['cache']['default'] ?? null)->toBe($hasModule ? 'cache.backend.redis' : null)
+        ->and($settings['container_yamls'] ?? [])->toBe($hasModule ? [$app_root . '/modules/contrib/redis/redis.services.yml'] : [])
+        ->and(array_keys($class_loader->getPrefixesPsr4()))->toBe($hasModule ? ['Drupal\\redis\\'] : []);
+    Illuminate\Support\Facades\File::deleteDirectory($app_root);
+})->with(['module present' => true, 'module missing' => false])->skip(! extension_loaded('redis'), 'Needs the redis extension, as the site containers have.');
+
 test('omits redis block when disabled', function (): void {
     $site = Site::factory()->create(['redis_enabled' => false, 'email_use_platform_relay' => false]);
     $env = Environment::factory()->create(['site_id' => $site->id]);

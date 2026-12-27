@@ -18,7 +18,7 @@ beforeEach(function (): void {
 
 function signupLink(string $email = 'jane@example.com', string $name = 'Jane Dev'): string
 {
-    return URL::temporarySignedRoute('register.complete', now()->addHour(), ['email' => $email, 'name' => $name]);
+    return URL::temporarySignedRoute('register.complete', now()->addHour(), ['email' => $email, 'name' => $name, 'terms' => config('lifna.legal.terms_version')]);
 }
 
 test('register page offers email signup without github configured', function (): void {

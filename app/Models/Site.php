@@ -17,13 +17,19 @@ class Site extends Model
 {
     use HasFactory, SoftDeletes;
 
+    /** Names that would make a customer's address look like part of Lifna. */
+    public const array RESERVED_SLUGS = [
+        'www', 'cloud', 'app', 'api', 'admin', 'account', 'login', 'auth', 'sso', 'secure', 'billing', 'pay', 'support', 'help',
+        'status', 'docs', 'mail', 'smtp', 'webmail', 'ns1', 'ns2', 'mcp', 'pilot', 'pod', 'shell', 'lifna', 'staging', 'demo',
+    ];
+
     private ?bool $runsOnPods = null;
 
     /** @var array<string, string> Environment types that can have their own site-wide build steps. */
     public const array BUILD_STEP_TYPES = ['production' => 'Production', 'development' => 'Development', 'preview' => 'Preview'];
 
     protected $fillable = [
-        'user_id', 'agency_id', 'team_id', 'name', 'slug', 'type', 'hosting', 'server_id',
+        'user_id', 'agency_id', 'team_id', 'name', 'slug', 'type', 'hosting', 'server_id', 'staging_server_id',
         'git_repo_path', 'git_remote_url', 'git_provider', 'git_token', 'github_installation_id',
         'git_default_branch', 'git_develop_branch', 'github_webhook_checked_at', 'status', 'custom_domain',
         'custom_domain_verified', 'domain_status', 'ssl_status', 'domain_last_checked_at', 'domain_check_error',
@@ -215,6 +221,16 @@ class Site extends Model
     public function server(): BelongsTo
     {
         return $this->belongsTo(Server::class);
+    }
+
+    /**
+     * Where a dedicated site's staging, previews and updates go instead of its live server; null keeps them together.
+     *
+     * @return BelongsTo<Server, $this>
+     */
+    public function stagingServer(): BelongsTo
+    {
+        return $this->belongsTo(Server::class, 'staging_server_id');
     }
 
     public function isDedicated(): bool
@@ -477,6 +493,17 @@ class Site extends Model
     public function deletionRequests(): MorphMany
     {
         return $this->morphMany(DeletionRequest::class, 'deletable');
+    }
+
+    /** What is holding up this site's deletion, or null when nothing is. */
+    public function deletionWaitingReason(): ?string
+    {
+        if ($this->status !== 'deleting') {
+            return null;
+        }
+        $reason = $this->deletionRequests()->where('status', 'pending')->whereNotNull('waiting_reason')->latest('id')->value('waiting_reason');
+
+        return is_string($reason) ? $reason : null;
     }
 
     public function getMainUrlAttribute(): string

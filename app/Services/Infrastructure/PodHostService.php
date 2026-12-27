@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services\Infrastructure;
 
 use App\Models\Server;
+use App\Models\Site;
 use App\Services\PodAgentUpgradeService;
 use App\Services\PodEnrolmentService;
 use App\Services\PodJobSigner;
@@ -165,7 +166,9 @@ class PodHostService
         if ($server->isLocal()) {
             throw new ServerProviderException('The control-plane host cannot be destroyed.');
         }
-        if ($server->environments()->exists()) {
+        // A site being deleted doesn't count. If it did, a server that is gone for good would hold up the
+        // deletion, and the site would stop the server being removed.
+        if ($server->environments()->whereDoesntHave('site', fn ($site) => $site->where('status', 'deleting'))->exists()) {
             throw new ServerProviderException("{$server->slug} still hosts environments; move or delete them first.");
         }
 
@@ -175,6 +178,7 @@ class PodHostService
         if ($server->provider !== 'manual') {
             $this->providerFor($server->provider)->destroyServer($server);
         }
+        Site::query()->where('staging_server_id', $server->id)->update(['staging_server_id' => null]);
         Log::warning('Pod host destroyed', ['server' => $server->slug, 'provider' => $server->provider]);
     }
 

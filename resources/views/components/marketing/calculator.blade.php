@@ -9,7 +9,7 @@
     $terms = \App\Services\Billing\FeeTerms::defaults();
     $fee = config('lifna.plans.management_fee') ? ['percent' => $terms->managementPercent, 'minimum_pence' => $terms->managementMinimumPence] : null;
     $sites = 5;
-    ['servers' => $servers, 'step' => $size] = $guide->suggest($steps, $sites);
+    ['servers' => $servers, 'step' => $size] = $guide->suggest($steps, $sites, $guide->need(ServerSizeGuide::DEFAULT));
     $cost = $size['cost_pence'] ?? null;
     $plan = $catalogue->recommendedFor($servers);
     $subscription = $plan?->pricePublished ? $plan->pricePence : null;
@@ -28,15 +28,15 @@
     $data = [
         'feed' => $feed,
         'fee' => $fee,
-        'guide' => [
-            'steps' => $steps,
-            'kinds' => ServerSizeGuide::KINDS,
-            'staging_weight' => ServerSizeGuide::STAGING_WEIGHT,
-            'sites_per_server' => ServerSizeGuide::SITES_PER_SERVER,
-        ],
+        'guide' => $guide->forBrowser($steps),
         'register' => route('register'),
         'enquire' => route('interest.create'),
     ];
+    $traffic = ($sites * ServerSizeGuide::VISITS[0] * ServerSizeGuide::VISIT_MB) / 1000;
+    // On sale once the plans feed carries a yearly price.
+    $sellsYearly = array_filter(array_column($feed['plans'], 'yearly_price_pence')) !== [];
+    $select =
+        'mt-2 h-12 w-full rounded-control border-line-control bg-surface text-base text-fg focus:border-accent focus:ring-2 focus:ring-accent/25 sm:h-11 sm:text-sm';
     $label = 'block text-sm font-medium text-fg';
     $range =
         'mt-3 hidden h-6 w-full cursor-pointer accent-fg sm:block focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent';
@@ -56,7 +56,7 @@
         @foreach ($numbers as $name => [$text, $value, $max])
             <div>
                 <div class="flex items-center justify-between gap-3">
-                    <label for="calc-{{ $name }}" class="{{ $label }}">{{ $text }}</label>
+                    <label for="calc-{{ $name }}" class="{{ $label }}" data-out="{{ $name }}-label">{{ $text }}</label>
                     <div class="flex items-center gap-1.5">
                         <button type="button" data-step="{{ $name }}" data-by="-1" aria-label="Fewer: {{ $text }}"
                             @if ($value <= 1) aria-disabled="true" @endif class="{{ $step }}"><span aria-hidden="true">−</span></button>
@@ -99,13 +99,55 @@
                     </div>
                     <p id="calc-kind-hint" data-out="kind" class="mt-2 text-[13px] text-fg-muted">{{ ServerSizeGuide::KINDS['small']['description'] }}</p>
                 </fieldset>
+                <div class="grid gap-x-4 gap-y-8 sm:grid-cols-2">
+                    <div>
+                        <label for="calc-visits" class="{{ $label }}">Visits to each, a month</label>
+                        <select id="calc-visits" data-visits class="{{ $select }}">
+                            @foreach (ServerSizeGuide::VISITS as $visits)
+                                <option value="{{ $visits }}">Up to {{ number_format($visits) }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+                    <div>
+                        <label for="calc-files" class="{{ $label }}">Files on each</label>
+                        <select id="calc-files" data-files class="{{ $select }}">
+                            @foreach (ServerSizeGuide::FILES_GB as $files)
+                                <option value="{{ $files }}">Up to {{ $files }} GB</option>
+                            @endforeach
+                        </select>
+                    </div>
+                </div>
+                <fieldset aria-describedby="calc-services-hint">
+                    <legend class="{{ $label }} mb-3">Services each one uses</legend>
+                    <div class="grid grid-cols-[repeat(auto-fit,minmax(8.5rem,1fr))] gap-2 sm:grid-cols-2">
+                        @foreach (ServerSizeGuide::SERVICES as $key => $service)
+                            <label
+                                class="flex cursor-pointer items-start gap-2.5 rounded-control border border-line-control bg-surface p-3 has-[:checked]:border-fg has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-accent">
+                                <input type="checkbox" value="{{ $key }}" data-service
+                                    class="mt-0.5 h-5 w-5 flex-shrink-0 rounded border-line-control text-fg focus:ring-0 focus:ring-offset-0">
+                                <span class="min-w-0"><span class="block text-sm font-medium text-fg">{{ $service['label'] }}</span><span
+                                        class="block text-[13px] text-fg-muted">{{ $service['description'] }}</span></span>
+                            </label>
+                        @endforeach
+                    </div>
+                    <p id="calc-services-hint" class="mt-2 text-[13px] text-fg-muted">Lifna doesn’t charge for these. They use the server’s memory, so they can
+                        change its size.</p>
+                </fieldset>
                 <div class="flex items-start gap-3">
                     <input type="checkbox" id="calc-staging" data-staging aria-describedby="calc-staging-hint"
                         class="mt-0.5 h-5 w-5 rounded border-line-control text-fg focus:ring-2 focus:ring-accent/25">
                     <div>
                         <label for="calc-staging" class="{{ $label }}">Keep a staging copy of each</label>
-                        <p id="calc-staging-hint" class="mt-1 text-[13px] text-fg-muted">It runs on the same server as the live site, so we allow extra room.
-                        </p>
+                        <p id="calc-staging-hint" data-out="staging-hint" class="mt-1 text-[13px] text-fg-muted">For trying changes before they go live.</p>
+                        <div class="mt-3 flex items-start gap-3" data-apart-row hidden>
+                            <input type="checkbox" id="calc-apart" data-apart checked aria-describedby="calc-apart-hint"
+                                class="mt-0.5 h-5 w-5 rounded border-line-control text-fg focus:ring-2 focus:ring-accent/25">
+                            <div>
+                                <label for="calc-apart" class="{{ $label }}">On a separate server</label>
+                                <p id="calc-apart-hint" class="mt-1 text-[13px] text-fg-muted">Untick to share the live site’s server, and compare the total.
+                                </p>
+                            </div>
+                        </div>
                     </div>
                 </div>
             @endif
@@ -118,17 +160,40 @@
         <section aria-labelledby="calc-size-h" class="rounded-control border border-line bg-surface p-4" data-size>
             <h3 id="calc-size-h" class="text-[15px] font-medium" data-out="server-count">
                 {{ $servers === 1 ? 'One server' : $servers . ' servers' }}</h3>
-            <dl class="mt-3 grid grid-cols-3 gap-3">
-                @foreach ([['cores', 'Processor', $size['cores'] . ' vCPU'], ['memory', 'Memory', $size['memory_gb'] . ' GB'], ['disk', 'Disk', $size['disk_gb'] . ' GB']] as [$out, $term, $value])
-                    <div @if ($out === 'disk') data-disk-row @if ($size['disk_gb'] === null) hidden @endif @endif>
-                        <dt class="text-[13px] text-fg-muted">{{ $term }}</dt>
-                        <dd class="mt-0.5 font-mono text-[15px]" data-out="{{ $out }}">{{ $value }}</dd>
+            {{-- The script copies the first row for each kind of server. --}}
+            <ul class="mt-3 divide-y divide-line border-t border-line" data-servers>
+                <li class="py-3 last:pb-0">
+                    <div class="flex items-baseline justify-between gap-3">
+                        <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
+                            <span class="text-sm font-medium" data-server="name">Server 1</span>
+                            <x-lifna::badge tone="success" data-server="production">Production</x-lifna::badge>
+                            <x-lifna::badge tone="info" data-server="staging" hidden>Staging</x-lifna::badge>
+                            <x-lifna::badge tone="neutral" data-server="spare" hidden>Spare</x-lifna::badge>
+                        </div>
+                        <span class="flex-shrink-0 font-mono text-sm" data-server="cost">{{ $cost === null ? '' : $short($cost) }}</span>
                     </div>
-                @endforeach
-            </dl>
-            <p class="mt-3 text-[13px] text-fg-muted" data-out="each">Runs all {{ $sites }} websites.</p>
+                    <p class="mt-1.5 font-mono text-[13px]" data-server="size">
+                        {{ $size['cores'] . ' vCPU · ' . $size['memory_gb'] . ' GB memory' . ($size['disk_gb'] === null ? '' : ' · ' . $size['disk_gb'] . ' GB disk') }}
+                    </p>
+                    <p class="mt-1 text-[13px] text-fg-muted" data-server="runs">{{ $sites }} websites.</p>
+                </li>
+            </ul>
         </section>
 
+        @if ($sellsYearly)
+            <fieldset class="mt-6">
+                <legend class="sr-only">How to pay for the Lifna plan</legend>
+                <div class="grid grid-cols-2 gap-2">
+                    @foreach (['month' => 'Pay monthly', 'year' => 'Pay yearly'] as $value => $text)
+                        <label
+                            class="flex h-11 cursor-pointer items-center justify-center rounded-control border border-line-control bg-surface text-sm text-fg has-[:checked]:border-fg has-[:checked]:bg-fg has-[:checked]:font-medium has-[:checked]:text-canvas has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-accent">
+                            <input type="radio" name="calc-billing" value="{{ $value }}" data-billing class="sr-only"
+                                @checked($value === 'month')>{{ $text }}
+                        </label>
+                    @endforeach
+                </div>
+            </fieldset>
+        @endif
         <h3 class="mt-6 text-[13px] font-medium text-fg-subtle">Estimated total</h3>
         <div data-costs>
             <p class="mt-1 flex flex-wrap items-baseline gap-x-2"><span data-out="monthly"
@@ -137,6 +202,7 @@
             <p class="mt-1 text-[15px] text-fg-muted" data-known @if ($total === null) hidden @endif><span data-out="per-site"
                     class="font-mono text-fg">{{ $short($total === null ? null : (int) round($total / $sites)) }}</span>
                 for each of <span data-out="sites-count">{{ $sites }} websites</span></p>
+            <p class="mt-3 text-sm" data-rhythm data-out="rhythm" hidden></p>
             <dl class="mt-6 divide-y divide-line border-y border-line text-sm">
                 <div class="flex items-start justify-between gap-4 py-3">
                     <dt><span class="font-medium" data-out="plan">{{ $plan?->label }} plan</span><span class="block text-[13px] text-fg-muted"
@@ -146,11 +212,18 @@
                 <div class="flex items-start justify-between gap-4 py-3">
                     <dt><span class="font-medium" data-out="infrastructure-label">{{ $servers . ' ' . str('server')->plural($servers) }}</span><span
                             class="block text-[13px] text-fg-muted">At Hetzner, with daily backups and tax</span></dt>
-                    <dd class="text-right font-mono" data-out="infrastructure">{{ $cost === null ? 'Shown when you order' : $short($cost * $servers) }}</dd>
+                    <dd class="flex-shrink-0 whitespace-nowrap text-right font-mono" data-out="infrastructure">
+                        {{ $cost === null ? 'Shown when you order' : $short($cost * $servers) }}</dd>
                 </div>
                 <div class="flex items-start justify-between gap-4 py-3" data-management @if (!$management) hidden @endif>
                     <dt>Lifna fee for servers</dt>
                     <dd class="font-mono" data-out="management">{{ $short($management) }}</dd>
+                </div>
+                <div class="flex items-start justify-between gap-4 py-3">
+                    <dt><span class="font-medium">Traffic</span><span class="block text-[13px] text-fg-muted" data-out="traffic-note">Included. Hetzner
+                            allows
+                            {{ (ServerSizeGuide::INCLUDED_TRAFFIC_GB / 1000) * $servers }} TB a month.</span></dt>
+                    <dd class="flex-shrink-0 text-right font-mono" data-out="traffic">About {{ $traffic }} GB</dd>
                 </div>
                 <div class="flex items-start justify-between gap-4 py-3" data-annual @if ($total === null) hidden @endif>
                     <dt>Over a year</dt>
@@ -165,8 +238,9 @@
         <x-lifna::button size="lg" class="mt-6 w-full" data-continue
             data-label="{{ $trialDays > 0 ? 'Start a ' . $trialDays . '-day trial' : 'Create an account' }}"
             :href="route('register', ['plan' => $plan?->key, 'servers' => $servers])">{{ $trialDays > 0 ? 'Start a ' . $trialDays . '-day trial' : 'Create an account' }}</x-lifna::button>
-        <p class="mt-4 text-[13px] leading-relaxed text-fg-muted">A guide, not a quote or a limit. {{ $feed['tax_note'] }} Server prices follow Hetzner’s and
-            the euro. Lifna shows how full each server is, and you can move up a size later.</p>
+        <p class="mt-4 text-[13px] leading-relaxed text-fg-muted">A guide, not a quote or a limit. {{ $feed['tax_note'] }} Memory comes from tests on
+            Drupal 11. Shops, extra modules and busy times are estimates. Server prices follow Hetzner’s and the euro. Lifna shows how full each server is, and
+            you can move up a size later.</p>
         <p class="sr-only" role="status" data-out="live"></p>
     </div>
 </div>

@@ -5,7 +5,9 @@ namespace App\Services;
 use App\Enums\PilotTaskState;
 use App\Jobs\DiscardPilotEnvironmentJob;
 use App\Jobs\PreparePilotSecurityUpdateJob;
+use App\Jobs\ReconcilePilotUpdatesJob;
 use App\Jobs\SecurityUpdateCheckJob;
+use App\Models\Environment;
 use App\Models\PilotEvent;
 use App\Models\PilotTask;
 use App\Models\PodJob;
@@ -44,6 +46,7 @@ class PilotSecurityService
                 $covered = [];
                 $uncovered = [];
                 $awaitingDeploy = [];
+                $reported = [];
                 foreach ($findings as $data) {
                     $finding = SecurityFinding::firstOrCreate([
                         'site_id' => $site->id,
@@ -57,6 +60,7 @@ class PilotSecurityService
                         'detected_at' => now(),
                     ]);
                     assert($finding instanceof SecurityFinding);
+                    $reported[] = $finding->id;
 
                     $coveringTask = $this->coveringTask($site, $finding);
                     if ($coveringTask instanceof PilotTask) {
@@ -72,6 +76,8 @@ class PilotSecurityService
                     }
                     $uncovered[$finding->id] = $finding;
                 }
+
+                $this->syncFindingStatuses($site, SecurityFinding::ECOSYSTEM_COMPOSER, $reported, array_map(fn (SecurityFinding $finding): int => $finding->id, $awaitingDeploy));
 
                 foreach ($covered as ['task' => $coveringTask, 'findings' => $coveredFindings]) {
                     $count = count($coveredFindings);
@@ -140,6 +146,7 @@ class PilotSecurityService
         return DB::transaction(function () use ($site, $audit, $advisories): ?PilotTask {
             Site::whereKey($site->id)->lockForUpdate()->firstOrFail();
             $uncovered = [];
+            $reported = [];
             foreach ($advisories as $advisory) {
                 $finding = SecurityFinding::firstOrCreate([
                     'site_id' => $site->id,
@@ -158,10 +165,12 @@ class PilotSecurityService
                 ]);
                 assert($finding instanceof SecurityFinding);
                 $finding->update(['lockfiles' => $advisory['lockfiles']]);
+                $reported[] = $finding->id;
                 if (! $this->coveringTask($site, $finding) instanceof PilotTask) {
                     $uncovered[$finding->id] = $finding;
                 }
             }
+            $this->syncFindingStatuses($site, SecurityFinding::ECOSYSTEM_NPM, $reported);
             if ($uncovered === []) {
                 return null;
             }
@@ -181,6 +190,77 @@ class PilotSecurityService
 
             return $task;
         });
+    }
+
+    /**
+     * Closes findings recorded before Lifna knew the advisory does not affect this site, then lets
+     * reconciliation close any run that was only waiting on them.
+     *
+     * @param  array<string, mixed>  $reported
+     * @param  array<mixed>  $actual
+     */
+    public function dismissFalsePositives(Site $site, array $reported, array $actual): void
+    {
+        $key = fn (array $advisory): string => $advisory['package'] . '|' . $advisory['advisory_id'];
+        $remaining = array_map($key, $this->parser->parse($actual));
+        $dismissed = [];
+        foreach ($this->parser->parse($reported) as $advisory) {
+            if (in_array($key($advisory), $remaining, true)) {
+                continue;
+            }
+            $closed = $site->securityFindings()->where('package', $advisory['package'])->where('advisory_id', $advisory['advisory_id'])
+                ->open()->update(['status' => SecurityFinding::STATUS_RESOLVED]);
+            if ($closed > 0) {
+                $dismissed[] = $advisory;
+            }
+        }
+        if ($dismissed === []) {
+            return;
+        }
+
+        foreach ($dismissed as $advisory) {
+            $this->event($site, null, 'advisory_not_affected', 'resolved', ($advisory['cve'] ?? $advisory['advisory_id']) . " does not affect the version of {$advisory['package']} on this site, so Lifna closed it.", ['advisory' => $advisory['advisory_id']]);
+        }
+        if ($site->git_provider === 'github') {
+            ReconcilePilotUpdatesJob::dispatch($site->id)->onQueue('security-updates');
+        }
+    }
+
+    /**
+     * Makes the stored findings match what production's audit just reported: anything it no longer
+     * reports is resolved, and a finding that came back (after a rollback, say) is open again.
+     *
+     * @param  array<int, int>  $reported
+     * @param  array<int, int>  $awaitingDeploy
+     */
+    private function syncFindingStatuses(Site $site, string $ecosystem, array $reported, array $awaitingDeploy = []): void
+    {
+        $findings = fn () => SecurityFinding::query()->where('site_id', $site->id)->where('ecosystem', $ecosystem);
+
+        $findings()->open()->whereKeyNot($reported)->update(['status' => SecurityFinding::STATUS_RESOLVED]);
+        $findings()->whereKey(array_diff($reported, $awaitingDeploy))->update(['status' => SecurityFinding::STATUS_ACTIONABLE]);
+        $findings()->whereKey($awaitingDeploy)->update(['status' => SecurityFinding::STATUS_AWAITING_DEPLOY]);
+    }
+
+    /** The run's fix reached the default branch, so all that is left for its findings is a production deploy. */
+    public function markAwaitingDeploy(PilotTask $task): void
+    {
+        SecurityFinding::query()
+            ->whereKey($task->advisoryFindings()->modelKeys())
+            ->where('status', SecurityFinding::STATUS_ACTIONABLE)
+            ->update(['status' => SecurityFinding::STATUS_AWAITING_DEPLOY]);
+    }
+
+    /** Without this, whatever a deploy just fixed stays listed until the nightly audit. */
+    public function auditAfterDeploy(Site $site, Environment $environment): void
+    {
+        if ($environment->type !== 'production' || ! $site->pilot_security_updates_enabled) {
+            return;
+        }
+        // The audit also re-reads the Drupal version, so the end-of-life warning goes once the upgrade is live.
+        if ($site->securityFindings()->open()->exists() || app(EndOfLifeService::class)->endedDrupalMajor($site->refresh()) !== null) {
+            $this->queueAudit($site, null);
+        }
     }
 
     public function coveringTask(Site $site, SecurityFinding $finding): ?PilotTask

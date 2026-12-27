@@ -30,6 +30,9 @@ const WEBHOOK_URL      = required('LIFNA_SHELL_WEBHOOK_URL');           // e.g. 
 const DOCKER_BIN       = process.env.DOCKER_BIN || 'docker';
 const SHELL_USER       = process.env.SHELL_USER || 'www-data';
 const WORKDIR          = process.env.SHELL_WORKDIR || '/var/www/html';
+// Only a site's own containers, never the router or another service on the host.
+const TENANT_CONTAINER = /^(?!lifna-shell-broker$)lifna-[a-z0-9][a-z0-9-]*-[a-z0-9][a-z0-9-]*$/;
+const MAX_MESSAGE_BYTES = 16 * 1024 * 1024;
 const IDLE_TIMEOUT_MS  = (parseInt(process.env.IDLE_TIMEOUT_SECONDS || '900', 10)) * 1000;
 
 function ignoreExpectedCloseError() {
@@ -49,8 +52,10 @@ function base64UrlDecode(s) {
 }
 
 function constantTimeEq(a, b) {
-    if (a.length !== b.length) return false;
-    return crypto.timingSafeEqual(Buffer.from(a), Buffer.from(b));
+    // Compare byte lengths: timingSafeEqual throws when they differ, and equal string lengths can hide that.
+    const left = Buffer.from(a);
+    const right = Buffer.from(b);
+    return left.length === right.length && crypto.timingSafeEqual(left, right);
 }
 
 function verifyToken(token) {
@@ -66,6 +71,7 @@ function verifyToken(token) {
     if (payload.cmd !== undefined
         && (!Array.isArray(payload.cmd) || payload.cmd.length === 0 || !payload.cmd.every((a) => typeof a === 'string'))) return null;
     if (payload.exp < Math.floor(Date.now() / 1000)) return null;
+    if (typeof payload.container !== 'string' || !TENANT_CONTAINER.test(payload.container)) return null;
     return payload;
 }
 
@@ -205,7 +211,7 @@ const server = http.createServer((req, res) => {
     res.writeHead(404); res.end();
 });
 
-const wss = new WebSocketServer({ server });
+const wss = new WebSocketServer({ server, maxPayload: MAX_MESSAGE_BYTES });
 
 wss.on('connection', (ws, req) => {
     const params = url.parse(req.url, true).query;

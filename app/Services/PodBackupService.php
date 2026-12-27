@@ -111,6 +111,9 @@ class PodBackupService
             'files' => $this->path($backup, $site, $env, 'files', "files_{$stamp}.tar.gz.enc"),
         ];
 
+        // Recorded before the upload, so a backup that fails part-way still says what there is to delete.
+        $backup->update(['storage_disk' => $disk, 'offsite_paths' => $paths]);
+
         $run = $this->runner->run($this->serverOf($env), 'environment.backup', [
             'site' => $site->slug,
             'container' => app(SiteProvisioningService::class)->containerNameFor($env),
@@ -182,10 +185,9 @@ class PodBackupService
         if (! $site instanceof Site || $backup->site_id !== $site->id) {
             throw new RuntimeException('A backup can only be restored into its own site.');
         }
-        // Core scrubs personal data when another environment's data lands in a test environment,
-        // and that needs SQL access Pods don't offer yet.
+        // Another environment's data may only land in a test environment when the caller scrubs it afterwards.
         if ($backup->environment_id !== $target->id && ! $target->isProduction() && ! $sanitisedAfter) {
-            throw new RuntimeException('Pods can restore a backup into its own environment or production, not into another test environment yet.');
+            throw new RuntimeException('Another environment\'s backup holds personal data, so it can only be restored into a test environment that is cleaned afterwards.');
         }
 
         $downloads = [];
@@ -207,17 +209,6 @@ class PodBackupService
         ], $target, self::JOB_TIMEOUT_SECONDS, idempotent: false);
         if (! $run['success']) {
             throw new RuntimeException('The Pod could not restore the backup: ' . $run['error']);
-        }
-    }
-
-    /** Removes a Pod backup's archives; offsite is its only copy. */
-    public function deleteArchives(Backup $backup): void
-    {
-        if (! $backup->isPodArchive() || ! $backup->storage_disk) {
-            return;
-        }
-        foreach ($backup->offsite_paths ?? [] as $path) {
-            Storage::disk($backup->storage_disk)->delete($path);
         }
     }
 

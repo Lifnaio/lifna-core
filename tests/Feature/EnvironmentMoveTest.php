@@ -19,6 +19,7 @@ use App\Services\PodJobRunner;
 use App\Services\PodJobService;
 use App\Services\RoutingSiteProvisioningService;
 use App\Services\SiteProvisioningService;
+use App\Services\SyncService;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
@@ -499,6 +500,27 @@ test('a dedicated site only moves between servers its owner has', function (): v
     expect(app(EnvironmentMoveService::class)->refusal($this->env->fresh(), $this->target->fresh()))->toBeNull();
 });
 
+test('a staging copy moves to its own server, takes data from the live one there and leaves the live site alone', function (): void {
+    $owner = $this->site->user;
+    Server::query()->update(['user_id' => $owner->id, 'pool' => 'shared']);
+    $this->site->update(['hosting' => 'dedicated', 'server_id' => $this->source->id, 'staging_server_id' => $this->target->id]);
+    $staging = Environment::factory()->for($this->site)->create([
+        'slug' => 'develop', 'name' => 'Test', 'type' => 'development', 'status' => 'active', 'server_id' => $this->source->id,
+        'server_path' => "lifna-acme-develop-{$this->site->id}-data", 'drupal_docroot' => '/var/www/html/web', 'url' => 'https://develop.acme.lifna.test',
+    ]);
+
+    expect(app(EnvironmentMoveService::class)->move($staging, $this->target->fresh()))->toBeTrue()
+        ->and($staging->fresh()->server_id)->toBe($this->target->id)
+        ->and($this->env->fresh()->server_id)->toBe($this->source->id);
+
+    $this->runner->calls = [];
+    app(SyncService::class)->runSync($this->env->fresh(), $staging->fresh(), $owner, 'data');
+
+    expect($this->runner->on('pod-a'))->toContain('environment.backup')->not->toContain('environment.restore')
+        ->and($this->runner->on('pod-b'))->toContain('environment.restore')
+        ->and($staging->fresh()->health_message)->toBe('Sync (data) complete from Production.');
+});
+
 test('a pooled site can move onto a server that became its owner\'s', function (): void {
     $this->target->update(['user_id' => $this->site->user_id]);
 
@@ -526,12 +548,12 @@ test('the command asks before moving', function (): void {
         ->and($this->runner->calls)->toBe([]);
 });
 
-test('admins see which pod each environment runs on and can move it from the site page', function (): void {
+test('admins see which pod each environment runs on and can move it from the admin page of the site', function (): void {
     Role::firstOrCreate(['name' => 'admin', 'guard_name' => 'web']);
     $admin = User::factory()->create(['account_type' => 'admin']);
     $admin->assignRole('admin');
 
-    $this->actingAs($admin)->get(route('sites.show', 'acme'))
+    $this->actingAs($admin)->get(route('admin.sites.show', $this->site))
         ->assertOk()
         ->assertSee('data-pod-hosting', false)
         ->assertSee('production-1')

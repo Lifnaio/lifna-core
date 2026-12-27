@@ -21,7 +21,8 @@
                 <p class="text-sm font-bold uppercase tracking-wider text-accent-fg">Reference</p>
                 <h1 class="mt-3 text-4xl font-black tracking-tight text-fg sm:text-5xl">PHP on Lifna</h1>
                 <p class="mt-5 text-lg leading-8 text-fg-muted">
-                    Lifna runs Drupal sites in managed Apache PHP runner containers. Choose the PHP version per site, test changes in development and preview
+                    Lifna runs Drupal sites in managed Apache PHP runner containers. Choose the PHP version for each environment, test changes in development
+                    and preview
                     environments, then deploy with confidence.
                 </p>
             </div>
@@ -87,16 +88,17 @@
 
                 <h2 id="change-the-php-version">Change the PHP version</h2>
                 <p>
-                    The PHP version is site-wide. Production, development, and preview environments use the same runner image for the site.
+                    Each environment runs its own PHP version, so a test environment can move to a new version while production stays where it is. New
+                    environments start on the version of the environment they are copied from.
                 </p>
                 <ol>
-                    <li>Open the Lifna console and choose the site.</li>
-                    <li>Go to <strong>Site settings</strong>, then <strong>Runtime</strong>.</li>
-                    <li>Select the PHP version and confirm the change.</li>
-                    <li>Lifna restarts provisioned environments so the new runner image is used.</li>
+                    <li>Open the site, choose <strong>Environments</strong>, then the test environment.</li>
+                    <li>Under <strong>Environment settings</strong>, pick the new <strong>PHP version</strong> and confirm. Only that environment restarts.</li>
+                    <li>Check the site, then do the same for production.</li>
                 </ol>
                 <p>
-                    For production sites, change PHP after testing the same code and Composer dependencies in a non-production environment.
+                    To move every environment at once, open the site's <strong>Settings</strong>, then <strong>Services</strong>. An environment that leaves PHP
+                    8.3 can't go back to it.
                 </p>
 
                 <h2 id="test-before-changing">Test before changing</h2>
@@ -110,7 +112,7 @@ drush cim
 drush cr</code></pre>
                 <p>
                     If your Drupal project uses DDEV, set the project PHP version locally, restart DDEV, and run Composer plus the Drupal update commands
-                    before changing the Lifna site runtime.
+                    before changing the version on Lifna.
                 </p>
 
                 <h2 id="included-extensions-and-tools">Included extensions and tools</h2>

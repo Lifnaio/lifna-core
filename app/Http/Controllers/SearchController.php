@@ -16,9 +16,7 @@ class SearchController extends Controller
         $query = trim((string) $request->query('q', ''));
         $user = $request->user();
         assert($user !== null);
-        $siteIds = $user->isAdmin()
-            ? Site::query()->pluck('id')
-            : $currentTeam->sites($user)->pluck('sites.id');
+        $siteIds = $currentTeam->sites($user)->pluck('sites.id');
 
         $sites = collect();
         $environments = collect();

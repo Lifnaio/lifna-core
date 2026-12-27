@@ -6,7 +6,6 @@ use App\Http\Controllers\Controller;
 use App\Models\InterestRegistration;
 use App\Models\User;
 use App\Services\DeletionService;
-use App\Services\PasswordPolicy;
 use App\Services\TwoFactorAuthentication;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -40,36 +39,27 @@ class AdminUserController extends Controller
         return view('admin.users.index', ['users' => $users, 'search' => $search, 'status' => $status]);
     }
 
-    public function store(Request $request, PasswordPolicy $passwordPolicy): RedirectResponse
+    public function store(Request $request): RedirectResponse
     {
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:255'],
             'email' => ['required', 'email', 'max:255', 'unique:users,email'],
             'company_name' => ['nullable', 'string', 'max:255'],
             'account_type' => ['required', Rule::in(['customer', 'agency', 'admin'])],
-            'password' => $passwordPolicy->rules(required: false),
         ]);
-
-        $temporaryPassword = $validated['password'] ?? $this->temporaryPassword();
 
         $user = User::create([
             'name' => $validated['name'],
             'email' => $validated['email'],
-            'password' => Hash::make($temporaryPassword),
+            'password' => $this->unknownPassword(),
             'account_type' => $validated['account_type'],
             'company_name' => $validated['company_name'] ?? null,
             'email_verified_at' => now(),
-            'terms_accepted_at' => now(),
-            'privacy_accepted_at' => now(),
         ]);
 
         $this->syncPrimaryRole($user, $validated['account_type']);
 
-        return redirect()
-            ->route('admin.users')
-            ->with('success', "Created {$user->email}.")
-            ->with('temporary_password', $temporaryPassword)
-            ->with('temporary_password_email', $user->email);
+        return $this->createdAndInvited($user);
     }
 
     public function createFromInterest(InterestRegistration $registration): RedirectResponse
@@ -83,42 +73,18 @@ class AdminUserController extends Controller
         }
 
         $accountType = $registration->account_type === 'agency' ? 'agency' : 'customer';
-        $temporaryPassword = $this->temporaryPassword();
-
         $user = User::create([
             'name' => $registration->name,
             'email' => $registration->email,
-            'password' => Hash::make($temporaryPassword),
+            'password' => $this->unknownPassword(),
             'account_type' => $accountType,
             'company_name' => $registration->company,
             'email_verified_at' => now(),
-            'terms_accepted_at' => now(),
-            'privacy_accepted_at' => now(),
         ]);
 
         $this->syncPrimaryRole($user, $accountType);
 
-        return redirect()
-            ->route('admin.users')
-            ->with('success', "Created {$user->email} from interest registration.")
-            ->with('temporary_password', $temporaryPassword)
-            ->with('temporary_password_email', $user->email);
-    }
-
-    public function resetPassword(User $user): RedirectResponse
-    {
-        $temporaryPassword = $this->temporaryPassword();
-
-        $user->forceFill([
-            'password' => Hash::make($temporaryPassword),
-            'remember_token' => null,
-        ])->save();
-
-        return redirect()
-            ->route('admin.users')
-            ->with('success', "Reset {$user->email}.")
-            ->with('temporary_password', $temporaryPassword)
-            ->with('temporary_password_email', $user->email);
+        return $this->createdAndInvited($user);
     }
 
     public function sendPasswordResetLink(User $user): RedirectResponse
@@ -208,6 +174,12 @@ class AdminUserController extends Controller
 
         $deletionService->processAccountDeletion($deletionRequest);
 
+        if ($deletionRequest->isWaiting()) {
+            return redirect()
+                ->route('admin.users')
+                ->with('warning', "Deleting {$email} is waiting for a server. {$deletionRequest->waiting_reason} Lifna tries again every hour.");
+        }
+
         if (User::withTrashed()->whereKey($user->id)->exists()) {
             return redirect()
                 ->route('admin.users')
@@ -228,8 +200,20 @@ class AdminUserController extends Controller
         $user->syncRoles([$accountType]);
     }
 
-    private function temporaryPassword(): string
+    /** An administrator who knew the password could sign in as the customer, so nobody is ever shown it. */
+    private function unknownPassword(): string
     {
-        return 'Lifna-' . Str::random(18) . '7!';
+        return Hash::make(Str::random(64));
+    }
+
+    private function createdAndInvited(User $user): RedirectResponse
+    {
+        $sent = Password::sendResetLink(['email' => $user->email]) === Password::RESET_LINK_SENT;
+
+        return redirect()
+            ->route('admin.users')
+            ->with($sent ? 'success' : 'warning', $sent
+                ? "Created {$user->email} and emailed them a link to choose a password."
+                : "Created {$user->email}, but the email could not be sent. Use Email password reset link to try again.");
     }
 }

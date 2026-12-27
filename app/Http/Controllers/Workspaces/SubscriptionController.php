@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Workspaces;
 
+use App\Enums\BillingInterval;
 use App\Enums\TeamRole;
 use App\Enums\WorkspaceBillingState;
 use App\Exceptions\WorkspaceBillingException;
@@ -18,6 +19,7 @@ use App\Services\Billing\Workspaces\WorkspaceBilling;
 use App\Services\Billing\Workspaces\WorkspaceOverview;
 use App\Services\Billing\Workspaces\WorkspaceSubscriptions;
 use App\Services\CurrentTeam;
+use App\Services\Legal\TermsAcceptance;
 use App\Services\WorkspaceBillingService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -36,6 +38,7 @@ class SubscriptionController extends Controller
         private readonly WorkspaceSubscriptions $subscriptions,
         private readonly SubscriptionGateway $gateway,
         private readonly StripeFailure $failure,
+        private readonly TermsAcceptance $terms,
     ) {}
 
     public function overview(Request $request): View|RedirectResponse
@@ -57,10 +60,19 @@ class SubscriptionController extends Controller
         }
         $this->allowStripe($request, WorkspaceBillingService::CHECKOUT_ORIGIN);
 
+        $overview = $this->overview->for($workspace);
+        $yearly = $this->plans->soldYearly();
+        $running = $overview['subscription']?->isPaid() === true && ! $overview['subscription']->hasEnded() ? $overview['subscription']->billing_interval : null;
+
         return view('workspace.subscription', [
-            ...$this->overview->for($workspace),
+            ...$overview,
             ...$this->abilities($request, $workspace),
             'plans' => $this->plans->onSale(),
+            // Shown to someone already paying yearly even if it is no longer sold, so their own plan is on the page.
+            'soldYearly' => $yearly || $running === BillingInterval::Year,
+            'billing' => ($yearly ? $this->interval($request) : null) ?? $running ?? BillingInterval::Month,
+            'yearlySaving' => $this->plans->yearlySaving(),
+            'yearlyRefusal' => $running === BillingInterval::Year ? null : $this->subscriptions->yearlyRefusal($workspace),
             'checkoutOpen' => $this->plans->checkoutOpen(),
             'launchMonths' => $this->subscriptions->launchMonths($workspace),
             'taxNote' => $this->plans->taxNote(),
@@ -88,24 +100,31 @@ class SubscriptionController extends Controller
         if ($this->plans->trialNeedsCard()) {
             return $this->checkout($request, $plan->key);
         }
+        $this->validateTerms($request);
         $this->subscriptions->startTrial($this->workspace($request), $plan, $this->signedInUser($request));
+        $this->terms->record($this->signedInUser($request));
 
         return to_route('workspace.setup')->with('success', "Your {$this->plans->trialDays()}-day trial has started.");
     }
 
     public function checkout(Request $request, string $plan): RedirectResponse
     {
+        $target = $this->plan($plan);
+        $this->validateTerms($request);
         try {
             $url = $this->subscriptions->checkout(
                 $this->workspace($request),
-                $this->plan($plan),
+                $target,
                 $this->signedInUser($request),
                 route('workspace.overview', ['started' => 1]),
                 route('workspace.subscription'),
+                $this->interval($request) ?? BillingInterval::Month,
             );
         } catch (ApiErrorException $e) {
             return $this->stripeFailed($request, $e);
         }
+
+        $this->terms->record($this->signedInUser($request));
 
         return redirect()->away($url);
     }
@@ -119,10 +138,11 @@ class SubscriptionController extends Controller
         if (! $subscription instanceof WorkspaceSubscription || ! $subscription->isPaid() || $subscription->hasEnded()) {
             return to_route('workspace.subscription');
         }
-        $data = [...$this->overview->for($workspace), 'target' => $target];
+        $interval = $this->interval($request) ?? $subscription->billing_interval;
+        $data = [...$this->overview->for($workspace), 'target' => $target, 'billing' => $interval, 'switches' => $interval !== $subscription->billing_interval, 'samePlan' => $target->key === $subscription->plan_key];
 
         try {
-            $preview = $this->subscriptions->preview($workspace, $target, $this->signedInUser($request));
+            $preview = $this->subscriptions->preview($workspace, $target, $this->signedInUser($request), $interval);
         } catch (WorkspaceBillingException $e) {
             return to_route('workspace.subscription')->with('error', $e->getMessage());
         } catch (ApiErrorException $e) {
@@ -139,16 +159,20 @@ class SubscriptionController extends Controller
         $data = $request->validate(['proration_date' => ['nullable', 'integer']]);
         $target = $this->plan($plan);
         try {
-            $subscription = $this->subscriptions->change($this->workspace($request), $target, $this->signedInUser($request), isset($data['proration_date']) ? (int) $data['proration_date'] : null);
+            $subscription = $this->subscriptions->change($this->workspace($request), $target, $this->signedInUser($request), isset($data['proration_date']) ? (int) $data['proration_date'] : null, $this->interval($request));
         } catch (CardException) {
             return to_route('workspace.subscription')->with('error', 'Your card was declined, so nothing has changed. Update your card and try again.');
         } catch (ApiErrorException $e) {
             return $this->stripeFailed($request, $e);
         }
 
-        return to_route('workspace.overview')->with('success', $subscription->next_plan_at === null
-            ? "You are now on {$target->label}."
-            : "You move to {$target->label} on {$subscription->next_plan_at->format('j M Y')}. Nothing changes before then.");
+        $samePlan = $subscription->plan_key === $target->key;
+
+        return to_route('workspace.overview')->with('success', match (true) {
+            $subscription->next_plan_at === null => "You are now on {$target->label}, paid {$subscription->billing_interval->adverb()}.",
+            $samePlan => "You switch to {$subscription->next_billing_interval?->adverb()} billing on {$subscription->next_plan_at->format('j M Y')}. Nothing changes before then.",
+            default => "You move to {$target->label} on {$subscription->next_plan_at->format('j M Y')}. Nothing changes before then.",
+        });
     }
 
     public function confirmCancel(Request $request): View|RedirectResponse
@@ -174,7 +198,7 @@ class SubscriptionController extends Controller
         return to_route('workspace.overview')->with('success', 'Your plan is cancelled' . ($subscription->cancels_at === null ? '.' : " and stays on until {$subscription->cancels_at->format('j M Y')}."));
     }
 
-    /** Undoes a cancellation or a booked move down. */
+    /** Undoes a cancellation or a booked change. */
     public function keep(Request $request): RedirectResponse
     {
         $workspace = $this->workspace($request);
@@ -203,6 +227,11 @@ class SubscriptionController extends Controller
         return redirect()->away($url);
     }
 
+    private function validateTerms(Request $request): void
+    {
+        $request->validate(['terms_accepted' => ['accepted']], ['terms_accepted.accepted' => 'Agree to the terms before you choose a plan.']);
+    }
+
     private function workspace(Request $request): Workspace
     {
         return $this->currentTeam->workspace($this->signedInUser($request));
@@ -219,6 +248,13 @@ class SubscriptionController extends Controller
         abort_unless($plan instanceof Plan, 404);
 
         return $plan;
+    }
+
+    private function interval(Request $request): ?BillingInterval
+    {
+        $billing = $request->input('billing');
+
+        return is_string($billing) ? BillingInterval::tryFrom($billing) : null;
     }
 
     private function canManage(Request $request, Workspace $workspace): bool

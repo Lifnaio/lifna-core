@@ -49,7 +49,7 @@ test('the simulated journey pays, moves up, cancels and keeps a plan without Str
 test('a trial buys a plan through the simulated checkout, and a declined card changes nothing', function (): void {
     $workspace = demoWorkspace('Quayside Collective');
     $this->actingAs($this->person)->withSession(['current_team_id' => $workspace->team_id]);
-    $url = $this->post(route('workspace.subscription.checkout', 'starter'))->headers->get('Location');
+    $url = $this->post(route('workspace.subscription.checkout', 'starter'), ['terms_accepted' => '1'])->headers->get('Location');
 
     $this->get($url)->assertOk();
     $this->post($url, ['card' => 'declined'])->assertRedirect(route('workspace.subscription'));
@@ -75,4 +75,24 @@ test('billing details can be edited on a demo, and no real card is asked for', f
     $this->put(route('workspace.billing.details'), ['billing_name' => 'Copperline Ltd', 'billing_email' => 'pay@example.com', 'line1' => '2 Example Street', 'city' => 'Leeds', 'postal_code' => 'LS1 1AA', 'country' => 'GB'])
         ->assertSessionHasNoErrors();
     $this->get(route('workspace.billing'))->assertOk()->assertSee('Copperline Ltd')->assertSee('2 Example Street')->assertDontSee('data-card-form', false)->assertSee('/demo/portal/', false);
+});
+
+test('the demo starts a plan yearly, renews it a year later and can go back to monthly', function (): void {
+    $workspace = demoWorkspace('Quayside Collective');
+    $this->actingAs($this->person)->withSession(['current_team_id' => $workspace->team_id]);
+    $url = $this->post(route('workspace.subscription.checkout', 'starter'), ['billing' => 'year', 'terms_accepted' => '1'])->headers->get('Location');
+    $this->get($url)->assertOk()->assertSee('£150 a year');
+    $this->post($url, ['card' => 'accepted']);
+    $paid = $workspace->fresh()->subscription();
+    expect($paid->billing_interval->value)->toBe('year')
+        ->and($paid->price_pence)->toBe(15000)
+        ->and($paid->current_period_ends_at->isSameDay(now()->addYear()))->toBeTrue();
+
+    $this->post(route('workspace.subscription.change.store', 'starter'), ['billing' => 'month'])->assertSessionHasNoErrors();
+    $this->travelTo($paid->current_period_ends_at->copy()->addHour());
+    $this->artisan('lifna:workspace-billing')->assertSuccessful();
+    $renewed = $workspace->fresh()->subscription();
+    expect($renewed->billing_interval->value)->toBe('month')
+        ->and($renewed->price_pence)->toBe(1500)
+        ->and($renewed->current_period_ends_at->lte(now()->addMonth()))->toBeTrue();
 });

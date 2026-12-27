@@ -25,8 +25,6 @@ class AgencyTeamService
                 'account_type' => 'customer',
                 'company_name' => $agency->name,
                 'email_verified_at' => now(),
-                'terms_accepted_at' => now(),
-                'privacy_accepted_at' => now(),
             ]);
 
             Role::firstOrCreate(['name' => 'customer', 'guard_name' => 'web']);

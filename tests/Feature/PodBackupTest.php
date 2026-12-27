@@ -91,6 +91,11 @@ beforeEach(function (): void {
 
         public int $sizeSkew = 0;
 
+        /** @var array{exit_code: int, stdout: string, stderr: string} */
+        public array $sql = ['exit_code' => 0, 'stdout' => '', 'stderr' => ''];
+
+        public ?Closure $onSql = null;
+
         public function run(Server $server, string $operation, array $params, ?Environment $environment = null, int $timeoutSeconds = 600, bool $idempotent = true, int $operationVersion = 1): array
         {
             $this->calls[] = ['operation' => $operation, 'params' => $params];
@@ -101,6 +106,7 @@ beforeEach(function (): void {
             $result = match ($operation) {
                 'environment.backup' => $this->backup($params),
                 'environment.drush' => ['exit_code' => 0, 'output' => ''],
+                'environment.exec' => $this->onSql instanceof Closure ? ($this->onSql)($params) : $this->sql,
                 default => [],
             };
 
@@ -255,6 +261,48 @@ test('restoring a pod backup sends the pod its checksums and key, then rebuilds 
         ->and($env->fresh()->health_message)->toBe("Restored from backup #{$backup->id}");
 });
 
+/** @return array{Environment, Backup} */
+function productionBackupAndTestEnvironment(): array
+{
+    $production = podSiteEnvironment([PodBackupService::BACKUP_CAPABILITY, PodBackupService::RESTORE_CAPABILITY, 'environment.drush@1', 'environment.exec@1']);
+    $test = Environment::factory()->for($production->site)->create(['slug' => 'develop', 'type' => 'development', 'server_id' => $production->server_id]);
+
+    return [$test->fresh(), app(BackupService::class)->createAutomatedBackup($production->site, $production)];
+}
+
+test('restoring a production backup to a test environment on a pod removes personal data', function (): void {
+    [$test, $backup] = productionBackupAndTestEnvironment();
+    $this->pod->calls = [];
+
+    RestoreBackupJob::dispatchSync($backup, $test, User::factory()->create()->id);
+
+    $restored = array_search('environment.restore', array_column($this->pod->calls, 'operation'), true);
+    $after = array_column(array_column(array_slice($this->pod->calls, $restored), 'params'), 'stdin');
+    expect($restored)->toBeInt()
+        ->and(implode("\n", $after))->toContain('users_field_data')
+        ->and($test->fresh()->health_message)->toBe("Restored from backup #{$backup->id}");
+});
+
+test('a production backup never reaches a test environment whose database cannot be scrubbed', function (): void {
+    [$test, $backup] = productionBackupAndTestEnvironment();
+    $this->pod->calls = [];
+    $this->pod->sql = ['exit_code' => 1, 'stdout' => '', 'stderr' => 'no connection'];
+
+    RestoreBackupJob::dispatchSync($backup, $test, User::factory()->create()->id);
+
+    expect(array_column($this->pod->calls, 'operation'))->not->toContain('environment.restore');
+});
+
+test('a restore whose scrub fails says personal data is still there', function (): void {
+    [$test, $backup] = productionBackupAndTestEnvironment();
+    $this->pod->onSql = fn (array $params): array => ['exit_code' => $params['stdin'] === 'SELECT 1;' ? 0 : 1, 'stdout' => '', 'stderr' => 'gone'];
+
+    RestoreBackupJob::dispatchSync($backup, $test, User::factory()->create()->id);
+
+    expect($test->fresh()->health_message)->toContain('personal data could not be removed')
+        ->and($backup->fresh()->restore_tested_at)->toBeNull();
+});
+
 test('a pod only restores backups taken on a pod', function (): void {
     $env = podSiteEnvironment();
     $local = Backup::create(['site_id' => $env->site_id, 'environment_id' => $env->id, 'status' => 'complete', 'storage_disk' => 'local', 'type' => 'manual']);
@@ -293,6 +341,17 @@ test('discarding a pod backup deletes its offsite archives', function (): void {
 
     Storage::disk('s3')->assertMissing($backup->offsite_paths['db']);
     Storage::disk('s3')->assertMissing($backup->offsite_paths['files']);
+});
+
+test('a pod backup that fails after uploading can still be discarded', function (): void {
+    $env = podSiteEnvironment();
+    $this->pod->sizeSkew = 1;
+    $backup = app(BackupService::class)->createAutomatedBackup($env->site, $env);
+    expect($backup->status)->toBe('failed')->and(Storage::disk('s3')->allFiles())->toHaveCount(2);
+
+    app(BackupService::class)->discardBackup($backup);
+
+    expect(Storage::disk('s3')->allFiles())->toBe([]);
 });
 
 test('the owner can download a decrypted copy of a pod backup', function (): void {

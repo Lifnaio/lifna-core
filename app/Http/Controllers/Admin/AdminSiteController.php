@@ -8,6 +8,8 @@ use App\Models\Environment;
 use App\Models\Site;
 use App\Models\UsageRecord;
 use App\Services\DeletionService;
+use App\Services\EnvironmentMoveService;
+use App\Services\SupportAccess;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -61,6 +63,19 @@ class AdminSiteController extends Controller
         ];
 
         return view('admin.sites.index', ['sites' => $sites, 'stats' => $stats, 'search' => $search, 'health' => $health]);
+    }
+
+    /** What running the service needs. The site's own pages stay closed unless the customer allows support access. */
+    public function show(Request $request, Site $site, SupportAccess $access, EnvironmentMoveService $moves): View
+    {
+        $site->load(['user', 'environments']);
+
+        return view('admin.sites.show', [
+            'site' => $site,
+            'ownAccess' => $this->signedInUser($request)->can('viewAsMember', $site),
+            'grant' => $access->activeFor($site),
+            'podHosting' => $moves->hostingOverview($site),
+        ]);
     }
 
     public function confirmDelete(Site $site): View

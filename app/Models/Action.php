@@ -8,6 +8,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class Action extends Model
 {
+    public const array CONSOLE_TYPES = ['shell', 'db_query'];
+
     protected $fillable = [
         'site_id', 'environment_id', 'user_id',
         'type', 'status', 'progress', 'message', 'log', 'metadata', 'steps',
@@ -233,6 +235,7 @@ class Action extends Model
             'move' => 'Move to another server',
             'connect_repository' => 'Connect repository',
             'ownership_change' => 'Change of owner',
+            'staging_server' => 'Staging server',
             default => ucfirst(str_replace('_', ' ', $this->type)),
         };
     }
@@ -304,6 +307,7 @@ class Action extends Model
             'environment_delete' => 'lucide:trash-2',
             'move' => 'lucide:arrow-right-left',
             'ownership_change' => 'lucide:user-round-check',
+            'staging_server' => 'lucide:server',
             default => $this->getStatusIconAttribute(),
         };
     }
@@ -408,6 +412,7 @@ class Action extends Model
             'code_push' => 'Code push',
             'environment_delete' => 'Environment deletion',
             'ownership_change' => 'Change of owner',
+            'staging_server' => 'Staging server',
             'data_push' => 'DDEV upload',
             'data_pull' => 'DDEV download',
         ];

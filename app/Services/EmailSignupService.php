@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\User;
 use App\Notifications\AccountExistsNotification;
 use App\Notifications\EmailSignupLinkNotification;
+use App\Services\Legal\TermsAcceptance;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\URL;
@@ -30,15 +31,16 @@ class EmailSignupService
         $url = URL::temporarySignedRoute('register.complete', now()->addMinutes(self::LINK_EXPIRES_IN_MINUTES), [
             'email' => $email,
             'name' => trim($name),
+            'terms' => $this->terms->version(),
             ...$preferences,
         ]);
 
         Notification::route('mail', $email)->notify(new EmailSignupLinkNotification($url));
     }
 
-    public function __construct(private readonly TeamService $teams) {}
+    public function __construct(private readonly TeamService $teams, private readonly TermsAcceptance $terms) {}
 
-    public function createAccount(string $name, string $email, string $password, ?string $businessName = null): User
+    public function createAccount(string $name, string $email, string $password, ?string $businessName = null, ?string $termsVersion = null): User
     {
         $businessName = filled($businessName) ? trim($businessName) : null;
 
@@ -49,12 +51,15 @@ class EmailSignupService
             'password' => Hash::make($password),
             'account_type' => 'customer',
             'company_name' => $businessName,
-            'terms_accepted_at' => now(),
-            'privacy_accepted_at' => now(),
         ]);
 
         Role::firstOrCreate(['name' => 'customer', 'guard_name' => 'web']);
         $user->assignRole('customer');
+
+        // A link sent before the version was added has none; the terms page asks that person instead.
+        if ($termsVersion !== null) {
+            $this->terms->record($user, $termsVersion);
+        }
 
         if ($businessName !== null) {
             $this->teams->create($user, $businessName);

@@ -293,7 +293,9 @@ class DataTransferService
             if (($archive['upload_id'] ?? null) !== null) {
                 $this->urls->abandonParts($transfer->disk, $archive['path'], $archive['upload_id']);
             }
-            Storage::disk($transfer->disk)->delete($archive['path']);
+            if (! Storage::disk($transfer->disk)->delete($archive['path'])) {
+                throw new \RuntimeException("DDEV transfer #{$transfer->id} could not be deleted from storage.");
+            }
         }
         $transfer->update(['archives_deleted_at' => now()]);
     }

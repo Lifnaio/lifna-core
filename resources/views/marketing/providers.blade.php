@@ -58,7 +58,7 @@
     <x-marketing.section :n="3" id="size" title="Choosing a size">
         <x-marketing.prose :paragraphs="[
             'Lifna offers x86 servers with at least 4 GB of memory. Memory is usually what a Drupal server runs short of first, because each environment runs PHP and each site runs a database.',
-            'Count environments rather than sites. A site with production, a test copy and two previews is four Drupal installations on the same server. By default each may use up to 2 GB before it is stopped from taking more.',
+            'Count environments rather than sites. A site with production, a test copy and two previews is four Drupal installations, on one server unless you keep the test copies on a second. By default each may use up to 2 GB before it is stopped from taking more.',
             'Start with a modest size, run a normal week, then look at the peaks. It can move up later.',
         ]" :link="['How a server grows', route('marketing.cloud') . '#growing']" />
         <x-marketing.cost-link />

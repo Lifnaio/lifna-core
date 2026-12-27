@@ -11,13 +11,20 @@
     and sets it up for Drupal, then deploys and backs up the sites on it:</p>
 <ul>
     @foreach ($plans->onSale() as $plan)
-        <li><strong>{{ $plan->label }}</strong>: {{ lcfirst($plan->serversLabel()) }}{{ $plan->price() ? ', ' . $plan->price() . ' a month' : '' }}.</li>
+        <li><strong>{{ $plan->label }}</strong>:
+            {{ lcfirst($plan->serversLabel()) }}{{ $plan->price() ? ', ' . $plan->price() . ' a month' : '' }}{{ $plan->soldYearly() ? ' or ' . \App\Services\Billing\Money::short($plan->yearlyPence) . ' a year' : '' }}.
+        </li>
     @endforeach
 </ul>
 @if ($plans->pricesConfirmed() && $plans->launchMonths() > 0)
     <p>New customers pay a lower launch price for their first {{ $plans->launchMonths() }} monthly payments. Your billing page shows the date the full price
         starts,
         and we email you a week before. An account with a discount of its own gets that instead.</p>
+@endif
+@if ($plans->soldYearly())
+    <p>You can pay for the plan monthly or yearly{{ $plans->yearlySaving() ? ' (' . $plans->yearlySaving() . ')' : '' }}. Servers are always charged monthly.
+        The
+        launch price is for monthly payments only. We email you 30 days before a yearly plan renews.</p>
 @endif
 <p>Websites, environments and people are not charged for. {{ $plans->pricesConfirmed() ? $plans->taxNote() : 'Prices are still being confirmed.' }}
     @unless ($selling)
@@ -50,6 +57,11 @@
     <p>Owners and admins can change the plan under <a href="{{ route('workspace.subscription') }}">Usage and billing</a>. Moving up happens straight away, and
         you see what is due today before you
         confirm. Moving down happens at your next renewal, and only once your servers fit the smaller plan. Lifna never removes a server for you.</p>
+    @if ($plans->soldYearly())
+        <p>Switching from monthly to yearly starts your year that day, and what is left of the month comes off the price. Switching back to monthly waits until
+            the
+            year you have paid for ends. If you need a bigger plan during the year, you pay the difference for the rest of it.</p>
+    @endif
 
     <h2>If a payment fails, or you cancel</h2>
     <p>Only an owner can cancel. The plan then runs to the end of the time you have paid for. After a cancellation, a trial that ends or a failed payment,
@@ -75,5 +87,8 @@
 <h2>Card and invoices</h2>
 <p>Open <a href="{{ route('workspace.billing') }}">Usage and billing</a> in the sidebar for your card, your bill so far and your invoices, each with a link to
     view or download it.
-    Changing a card opens Stripe's secure page. If anything on an invoice looks wrong, <a href="{{ route('support.create', ['type' => 'billing_issue']) }}">open
+    Choose <strong>Add a card</strong> or <strong>Change card</strong>, type the new one and choose <strong>Save card</strong>. The card number goes straight to
+    Stripe and Lifna never sees it.</p>
+<p>Under billing details, enter the company or name, address, invoice email and VAT or tax number to show on invoices, then choose <strong>Save billing
+        details</strong>. If anything on an invoice looks wrong, <a href="{{ route('support.create', ['type' => 'billing_issue']) }}">open
         a billing ticket</a>.</p>

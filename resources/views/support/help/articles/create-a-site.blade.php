@@ -1,41 +1,60 @@
-<p>A site is one Drupal project. Lifna gives every site a production environment, a free <code>lifna.io</code> address, Git-managed code, deploys, backups and
-    security updates. A new site is usually running in a minute or two.</p>
+@php $domain = config('lifna.pod.domain') ?: config('lifna.domain'); @endphp
+<p>A site is one Drupal project. Lifna gives it a production environment, a free <code>{{ $domain }}</code> address, deploys, backups and security
+    updates.</p>
 
-<h2>Choose a starting point</h2>
-<p>From the dashboard, choose <strong>New site</strong>, then pick one of these:</p>
-<dl>
-    <dt>Drupal CMS</dt>
-    <dd>The recommended start: Drupal with ready-made recipes for common site features.</dd>
-    <dt>Commerce Kickstart</dt>
-    <dd>A Drupal Commerce starter for an online store.</dd>
-    <dt>Drupal core</dt>
-    <dd>Drupal's recommended project with the standard profile, to build from scratch.</dd>
-    <dt>Import from GitHub</dt>
-    <dd>An existing Drupal project in a GitHub repository.</dd>
-</dl>
-
-<h2>Name the site and pick PHP</h2>
+<h2>Create it</h2>
 <ol>
-    <li>Enter a <strong>Site name</strong>. Lifna makes the site address from it, such as <code>my-site.lifna.io</code>.</li>
-    <li>Choose a <strong>PHP version</strong>. You can change it later in the site's settings.</li>
-    <li>Choose <strong>Create site</strong>.</li>
+    <li>On the <strong>Sites</strong> page, choose <strong>New site</strong>.</li>
+    <li>Choose what to build:
+        <dl>
+            <dt>Drupal CMS</dt>
+            <dd>The recommended start: Drupal with ready-made recipes for common site features.</dd>
+            <dt>Commerce Kickstart</dt>
+            <dd>A Drupal Commerce starter for an online shop.</dd>
+            <dt>Drupal core</dt>
+            <dd>Plain Drupal 11, to build from scratch.</dd>
+            <dt>Import from GitHub</dt>
+            <dd>A Drupal project you already have in a GitHub repository.</dd>
+        </dl>
+    </li>
+    <li>Choose where it runs. Every site runs on one of your <a href="{{ route('support.help.show', 'servers') }}">servers</a>, and several sites can share
+        one. No server yet? Choose <strong>Add a server</strong>. Lifna keeps what you have filled in.</li>
+    <li>Give it a name. Lifna makes the address from it, such as <code>acme-website.{{ $domain }}</code>.</li>
+    <li>Review the choices and the cost. To pick a different PHP version or branch names, open <strong>Change PHP or branches</strong>. New sites start on PHP
+        {{ config('lifna.default_php_version') }}, and you can <a href="{{ route('support.help.show', 'upgrade-php') }}">change it later</a>.</li>
+    <li>Choose <strong>Create site</strong> and wait while Lifna builds it.</li>
 </ol>
-
-<h2>Import an existing project</h2>
-<ol>
-    <li>Choose <strong>Import from GitHub</strong>, then <strong>Connect GitHub</strong> if you haven't already. Lifna only sees the repositories you install
-        its GitHub App on.</li>
-    <li>Pick the <strong>Repository</strong>, then the <strong>Production branch</strong> (usually <code>main</code>) and a <strong>Test branch</strong>
-        (usually <code>develop</code>).</li>
-    <li>Choose <strong>Create site</strong>. Lifna adds a webhook to the repository so pushes can deploy.</li>
-</ol>
-<p>Before importing, check the project builds with Composer and runs locally. The <a href="{{ route('docs.setting-up-a-site') }}#get-a-site-ready-locally">setup
-        guide</a> has a checklist, and <a href="{{ route('docs.php') }}">PHP on Lifna</a> lists the supported versions.</p>
 
 <h2>Finish installing Drupal</h2>
-<p>A new site opens with <strong>Finish the Drupal installer first</strong>. Choose <strong>Open installer</strong> and complete Drupal's install steps. An
-    imported site needs a database: either install Drupal in the browser, or bring your database across from your current host.</p>
+<p>When the site is ready, choose <strong>Open installer</strong> and complete Drupal's own setup steps. Until you do, visitors see the setup page. If the
+    installer gets stuck, choose <strong>Start over</strong> to empty the database and begin again.</p>
+<p>An imported site needs its database. Install Drupal in the browser for an empty site, or <a href="{{ route('support.help.show', 'migrate-a-site') }}">bring
+        the database and files from your current host</a>.</p>
+
+<h2>Import from GitHub</h2>
+<ol>
+    <li>Choose <strong>Import from GitHub</strong>, then <strong>Connect GitHub</strong> if you haven't already. Lifna can only use the repositories its GitHub
+        App is installed on.</li>
+    <li>Pick the <strong>Repository</strong> and the <strong>Production branch</strong>, usually <code>main</code>. The <strong>Test branch</strong> is usually
+        <code>develop</code>.
+    </li>
+    <li>Carry on with the steps above. Lifna deploys the site from the repository from then on.</li>
+</ol>
+<p>Check first that the project builds with Composer and runs locally. The <a href="{{ route('docs.setting-up-a-site') }}#get-a-site-ready-locally">setup
+        guide</a> has a checklist. Is the code on GitLab? See <a href="{{ route('support.help.show', 'connect-a-repository') }}#gitlab">how to use a GitLab
+        project</a>.</p>
+
+<h2>What to do next</h2>
+<ol>
+    <li><a href="{{ route('support.help.show', 'connect-a-repository') }}">Create a repository and connect it</a>, so your code is kept in Git.</li>
+    <li><a href="{{ route('support.help.show', 'environments') }}">Create a test environment</a>, so you can try changes away from the live site.</li>
+    <li>Turn on <a href="{{ route('support.help.show', 'site-services') }}">services</a> such as caching or search.</li>
+    <li>Set up <a href="{{ route('support.help.show', 'email-delivery') }}">email</a>.</li>
+    <li><a href="{{ route('support.help.show', 'domains-and-ssl') }}">Add your domain</a> when you are ready to go live.</li>
+</ol>
 
 <h2>Delete a site</h2>
-<p>On the site page, scroll to the <strong>Danger zone</strong> and choose <strong>Delete this site</strong>. This removes every environment and can't be
-    undone, so <a href="{{ route('support.help.show', 'exports-and-local-development') }}">export</a> anything you want to keep first.</p>
+<p>In the site's <strong>Settings</strong>, open <strong>Export and delete</strong> and choose <strong>Delete this site</strong>. It starts straight away,
+    removes every environment and can't be undone, so <a href="{{ route('support.help.show', 'exports-and-local-development') }}">export</a> anything you want
+    to
+    keep first.</p>

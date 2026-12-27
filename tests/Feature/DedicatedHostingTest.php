@@ -287,7 +287,8 @@ test('a server kept for previews is not offered for a new site, and is refused i
 
     Server::factory()->create(['name' => 'live-box', 'pool' => 'production', 'status' => 'active', 'user_id' => $this->user->id, 'capabilities' => ['environment.ensure@1']]);
     $this->flushSession();
-    $this->actingAs($this->user)->get(route('sites.create'))->assertSee('live-box')->assertDontSee('copies-box');
+    $this->actingAs($this->user)->get(route('sites.create'))->assertSee('live-box')
+        ->assertDontSee('data-server-option="' . $previews->slug, false)->assertSeeInOrder(['Staging and previews', 'copies-box']);
 });
 
 test('no site is created on shared servers, whatever the request asks for', function (): void {

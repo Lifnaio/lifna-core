@@ -24,6 +24,7 @@ class MarketingPages
         ],
         'Your infrastructure' => [
             ['marketing.how-it-works', 'How Lifna works'],
+            ['marketing.responsibilities', 'What we do, what you do'],
             ['marketing.providers', 'Drupal on Hetzner'],
             ['marketing.self-hosted', 'Self-hosted Drupal management'],
             ['pricing', 'Pricing'],
@@ -41,7 +42,7 @@ class MarketingPages
         ],
     ];
 
-    private const array LEGAL = ['privacy', 'terms', 'dpa', 'cookies', 'subprocessors'];
+    private const array LEGAL = ['privacy', 'terms', 'dpa', 'cookies', 'subprocessors', 'access'];
 
     /**
      * Footer groups with resolved links; a route that does not exist yet is left out rather than linked.

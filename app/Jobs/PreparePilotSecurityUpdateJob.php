@@ -12,6 +12,7 @@ use App\Models\Site;
 use App\Models\User;
 use App\Notifications\PilotSecurityNeedsReviewNotification;
 use App\Notifications\PilotSecurityReadyNotification;
+use App\Services\AdvisoryExceptions;
 use App\Services\BackupService;
 use App\Services\ComposerAuditParser;
 use App\Services\DatabaseSanitizerService;
@@ -20,6 +21,7 @@ use App\Services\GitHubService;
 use App\Services\JavaScriptSecurityFixer;
 use App\Services\OperationHeartbeat;
 use App\Services\PilotEnvironmentService;
+use App\Services\PilotSecurityService;
 use App\Services\PodBackupService;
 use App\Services\Repositories\RepositoryProvider;
 use App\Services\Repositories\RepositoryProviderFactory;
@@ -679,6 +681,7 @@ class PreparePilotSecurityUpdateJob implements ShouldBeUnique, ShouldQueue
             try {
                 app(GitHubService::class)->mergeSecurityPullRequest($task->refresh());
                 $task->transitionTo(PilotTaskState::Resolved, 'GitHub CI passed and the security update pull request was merged.');
+                app(PilotSecurityService::class)->markAwaitingDeploy($task);
                 // Queued, not run here: this job holds the run's lock, so the discard waits until it finishes.
                 DiscardPilotEnvironmentJob::dispatch($task->id, 'Temporary security environment deleted now that the pull request is merged.')->onQueue('provisioning');
 
@@ -863,7 +866,7 @@ class PreparePilotSecurityUpdateJob implements ShouldBeUnique, ShouldQueue
             throw new RuntimeException('Composer audit did not return a report after the update: ' . substr(trim($errorOutput . "\n" . $output), 0, 2000));
         }
 
-        if ($this->advisoryStillReported($data, $finding)) {
+        if ($this->advisoryStillReported(app(AdvisoryExceptions::class)->forEnvironment($data, $provisioner, $environment), $finding)) {
             throw new PilotNeedsReviewException($this->blockedUpdateReason($finding, $provisioner, $environment));
         }
     }
@@ -1225,7 +1228,7 @@ class PreparePilotSecurityUpdateJob implements ShouldBeUnique, ShouldQueue
         $audit = $provisioner->runComposerAudit($environment);
         $report = json_decode(is_scalar($audit['output'] ?? null) ? (string) $audit['output'] : '', true);
 
-        return ($audit['success'] ?? false) && is_array($report) ? $report : null;
+        return ($audit['success'] ?? false) && is_array($report) ? app(AdvisoryExceptions::class)->forEnvironment($report, $provisioner, $environment) : null;
     }
 
     private function blockedUpdateReason(SecurityFinding $finding, SiteProvisioningService $provisioner, Environment $environment): string
@@ -1241,6 +1244,10 @@ class PreparePilotSecurityUpdateJob implements ShouldBeUnique, ShouldQueue
         $reason .= '.';
 
         if ($versions !== null && $versions['latest_major'] > $versions['installed_major']) {
+            if (str_starts_with($finding->package, 'drupal/core')) {
+                return $reason . " The fix appears to need a major upgrade to Drupal {$versions['latest_major']}.x (latest is {$versions['latest']}), which Lifna does not do by itself. The upgrade guide in Help and support has the steps.";
+            }
+
             return $reason . " This is the newest release composer.json allows, and the fix appears to need a major upgrade (latest is {$versions['latest']}). Upgrade {$finding->package} to {$versions['latest_major']}.x by hand.";
         }
 

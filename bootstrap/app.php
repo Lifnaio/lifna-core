@@ -18,8 +18,12 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->trustProxies(
             at: '*',
-            headers: Request::HEADER_X_FORWARDED_TRAEFIK,
+            // Without the prefix header: Lifna is never served under a path, and it would end up in every link.
+            headers: Request::HEADER_X_FORWARDED_TRAEFIK & ~Request::HEADER_X_FORWARDED_PREFIX,
         );
+
+        // Signs other browsers out when the password changes.
+        $middleware->authenticateSessions();
 
         $middleware->web(append: [
             App\Http\Middleware\SecureResponseHeaders::class,
@@ -36,6 +40,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'not_blocked' => App\Http\Middleware\EnsureUserIsNotBlocked::class,
             'password.safe' => App\Http\Middleware\EnsureCompromisedPasswordIsChanged::class,
             'two_factor' => App\Http\Middleware\EnsureTwoFactorIsEnabled::class,
+            'terms' => App\Http\Middleware\EnsureTermsAreAccepted::class,
             'github.webhook' => App\Http\Middleware\VerifyGitHubWebhookSignature::class,
             'shell.webhook' => App\Http\Middleware\VerifyShellWebhookSignature::class,
             'cli.token' => App\Http\Middleware\AuthenticateCliToken::class,

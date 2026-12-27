@@ -40,6 +40,14 @@
                             <x-lifna::label for="email">Email address</x-lifna::label>
                             <x-lifna::input id="email" name="email" type="email" :value="old('email', $user->email)" required autocomplete="email" :error="$errors->get('email')" />
                         </div>
+                        <div class="sm:col-span-2">
+                            <x-lifna::label for="profile_current_password">Current password</x-lifna::label>
+                            <x-lifna::input id="profile_current_password" name="current_password" type="password" autocomplete="current-password"
+                                :error="$errors->get('current_password')" />
+                            <p class="mt-1 text-xs text-fg-muted">Only needed to change your email address. We send a link to the new address to confirm it. If
+                                you sign in with GitHub and have
+                                no password, sign out and choose <em>Forgotten it?</em> on the sign-in page to set one.</p>
+                        </div>
                     </div>
                     <div class="mt-4 flex flex-wrap items-center justify-between gap-3">
                         <p class="text-xs text-fg-muted">{{ 'Account type: ' . ucfirst($user->account_type) }}</p>
@@ -132,8 +140,8 @@
                     <form id="two-factor-form" method="POST" action="{{ route('account.two-factor.recovery-codes.regenerate') }}" class="space-y-4">
                         <div>
                             <x-lifna::label for="two_factor_current_password">Current password</x-lifna::label>
-                            <x-lifna::input id="two_factor_current_password" name="current_password" type="password" required autocomplete="current-password"
-                                :error="old('_form') === 'two-factor' ? $errors->get('current_password') : null" />
+                            <x-lifna::input id="two_factor_current_password" name="current_password" type="password" required
+                                autocomplete="current-password" :error="old('_form') === 'two-factor' ? $errors->get('current_password') : null" />
                         </div>
                         <p class="text-fg-muted">New recovery codes replace the old ones straight away.</p>
                         <input type="hidden" name="_form" value="two-factor">
@@ -283,14 +291,16 @@
         @else
             @php
                 $retention = config('lifna.deletion_retention_days');
-                $accepted = $user->terms_accepted_at ? 'Terms accepted ' . $user->terms_accepted_at->format('j M Y') : 'Terms not recorded';
+                $accepted = $user->terms_accepted_at
+                    ? 'Terms accepted ' . $user->terms_accepted_at->format('j M Y') . ($user->terms_version ? ' (version ' . $user->terms_version . ')' : '')
+                    : 'Terms not recorded';
                 $privacyAccepted = $user->privacy_accepted_at ? ', privacy policy accepted ' . $user->privacy_accepted_at->format('j M Y') : '';
             @endphp
             <div class="divide-y divide-line rounded-card border border-line bg-surface shadow-surface">
                 <div class="{{ $row }}" data-privacy-terms>
                     <div>
                         <p class="font-medium text-fg">Terms and privacy</p>
-                        <p class="text-sm text-fg-muted">{{ $accepted . $privacyAccepted . '. Your data is hosted in the EU.' }}</p>
+                        <p class="text-sm text-fg-muted">{{ $accepted . $privacyAccepted . '.' }}</p>
                         @if ($user->company_name)
                             <p class="text-sm text-fg-muted">{{ 'Company: ' . $user->company_name }}</p>
                         @endif
