@@ -296,9 +296,6 @@ class BackupService
             $keep = $this->retentionPointIds($environmentBackups);
 
             foreach ($environmentBackups->whereNotIn('id', $keep) as $backup) {
-                foreach ($backup->offsite_paths ?? [] as $remotePath) {
-                    Storage::disk($backup->storage_disk)->delete($remotePath);
-                }
                 $this->discardBackup($backup);
                 $count++;
             }
@@ -343,7 +340,7 @@ class BackupService
 
     public function discardBackup(Backup $backup): void
     {
-        app(PodBackupService::class)->deleteArchives($backup);
+        $this->deleteOffsiteArchives($backup);
         $this->deleteBackupFiles($backup);
         $backup->update(['status' => 'deleted', 'deleted_at_storage' => now()]);
         if (! $backup->trashed()) {
@@ -398,6 +395,16 @@ class BackupService
         }
 
         return $deleted;
+    }
+
+    private function deleteOffsiteArchives(Backup $backup): void
+    {
+        foreach ($backup->offsite_paths ?? [] as $path) {
+            // Some disks return false instead of throwing. Either way the row must keep pointing at the archive.
+            if (! Storage::disk($backup->storage_disk)->delete($path)) {
+                throw new \RuntimeException("Backup #{$backup->id} could not be deleted from storage.");
+            }
+        }
     }
 
     private function deleteBackupFiles(Backup $backup): void

@@ -94,6 +94,18 @@ presigned download URLs plus each archive's SHA-256, checks and decrypts everyth
 and only then replaces the database and files. `scripts/recover-encrypted-backup.php`
 reads `LIFNA-BK2` archives with the master key alone.
 
+### When a site is deleted
+
+Deleting a site has no grace period. Once its containers are gone, Core deletes its
+backups, exports, DDEV copies and releases from storage, then the site record. If
+storage refuses, the deletion is marked failed and the site stays, so it can be
+deleted again. An account is deleted `LIFNA_DELETION_RETENTION_DAYS` (30 by default)
+after its owner asks, with all its sites; until then nothing is removed.
+
+`php artisan lifna:leftover-archives` lists files in storage that nothing in Lifna
+points to any more, such as backups left by sites deleted before this was in place.
+It deletes nothing. Add `--files` to see every file.
+
 ## Full server-loss recovery
 
 This procedure assumes the original server, `/var/lib/mysql`, Docker volumes, and

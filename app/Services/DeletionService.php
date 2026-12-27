@@ -13,6 +13,7 @@ class DeletionService
 {
     public function __construct(
         private readonly SiteProvisioningService $provisioner,
+        private readonly SiteStorageCleaner $storage,
     ) {}
 
     /**
@@ -91,9 +92,9 @@ class DeletionService
             $this->provisioner->deleteSite($site);
             $log .= "Deleted site infrastructure\n";
 
-            // Expire backups
-            $site->backups()->update(['expires_at' => now(), 'status' => 'deleted']);
-            $log .= "Expired all backups\n";
+            // Comes after the teardown, so nothing can add another backup, and before the site record goes.
+            $removed = $this->storage->cleanSite($site);
+            $log .= "Deleted from storage: {$removed['backups']} backup(s), {$removed['exports']} export(s), {$removed['transfers']} DDEV transfer(s), {$removed['releases']} release(s)\n";
 
             $owner = $site->user instanceof User ? $site->user : null;
 
@@ -132,11 +133,18 @@ class DeletionService
             $log = "Processing account deletion for user ID: {$user->id}\n";
 
             // Delete all sites
-            foreach ($user->sites as $site) {
+            foreach ($user->sites()->withTrashed()->get() as $site) {
                 $siteDeletion = $this->requestSiteDeletion($user, $site, 'Account deletion');
                 $this->processSiteDeletion($siteDeletion);
+                // Deleting the user would take the site's records along, and with them the way to find its files.
+                if ($siteDeletion->status !== 'completed') {
+                    throw new \RuntimeException("Site {$site->slug} could not be deleted. {$siteDeletion->processing_log}");
+                }
                 $log .= "Deleted site: {$site->slug}\n";
             }
+
+            $exports = $this->storage->cleanUserExports($user);
+            $log .= "Deleted from storage: {$exports} export(s)\n";
 
             // Anonymise user record (GDPR anonymisation preferred over deletion where needed for audit)
             $user->update([
