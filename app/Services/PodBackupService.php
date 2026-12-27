@@ -185,10 +185,9 @@ class PodBackupService
         if (! $site instanceof Site || $backup->site_id !== $site->id) {
             throw new RuntimeException('A backup can only be restored into its own site.');
         }
-        // Core scrubs personal data when another environment's data lands in a test environment,
-        // and that needs SQL access Pods don't offer yet.
+        // Another environment's data may only land in a test environment when the caller scrubs it afterwards.
         if ($backup->environment_id !== $target->id && ! $target->isProduction() && ! $sanitisedAfter) {
-            throw new RuntimeException('Pods can restore a backup into its own environment or production, not into another test environment yet.');
+            throw new RuntimeException('Another environment\'s backup holds personal data, so it can only be restored into a test environment that is cleaned afterwards.');
         }
 
         $downloads = [];

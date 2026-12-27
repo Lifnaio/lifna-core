@@ -16,7 +16,8 @@ use Illuminate\Support\Facades\Log;
  */
 class PublicServerSizes
 {
-    private const string KEY = 'lifna.public_server_sizes';
+    // Numbered because steps are kept for a week: a new shape needs a new key, or a deploy would read the old one.
+    private const string KEY = 'lifna.public_server_sizes.2';
 
     public function __construct(private readonly ServerCatalogue $catalogue, private readonly ServerSizeGuide $guide) {}
 
