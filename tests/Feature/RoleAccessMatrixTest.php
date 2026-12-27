@@ -35,7 +35,7 @@ dataset('roles', [
     'new customer' => ['new', 403, 403, 403, 403, 403],
     'agency owner' => ['agency', 403, 403, 403, 200, 403],
     'agency client' => ['client', 403, 403, 403, 200, 403],
-    'platform admin' => ['support', 200, 200, 302, 200, 200],
+    'platform admin' => ['support', 403, 403, 403, 403, 200],
 ]);
 
 test('each role gets exactly its access on the server', function (string $role, int $site, int $settings, int $deploy, int $upland, int $admin): void {
@@ -122,7 +122,7 @@ test('no write route of a site lets a viewer or an outsider through', function (
 
     expect(count($routes))->toBeGreaterThan(60)
         ->and($let)->toBe([]);
-})->with(['viewer', 'new', 'agency', 'client']);
+})->with(['viewer', 'new', 'agency', 'client', 'support']);
 
 test('a viewer can see test environments, backups and activity but not delete, download, retry or cancel', function (): void {
     $site = Site::where('slug', 'kestrel-ceramics')->firstOrFail();

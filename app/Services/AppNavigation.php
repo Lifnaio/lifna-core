@@ -131,7 +131,7 @@ class AppNavigation
         // Settings needs the update permission, so people who may only look (viewers, clients) do not get a link that refuses them.
         if ($this->request->user()?->can('update', $site)) {
             // Export and delete live in Settings, so the export pages keep Settings marked.
-            $items[] = $this->item('settings', 'Settings', 'lucide:settings', route('sites.settings', $site->slug), ['sites.settings', 'sites.email', 'sites.workers.*', 'sites.jobs.*', 'exports.*']);
+            $items[] = $this->item('settings', 'Settings', 'lucide:settings', route('sites.settings', $site->slug), ['sites.settings', 'sites.support-access', 'sites.email', 'sites.workers.*', 'sites.jobs.*', 'exports.*']);
         }
 
         return $items;

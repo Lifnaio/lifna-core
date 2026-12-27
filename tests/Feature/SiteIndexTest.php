@@ -13,32 +13,15 @@ beforeEach(function (): void {
     Role::firstOrCreate(['name' => 'admin', 'guard_name' => 'web']);
 });
 
-test('admin sites index shows every site with owner details in a table', function (): void {
+test('an administrator sees only their own sites in the customer area', function (): void {
     $admin = User::factory()->create(['account_type' => 'admin']);
     $admin->assignRole('admin');
-    $firstOwner = User::factory()->create(['name' => 'First Owner', 'email' => 'first-owner@example.com']);
-    $secondOwner = User::factory()->create(['name' => 'Second Owner', 'email' => 'second-owner@example.com']);
+    Site::factory()->for($admin)->create(['name' => 'Admin Own Site']);
+    Site::factory()->create(['name' => 'Customer Site']);
 
-    Site::factory()->create([
-        'user_id' => $firstOwner->id,
-        'name' => 'First Customer Site',
-        'slug' => 'first-customer-site',
-    ]);
-    Site::factory()->create([
-        'user_id' => $secondOwner->id,
-        'name' => 'Second Customer Site',
-        'slug' => 'second-customer-site',
-    ]);
-
-    $this->actingAs($admin)
-        ->get(route('sites.index'))
-        ->assertOk()
-        ->assertSee('System-wide Drupal sites and account ownership.')
-        ->assertSee('<th class="px-5 py-3 text-left text-xs text-fg-muted">User</th>', false)
-        ->assertSee('First Customer Site')
-        ->assertSee('first-owner@example.com')
-        ->assertSee('Second Customer Site')
-        ->assertSee('second-owner@example.com');
+    $this->actingAs($admin)->get(route('sites.index'))->assertOk()->assertSee('Admin Own Site')->assertDontSee('Customer Site');
+    $this->get(route('search', ['q' => 'Site']))->assertOk()->assertSee('Admin Own Site')->assertDontSee('Customer Site');
+    $this->get(route('admin.sites'))->assertOk()->assertSee('Admin Own Site')->assertSee('Customer Site');
 });
 
 test('customer sites index only shows their own sites', function (): void {
@@ -102,7 +85,7 @@ test('a site whose newest production deployment failed counts as needing you and
         ->assertSeeInOrder(['data-site-card="' . $broken->slug . '"', 'data-site-card="' . $healthy->slug . '"'], false);
 });
 
-test('the admin list shows the servers each site is on and the same visitors as the usage page', function (): void {
+test('the usage page shows the servers each site is on and its visitors', function (): void {
     $admin = User::factory()->create(['account_type' => 'admin']);
     $admin->assignRole('admin');
     [$live, $previews] = array_map(fn (string $name): Server => Server::factory()->create(['name' => $name, 'slug' => $name, 'user_id' => $admin->id]), ['live-1', 'previews-1']);
@@ -113,10 +96,7 @@ test('the admin list shows the servers each site is on and the same visitors as 
     SiteVisitorDay::create(['site_id' => $site->id, 'date' => now()->toDateString(), 'unique_visitors' => 2267, 'page_views' => 4000]);
 
     $host = (string) parse_url((string) $site->main_url, PHP_URL_HOST);
-    $this->actingAs($admin)->get(route('sites.index'))->assertOk()
-        ->assertSeeInOrder([$host, 'live-1', 'Also on previews-1', '2,267'])
-        ->assertDontSee('server plan')->assertDontSee('50,037');
-    $this->get(route('workspace.usage'))->assertSeeInOrder([$host, 'live-1', 'Also on previews-1', '2,267']);
+    $this->actingAs($admin)->get(route('workspace.usage'))->assertSeeInOrder([$host, 'live-1', 'Also on previews-1', '2,267']);
 });
 
 test('a customer is not told the name of a server Lifna shares between accounts', function (): void {

@@ -548,12 +548,12 @@ test('the command asks before moving', function (): void {
         ->and($this->runner->calls)->toBe([]);
 });
 
-test('admins see which pod each environment runs on and can move it from the site page', function (): void {
+test('admins see which pod each environment runs on and can move it from the admin page of the site', function (): void {
     Role::firstOrCreate(['name' => 'admin', 'guard_name' => 'web']);
     $admin = User::factory()->create(['account_type' => 'admin']);
     $admin->assignRole('admin');
 
-    $this->actingAs($admin)->get(route('sites.show', 'acme'))
+    $this->actingAs($admin)->get(route('admin.sites.show', $this->site))
         ->assertOk()
         ->assertSee('data-pod-hosting', false)
         ->assertSee('production-1')

@@ -1,6 +1,6 @@
 # Site exports
 
-Site owners and users with the site's update permission can request an export from the site sidebar. Exports are scoped to the requester; viewing or downloading also requires current update permission. An administrator can access exports for support. The export form requires an acknowledgement that the archive may contain personal data.
+Site owners and users with the site's update permission can request an export from the site sidebar. Exports are scoped to the requester; viewing or downloading also requires current update permission. A Lifna administrator can use exports only while the customer allows support access to the site (see `ADMIN-ACCESS.md`). The export form requires an acknowledgement that the archive may contain personal data.
 
 The web flow queues one export per site at a time. It reports queued, preparing, packaging, ready, failed, and expired states. The requester receives an email when processing finishes. Download links require authentication and a valid ten-minute signature, and the archive itself expires after `LIFNA_EXPORT_EXPIRY_HOURS` (168 hours by default). The hourly expiry task removes expired archives and marks long-stalled work as failed. Creation, completion, failure, download, expiry, and deletion produce audit actions.
 

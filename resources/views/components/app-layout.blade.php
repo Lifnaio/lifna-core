@@ -30,6 +30,7 @@
         $teams = $navigation->teams($user);
         $adminNav = $navigation->admin($user);
         $planPrompt = $navigation->planPrompt($user);
+        $supportGrant = $contextSite ? app(\App\Services\SupportAccess::class)->activeFor($contextSite) : null;
         $terms = app(\App\Services\Legal\TermsAcceptance::class);
         $termsPrompt = $terms->isOutstanding($user) && !request()->routeIs('terms.review') ? $terms->deadline() : null;
         $endedDrupal = $contextSite ? app(\App\Services\EndOfLifeService::class)->endedDrupalMajor($contextSite) : null;
@@ -200,6 +201,16 @@
         </x-slot:sidebar>
 
         <div class="mx-auto min-w-0 max-w-6xl flex-1 px-4 pb-24 pt-6 md:px-8 md:pt-8">
+            @if ($supportGrant && !$onAdmin && !request()->routeIs('sites.support-access'))
+                @php
+                    $isSupport = $user->isAdmin() && !$user->can('viewAsMember', $contextSite);
+                    $supportUntil = $supportGrant->expires_at->format('j M, H:i T');
+                @endphp
+                <x-lifna::alert tone="warning" class="mb-6" data-support-banner>
+                    {{ $isSupport ? "You're helping on a customer's site until {$supportUntil}. They can see everything you open or change." : "Lifna support can open this site until {$supportUntil}." }}
+                    <x-lifna::link :href="route('sites.support-access', $contextSite->slug)">{{ $isSupport ? 'See the log' : 'Review or end access' }}</x-lifna::link>
+                </x-lifna::alert>
+            @endif
             {{-- v0.2 toasts are floating surfaces whose icon carries the tone, so they sit in the fixed corner region, not in the page flow. --}}
             @if (session()->hasAny(['success', 'error', 'warning', 'info']) || $errors->any())
                 <x-toast-region>

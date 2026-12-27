@@ -43,7 +43,8 @@ class SupportTicket extends Model
         return $this->belongsTo(Environment::class);
     }
 
-    public function site()
+    /** @return \Illuminate\Database\Eloquent\Relations\BelongsTo<Site, $this> */
+    public function site(): \Illuminate\Database\Eloquent\Relations\BelongsTo
     {
         return $this->belongsTo(Site::class);
     }

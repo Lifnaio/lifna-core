@@ -27,7 +27,7 @@ class CliSiteController extends Controller
         $teamIds = $user->teams()->pluck('teams.id');
 
         // Admins see their own, team and agency sites here like everyone else; listing every
-        // tenant would bury them. They can still address any site by slug.
+        // tenant would bury them. A site a customer has opened to support can still be addressed by slug.
         $sites = Site::query()
             ->where(fn (Builder $q) => $q
                 ->where(fn (Builder $own) => $own->where('user_id', $user->id)->whereNull('team_id'))

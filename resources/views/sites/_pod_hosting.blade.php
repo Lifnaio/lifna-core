@@ -1,5 +1,5 @@
-{{-- Operators only: SiteController passes $podHosting to admins and null to everyone else. --}}
-<x-card title="Hosting" subtitle="Admin only. Which server each environment runs on." data-pod-hosting>
+{{-- Operators only: shown on the admin page of a site. --}}
+<x-card title="Hosting" subtitle="Which server each environment runs on." data-pod-hosting>
     <ul class="-mx-5 divide-y divide-line border-t border-line">
         @foreach ($podHosting as $row)
             @php
