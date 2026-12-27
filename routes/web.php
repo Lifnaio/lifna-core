@@ -212,6 +212,11 @@ Route::middleware(['auth', 'not_blocked', 'password.safe', 'two_factor'])->group
     Route::get('/workspace/usage', [WorkspaceController::class, 'usage'])->name('workspace.usage');
     Route::get('/workspace/billing', [WorkspaceController::class, 'billing'])->name('workspace.billing');
     Route::post('/workspace/billing/portal', [WorkspaceController::class, 'billingPortal'])->middleware('throttle:10,1')->name('workspace.billing.portal');
+    Route::middleware('throttle:20,1,workspace-payment')->group(function (): void {
+        Route::put('/workspace/billing/details', [Workspaces\PaymentDetailsController::class, 'update'])->name('workspace.billing.details');
+        Route::post('/workspace/billing/card', [Workspaces\PaymentDetailsController::class, 'startCard'])->name('workspace.billing.card');
+        Route::get('/workspace/billing/card/saved', [Workspaces\PaymentDetailsController::class, 'cardSaved'])->name('workspace.billing.card.saved');
+    });
     // Stripe's pages, simulated. They answer 404 unless this is a demo install.
     Route::middleware(['signed', 'throttle:30,1'])->group(function (): void {
         Route::get('/demo/checkout/{workspace}/{plan}', [DemoPaymentController::class, 'checkout'])->name('demo.checkout');

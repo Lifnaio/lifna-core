@@ -10,6 +10,7 @@ use App\Models\Workspace;
 use App\Models\WorkspaceSubscription;
 use App\Services\Billing\Plan;
 use App\Services\Billing\StripeCoupons;
+use App\Services\Billing\Workspaces\BillingDetails;
 use App\Services\Billing\Workspaces\PlanChangePreview;
 use App\Services\Billing\Workspaces\StripeSubscriptionState;
 use App\Services\Billing\Workspaces\SubscriptionGateway;
@@ -26,6 +27,10 @@ class FakeSubscriptionGateway implements SubscriptionGateway
 
     /** @var list<\App\Services\Billing\Workspaces\WorkspaceInvoice> */
     public array $invoices = [];
+
+    public ?BillingDetails $details = null;
+
+    public ?string $cardFormKey = 'pk_test_fake';
 
     public ?\Throwable $failure = null;
 
@@ -113,6 +118,45 @@ class FakeSubscriptionGateway implements SubscriptionGateway
         }
 
         return $this->invoices;
+    }
+
+    public function billingDetails(Workspace $workspace): ?BillingDetails
+    {
+        if ($this->failure instanceof \Throwable) {
+            throw $this->failure;
+        }
+
+        return $this->details;
+    }
+
+    public function updateBillingDetails(Workspace $workspace, BillingDetails $details): void
+    {
+        if ($this->failure instanceof \Throwable) {
+            throw $this->failure;
+        }
+        $this->calls[] = 'details';
+        $this->details = $details;
+    }
+
+    public function cardFormKey(): ?string
+    {
+        return $this->cardFormKey;
+    }
+
+    public function startCardChange(Workspace $workspace): string
+    {
+        if ($this->failure instanceof \Throwable) {
+            throw $this->failure;
+        }
+
+        return 'seti_1_secret_x';
+    }
+
+    public function finishCardChange(Workspace $workspace, string $setupId): bool
+    {
+        $this->calls[] = "card:{$setupId}";
+
+        return $setupId === 'seti_1';
     }
 
     public function portalUrl(Workspace $workspace, string $returnUrl): string
