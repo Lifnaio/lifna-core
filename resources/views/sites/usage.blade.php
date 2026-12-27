@@ -89,7 +89,7 @@
     <x-lifna::page-header title="Usage" :subtitle="$usageSubtitle" :breadcrumbs="$crumbs" />
     <x-lifna::tabs label="Date range" class="mb-6" data-usage-range>
         @foreach (\App\Services\SiteUsageReport::RANGES as $opt)
-            <x-lifna::tab :href="route('sites.usage', $site->slug) . '?days=' . $opt" :active="$days === $opt">{{ $opt }} days</x-lifna::tab>
+            <x-lifna::tab :href="route('sites.usage', $site->slug) . '?days=' . $opt . ($serviceRange === '24h' ? '' : '&services=' . $serviceRange)" :active="$days === $opt">{{ $opt }} days</x-lifna::tab>
 @endforeach
     </x-lifna::tabs>
 
@@ -184,14 +184,15 @@
             </p>
         @endif
 
+        @include('sites.partials.service-usage')
+
         <section aria-labelledby="usage-capacity-h" class="rounded-card border border-line bg-surface p-4" data-usage-capacity>
             <div class="flex flex-wrap items-center justify-between gap-3">
                 <div class="min-w-0">
                     <h2 id="usage-capacity-h" class="text-sm font-semibold text-fg">Server capacity</h2>
                     <p class="mt-1 text-sm text-fg-muted">
                         @if ($capacityServer)
-                            {{ $site->name }} runs on {{ $capacityServer->name }}. CPU, memory and disk belong to the whole server, so they are on its page,
-                            not here.
+                            {{ $site->name }} runs on {{ $capacityServer->name }}. What the whole server uses, across every site on it, is on its page.
                         @elseif ($server || !$site->isDedicated())
                             {{ $site->name }} runs on one of Lifna’s own servers, and Lifna looks after its capacity.
                         @else

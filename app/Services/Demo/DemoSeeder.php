@@ -179,6 +179,34 @@ class DemoSeeder
         return $server;
     }
 
+    private function serviceUsage(Server $server, Site $site, Environment $main, Environment $develop, Environment $preview): void
+    {
+        $name = 'lifna-' . $site->slug . '-';
+        $services = [
+            ['web', $main, $name . $main->slug, 4.2, 412, 2048],
+            ['web', $develop, $name . $develop->slug, 0.8, 236, 1024],
+            ['web', $preview, $name . $preview->slug, 0.3, 188, 1024],
+            ['database', null, $name . 'db', 2.1, 624, 0],
+            ['cache', null, $name . 'redis', 0.2, 58, 0],
+        ];
+        $rows = [];
+        foreach ($services as $n => [$service, $env, $container, $cpu, $mb, $limitMb]) {
+            for ($i = 167; $i >= 0; $i--) {
+                $hour = $this->now->copy()->startOfHour()->subHours($i);
+                // Busy in the afternoon, quiet at night.
+                $day = 1 + sin(($hour->hour - 9) / 24 * 2 * M_PI) * 0.6 + sin($i * 1.7 + $n) * 0.1;
+                $memory = (int) ($mb * (0.94 + $day * 0.06) * 1024 ** 2);
+                $rows[] = [
+                    'server_id' => $server->id, 'site_id' => $site->id, 'environment_id' => $env?->id, 'service' => $service, 'container' => $container,
+                    'hour' => $hour, 'samples' => 12, 'cpu_total' => round($cpu * $day * 12, 2), 'cpu_max' => round($cpu * $day * 2.4, 2), 'cpu_last' => round($cpu * $day, 2),
+                    'memory_total' => $memory * 12, 'memory_max' => (int) ($memory * 1.12), 'memory_last' => $memory, 'memory_limit' => $limitMb * 1024 ** 2,
+                    'recorded_at' => $i === 0 ? $this->now : $hour->copy()->addMinutes(55),
+                ];
+            }
+        }
+        DB::table('service_usage_hours')->insert($rows);
+    }
+
     private function sites(User $owner, Team $team, Server $server, User $developer): void
     {
         $base = ['user_id' => $owner->id, 'team_id' => $team->id];
@@ -196,6 +224,7 @@ class DemoSeeder
         $preview = $this->environment($kestrel, 'pr-42-checkout-copy', 'preview', 'feature/checkout-copy', [
             'source_environment_id' => $develop->id, 'deploy_mode' => 'manual', 'inherit_build_commands' => true, 'inherit_deploy_commands' => true,
         ]);
+        $this->serviceUsage($server, $kestrel, $main, $develop, $preview);
         $kestrel->forceFill(['build_steps' => [
             'production' => "# Theme assets\ncd web/themes/custom/kestrel\nnpm ci\nnpm run build",
             'development' => "# Theme assets with source maps\ncd web/themes/custom/kestrel\nnpm ci\nnpm run build:dev",
