@@ -24,7 +24,6 @@ use App\Services\Demo\DemoMode;
 use App\Services\DomainVerifier;
 use App\Services\EnvFileParser;
 use App\Services\EnvironmentCommandService;
-use App\Services\EnvironmentMoveService;
 use App\Services\EnvironmentWorkerService;
 use App\Services\EnvVariableBulkEditor;
 use App\Services\EnvVariableOverview;
@@ -38,7 +37,6 @@ use App\Services\SiteCardSummary;
 use App\Services\SiteCdnSetup;
 use App\Services\SiteProvisioningService;
 use App\Services\StagingServerService;
-use App\Services\VisitorCountService;
 use App\Services\WorkspaceBillingService;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
@@ -52,30 +50,17 @@ use RuntimeException;
 
 class SiteController extends Controller
 {
-    // The newest Production deployment of the site failed: the card asks for attention, so the count and order agree.
-    private const string FAILED_PRODUCTION_DEPLOY = "select 1 from deployments d join environments e on e.id = d.environment_id where d.site_id = sites.id and e.type = 'production' and d.status = 'failed' and d.id = (select max(d2.id) from deployments d2 where d2.environment_id = d.environment_id)";
-
-    /** @param Builder<Site> $query */
-    private function needsYou(Builder $query): void
-    {
-        $query->where('status', 'failed')
-            ->orWhereRaw('exists (' . self::FAILED_PRODUCTION_DEPLOY . ')')
-            ->orWhereHas('queuedDeployments')
-            ->orWhereHas('openPilotTasks');
-    }
-
     public function __construct(
         private readonly BillingService $billingService,
         private readonly GitHubService $github,
         private readonly PodPlacementService $placement,
     ) {}
 
-    public function index(Request $request, CurrentTeam $currentTeam, VisitorCountService $visitors)
+    public function index(Request $request, CurrentTeam $currentTeam)
     {
         $user = $this->signedInUser($request);
-        $isAdmin = $user->isAdmin();
 
-        $sites = ($isAdmin ? Site::query() : $currentTeam->sites($user))
+        $sites = $currentTeam->sites($user)
             ->with(['currentUsage', 'environments.server', 'user', 'agency', 'server', 'primaryDomain'])
             ->withCount(['environments', 'queuedDeployments', 'openPilotTasks']);
 
@@ -86,7 +71,7 @@ class SiteController extends Controller
         ];
         $hasSites = (clone $sites)->exists();
         $total = (clone $sites)->count();
-        $team = $isAdmin ? null : $currentTeam->for($user);
+        $team = $currentTeam->for($user);
 
         if ($filters['q'] !== '') {
             $term = '%' . str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $filters['q']) . '%';
@@ -104,21 +89,10 @@ class SiteController extends Controller
         }
         $sites->latest();
 
-        if ($isAdmin) {
-            // The admin table spans every workspace, so it stays a database query, newest first.
-            if ($filters['show'] === 'attention') {
-                $sites->where($this->needsYou(...));
-            }
-            $needYou = (clone $sites)->where($this->needsYou(...))->count();
-            $page = $sites->paginate(12)->withQueryString();
-        } else {
-            [$page, $needYou] = $this->customerSites($request, $sites, $filters);
-        }
+        [$page, $needYou] = $this->customerSites($request, $sites, $filters);
 
         return view('sites.index', [
             'sites' => $page,
-            'traffic' => $isAdmin ? $visitors->monthToDate(array_values(array_map(fn (Site $site): int => $site->id, $page->items()))) : [],
-            'isAdmin' => $isAdmin,
             'filters' => $filters,
             'hasSites' => $hasSites,
             'total' => $total,
@@ -372,7 +346,7 @@ class SiteController extends Controller
             ->with('success', 'Site is being provisioned. This usually takes 1-2 minutes.');
     }
 
-    public function show(string $slug, EnvironmentMoveService $moves)
+    public function show(string $slug)
     {
         $site = $this->getSiteForUser($slug);
 
@@ -390,12 +364,9 @@ class SiteController extends Controller
 
         $branches = $this->branchesFor($site);
 
-        $user = $this->signedInUser(request());
-
         return view('sites.show', [
             'site' => $site,
             'branches' => $branches,
-            'podHosting' => $user->isAdmin() ? $moves->hostingOverview($site) : null,
         ]);
     }
 

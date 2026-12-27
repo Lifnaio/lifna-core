@@ -25,7 +25,8 @@ function adminUser(): User
     return $admin;
 }
 
-test('admin can create a user from the users screen', function (): void {
+test('admin can create a user, who chooses their own password by email', function (): void {
+    Notification::fake();
     $admin = adminUser();
 
     $response = $this->actingAs($admin)->post(route('admin.users.store'), [
@@ -37,9 +38,11 @@ test('admin can create a user from the users screen', function (): void {
 
     $response
         ->assertRedirect(route('admin.users'))
-        ->assertSessionHas('temporary_password');
+        ->assertSessionHas('success')
+        ->assertSessionMissing('temporary_password');
 
     $user = User::where('email', 'new@example.com')->first();
+    Notification::assertSentTo($user, QueuedResetPasswordNotification::class);
 
     expect($user)->not->toBeNull();
     expect($user->name)->toBe('New Customer');
@@ -77,10 +80,9 @@ test('add user drawer reopens when creation fails validation', function (): void
         ->from(route('admin.users'))
         ->followingRedirects()
         ->post(route('admin.users.store'), [
-            'name' => 'Weak Password',
-            'email' => 'weak@example.com',
+            'name' => 'No Address',
+            'email' => 'not-an-address',
             'account_type' => 'customer',
-            'password' => 'short',
         ])
         ->assertOk()
         ->assertSee('data-open-on-load="true"', false);
@@ -160,35 +162,8 @@ test('admins can search accounts and filter them by status', function (): void {
         ->assertSee('data-open-on-load="true"', false);
 });
 
-test('admin user creation form shows a strength indicator', function (): void {
-    $admin = adminUser();
-
-    $this->actingAs($admin)
-        ->get(route('admin.users'))
-        ->assertOk()
-        ->assertSee('data-password-strength', false)
-        ->assertSee('12 or more characters')
-        ->assertSee('Upper and lower case')
-        ->assertSee('A number')
-        ->assertSee('A symbol');
-});
-
-test('admin supplied user password must be strong', function (): void {
-    $admin = adminUser();
-
-    $this->actingAs($admin)->post(route('admin.users.store'), [
-        'name' => 'Weak Password',
-        'email' => 'weak@example.com',
-        'company_name' => 'Weak Co',
-        'account_type' => 'customer',
-        'password' => 'weak-password',
-    ])
-        ->assertSessionHasErrors(['password']);
-
-    expect(User::where('email', 'weak@example.com')->exists())->toBeFalse();
-});
-
 test('admin can create an account from an interest registration', function (): void {
+    Notification::fake();
     $admin = adminUser();
     $registration = InterestRegistration::create([
         'name' => 'Agency Lead',
@@ -203,9 +178,10 @@ test('admin can create an account from an interest registration', function (): v
 
     $response
         ->assertRedirect(route('admin.users'))
-        ->assertSessionHas('temporary_password');
+        ->assertSessionMissing('temporary_password');
 
     $user = User::where('email', 'agency-lead@example.com')->first();
+    Notification::assertSentTo($user, QueuedResetPasswordNotification::class);
 
     expect($user)->not->toBeNull();
     expect($user->account_type)->toBe('agency');
@@ -213,21 +189,11 @@ test('admin can create an account from an interest registration', function (): v
     expect($user->hasRole('agency'))->toBeTrue();
 });
 
-test('admin can reset a user password', function (): void {
-    $admin = adminUser();
-    $user = User::factory()->create(['password' => Hash::make('old-password')]);
+test('admin has no way to set or see a customer password', function (): void {
+    $user = User::factory()->create();
 
-    $response = $this->actingAs($admin)
-        ->post(route('admin.users.reset-password', $user));
-
-    $response
-        ->assertRedirect(route('admin.users'))
-        ->assertSessionHas('temporary_password');
-
-    $temporaryPassword = session('temporary_password');
-    $user->refresh();
-
-    expect(Hash::check($temporaryPassword, $user->password))->toBeTrue();
+    $this->actingAs(adminUser())->post("/admin/users/{$user->id}/reset-password")->assertNotFound();
+    $this->get(route('admin.users'))->assertOk()->assertDontSee('temporary password', false)->assertDontSee('name="password"', false);
 });
 
 test('admin can send a one-time password reset link to a user', function (): void {

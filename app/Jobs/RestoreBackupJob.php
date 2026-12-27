@@ -36,6 +36,12 @@ class RestoreBackupJob implements ShouldQueue
         $action = $this->actionId ? Action::find($this->actionId) : null;
         $action?->update(['status' => 'running', 'started_at' => $action->started_at ?? now()]);
 
+        if ($this->backup->site_id !== $this->target->site_id) {
+            $action?->fail('A backup can only be restored to the site it was taken from.');
+
+            return;
+        }
+
         $dbArchive = null;
         $filesArchive = null;
         try {

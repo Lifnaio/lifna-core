@@ -53,16 +53,26 @@
         <li>Your Lifna password in readable form. Only a one-way scrambled version is stored.</li>
     </ul>
 
-    {{-- Describes the code as it is. When customer-approved support access ships, change this section in the same pull request. --}}
     <h2 id="administrators">What Lifna administrators can open</h2>
     <p>
-        Lifna administrators can open any site in the dashboard, including its settings, variables, logs, console and database, to give support and keep the
-        service running. This does not need your approval first.
+        Lifna administrators can’t open your site’s settings, variables, logs, console, database or files in the dashboard until you give them access. You do
+        that from the site’s <strong>Settings</strong>, under <strong>Access</strong>. It covers one site, lasts between 1 hour and 7 days, and you can end it
+        early.
     </p>
     <p>
-        Administrators can also see account names and email addresses, server and billing status, and support messages. They can block or delete an account,
-        delete a site, reset a password or two-factor sign-in, and move a site between servers.
+        Ending access stops anything new. It doesn’t recall a file already downloaded, close a console or Drupal session already open, or undo changes made
+        while access was on, such as a Drupal account that was created.
     </p>
+    <p>Without your access, administrators can still:</p>
+    <ul>
+        <li>see account names and email addresses, site names, server and billing status, support messages, and feature requests</li>
+        <li>see each site’s health, storage and traffic totals</li>
+        <li>
+            read short failure messages from deployments, backups and health checks, which can include a line of the output from your site
+        </li>
+        <li>block or delete an account, delete a site, and move a site between servers</li>
+        <li>email you a password reset link and reset two-factor sign-in. They can’t see or choose your password.</li>
+    </ul>
 
     <h2 id="outside-the-dashboard">Access outside the dashboard</h2>
     <p>
@@ -73,9 +83,13 @@
 
     <h2>What you can check</h2>
     <p>
-        Each site’s <strong>Activity</strong> page lists deploys, backups, restores, downloads, console sessions, database queries, Drupal admin sign-ins and
-        variable changes on an environment, with the name of whoever did them. That includes Lifna administrators. Opening a page, reading a log, revealing a
-        variable and changing a site-wide variable are not listed.
+        Each site’s <strong>Support access</strong> page lists when access was given and ended, and what Lifna administrators opened or changed while they had
+        it, with their name and the time.
+    </p>
+    <p>
+        The <strong>Activity</strong> page lists deploys, backups, restores, downloads, console sessions, database queries, Drupal admin sign-ins and variable
+        changes on an environment, with the name of whoever did them. When someone in your own team opens a page, reads a log, reveals a variable or changes a
+        site-wide variable, that is not listed.
     </p>
 
     <h2>Access you give to others</h2>
