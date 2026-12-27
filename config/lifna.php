@@ -489,6 +489,9 @@ return [
     'server_billing' => [
         'management_percent' => (float) env('LIFNA_MANAGEMENT_FEE_PERCENT', 15),
         'management_minimum_pence' => (int) env('LIFNA_MANAGEMENT_FEE_MINIMUM_PENCE', 2500),
+        // Off until a support partner provides it: nobody can turn cover on, and servers that still have it aren't charged.
+        // Turning this on charges those servers again for the whole month, so clear any listed on the admin Revenue page first.
+        'cover_offered' => (bool) env('LIFNA_COVER_OFFERED', false),
         'cover_margin_percent' => (float) env('LIFNA_COVER_MARGIN_PERCENT', 40),
         'cover_partner_cost_pence' => (int) env('LIFNA_COVER_PARTNER_COST_PENCE', 5000),
         'vat_percent' => (float) env('LIFNA_VAT_PERCENT', 20),

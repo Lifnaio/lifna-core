@@ -149,17 +149,24 @@
 
             @if ($coverPricePence !== null)
                 <x-card title="24/7 cover" data-cover>
-                    <p class="text-sm text-fg-muted">An engineer on call around the clock, and a 99.9% uptime guarantee for this server.</p>
-                    <p class="mt-2 text-sm text-fg-muted">
-                        <strong class="font-semibold text-fg">£{{ number_format($coverPricePence / 100, 2) }}</strong> / month, charged for the days
-                        it's on.
-                    </p>
+                    @if ($coverOffered)
+                        <p class="text-sm text-fg-muted">An engineer on call around the clock, and a 99.9% uptime guarantee for this server.</p>
+                        <p class="mt-2 text-sm text-fg-muted">
+                            <strong class="font-semibold text-fg">£{{ number_format($coverPricePence / 100, 2) }}</strong> / month, charged for the
+                            days it's on.
+                        </p>
+                    @else
+                        <p class="text-sm text-fg-muted">Lifna no longer offers 24/7 cover. There is no engineer on call and no uptime guarantee for this
+                            server, and it won't be on your next invoice. Your sites aren't affected.</p>
+                    @endif
                     <form method="POST" action="{{ route('servers.cover', $server) }}" class="mt-4">
                         @csrf
                         @method('PUT')
                         <input type="hidden" name="cover_enabled" value="{{ $server->cover_enabled ? 0 : 1 }}">
                         @if ($server->cover_enabled)
-                            <p class="mb-3"><x-badge tone="success">On</x-badge></p>
+                            @if ($coverOffered)
+                                <p class="mb-3"><x-badge tone="success">On</x-badge></p>
+                            @endif
                             <x-button type="submit" variant="secondary" class="w-full">Turn off 24/7 cover</x-button>
                         @else
                             <x-button type="submit" class="w-full" icon="lucide:shield-check">Turn on 24/7 cover</x-button>

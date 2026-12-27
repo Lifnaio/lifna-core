@@ -16,7 +16,7 @@ class ServerMonthlyPrice
     public function pence(Server $server, ?FeeTerms $terms = null): ?int
     {
         $terms ??= FeeTerms::forWorkspace($server->workspace, $server->user);
-        $cover = $server->cover_enabled === true ? $this->fees->coverAddon($server->cover_partner_cost_pence ?? (int) FeeTerms::number('cover_partner_cost_pence'), $terms) : 0;
+        $cover = $server->cover_enabled === true && FeeTerms::coverOffered() ? $this->fees->coverAddon($server->cover_partner_cost_pence ?? (int) FeeTerms::number('cover_partner_cost_pence'), $terms) : 0;
         if (! $server->costIsPassedThrough()) {
             return $cover > 0 ? $cover : null;
         }
