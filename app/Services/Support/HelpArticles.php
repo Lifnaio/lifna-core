@@ -18,7 +18,9 @@ class HelpArticles
     private const array CATEGORIES = [
         'getting-started' => ['title' => 'Getting started', 'icon' => 'lucide:rocket'],
         'build-and-deploy' => ['title' => 'Build and deploy', 'icon' => 'lucide:git-branch'],
+        'servers' => ['title' => 'Servers', 'icon' => 'lucide:server'],
         'go-live' => ['title' => 'Go live', 'icon' => 'lucide:globe'],
+        'monitoring' => ['title' => 'Monitor', 'icon' => 'lucide:activity'],
         'data' => ['title' => 'Backups and data', 'icon' => 'lucide:database'],
         'teams-and-billing' => ['title' => 'Teams and billing', 'icon' => 'lucide:users'],
         'tools' => ['title' => 'Tools', 'icon' => 'lucide:terminal'],
@@ -27,10 +29,10 @@ class HelpArticles
     private const array ARTICLES = [
         'account-and-sign-in' => [
             'title' => 'Your account and signing in',
-            'summary' => 'Sign up with email or GitHub, sign in, change your password, and manage your data.',
+            'summary' => 'Sign up, set up two-factor authentication, choose notifications and manage your data.',
             'icon' => 'lucide:user-round',
             'category' => 'getting-started',
-            'keywords' => 'signup sign up register email business individual login password github gdpr delete account',
+            'keywords' => 'signup sign up register email business individual login password github gdpr delete account two-factor 2fa authenticator recovery codes phone push notifications',
         ],
         'create-a-site' => [
             'title' => 'Create a site',
@@ -38,6 +40,20 @@ class HelpArticles
             'icon' => 'lucide:circle-plus',
             'category' => 'getting-started',
             'keywords' => 'new site drupal cms commerce kickstart import github php version installer',
+        ],
+        'connect-a-repository' => [
+            'title' => 'Create a repository and link GitHub or GitLab',
+            'summary' => 'Keep the site’s code in Git, connect it to Lifna, and deploy when you push.',
+            'icon' => 'lucide:git-branch',
+            'category' => 'getting-started',
+            'keywords' => 'github gitlab bitbucket repository repo git create new link connect import mirror push app token',
+        ],
+        'migrate-a-site' => [
+            'title' => 'Move an existing site to Lifna',
+            'summary' => 'Bring the code, database and files across, check them, then switch your domain.',
+            'icon' => 'lucide:truck',
+            'category' => 'getting-started',
+            'keywords' => 'migrate migration move import existing host transfer database files ddev push',
         ],
         'environments' => [
             'title' => 'Environments and branches',
@@ -60,6 +76,13 @@ class HelpArticles
             'category' => 'build-and-deploy',
             'keywords' => 'env vars variables secrets getenv dotenv paste override inherit',
         ],
+        'upgrade-php' => [
+            'title' => 'Upgrade PHP',
+            'summary' => 'Try a new PHP version on Test, then move Production to it.',
+            'icon' => 'lucide:circle-arrow-up',
+            'category' => 'build-and-deploy',
+            'keywords' => 'php version upgrade update change switch 8.3 8.4 8.5 runtime composer platform drupal 12',
+        ],
         'workers' => [
             'title' => 'Workers and scheduled jobs',
             'summary' => 'Run Drupal queues, cron-style jobs and long-running processes beside your site.',
@@ -67,12 +90,33 @@ class HelpArticles
             'category' => 'build-and-deploy',
             'keywords' => 'worker queue cron scheduled job process background',
         ],
+        'site-services' => [
+            'title' => 'Services: Valkey, Meilisearch and RabbitMQ',
+            'summary' => 'Turn on caching, search and message queues, and connect Drupal to them.',
+            'icon' => 'lucide:layers',
+            'category' => 'build-and-deploy',
+            'keywords' => 'services service add-on addon valkey redis cache meilisearch search rabbitmq queues broker mariadb database memory',
+        ],
+        'servers' => [
+            'title' => 'Your servers',
+            'summary' => 'Add a server, see how it is doing, move it to a new owner or delete it.',
+            'icon' => 'lucide:server',
+            'category' => 'servers',
+            'keywords' => 'server add order hetzner region size capacity memory cpu disk health transfer owner delete',
+        ],
+        'resize-a-server' => [
+            'title' => 'Resize a server',
+            'summary' => 'Pick a bigger size now, plan one for a busy day, or let Lifna do it.',
+            'icon' => 'lucide:scaling',
+            'category' => 'servers',
+            'keywords' => 'resize upgrade scale scaling autoscale bigger memory cpu traffic spike sale busy schedule',
+        ],
         'domains-and-ssl' => [
             'title' => 'Domains and SSL',
             'summary' => 'Point your domain at Lifna, verify it and get a free certificate.',
             'icon' => 'lucide:globe',
             'category' => 'go-live',
-            'keywords' => 'domain dns cname alias ssl https certificate lets encrypt redirect go live',
+            'keywords' => 'domain dns cname alias ssl https certificate lets encrypt redirect go live cdn cache',
         ],
         'email-delivery' => [
             'title' => 'Sending email',
@@ -81,16 +125,30 @@ class HelpArticles
             'category' => 'go-live',
             'keywords' => 'email mail smtp relay spf dkim dmarc symfony mailer',
         ],
-        'site-services' => [
-            'title' => 'PHP, Valkey, search and access',
-            'summary' => 'Change the PHP version, add Valkey, Meilisearch or RabbitMQ, and limit who can see a site.',
-            'icon' => 'lucide:sliders-horizontal',
+        'site-access' => [
+            'title' => 'Hide or restrict a site',
+            'summary' => 'Keep a site out of search engines, or let only certain addresses open it.',
+            'icon' => 'lucide:lock',
             'category' => 'go-live',
-            'keywords' => 'php version valkey redis cache meilisearch rabbitmq queues search engines noindex ip allow list restrict',
+            'keywords' => 'access search engines google noindex robots ip allow list restrict private password launch',
+        ],
+        'monitoring' => [
+            'title' => 'Errors, performance and uptime',
+            'summary' => 'See PHP errors, slow pages and downtime, and get told when a site stops responding.',
+            'icon' => 'lucide:activity',
+            'category' => 'monitoring',
+            'keywords' => 'monitoring errors performance slow uptime downtime down alerts logz log shipping issue',
+        ],
+        'usage' => [
+            'title' => 'Usage and storage',
+            'summary' => 'See visitors, bandwidth and storage, and free up space.',
+            'icon' => 'lucide:chart-column',
+            'category' => 'monitoring',
+            'keywords' => 'usage visitors traffic bandwidth storage disk space full',
         ],
         'backups' => [
             'title' => 'Backups and restores',
-            'summary' => 'Daily backups, backing up on demand, downloading and restoring.',
+            'summary' => 'Nightly backups, backing up on demand, downloading and restoring.',
             'icon' => 'lucide:archive-restore',
             'category' => 'data',
             'keywords' => 'backup restore download database files daily',
@@ -132,10 +190,10 @@ class HelpArticles
         ],
         'security-updates' => [
             'title' => 'Security updates',
-            'summary' => 'How Lifna finds Drupal security releases and prepares updates for you to review.',
+            'summary' => 'How Lifna finds security problems, prepares the updates, and when it merges them.',
             'icon' => 'lucide:shield-check',
             'category' => 'tools',
-            'keywords' => 'security update audit composer pilot pull request preview',
+            'keywords' => 'security update audit composer npm pilot pull request merge end of life supported versions',
         ],
         'ai-assistants' => [
             'title' => 'Connect an AI assistant',
@@ -148,11 +206,11 @@ class HelpArticles
 
     /** Articles to suggest on the new ticket form, keyed by ticket type. */
     private const array SUGGESTED_FOR_TICKET_TYPE = [
-        'general' => ['create-a-site', 'environments', 'cli'],
+        'general' => ['create-a-site', 'connect-a-repository', 'upgrade-php'],
         'extend_free_period' => ['billing'],
         'agency_discount' => ['billing', 'teams'],
         'billing_issue' => ['billing'],
-        'deploy_issue' => ['deployments', 'environment-variables', 'shell-database-and-logs'],
+        'deploy_issue' => ['deployments', 'connect-a-repository', 'upgrade-php', 'shell-database-and-logs'],
         'domain_issue' => ['domains-and-ssl', 'email-delivery'],
     ];
 
