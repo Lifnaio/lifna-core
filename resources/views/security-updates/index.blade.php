@@ -153,7 +153,11 @@
                 $task = $tasksByFinding[$row['findings']->first()->id] ?? null;
                 if ($task === null) {
                     return match (true) {
-                        $row['findings']->first()->awaitsDeploy() => ['warning', 'Fixed on ' . ($site->git_default_branch ?: 'main') . ', not deployed yet', null],
+                        $row['findings']->first()->awaitsDeploy() => [
+                            'warning',
+                            'Fixed on ' . ($site->git_default_branch ?: 'main') . ', not deployed yet',
+                            null,
+                        ],
                         !$site->pilot_security_updates_enabled => ['neutral', 'Security updates are off', null],
                         $row['fixed'] === null => ['neutral', 'Waiting for a fix to be published', null],
                         default => ['neutral', 'A fix starts after the next audit', null],
