@@ -26,11 +26,13 @@ use App\Services\Demo\DemoMode;
 use App\Services\Demo\DemoSeeder;
 use App\Services\Infrastructure\PodHostService;
 use App\Services\Infrastructure\ServerCatalogue;
+use App\Services\Infrastructure\ServerInsights;
 use App\Services\Infrastructure\ServerOrderService;
 use App\Services\Infrastructure\ServerProviderException;
 use App\Services\Infrastructure\ServerResizeService;
 use App\Services\Infrastructure\ServerSizeGuide;
 use App\Services\Infrastructure\ServerSizeScheduleService;
+use App\Services\Infrastructure\ServerStack;
 use App\Services\PodEnrolmentService;
 use App\Services\ServerTransferService;
 use App\Services\ServerUsageService;
@@ -192,7 +194,7 @@ class ServerController extends Controller
     }
 
     /** One server: how it is doing, how full it is, then the sites and environments it runs. */
-    public function show(Request $request, Server $server, ServerUsageService $usage, ServerTransferService $transfers): View
+    public function show(Request $request, Server $server, ServerUsageService $usage, ServerTransferService $transfers, ServerInsights $insights, ServerStack $stack): View
     {
         abort_unless($server->isVisibleTo($this->user($request)) && ! $server->isRevoked(), 404);
 
@@ -222,6 +224,24 @@ class ServerController extends Controller
             ], fn (?int $percent): bool => $percent !== null),
             'usage' => $usage->summary($server),
             'pressure' => $usage->pressure($server),
+            'provider' => $details = $insights->details($server),
+            'backups' => $insights->backupStatus($server, $details),
+            'stack' => $stack->for($server, $environments, $details['os'] ?? null),
+        ]);
+    }
+
+    /** The resource and network graphs, loaded after the page because the network figures come from the provider. */
+    public function usage(Request $request, Server $server, ServerUsageService $usage, ServerInsights $insights): View
+    {
+        abort_unless($server->isVisibleTo($this->user($request)) && ! $server->isRevoked(), 404);
+        $range = $request->string('range')->toString();
+        $range = array_key_exists($range, ServerUsageService::RANGES) ? $range : '24h';
+
+        return view('servers._usage', [
+            'server' => $server,
+            'range' => $range,
+            'points' => $usage->history($server, $range),
+            'network' => $insights->network($server, $range),
         ]);
     }
 
