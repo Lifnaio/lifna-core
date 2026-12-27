@@ -52,10 +52,10 @@ test('a failed production deployment needs attention and links to its log', func
     expect($item['status'])->toBe('danger')
         ->and($item['href'])->toBe(route('deployments.show', [$site->slug, $deployment->id]));
 
-    Deployment::create([
+    Deployment::forceCreate([
         'site_id' => $site->id, 'environment_id' => $production->id, 'branch' => 'main', 'commit_hash' => 'c0ffee',
         'commit_message' => 'Earlier', 'status' => 'success', 'trigger' => 'manual', 'steps' => [],
-        'created_at' => now()->subDay(), 'completed_at' => now()->subDay(),
+        'created_at' => now()->subDay(), 'finished_at' => now()->subDay(),
     ]);
 
     // Once a version has gone live, a failure is the latest deployment, not the first.
