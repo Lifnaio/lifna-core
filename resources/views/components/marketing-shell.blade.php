@@ -67,6 +67,9 @@
                 <a href="{{ route('dpa') }}" class="hover:text-white transition-colors">DPA</a>
                 <a href="{{ route('cookies') }}" class="hover:text-white transition-colors">Cookies</a>
                 <a href="{{ route('subprocessors') }}" class="hover:text-white transition-colors">Subprocessors</a>
+                @if (config('lifna.uptime.status_page_url'))
+                    <a href="{{ config('lifna.uptime.status_page_url') }}" class="hover:text-white transition-colors">Status</a>
+                @endif
             </div>
         </div>
     </footer>

@@ -110,3 +110,13 @@ test('control-plane tasks keep running without local docker', function (string $
     'lifna:sweep-stale-actions',
     'lifna:expire-exports',
 ]);
+
+test("Lifna's own database backup is skipped only where it can't be taken", function (bool $docker, string $tool, bool $runs): void {
+    config(['lifna.docker.enabled' => $docker, 'lifna.backup.control_plane_dump_binary' => $tool]);
+
+    expect(scheduledTaskRuns('lifna:backup-control-plane'))->toBe($runs);
+})->with([
+    'no docker, no dump tool' => [false, 'no-such-dump-tool', false],
+    'no docker, dump tool installed' => [false, 'sh', true],
+    'docker host missing its dump tool still reports it' => [true, 'no-such-dump-tool', true],
+]);

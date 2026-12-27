@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use App\Services\ControlPlaneBackupService;
 use App\Services\Demo\DemoMode;
 use App\Services\LocalDocker;
 use Illuminate\Support\Facades\Schedule;
@@ -22,8 +23,10 @@ $servesSites = static fn (): bool => LocalDocker::enabled() || (bool) config('li
 // withoutOverlapping() takes minutes. A deploy can kill a task before it lets go of its lock, and the default
 // lock lasts a day, so each one expires after a few missed runs instead of silencing the task until tomorrow.
 
-// Control-plane snapshot runs first so application state is recoverable independently.
-Schedule::command('lifna:backup-control-plane')->dailyAt('01:30')->withoutOverlapping(720);
+// Control-plane snapshot runs first so application state is recoverable independently. Skipped
+// where the database can only be backed up by the host (Laravel Cloud without a dump tool).
+Schedule::command('lifna:backup-control-plane')->dailyAt('01:30')->withoutOverlapping(720)
+    ->when(static fn (): bool => app(ControlPlaneBackupService::class)->takesOwnBackups());
 
 // Daily automated backups at 2 AM. Without local Docker it still backs up sites on Pods.
 Schedule::command('lifna:backup-sites')->dailyAt('02:00')->withoutOverlapping(720)->onOneServer()
@@ -64,7 +67,7 @@ Schedule::command('lifna:invoice-servers')->monthlyOn(1, '07:00')->withoutOverla
 Schedule::command('lifna:process-deletions')->dailyAt('04:00')->withoutOverlapping(720);
 
 // Drop tenant error events and issues past LIFNA_ERROR_TRACKING_RETENTION_DAYS.
-Schedule::command('model:prune', ['--model' => [App\Models\ErrorEvent::class, App\Models\ErrorIssue::class, App\Models\PerformanceHour::class, App\Models\PerformanceRoute::class, App\Models\ServerUsageSample::class]])->dailyAt('04:30')->withoutOverlapping(720)->onOneServer();
+Schedule::command('model:prune', ['--model' => [App\Models\ErrorEvent::class, App\Models\ErrorIssue::class, App\Models\PerformanceHour::class, App\Models\PerformanceRoute::class, App\Models\ServerUsageSample::class, App\Models\UptimeIncident::class, App\Models\UptimeMonitorGap::class]])->dailyAt('04:30')->withoutOverlapping(720)->onOneServer();
 
 // Purge expired data export files after their short download window
 Schedule::command('lifna:expire-exports')->hourly()->withoutOverlapping(120);
@@ -77,6 +80,13 @@ Schedule::command('lifna:sweep-stale-actions --minutes=35')->everyMinute()->with
 
 // Refresh tenant health so installed sites stop showing stale installer state.
 Schedule::command('lifna:check-environment-health')->everyFiveMinutes()->withoutOverlapping(30)->onOneServer()->when(static fn (): bool => LocalDocker::enabled() || (bool) config('lifna.pod.enabled'));
+
+// UptimeRobot alerts if these pings stop, which means the scheduler or every queue worker is down.
+Schedule::command('lifna:send-heartbeats')->everyMinute()->onOneServer();
+
+// Checks every live site and emails its owner when it goes down and when it's back.
+Schedule::command('lifna:check-uptime')->everyMinute()->withoutOverlapping(5)->onOneServer()
+    ->when(static fn (): bool => config()->boolean('lifna.uptime.enabled'));
 
 // Customers' own scheduled jobs (Workers page); each run is queued so a slow one never delays the rest
 Schedule::command('lifna:run-environment-schedules')->everyMinute()->withoutOverlapping(30);

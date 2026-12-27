@@ -106,6 +106,7 @@ test('radar is only visible to people who can view the site', function (): void 
 test('monitoring still opens, with health and logs, when error tracking and performance are off', function (): void {
     config()->set('lifna.error_tracking.enabled', false);
     config()->set('lifna.performance.enabled', false);
+    config()->set('lifna.uptime.enabled', false);
     [$user, $site] = radarSite();
 
     $this->actingAs($user)->get(route('sites.radar', $site->slug))
