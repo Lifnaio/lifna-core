@@ -171,7 +171,7 @@ class PodSiteProvisioningService extends SiteProvisioningService
     public function deleteEnvironment(Environment $env): bool
     {
         $spec = $this->spec->runtimeSpec($this->siteOf($env), $env);
-        $env->update(['status' => 'deleting', 'server_path' => null, 'drupal_docroot' => null, 'health_ok' => false]);
+        $env->update(['status' => 'deleting', 'health_ok' => false]);
         $run = $this->runner->run($this->serverOf($env), 'resources.remove', [
             'site' => $this->siteOf($env)->slug,
             'containers' => [$spec['container'], $this->meilisearchContainerNameFor($env), $this->rabbitmqContainerNameFor($env)],
@@ -179,6 +179,9 @@ class PodSiteProvisioningService extends SiteProvisioningService
         ], $env, 300);
         if (! $run['success']) {
             Log::error('[POD] Environment delete failed', ['environment' => $env->id, 'error' => $run['error']]);
+        } else {
+            // Only now: server_path names the volume, which another try needs to find it.
+            $env->update(['server_path' => null, 'drupal_docroot' => null]);
         }
         $this->dns->remove((string) parse_url($spec['url'], PHP_URL_HOST), $this->serverOf($env));
 
@@ -228,6 +231,11 @@ class PodSiteProvisioningService extends SiteProvisioningService
                 continue;
             }
             if ($server->isRevoked()) {
+                continue;
+            }
+            if (! in_array($server->status, ['active', 'degraded'], true)) {
+                $ok = false;
+
                 continue;
             }
             $ok = $this->removeSiteSidecarsFrom($site, $server) && $ok;
