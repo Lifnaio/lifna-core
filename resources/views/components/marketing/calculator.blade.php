@@ -56,7 +56,7 @@
         @foreach ($numbers as $name => [$text, $value, $max])
             <div>
                 <div class="flex items-center justify-between gap-3">
-                    <label for="calc-{{ $name }}" class="{{ $label }}">{{ $text }}</label>
+                    <label for="calc-{{ $name }}" class="{{ $label }}" data-out="{{ $name }}-label">{{ $text }}</label>
                     <div class="flex items-center gap-1.5">
                         <button type="button" data-step="{{ $name }}" data-by="-1" aria-label="Fewer: {{ $text }}"
                             @if ($value <= 1) aria-disabled="true" @endif class="{{ $step }}"><span aria-hidden="true">−</span></button>
@@ -104,8 +104,16 @@
                         class="mt-0.5 h-5 w-5 rounded border-line-control text-fg focus:ring-2 focus:ring-accent/25">
                     <div>
                         <label for="calc-staging" class="{{ $label }}">Keep a staging copy of each</label>
-                        <p id="calc-staging-hint" class="mt-1 text-[13px] text-fg-muted">It runs on the same server as the live site, so we allow extra room.
-                        </p>
+                        <p id="calc-staging-hint" data-out="staging-hint" class="mt-1 text-[13px] text-fg-muted">For trying changes before they go live.</p>
+                        <div class="mt-3 flex items-start gap-3" data-apart-row hidden>
+                            <input type="checkbox" id="calc-apart" data-apart checked aria-describedby="calc-apart-hint"
+                                class="mt-0.5 h-5 w-5 rounded border-line-control text-fg focus:ring-2 focus:ring-accent/25">
+                            <div>
+                                <label for="calc-apart" class="{{ $label }}">On a separate server</label>
+                                <p id="calc-apart-hint" class="mt-1 text-[13px] text-fg-muted">Untick to share the live site’s server, and compare the total.
+                                </p>
+                            </div>
+                        </div>
                     </div>
                 </div>
             @endif

@@ -17,9 +17,8 @@ class MarketingOffer
      */
     private const array STATUS = [
         'lifna_created_server' => 'available',
-        // A customer's site keeps every environment on the one server picked for it (PodPlacementService::choose),
-        // server roles are set by operators only, and only an admin can move an environment.
-        'split_environments_across_servers' => 'planned',
+        // Staging and previews can go on a second server (StagingServerService). Only an admin can move a live site.
+        'split_environments_across_servers' => 'available',
         'customer_moves_site' => 'planned',
         'server_balancing' => 'planned',
         // Auto resize makes one server bigger; nothing adds servers yet.

@@ -206,6 +206,12 @@ class Server extends Model
         return ! in_array($this->pool, ['preview', 'build'], true);
     }
 
+    /** Staging, previews and updates can go on any server except one kept for live sites or for builds. */
+    public function takesTestCopies(): bool
+    {
+        return ! $this->isLocal() && ! in_array($this->pool, ['production', 'build'], true);
+    }
+
     /** Why this server can't take a new site yet, in words for its owner; null when it can. */
     public function newSiteBlocker(): ?string
     {

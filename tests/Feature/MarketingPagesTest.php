@@ -40,7 +40,8 @@ test('marketing homepage keeps unbuilt server features on the roadmap', function
     $available = Str::between($html, 'id="servers"', 'id="roadmap"');
     $roadmap = Str::between($html, 'id="roadmap"', '</section>');
 
-    foreach (['Production and staging apart', 'Move a site between your servers', 'Balance sites across servers', 'Auto scaling', 'MySQL and Redis servers', 'Worker servers'] as $title) {
+    expect($available)->toContain('Keep staging apart from production');
+    foreach (['Move a site between your servers', 'Balance sites across servers', 'Auto scaling', 'MySQL and Redis servers', 'Worker servers'] as $title) {
         expect($roadmap)->toContain($title)
             ->and($available)->not->toContain($title);
     }

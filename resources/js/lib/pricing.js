@@ -25,27 +25,35 @@ export function recommendPlan(plans, servers) {
         .sort((a, b) => (a.price_pence ?? 0) - (b.price_pence ?? 0) || a.servers - b.servers)[0] ?? null;
 }
 
+/** Shares sites out evenly over servers, so there are at most two kinds, each with the size its own share needs. */
+function share(steps, sites, servers, weight, staging) {
+    const fewest = Math.floor(sites / servers);
+    const fuller = sites % servers;
+
+    return [{ count: fuller, sites: fewest + 1 }, { count: servers - fuller, sites: fewest }]
+        .filter((group) => group.count > 0)
+        .map((group) => {
+            const enough = steps.find((step) => step.holds >= group.sites * weight);
+
+            return { ...group, staging, size: enough ?? steps[steps.length - 1], tooBig: !enough };
+        });
+}
+
 /**
  * How many servers the sites sit comfortably on and the size of each, as ServerSizeGuide::suggest works it out. `chosen`
- * is the visitor's own number of servers, and `fits` says whether it is enough. The sites are shared out evenly, so
- * `groups` holds at most two kinds of server, each with the size its own sites need.
+ * is the visitor's own number of servers for live sites, and `fits` says whether it is enough. Staging copies share the
+ * live sites' servers, or with `apart` get servers of their own on top.
  */
-export function suggestServers({ steps, sites, weight, staging = false, stagingWeight, sitesPerServer, chosen = null }) {
-    const each = weight + (staging ? stagingWeight : 0);
+export function suggestServers({ steps, sites, weight, staging = false, apart = false, stagingWeight, sitesPerServer, chosen = null }) {
+    const together = staging && !apart;
+    const each = weight + (together ? stagingWeight : 0);
     const most = Math.max(0, ...steps.map((step) => step.holds));
     const suggested = Math.max(1, Math.ceil(sites / Math.min(sitesPerServer, Math.max(1, Math.floor(most / each)))));
     const servers = chosen ?? suggested;
-    const fewest = Math.floor(sites / servers);
-    const fuller = sites % servers;
-    const groups = [{ count: fuller, sites: fewest + 1 }, { count: servers - fuller, sites: fewest }]
-        .filter((group) => group.count > 0)
-        .map((group) => {
-            const enough = steps.find((step) => step.holds >= group.sites * each);
+    const live = share(steps, sites, servers, each, false);
+    const copies = staging && apart ? share(steps, sites, Math.ceil((sites * stagingWeight) / most), stagingWeight, true) : [];
 
-            return { ...group, size: enough ?? steps[steps.length - 1], tooBig: !enough };
-        });
-
-    return { suggested, servers, groups, fits: servers >= suggested };
+    return { suggested, servers, together, groups: [...live, ...copies], fits: servers >= suggested };
 }
 
 /** Said beside the estimate, which always uses the full price, or nothing when there is no launch price. */

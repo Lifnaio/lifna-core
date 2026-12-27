@@ -135,16 +135,17 @@
             ],
             'status' => 'available',
         ],
+        [
+            'cells' => [
+                'Keep staging apart from production',
+                'Pick a second server for a site’s staging and previews, so test copies never use the live site’s memory.',
+            ],
+            'status' => $offer->status('split_environments_across_servers'),
+        ],
     ];
 
     // New Relic is switched off until per-account setup ships; both stay labelled Planned until then.
     $roadmap = [
-        [
-            'title' => 'Production and staging apart',
-            'text' =>
-                'Keep live sites on one server and their staging and preview environments on another. Today a site and all its environments share one server.',
-            'status' => $offer->status('split_environments_across_servers'),
-        ],
         [
             'title' => 'Move a site between your servers',
             'text' => 'Start the move yourself when a site outgrows its server or a new server has more room.',
@@ -275,9 +276,7 @@
     <x-marketing.section :n="4" id="servers" title="What you can do with your servers" alt
         intro="Start with one server and add more when you need them. These all work today.">
         <x-marketing.table :cols="['What you can do', 'How it works', 'Status']" :rows="$servers" />
-        <x-marketing.prose :paragraphs="[
-            'Some things you can’t do yet: keep a site’s staging on a different server from its production, move a site to another of your servers yourself, or spread one site over several servers.',
-        ]" :link="['See what’s planned', '#roadmap']" />
+        <x-marketing.prose :paragraphs="['Some things you can’t do yet: move a live site to another of your servers yourself, or spread one site over several servers.']" :link="['See what’s planned', '#roadmap']" />
     </x-marketing.section>
 
     <x-marketing.section :n="5" id="roadmap" title="Coming next"

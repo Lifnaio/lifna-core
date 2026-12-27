@@ -94,3 +94,11 @@ test('servers of different sizes are each charged at their own price, fee includ
     assert.deepEqual([result.servers, result.plan.key, result.infrastructure, result.management], [6, 'agency', 9000, 1500]);
     assert.equal(run({ groups: [{ count: 1, costPence: 1000 }, { count: 1, costPence: null }] }).monthly, null);
 });
+
+test('staging on its own servers leaves the live ones as they were', () => {
+    const shape = (input) => suggest({ staging: true, apart: true, ...input }).groups.map(({ count, sites, staging, size }) => [count, sites, staging, size.memory_gb]);
+    assert.deepEqual(shape({ sites: 1 }), [[1, 1, false, 4], [1, 1, true, 4]]);
+    assert.deepEqual(shape({ sites: 20 }), [[2, 10, false, 16], [1, 20, true, 16]]);
+    assert.deepEqual(shape({ sites: 60, chosen: 5 }), [[5, 12, false, 16], [2, 30, true, 32]]);
+    assert.deepEqual(suggest({ sites: 5, apart: true }).groups.length, 1);
+});

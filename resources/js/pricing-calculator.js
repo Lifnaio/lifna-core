@@ -59,6 +59,7 @@ function setUp(root) {
             sites: state.sites,
             weight: kind.weight,
             staging: root.querySelector('[data-staging]').checked,
+            apart: root.querySelector('[data-apart]').checked,
             stagingWeight: guide.staging_weight,
             sitesPerServer: guide.sites_per_server,
             chosen: state.servers,
@@ -78,11 +79,12 @@ function setUp(root) {
         reset.textContent = `Use ${suggested}`;
     };
 
-    const showServers = ({ servers, groups }, staging) => {
+    const showServers = ({ groups, together }) => {
+        const servers = groups.reduce((sum, { count }) => sum + count, 0);
         show('server-count', servers === 1 ? 'One server' : `${servers} servers`);
         const list = root.querySelector('[data-servers]');
         let from = 1;
-        list.replaceChildren(...groups.map(({ count, sites, size, tooBig }) => {
+        list.replaceChildren(...groups.map(({ count, sites, staging, size, tooBig }) => {
             const row = list.firstElementChild.cloneNode(true);
             const set = (name, text) => {
                 row.querySelector(`[data-server="${name}"]`).textContent = text;
@@ -92,12 +94,12 @@ function setUp(root) {
             from = to + 1;
             set('cost', size.cost_pence === null ? '' : `${formatPence(size.cost_pence)}${count > 1 ? ' each' : ''}`);
             set('size', [`${size.cores} vCPU`, `${size.memory_gb} GB memory`, size.disk_gb === null ? null : `${size.disk_gb} GB disk`].filter(Boolean).join(' · '));
-            const copies = staging ? (sites === 1 ? ', with its staging copy' : ', with their staging copies') : '';
+            const copies = together ? (sites === 1 ? ', with its staging copy' : ', with their staging copies') : '';
             set('runs', sites === 0
                 ? 'Nothing to run yet.'
-                : `${plural(sites, 'website')}${count > 1 ? ' each' : ''}${copies}.${tooBig ? ' Too much for the biggest size we suggest.' : ''}`);
-            row.querySelector('[data-server="production"]').hidden = sites === 0;
-            row.querySelector('[data-server="staging"]').hidden = sites === 0 || !staging;
+                : `${staging ? `Staging and previews for ${plural(sites, 'website')}` : plural(sites, 'website')}${count > 1 ? ' each' : ''}${copies}.${tooBig ? ' Too much for the biggest size we suggest.' : ''}`);
+            row.querySelector('[data-server="production"]').hidden = sites === 0 || staging;
+            row.querySelector('[data-server="staging"]').hidden = sites === 0 || !(staging || together);
             row.querySelector('[data-server="spare"]').hidden = sites > 0;
 
             return row;
@@ -108,7 +110,11 @@ function setUp(root) {
         const advice = suggestion();
         if (state.servers === null) steppers.servers.show(advice.servers);
         showAdvice(advice);
-        showServers(advice, root.querySelector('[data-staging]').checked);
+        hide('apart-row', !root.querySelector('[data-staging]').checked);
+        const apart = advice.groups.some(({ staging }) => staging);
+        show('servers-label', apart ? 'Servers for live sites' : 'Servers');
+        show('staging-hint', apart ? 'Test copies never use a live site’s memory.' : advice.together ? 'It runs on the same server as the live site, so we allow extra room.' : 'For trying changes before they go live.');
+        showServers(advice);
 
         const result = estimate({ plans: feed.plans, sites: state.sites, groups: advice.groups.map(({ count, size }) => ({ count, costPence: size.cost_pence })), billedBy: 'lifna', fee });
         const covered = result.plan !== null;
@@ -201,7 +207,7 @@ function setUp(root) {
         // Leaving the box puts back what is being priced, so an empty or out of range answer never lingers.
         input.addEventListener('change', () => show(current));
     }
-    root.querySelectorAll('[data-kind], [data-staging]').forEach((input) => input.addEventListener('change', render));
+    root.querySelectorAll('[data-kind], [data-staging], [data-apart]').forEach((input) => input.addEventListener('change', render));
     root.querySelector('[data-use-suggested]').addEventListener('click', () => {
         state.servers = null;
         render();

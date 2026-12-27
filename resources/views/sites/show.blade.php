@@ -353,6 +353,12 @@
                         </div>
                         <p class="mt-3 text-xs text-fg-muted">Figures are for the whole server, not this site alone.</p>
                     @endif
+                    <p class="mt-3 text-sm text-fg-muted" data-staging-server>Staging and previews:
+                        {{ $site->stagingServer ? $site->stagingServer->name : 'on the same server' }}.
+                        @can('update', $site)
+                            <x-lifna::link :href="route('sites.settings', [$site->slug, 'tab' => 'plan']) . '#staging-server'">Change</x-lifna::link>
+                        @endcan
+                    </p>
                     @if ($canOpenServer && config('lifna.pod.enabled'))
                         <div class="mt-3 flex flex-wrap gap-2">
                             <x-button variant="secondary" size="sm" :href="route('servers.show', $site->server)">Open the server</x-button>
