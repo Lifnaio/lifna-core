@@ -4,6 +4,7 @@ namespace App\Console\Commands;
 
 use App\Models\Site;
 use App\Services\SiteProvisioningService;
+use App\Services\SiteStorageCleaner;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 
@@ -17,7 +18,7 @@ class WipeSiteCommand extends Command
 
     protected $description = 'Force-delete a site and all related records (dev/testing only)';
 
-    public function handle(SiteProvisioningService $provisioner): int
+    public function handle(SiteProvisioningService $provisioner, SiteStorageCleaner $storage): int
     {
         $slug = $this->argument('slug');
 
@@ -35,6 +36,14 @@ class WipeSiteCommand extends Command
             $provisioner->deleteSite($site);
         } catch (\Throwable $e) {
             $this->warn("  Provisioner cleanup failed: {$e->getMessage()} (continuing)");
+        }
+
+        try {
+            $storage->cleanSite($site);
+        } catch (\Throwable $e) {
+            $this->error("  Stored files could not be removed, so the site was kept: {$e->getMessage()}");
+
+            return self::FAILURE;
         }
 
         $site->environments()->withTrashed()->forceDelete();

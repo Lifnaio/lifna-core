@@ -29,7 +29,7 @@ class RegisterController extends Controller
             'name' => ['required', 'string', 'max:255'],
             'email' => ['required', 'email', 'max:255'],
             'terms_accepted' => ['accepted'],
-        ]);
+        ], ['terms_accepted.accepted' => 'Tick the box to agree to the terms.']);
 
         $this->signup->sendLink($validated['name'], $validated['email'], SetupController::preferences($request));
 
@@ -72,7 +72,7 @@ class RegisterController extends Controller
         ]);
 
         $businessName = $validated['account_for'] === 'business' ? $validated['business_name'] : null;
-        $user = $this->signup->createAccount($validated['name'], $email, $validated['password'], $businessName);
+        $user = $this->signup->createAccount($validated['name'], $email, $validated['password'], $businessName, is_string($request->query('terms')) ? $request->query('terms') : null);
 
         Auth::login($user);
         $request->session()->regenerate();

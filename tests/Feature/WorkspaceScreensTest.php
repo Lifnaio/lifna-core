@@ -145,14 +145,14 @@ test('nothing changes on screen while workspace billing is off', function (): vo
 
     $this->get(route('workspace.overview'))->assertRedirect(route('workspace.usage'));
     $this->get(route('workspace.setup'))->assertRedirect(route('sites.index'));
-    $this->post(route('workspace.subscription.checkout', 'starter'));
+    $this->post(route('workspace.subscription.checkout', 'starter'), ['terms_accepted' => '1']);
     expect($this->gateway->calls)->toBe([]);
 });
 
 test('checkout takes the plan from the catalogue and ignores a price sent by the browser', function (): void {
     openTeam($this->owner, $this->team);
-    $this->post(route('workspace.subscription.checkout', 'professional'), ['price' => 1, 'servers' => 500])->assertRedirect('https://checkout.stripe.com/test');
-    $this->post(route('workspace.subscription.checkout', 'made-up'))->assertNotFound();
+    $this->post(route('workspace.subscription.checkout', 'professional'), ['terms_accepted' => '1', 'price' => 1, 'servers' => 500])->assertRedirect('https://checkout.stripe.com/test');
+    $this->post(route('workspace.subscription.checkout', 'made-up'), ['terms_accepted' => '1'])->assertNotFound();
 
     expect($this->gateway->calls)->toHaveCount(1)->and($this->gateway->calls[0])->toStartWith('checkout:professional');
 });
@@ -163,7 +163,7 @@ test('a refusal from Stripe is logged with its reason, which only an admin also 
     Log::spy();
 
     openTeam($this->owner, $this->team);
-    $this->post(route('workspace.subscription.checkout', 'professional'))->assertRedirect(route('workspace.subscription'))
+    $this->post(route('workspace.subscription.checkout', 'professional'), ['terms_accepted' => '1'])->assertRedirect(route('workspace.subscription'))
         ->assertSessionHas('error', fn (string $error): bool => str_contains($error, 'contact support') && ! str_contains($error, 'No such price'));
     Log::shouldHaveReceived('error')->withArgs(fn (string $message, array $context): bool => $message === 'Stripe refused a workspace billing request'
         && $context['message'] === "No such price: 'price_professional' for [email]"
@@ -173,14 +173,14 @@ test('a refusal from Stripe is logged with its reason, which only an admin also 
 
     Role::findOrCreate('admin');
     $this->owner->assignRole('admin');
-    $this->post(route('workspace.subscription.checkout', 'professional'))
+    $this->post(route('workspace.subscription.checkout', 'professional'), ['terms_accepted' => '1'])
         ->assertSessionHas('error', fn (string $error): bool => str_ends_with($error, "Stripe said: No such price: 'price_professional' for [email]"));
 });
 
 test('only a passing problem at Stripe asks people to try again', function (): void {
     $this->gateway->failure = ApiConnectionException::factory('Could not connect');
     openTeam($this->owner, $this->team);
-    $this->post(route('workspace.subscription.checkout', 'professional'))
+    $this->post(route('workspace.subscription.checkout', 'professional'), ['terms_accepted' => '1'])
         ->assertSessionHas('error', 'Stripe could not do that just now, and nothing has changed. Please try again in a minute.');
 });
 
@@ -190,12 +190,26 @@ test('setup suggests what the calculator recommended and moves on as each step i
     expect(session('setup_preferences'))->toBe(['servers' => 3]);
 
     config()->set('lifna.plans.trial.card_required', false);
-    $this->post(route('workspace.subscription.trial'))->assertRedirect(route('workspace.setup'));
+    $this->post(route('workspace.subscription.trial'), ['terms_accepted' => '1'])->assertRedirect(route('workspace.setup'));
     expect(app(WorkspaceBilling::class)->state($this->workspace))->toBe(State::Trial);
     $this->get(route('workspace.setup'))->assertOk()->assertSee('Add your first server')->assertDontSee('Connect a server');
 
     app(PodEnrolmentService::class)->register('one', userId: $this->owner->id, workspaceId: $this->workspace->id);
     $this->get(route('workspace.setup'))->assertRedirect(route('sites.create'));
+});
+
+test('choosing a plan needs the terms, and records the agreement', function (): void {
+    openTeam($this->owner, $this->team);
+    $this->get(route('workspace.setup'))->assertOk()->assertSee('data-agree-terms', false)->assertSee('form="choose-plan"', false);
+
+    foreach ([route('workspace.subscription.checkout', 'starter'), route('workspace.subscription.trial')] as $address) {
+        $this->post($address)->assertSessionHasErrors('terms_accepted');
+    }
+    expect($this->gateway->calls)->toBe([])->and($this->owner->consentRecords()->count())->toBe(0);
+
+    $this->post(route('workspace.subscription.checkout', 'starter'), ['terms_accepted' => '1'])->assertRedirect('https://checkout.stripe.com/test');
+    $agreed = $this->owner->consentRecords()->where('type', 'terms')->sole();
+    expect($agreed->version)->toBe(config('lifna.legal.terms_version'))->and($agreed->created_at->isToday())->toBeTrue();
 });
 
 test('the trial says the plan is free, a card is taken and the server is charged', function (): void {
@@ -204,7 +218,7 @@ test('the trial says the plan is free, a card is taken and the server is charged
     foreach ([route('workspace.setup'), route('workspace.subscription')] as $page) {
         $this->get($page)->assertOk()->assertSee('Try Starter free')->assertSee('data-trial-terms', false)->assertDontSee('No card needed');
     }
-    $this->post(route('workspace.subscription.trial'))->assertRedirect('https://checkout.stripe.com/test');
+    $this->post(route('workspace.subscription.trial'), ['terms_accepted' => '1'])->assertRedirect('https://checkout.stripe.com/test');
     expect($this->gateway->calls)->toBe(['checkout:starter:14:launch3']);
     $this->get(route('pricing'))->assertSee('What does the free trial cover?');
 });

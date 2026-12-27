@@ -29,6 +29,7 @@
             <p class="mb-3 mt-1 text-sm text-fg-muted">Every plan has the same features, for everyone in your workspace and as many websites as your servers can
                 run.
                 They differ in how many servers they include.</p>
+            @includeWhen($checkoutOpen && !$paid && $canManage, 'workspace._agree')
             @include('workspace._plans', [
                 'current' => $paid ? $subscription->plan_key : null,
                 'currentServers' => $paid ? $subscription->servers : 0,
@@ -53,10 +54,8 @@
                     created.{{ $launchMonths > 0 ? ' The first ' . $launchMonths . ' payments for the plan are at the launch price.' : '' }}</p>
             @endif
             @if ($trialDays > 0 && !$trialNeedsCard && $canManage)
-                <form method="POST" action="{{ route('workspace.subscription.trial') }}" class="mt-4">
-                    <x-lifna::button variant="secondary">Try {{ $plans[0]->label }} free for {{ $trialDays }} days</x-lifna::button>
-                    @csrf
-                </form>
+                <x-lifna::button form="choose-plan" :formaction="route('workspace.subscription.trial')" variant="secondary" class="mt-4">Try
+                    {{ $plans[0]->label }} free for {{ $trialDays }} days</x-lifna::button>
             @endif
             @unless ($canManage)
                 <p class="mt-3 text-sm text-fg-muted">An owner or admin of {{ $workspace->name() }} can change the plan.</p>

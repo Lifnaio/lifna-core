@@ -4,17 +4,25 @@ namespace App\Console\Commands;
 
 use App\Jobs\ProcessDeletionJob;
 use App\Models\DeletionRequest;
+use App\Services\DeletionService;
 use Illuminate\Console\Command;
 
 class ProcessDeletionsCommand extends Command
 {
-    protected $signature = 'lifna:process-deletions';
+    protected $signature = 'lifna:process-deletions {--waiting : Only try deletions again that a server held up}';
 
     protected $description = 'Process scheduled deletion requests after retention period';
 
-    public function handle(): int
+    public function handle(DeletionService $deletions): int
     {
+        if ($this->option('waiting')) {
+            $this->info("Queued {$deletions->retryWaiting()} waiting deletion(s).");
+
+            return self::SUCCESS;
+        }
+
         $requests = DeletionRequest::where('status', 'pending')
+            ->whereNull('waiting_reason')
             ->where('scheduled_for', '<=', now())
             ->get();
 

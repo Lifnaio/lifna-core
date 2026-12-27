@@ -31,6 +31,8 @@
         $adminNav = $navigation->admin($user);
         $planPrompt = $navigation->planPrompt($user);
         $supportGrant = $contextSite ? app(\App\Services\SupportAccess::class)->activeFor($contextSite) : null;
+        $terms = app(\App\Services\Legal\TermsAcceptance::class);
+        $termsPrompt = $terms->isOutstanding($user) && !request()->routeIs('terms.review') ? $terms->deadline() : null;
         $onAdmin = $adminNav !== [] && request()->routeIs('admin.*');
         $context = $navigation->context($contextSite, $workspaceNav, $onAdmin);
         $toggleLabel =
@@ -230,6 +232,16 @@
                         </x-toast>
                     @endif
                 </x-toast-region>
+            @endif
+
+            @if ($termsPrompt)
+                <aside aria-label="New terms" data-terms-prompt
+                    class="mb-6 flex items-center justify-between gap-3 rounded-card border border-line bg-surface py-2 pl-4 pr-2">
+                    <p class="min-w-0 text-sm text-fg"><span class="font-medium">Our terms have changed.</span> <span
+                            class="text-fg-muted">{{ $termsPrompt->isFuture() ? 'Please agree by ' . $termsPrompt->format('j M Y') . '.' : 'Agree to them to make changes again.' }}</span>
+                    </p>
+                    <x-lifna::button size="sm" class="flex-shrink-0" :href="route('terms.review')">Read the terms</x-lifna::button>
+                </aside>
             @endif
 
             @if ($planPrompt)

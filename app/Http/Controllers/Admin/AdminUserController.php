@@ -55,8 +55,6 @@ class AdminUserController extends Controller
             'account_type' => $validated['account_type'],
             'company_name' => $validated['company_name'] ?? null,
             'email_verified_at' => now(),
-            'terms_accepted_at' => now(),
-            'privacy_accepted_at' => now(),
         ]);
 
         $this->syncPrimaryRole($user, $validated['account_type']);
@@ -82,8 +80,6 @@ class AdminUserController extends Controller
             'account_type' => $accountType,
             'company_name' => $registration->company,
             'email_verified_at' => now(),
-            'terms_accepted_at' => now(),
-            'privacy_accepted_at' => now(),
         ]);
 
         $this->syncPrimaryRole($user, $accountType);
@@ -177,6 +173,12 @@ class AdminUserController extends Controller
         $deletionRequest = $deletionService->requestAccountDeletion($user, $reason, $request->user(), now());
 
         $deletionService->processAccountDeletion($deletionRequest);
+
+        if ($deletionRequest->isWaiting()) {
+            return redirect()
+                ->route('admin.users')
+                ->with('warning', "Deleting {$email} is waiting for a server. {$deletionRequest->waiting_reason} Lifna tries again every hour.");
+        }
 
         if (User::withTrashed()->whereKey($user->id)->exists()) {
             return redirect()
