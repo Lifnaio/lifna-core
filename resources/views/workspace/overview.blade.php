@@ -146,13 +146,12 @@
                 @endif
             </section>
         </div>
-        @if ($workspace->pm_last_four && $canManage)
+        @if ($workspace->paymentMethodLabel() !== null && $canManage)
             <section aria-labelledby="pay-h"
                 class="flex flex-wrap items-center justify-between gap-4 rounded-card border border-line bg-surface p-4 shadow-surface sm:p-5">
                 <div>
-                    <h2 id="pay-h" class="text-sm font-semibold text-fg">{{ ucfirst($workspace->pm_type ?? 'Card') }} ending {{ $workspace->pm_last_four }}
-                    </h2>
-                    <p class="text-sm text-fg-muted">Your plan and any servers billed through Lifna are charged to this card.</p>
+                    <h2 id="pay-h" class="text-sm font-semibold text-fg">{{ $workspace->paymentMethodLabel() }}</h2>
+                    <p class="text-sm text-fg-muted">Your plan and any servers billed through Lifna are charged to this.</p>
                 </div>
                 <x-lifna::button variant="secondary" :href="route('workspace.billing')">Payment and billing details</x-lifna::button>
             </section>

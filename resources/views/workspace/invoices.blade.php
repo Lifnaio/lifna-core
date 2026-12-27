@@ -1,7 +1,6 @@
 @php
     use App\Services\Billing\Money;
     $tones = ['paid' => 'success', 'open' => 'warning', 'uncollectible' => 'danger'];
-    $card = $workspace->pm_last_four;
 @endphp
 <x-app-layout title="Invoices and payment">
     @include('workspace._plan_tabs', ['current' => 'invoices', 'workspaceName' => $workspace->name()])
@@ -10,22 +9,7 @@
             <p class="rounded-card border border-line bg-surface p-4 text-sm text-fg-muted shadow-surface">Owners and admins of {{ $workspace->name() }} can see
                 invoices and payment details.</p>
         @else
-            <section class="flex flex-wrap items-center justify-between gap-4 rounded-card border border-line bg-surface p-4 shadow-surface sm:p-5"
-                aria-labelledby="card-h">
-                <div>
-                    <h2 id="card-h" class="text-sm font-semibold text-fg">
-                        {{ $card ? ucfirst($workspace->pm_type ?? 'Card') . ' ending ' . $card : 'No card yet' }}</h2>
-                    <p class="text-sm text-fg-muted">
-                        {{ $workspace->stripe_id ? 'Your card, company name, address and tax number are kept by Stripe.' : 'You add a card and billing details when you choose a plan.' }}
-                    </p>
-                </div>
-                @if ($workspace->stripe_id)
-                    <form method="POST" action="{{ route('workspace.subscription.portal') }}"><x-lifna::button variant="secondary">Change payment and billing
-                            details</x-lifna::button>@csrf</form>
-                @else
-                    <x-lifna::button variant="secondary" :href="route('workspace.subscription')">Choose a plan</x-lifna::button>
-                @endif
-            </section>
+            @include('workspace._payment')
             <section aria-labelledby="invoices-h">
                 <h2 id="invoices-h" class="mb-3 text-sm font-semibold text-fg">Invoices</h2>
                 @if ($invoices === null)
@@ -60,7 +44,8 @@
                                     </td>
                                     <td class="px-4 py-3 sm:text-right">
                                         @if ($invoice->url)
-                                            <x-lifna::link :href="$invoice->url" :external="true">Open<span class="sr-only"> invoice
+                                            <x-lifna::link :href="$invoice->url" :external="true">{{ $invoice->status === 'open' ? 'Pay' : 'Open' }}<span
+                                                    class="sr-only"> invoice
                                                     {{ $invoice->number }}</span></x-lifna::link>
                                         @endif
                                     </td>
