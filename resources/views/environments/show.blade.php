@@ -75,20 +75,6 @@
         $hasActiveAction => 'Working…',
         default => 'Deploy',
     };
-
-    $primaryStateLabel = match ($activeAction?->type) {
-        'deploy' => 'Deploying',
-        'sync' => 'Syncing',
-        'backup' => 'Backing up',
-        'restore' => 'Restoring',
-        'cron' => 'Running cron',
-        'cache_clear' => 'Clearing cache',
-        'sanitize' => 'Sanitising database',
-        'provision' => 'Provisioning',
-        'restart' => 'Restarting',
-        default => 'Working',
-    };
-
 @endphp
 
 <x-app-layout :title="$env->label() . ' · ' . $site->name" :currentSite="$site">
@@ -260,7 +246,7 @@
         <div class="min-w-0 space-y-8">
             <div data-live-action-slot @if (!$hasActiveAction) hidden @endif>
                 @if ($hasActiveAction)
-                    <x-live-action-strip :action="$activeAction" :site="$site" :stateLabel="$primaryStateLabel" />
+                    <x-live-action-strip :action="$activeAction" :site="$site" />
                 @endif
             </div>
 

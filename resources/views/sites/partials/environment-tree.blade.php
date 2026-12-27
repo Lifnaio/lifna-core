@@ -21,6 +21,13 @@
         'preview' => 'lucide:git-pull-request',
         'update' => 'lucide:shield-check',
     ];
+    // Security runs make and remove their own branches, so they are not something to activate by choice.
+    [$securityBranches, $openBranches] = $inactiveBranches->partition(fn(string $branch): bool => str_starts_with($branch, 'pilot/security/'));
+    $testBranch = $site->git_develop_branch ?: 'develop';
+    // Test has its own row type, so its branch leads the list while Test does not exist yet.
+    $openBranches = $openBranches->sortBy(fn(string $branch): int => !$devEnv && $branch === $testBranch ? 0 : 1)->values();
+    $branchesShown = 5;
+    $canUpdate = auth()->user()?->can('update', $site) ?? false;
 @endphp
 @if ($rows->isEmpty())
     <div class="rounded-card border border-line bg-surface">
@@ -108,6 +115,37 @@
                     </td>
                 </tr>
             @endforeach
+            @if ($canUpdate)
+                @foreach ($openBranches as $branch)
+                    @php $asTest = !$devEnv && $branch === $testBranch; @endphp
+                    <tr class="bg-subtle/60 text-fg-muted" data-branch-row="{{ $branch }}" @if ($loop->index >= $branchesShown) data-branch-extra @endif>
+                        <td data-primary class="px-4 py-3">
+                            <span class="inline-flex max-w-full items-center gap-2">
+                                <iconify-icon icon="{{ $asTest ? 'lucide:flask-conical' : 'lucide:git-branch' }}" aria-hidden="true"></iconify-icon>
+                                <span class="break-all">{{ $asTest ? 'Test' : $branch }}</span>
+                            </span>
+                        </td>
+                        <td data-label="Status" class="whitespace-nowrap px-4 py-3">Not active</td>
+                        <td data-label="Branch" @class([
+                            'break-all px-4 py-3 font-mono text-xs',
+                            'max-sm:hidden' => !$asTest,
+                        ])>{{ $branch }}</td>
+                        <td class="px-4 py-3 max-sm:hidden"></td>
+                        <td class="px-4 py-3 max-sm:hidden"></td>
+                        <td data-actions class="px-4 py-3 text-right">
+                            <form method="POST"
+                                action="{{ $asTest ? route('environments.create-develop', $site->slug) : route('environments.create-preview', $site->slug) }}">
+                                @csrf
+                                @unless ($asTest)
+                                    <input type="hidden" name="branch" value="{{ $branch }}">
+                                @endunless
+                                <x-lifna::button type="submit" variant="secondary" size="sm" :disabled="!$canAddEnv"
+                                    aria-label="Activate {{ $branch }}">Activate</x-lifna::button>
+                            </form>
+                        </td>
+                    </tr>
+                @endforeach
+            @endif
         </tbody>
     </x-lifna::table>
     @once
@@ -119,101 +157,74 @@
             });
         </script>
     @endonce
-    <p class="mt-3 text-xs text-fg-muted" data-test-slots>{{ $customerTestEnvs->count() }} of {{ $previewMax }} test and preview environments in use.</p>
-@endif
-
-@can('update', $site)
-    @php
-        // Security runs make and remove their own branches, so they are not something to preview by choice.
-        [$securityBranches, $openBranches] = $inactiveBranches->partition(fn(string $branch): bool => str_starts_with($branch, 'pilot/security/'));
-        $testBranch = $site->git_develop_branch ?: 'develop';
-        if (!$devEnv) {
-            $openBranches = $openBranches->reject(fn(string $branch): bool => $branch === $testBranch);
-        }
-        $openBranches = $openBranches->values();
-        $pickedBranch = (string) old('branch', $openBranches->first() ?? '');
-        $typesBranch = !$openBranches->contains($pickedBranch);
-    @endphp
-    <section id="add-environment" aria-labelledby="add-environment-h" class="mt-8 scroll-mt-6">
-        <h2 id="add-environment-h" class="text-sm font-semibold text-fg">Add an environment</h2>
-        <p class="mb-3 mt-0.5 text-fg-muted">A separate copy of the site with its own address, to try changes without touching the live site.</p>
-        @if (!$canAddEnv)
-            <x-lifna::alert tone="info" :live="false" title="All {{ $previewMax }} test and preview slots are in use">
-                Delete an environment from its settings to free one.
-            </x-lifna::alert>
-        @else
-            <div @class(['grid items-start gap-4', 'lg:grid-cols-2' => !$devEnv])>
-                @if (!$devEnv)
-                    <x-lifna::card title="Test" subtitle="One lasting copy of Production, for checking changes before they go live." data-add-test>
-                        <form method="POST" action="{{ route('environments.create-develop', $site->slug) }}">
-                            @csrf
-                            <p class="mb-4 text-fg-muted">Follows the <code class="break-all font-mono text-xs text-fg">{{ $testBranch }}</code> branch.</p>
-                            <x-lifna::button type="submit" variant="secondary" icon="lucide:flask-conical">Create Test</x-lifna::button>
-                        </form>
-                    </x-lifna::card>
-                @endif
-                <x-lifna::card title="Preview a branch" subtitle="See one branch running. Delete it when you have finished." data-add-preview>
-                    <form method="POST" action="{{ route('environments.create-preview', $site->slug) }}" data-preview-form>
-                        @csrf
-                        <div @class(['grid gap-4', 'sm:grid-cols-2' => $devEnv])>
-                            <div class="min-w-0">
-                                <x-lifna::label for="{{ $openBranches->isEmpty() ? 'new-preview-branch' : 'new-preview-pick' }}">Branch</x-lifna::label>
-                                @if ($openBranches->isNotEmpty())
-                                    <x-lifna::select id="new-preview-pick" :name="$typesBranch ? null : 'branch'" data-branch-pick>
-                                        @foreach ($openBranches as $branch)
-                                            <option value="{{ $branch }}" @selected($branch === $pickedBranch)>{{ $branch }}</option>
-                                        @endforeach
-                                        <option value="" @selected($typesBranch)>Type another branch…</option>
-                                    </x-lifna::select>
-                                @endif
-                                <x-lifna::input id="new-preview-branch" name="branch" value="{{ $typesBranch ? $pickedBranch : '' }}"
-                                    placeholder="feature/my-branch" aria-label="Branch name" autocomplete="off" spellcheck="false" required :disabled="!$typesBranch"
-                                    @class([
-                                        'font-mono',
-                                        'mt-2' => $openBranches->isNotEmpty(),
-                                        'hidden' => !$typesBranch,
-                                    ]) data-branch-type />
-                                <x-field-error :messages="$errors->get('branch')" class="text-xs" />
-                            </div>
-                            <div class="min-w-0">
-                                <x-lifna::label for="new-preview-source">Copy data from</x-lifna::label>
-                                <x-lifna::select id="new-preview-source" name="source">
-                                    @foreach ($sourceOptions as $sourceEnv)
-                                        <option value="{{ $sourceEnv->slug }}" @selected(old('source', $prodEnv?->slug) === $sourceEnv->slug)>{{ $overview->environmentLabel($sourceEnv) }}</option>
-                                    @endforeach
-                                </x-lifna::select>
-                                <x-field-error :messages="$errors->get('source')" class="text-xs" />
-                            </div>
-                        </div>
-                        <x-lifna::button type="submit" variant="secondary" icon="lucide:plus" class="mt-4">Create preview</x-lifna::button>
-                    </form>
-                </x-lifna::card>
-            </div>
-        @endif
-        @if ($inactiveBranches->isNotEmpty())
-            <p class="mt-3 text-xs text-fg-muted" data-inactive-branches>
-                {{ $inactiveBranches->count() . ' ' . str('branch')->plural($inactiveBranches->count()) . ' on GitHub without an environment.' }}
-                @if ($securityBranches->isNotEmpty())
-                    {{ $securityBranches->count() === 1 ? '1 is' : $securityBranches->count() . ' are' }} left over from security updates and not listed here.
-                @endif
-            </p>
-        @endif
-    </section>
-    @once
+    @if ($canUpdate && $openBranches->count() > $branchesShown)
+        <x-lifna::button size="sm" variant="secondary" type="button" class="mt-3 hidden" data-branch-more aria-expanded="false"
+            data-more="{{ 'Show all ' . $openBranches->count() . ' branches' }}"
+            data-less="Show fewer branches">{{ 'Show all ' . $openBranches->count() . ' branches' }}</x-lifna::button>
         <script @if (\Illuminate\Support\Facades\Vite::cspNonce()) nonce="{{ \Illuminate\Support\Facades\Vite::cspNonce() }}" @endif>
-            // Only the control in use may send the branch, so the other gives up its name.
-            document.querySelectorAll('[data-branch-pick]').forEach(pick => {
-                const typed = pick.closest('form').querySelector('[data-branch-type]');
-                const sync = focus => {
-                    const typing = pick.value === '';
-                    typing ? pick.removeAttribute('name') : pick.setAttribute('name', 'branch');
-                    typed.disabled = !typing;
-                    typed.classList.toggle('hidden', !typing);
-                    if (typing && focus) typed.focus();
+            // Without scripts every branch stays in view.
+            document.addEventListener('DOMContentLoaded', () => {
+                const button = document.querySelector('[data-branch-more]');
+                const show = open => {
+                    document.querySelectorAll('[data-branch-extra]').forEach(row => row.hidden = !open);
+                    button.setAttribute('aria-expanded', String(open));
+                    button.textContent = open ? button.dataset.less : button.dataset.more;
                 };
-                pick.addEventListener('change', () => sync(true));
-                sync(false);
+                button.classList.remove('hidden');
+                button.addEventListener('click', () => show(button.getAttribute('aria-expanded') !== 'true'));
+                show(false);
             });
         </script>
-    @endonce
-@endcan
+    @endif
+    <p class="mt-3 text-xs text-fg-muted" id="test-slots" data-test-slots>
+        {{ $customerTestEnvs->count() . ' of ' . $previewMax . ' test and preview environments in use.' }}
+        @if ($canUpdate && !$canAddEnv)
+            Delete one from its settings to activate another branch.
+        @elseif ($canUpdate && $openBranches->isNotEmpty())
+            Activate makes a separate copy of Production on that branch, with its own address. The live site is not touched.
+        @endif
+        @if ($canUpdate && $securityBranches->isNotEmpty())
+            <span
+                data-security-branches>{{ $securityBranches->count() . ' ' . str('branch')->plural($securityBranches->count()) . ' left over from security updates ' . ($securityBranches->count() === 1 ? 'is' : 'are') . ' not listed.' }}</span>
+        @endif
+    </p>
+@endif
+
+@if ($canUpdate && $canAddEnv)
+    {{-- For what the rows above can't do: a branch GitHub hasn't listed, or data from somewhere other than Production. --}}
+    <x-lifna::disclosure id="add-environment" class="mt-6" title="Add an environment another way" :level="2" :open="$openBranches->isEmpty() || $errors->hasAny(['branch', 'source'])"
+        summary="Type a branch name, or copy data from another environment">
+        <div class="space-y-5 p-4 sm:px-5">
+            @if (!$devEnv && !$openBranches->contains($testBranch))
+                <form method="POST" action="{{ route('environments.create-develop', $site->slug) }}"
+                    class="flex flex-wrap items-center justify-between gap-3 border-b border-line pb-5" data-add-test>
+                    @csrf
+                    <p class="min-w-0 flex-1 basis-64 text-fg-muted">Test is one lasting copy of Production, on the
+                        <code class="break-all font-mono text-xs text-fg">{{ $testBranch }}</code> branch, for checking changes before they go live.
+                    </p>
+                    <x-lifna::button type="submit" variant="secondary" icon="lucide:flask-conical">Create Test</x-lifna::button>
+                </form>
+            @endif
+            <form method="POST" action="{{ route('environments.create-preview', $site->slug) }}"
+                class="grid gap-4 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] sm:items-end" data-add-preview>
+                @csrf
+                <div class="min-w-0">
+                    <x-lifna::label for="new-preview-branch">Branch</x-lifna::label>
+                    <x-lifna::input id="new-preview-branch" name="branch" value="{{ old('branch') }}" placeholder="feature/my-branch" autocomplete="off"
+                        spellcheck="false" required class="font-mono" />
+                    <x-field-error :messages="$errors->get('branch')" class="text-xs" />
+                </div>
+                <div class="min-w-0">
+                    <x-lifna::label for="new-preview-source">Copy data from</x-lifna::label>
+                    <x-lifna::select id="new-preview-source" name="source">
+                        @foreach ($sourceOptions as $sourceEnv)
+                            <option value="{{ $sourceEnv->slug }}" @selected(old('source', $prodEnv?->slug) === $sourceEnv->slug)>{{ $overview->environmentLabel($sourceEnv) }}</option>
+                        @endforeach
+                    </x-lifna::select>
+                    <x-field-error :messages="$errors->get('source')" class="text-xs" />
+                </div>
+                <x-lifna::button type="submit" variant="secondary" icon="lucide:plus">Create preview</x-lifna::button>
+            </form>
+        </div>
+    </x-lifna::disclosure>
+@endif

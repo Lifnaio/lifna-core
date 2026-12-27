@@ -71,6 +71,19 @@ class Action extends Model
         };
     }
 
+    /** "Step 3 of 7: Running drush updb" while a step runs, using its latest message, otherwise the message alone. */
+    public function currentStepLine(): ?string
+    {
+        $steps = $this->steps ?? [];
+        foreach ($steps as $index => $step) {
+            if (($step['status'] ?? null) === 'running') {
+                return 'Step ' . ($index + 1) . ' of ' . count($steps) . ': ' . (rtrim((string) $this->message, '. ') ?: $step['label']);
+            }
+        }
+
+        return $this->status === 'pending' ? 'Waiting to start' : $this->message;
+    }
+
     public function appendLog(string $line): void
     {
         $this->log = ($this->log ?? '') . '[' . now()->toTimeString() . '] ' . $line . "\n";

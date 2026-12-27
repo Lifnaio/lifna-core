@@ -130,7 +130,7 @@ class DeploymentService
         } else {
             $action = $this->recorder->start('deploy', $env->site, $env, $user, "Deploy {$latest->branch} to {$env->name} (queue release)");
         }
-        $action->update(['metadata' => [...($action->metadata ?? []), 'branch' => $latest->branch, 'trigger' => 'manual']]);
+        $action->update(['metadata' => [...($action->metadata ?? []), 'branch' => $latest->branch, 'trigger' => 'manual', 'deployment_id' => $latest->id]]);
 
         try {
             $this->runDeployment($latest, $env, $env->site, $action);
@@ -230,6 +230,7 @@ class DeploymentService
                 'trigger' => $trigger,
                 'commit_hash' => $commitHash,
                 'commit_message' => $commitMessage,
+                'deployment_id' => $deployment->id,
             ], fn ($value): bool => $value !== null),
         ]);
 

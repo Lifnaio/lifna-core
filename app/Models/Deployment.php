@@ -77,6 +77,38 @@ class Deployment extends Model
         return $this->status === 'failed';
     }
 
+    public function isInProgress(): bool
+    {
+        return in_array($this->status, ['pending', 'running'], true);
+    }
+
+    /**
+     * The deploy that ran in place of this waiting push. The status alone cannot tell this from a deploy someone
+     * stopped; the log names the deploy that covered it.
+     */
+    public function replacedById(): ?int
+    {
+        if ($this->status !== 'cancelled' || preg_match('/(?:Superseded by|Included in) deployment #(\d+)/', (string) $this->log, $match) !== 1) {
+            return null;
+        }
+
+        return (int) $match[1];
+    }
+
+    public function shortCommit(): string
+    {
+        return substr((string) $this->commit_hash, 0, 7) ?: '#' . $this->id;
+    }
+
+    /** The action that carries this deploy's live steps. A deploy started before actions recorded their deployment has none once it ends. */
+    public function deployAction(): ?Action
+    {
+        $actions = fn () => Action::query()->where('environment_id', $this->environment_id)->where('type', 'deploy')->latest('id');
+
+        return $actions()->where('metadata->deployment_id', $this->id)->first()
+            ?? ($this->isInProgress() ? $actions()->whereIn('status', ['pending', 'running'])->whereNull('metadata->deployment_id')->first() : null);
+    }
+
     public function getDurationFormattedAttribute(): ?string
     {
         if (! $this->duration_seconds) {
