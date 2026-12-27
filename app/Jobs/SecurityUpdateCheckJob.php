@@ -8,6 +8,7 @@ use App\Exceptions\ServerExecutionUnavailableException;
 use App\Models\Environment;
 use App\Models\SecurityAudit;
 use App\Models\Site;
+use App\Services\AdvisoryExceptions;
 use App\Services\DependencyCheckService;
 use App\Services\GitHubService;
 use App\Services\PilotLockAuditor;
@@ -89,6 +90,11 @@ class SecurityUpdateCheckJob implements ShouldBeUnique, ShouldQueue
             return $service->recordFailure($site, $commitSha, 'Composer audit failed (exit ' . $result['exit_code'] . '): ' . substr($detail, 0, 2000));
         }
 
+        $reported = $report;
+        $report = app(AdvisoryExceptions::class)->forEnvironment($reported, $provisioner, $environment);
+        if ($report !== $reported) {
+            $service->dismissFalsePositives($site, $reported, $report);
+        }
         $defaultBranchAdvisories = filled($report['advisories']) ? $this->defaultBranchAdvisories($site) : null;
 
         return $service->recordAudit($site, $commitSha, $report, $defaultBranchAdvisories);

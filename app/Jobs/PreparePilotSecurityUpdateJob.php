@@ -12,6 +12,7 @@ use App\Models\Site;
 use App\Models\User;
 use App\Notifications\PilotSecurityNeedsReviewNotification;
 use App\Notifications\PilotSecurityReadyNotification;
+use App\Services\AdvisoryExceptions;
 use App\Services\BackupService;
 use App\Services\ComposerAuditParser;
 use App\Services\DatabaseSanitizerService;
@@ -865,7 +866,7 @@ class PreparePilotSecurityUpdateJob implements ShouldBeUnique, ShouldQueue
             throw new RuntimeException('Composer audit did not return a report after the update: ' . substr(trim($errorOutput . "\n" . $output), 0, 2000));
         }
 
-        if ($this->advisoryStillReported($data, $finding)) {
+        if ($this->advisoryStillReported(app(AdvisoryExceptions::class)->forEnvironment($data, $provisioner, $environment), $finding)) {
             throw new PilotNeedsReviewException($this->blockedUpdateReason($finding, $provisioner, $environment));
         }
     }
@@ -1227,7 +1228,7 @@ class PreparePilotSecurityUpdateJob implements ShouldBeUnique, ShouldQueue
         $audit = $provisioner->runComposerAudit($environment);
         $report = json_decode(is_scalar($audit['output'] ?? null) ? (string) $audit['output'] : '', true);
 
-        return ($audit['success'] ?? false) && is_array($report) ? $report : null;
+        return ($audit['success'] ?? false) && is_array($report) ? app(AdvisoryExceptions::class)->forEnvironment($report, $provisioner, $environment) : null;
     }
 
     private function blockedUpdateReason(SecurityFinding $finding, SiteProvisioningService $provisioner, Environment $environment): string
@@ -1243,6 +1244,10 @@ class PreparePilotSecurityUpdateJob implements ShouldBeUnique, ShouldQueue
         $reason .= '.';
 
         if ($versions !== null && $versions['latest_major'] > $versions['installed_major']) {
+            if (str_starts_with($finding->package, 'drupal/core')) {
+                return $reason . " The fix appears to need a major upgrade to Drupal {$versions['latest_major']}.x (latest is {$versions['latest']}), which Lifna does not do by itself. The upgrade guide in Help and support has the steps.";
+            }
+
             return $reason . " This is the newest release composer.json allows, and the fix appears to need a major upgrade (latest is {$versions['latest']}). Upgrade {$finding->package} to {$versions['latest_major']}.x by hand.";
         }
 

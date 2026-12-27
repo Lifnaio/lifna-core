@@ -40,7 +40,7 @@ class PilotLockAuditor
                 }
             }
 
-            return app(ComposerAuditParser::class)->parse($audit);
+            return app(ComposerAuditParser::class)->parse(app(AdvisoryExceptions::class)->forLock($audit, $data));
         } finally {
             File::deleteDirectory($directory);
         }

@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Enums\PilotTaskState;
 use App\Jobs\DiscardPilotEnvironmentJob;
 use App\Jobs\PreparePilotSecurityUpdateJob;
+use App\Jobs\ReconcilePilotUpdatesJob;
 use App\Jobs\SecurityUpdateCheckJob;
 use App\Models\Environment;
 use App\Models\PilotEvent;
@@ -192,6 +193,40 @@ class PilotSecurityService
     }
 
     /**
+     * Closes findings recorded before Lifna knew the advisory does not affect this site, then lets
+     * reconciliation close any run that was only waiting on them.
+     *
+     * @param  array<string, mixed>  $reported
+     * @param  array<mixed>  $actual
+     */
+    public function dismissFalsePositives(Site $site, array $reported, array $actual): void
+    {
+        $key = fn (array $advisory): string => $advisory['package'] . '|' . $advisory['advisory_id'];
+        $remaining = array_map($key, $this->parser->parse($actual));
+        $dismissed = [];
+        foreach ($this->parser->parse($reported) as $advisory) {
+            if (in_array($key($advisory), $remaining, true)) {
+                continue;
+            }
+            $closed = $site->securityFindings()->where('package', $advisory['package'])->where('advisory_id', $advisory['advisory_id'])
+                ->open()->update(['status' => SecurityFinding::STATUS_RESOLVED]);
+            if ($closed > 0) {
+                $dismissed[] = $advisory;
+            }
+        }
+        if ($dismissed === []) {
+            return;
+        }
+
+        foreach ($dismissed as $advisory) {
+            $this->event($site, null, 'advisory_not_affected', 'resolved', ($advisory['cve'] ?? $advisory['advisory_id']) . " does not affect the version of {$advisory['package']} on this site, so Lifna closed it.", ['advisory' => $advisory['advisory_id']]);
+        }
+        if ($site->git_provider === 'github') {
+            ReconcilePilotUpdatesJob::dispatch($site->id)->onQueue('security-updates');
+        }
+    }
+
+    /**
      * Makes the stored findings match what production's audit just reported: anything it no longer
      * reports is resolved, and a finding that came back (after a rollback, say) is open again.
      *
@@ -216,10 +251,14 @@ class PilotSecurityService
             ->update(['status' => SecurityFinding::STATUS_AWAITING_DEPLOY]);
     }
 
-    /** Without this, vulnerabilities a deploy just fixed stay listed until the nightly audit. */
+    /** Without this, whatever a deploy just fixed stays listed until the nightly audit. */
     public function auditAfterDeploy(Site $site, Environment $environment): void
     {
-        if ($environment->type === 'production' && $site->pilot_security_updates_enabled && $site->securityFindings()->open()->exists()) {
+        if ($environment->type !== 'production' || ! $site->pilot_security_updates_enabled) {
+            return;
+        }
+        // The audit also re-reads the Drupal version, so the end-of-life warning goes once the upgrade is live.
+        if ($site->securityFindings()->open()->exists() || app(EndOfLifeService::class)->endedDrupalMajor($site->refresh()) !== null) {
             $this->queueAudit($site, null);
         }
     }
