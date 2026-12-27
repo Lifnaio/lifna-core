@@ -12,7 +12,7 @@ PHP can't keep a PTY-backed long-lived bidirectional stream cheaply. Node + `nod
 
 ## Trust boundary
 
-- The browser receives a one-time HMAC token from Laravel (after `SitePolicy::view` succeeds).
+- The browser receives a one-time HMAC token from Laravel (after `SitePolicy::update` succeeds).
 - The browser opens `wss://broker/?token=…` to the broker.
 - The broker verifies the HMAC against `LIFNA_SHELL_TOKEN_SECRET` and the JTI's not-yet-used set.
 - The container name is **inside the signed payload** — the broker never trusts client input for it. A compromised browser cannot pivot to another tenant's runtime.

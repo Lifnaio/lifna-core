@@ -7,7 +7,7 @@
         <div class="flex justify-between gap-4 px-4 py-3">
             <dt class="text-fg-muted">Plan</dt>
             <dd class="text-fg">{{ $plan->label }},
-                {{ $launchMonths > 0 && $plan->launchPence ? \App\Services\Billing\Money::short($plan->launchPence) . ' a month for ' . $launchMonths . ' months, then ' . $plan->priceLabel() : $plan->priceLabel() }}
+                {{ $launchMonths > 0 && $plan->launchPence ? \App\Services\Billing\Money::short($plan->launchPence) . ' a month for ' . $launchMonths . ' months, then ' . $plan->priceLabel() : ($billing === \App\Enums\BillingInterval::Year ? \App\Services\Billing\Money::short($plan->pence($billing)) . ' a year' : $plan->priceLabel()) }}
             </dd>
         </div>
     </dl>

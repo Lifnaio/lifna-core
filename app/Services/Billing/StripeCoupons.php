@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Billing;
 
+use App\Enums\BillingInterval;
 use App\Models\BillingDeal;
 use Laravel\Cashier\Cashier;
 use Stripe\Exception\InvalidRequestException;
@@ -13,25 +14,25 @@ use Stripe\StripeClient;
 class StripeCoupons
 {
     /** The id a deal's coupon has, worked out here so nothing needs asking when it hasn't changed. */
-    public static function idFor(BillingDeal $deal): ?string
+    public static function idFor(BillingDeal $deal, BillingInterval $interval = BillingInterval::Month): ?string
     {
         return match ($deal->kind) {
             BillingDeal::KIND_FREE => 'lifna_percent_100',
             BillingDeal::KIND_PERCENT => 'lifna_percent_' . str_replace('.', '_', rtrim(rtrim(number_format((float) $deal->percent_off, 2, '.', ''), '0'), '.')),
-            BillingDeal::KIND_FIXED => self::amountId((int) $deal->amount_off_pence),
+            BillingDeal::KIND_FIXED => self::amountId((int) $deal->amount_off_pence * $interval->months()),
             default => null,
         };
     }
 
-    public function forDeal(?BillingDeal $deal): ?string
+    public function forDeal(?BillingDeal $deal, BillingInterval $interval = BillingInterval::Month): ?string
     {
-        $id = $deal instanceof BillingDeal ? self::idFor($deal) : null;
+        $id = $deal instanceof BillingDeal ? self::idFor($deal, $interval) : null;
         if ($id === null || ! $deal instanceof BillingDeal) {
             return null;
         }
 
         return $deal->kind === BillingDeal::KIND_FIXED
-            ? $this->amountOff((int) $deal->amount_off_pence)
+            ? $this->amountOff((int) $deal->amount_off_pence * $interval->months())
             : $this->findOrCreate($id, ['percent_off' => $deal->isFree() ? 100.0 : (float) $deal->percent_off]);
     }
 

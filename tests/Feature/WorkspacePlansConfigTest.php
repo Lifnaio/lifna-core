@@ -145,6 +145,9 @@ test('creating plan prices leaves every other missing price alone', function ():
     config()->set('lifna.plans.tiers.starter.stripe_price_id', 'price_starter');
     config()->set('lifna.plans.tiers.professional.stripe_price_id', 'price_professional');
     config()->set('lifna.plans.tiers.agency.stripe_price_id', 'price_agency');
+    foreach (['starter', 'professional', 'agency'] as $key) {
+        config()->set("lifna.plans.tiers.{$key}.stripe_yearly_price_id", "price_{$key}_yearly");
+    }
     config()->set('lifna.live_plan_stripe_price_id');
     $this->mock(StripeClient::class);
 

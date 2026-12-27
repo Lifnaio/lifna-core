@@ -13,6 +13,7 @@ An administrator can't open a customer's site in Lifna unless that customer allo
 | Short failure messages from deployments, backups and health checks | Stop queued jobs |
 | Servers, plans, prices, discounts and invoice status | Manage servers and agreed terms |
 | Support conversations | Reply |
+| Feature requests and who sent them | Review them |
 
 Moves and other jobs appear in the site's Activity. An administrator can't set or see a customer's password, and can't let themselves into a site.
 

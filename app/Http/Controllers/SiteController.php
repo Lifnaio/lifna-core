@@ -15,6 +15,7 @@ use App\Models\SiteDomain;
 use App\Models\Team;
 use App\Models\User;
 use App\Models\Workspace;
+use App\Rules\AvailableCustomDomain;
 use App\Services\Billing\Workspaces\WorkspaceBilling;
 use App\Services\BillingService;
 use App\Services\BunnyCdnService;
@@ -210,7 +211,7 @@ class SiteController extends Controller
         $validated = $request->validate([
             'starter' => ['nullable', 'string', Rule::in(['github', ...array_keys(Site::starters())])],
             'name' => ['required', 'string', 'max:80'],
-            'slug' => ['required', 'string', 'max:63', 'unique:sites', 'regex:/^[a-z0-9\-]+$/'],
+            'slug' => ['required', 'string', 'max:63', 'unique:sites', 'regex:/^[a-z0-9\-]+$/', Rule::notIn(Site::RESERVED_SLUGS)],
             'type' => ['required', 'in:new,github'],
             'github_repository' => ['nullable', 'string', 'max:255', 'regex:/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/'],
             'git_default_branch' => ['nullable', 'string', 'max:100'],
@@ -220,6 +221,7 @@ class SiteController extends Controller
             'server_id' => [Rule::requiredIf($this->placement->needsOwnServer()), 'nullable', 'integer'],
             'staging_server_id' => ['nullable', 'integer'],
         ], [
+            'slug.not_in' => 'That address is reserved. Choose another one.',
             'server_id.required' => 'Pick one of your servers for this site, or order one first.',
         ]);
 
@@ -597,8 +599,7 @@ class SiteController extends Controller
                 'string',
                 'max:253',
                 'regex:/^[a-z0-9]([a-z0-9\-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9\-]*[a-z0-9])?)+$/i',
-                Rule::unique('site_domains', 'domain'),
-                Rule::unique('sites', 'custom_domain')->ignore($site->id),
+                new AvailableCustomDomain($site),
             ],
         ]);
 

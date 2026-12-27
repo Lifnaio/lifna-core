@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Billing\Workspaces;
 
+use App\Enums\BillingInterval;
 use App\Exceptions\WorkspaceBillingException;
 use App\Models\BillingDeal;
 use App\Models\User;
@@ -15,12 +16,15 @@ use App\Services\Billing\Plan;
 interface SubscriptionGateway
 {
     /** The page where the customer enters a card and confirms. Nothing is charged until they do. */
-    public function checkoutUrl(Workspace $workspace, Plan $plan, User $by, int $trialDays, string $successUrl, string $cancelUrl, int $launchMonths = 0): string;
+    public function checkoutUrl(Workspace $workspace, Plan $plan, User $by, int $trialDays, string $successUrl, string $cancelUrl, int $launchMonths = 0, BillingInterval $interval = BillingInterval::Month): string;
 
-    public function preview(WorkspaceSubscription $subscription, Plan $plan): PlanChangePreview;
+    public function preview(WorkspaceSubscription $subscription, Plan $plan, BillingInterval $interval = BillingInterval::Month): PlanChangePreview;
 
-    /** Changes the plan now and charges the difference for the rest of the period. */
-    public function changeNow(WorkspaceSubscription $subscription, Plan $plan, int $prorationDate): StripeSubscriptionState;
+    /**
+     * Changes the plan now and charges the difference for the rest of the period. Going from monthly to yearly starts a
+     * new year today instead, less what is left of the month.
+     */
+    public function changeNow(WorkspaceSubscription $subscription, Plan $plan, int $prorationDate, BillingInterval $interval = BillingInterval::Month): StripeSubscriptionState;
 
     /** Sets the price of the next invoice and charges or refunds nothing today. */
     public function changeAtRenewal(WorkspaceSubscription $subscription, string $stripePriceId): StripeSubscriptionState;

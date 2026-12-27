@@ -14,7 +14,7 @@ return [
     'live_plan_stripe_price_id' => env('LIFNA_LIVE_PLAN_STRIPE_PRICE_ID'),
     'agency_seat_price_pence' => (int) env('LIFNA_AGENCY_SEAT_PRICE_PENCE', 500),
     'agency_seat_stripe_price_id' => env('LIFNA_AGENCY_SEAT_STRIPE_PRICE_ID'),
-    // Workspace plans: one flat monthly Lifna fee by number of servers. PlanCatalogue is the only reader.
+    // Workspace plans: one flat Lifna fee, monthly or yearly, by number of servers. PlanCatalogue is the only reader.
     // Servers are paid separately. Nothing here changes an existing subscription: each one keeps the price it was
     // sold at, and Stripe prices are never edited, only replaced.
     'plans' => [
@@ -42,7 +42,8 @@ return [
         // Days after a failed payment (or an ended trial or plan) before new servers, sites and environments and
         // automatic deployments are paused. Running sites, backups, security checks and certificates never stop.
         'grace_days' => (int) env('LIFNA_PLAN_GRACE_DAYS', 14),
-        // What a new customer pays for their first months, counted from the first payment. An account discount replaces it.
+        // What a new customer pays for their first months, counted from the first payment. An account discount replaces it,
+        // and it doesn't apply to yearly payments.
         // Months 0 turns it off. Wait until nobody is on a launch price before changing one, because their pages read it here.
         'launch' => ['months' => (int) env('LIFNA_PLAN_LAUNCH_MONTHS', 3)],
         'tiers' => [
@@ -52,9 +53,12 @@ return [
                 'servers' => (int) env('LIFNA_PLAN_STARTER_SERVERS', 1),
                 'price_pence' => (int) env('LIFNA_PLAN_STARTER_PRICE_PENCE', 1500),
                 'launch_price_pence' => (int) env('LIFNA_PLAN_STARTER_LAUNCH_PRICE_PENCE', 1000),
+                // Paid once for twelve months. Not offered until its own Stripe price is set below.
+                'yearly_price_pence' => (int) env('LIFNA_PLAN_STARTER_YEARLY_PRICE_PENCE', 15000),
                 'stripe_product_id' => env('LIFNA_PLAN_STARTER_STRIPE_PRODUCT_ID'),
                 'stripe_price_id' => env('LIFNA_PLAN_STARTER_STRIPE_PRICE_ID'),
-                // Earlier Stripe prices of this plan, comma separated, so subscriptions sold at them are still recognised.
+                'stripe_yearly_price_id' => env('LIFNA_PLAN_STARTER_STRIPE_YEARLY_PRICE_ID'),
+                // Earlier Stripe prices of this plan, monthly and yearly, comma separated, so subscriptions sold at them are still recognised.
                 'previous_stripe_price_ids' => env('LIFNA_PLAN_STARTER_PREVIOUS_STRIPE_PRICE_IDS', ''),
                 'available' => true,
             ],
@@ -64,8 +68,10 @@ return [
                 'servers' => (int) env('LIFNA_PLAN_PROFESSIONAL_SERVERS', 5),
                 'price_pence' => (int) env('LIFNA_PLAN_PROFESSIONAL_PRICE_PENCE', 3500),
                 'launch_price_pence' => (int) env('LIFNA_PLAN_PROFESSIONAL_LAUNCH_PRICE_PENCE', 2500),
+                'yearly_price_pence' => (int) env('LIFNA_PLAN_PROFESSIONAL_YEARLY_PRICE_PENCE', 35000),
                 'stripe_product_id' => env('LIFNA_PLAN_PROFESSIONAL_STRIPE_PRODUCT_ID'),
                 'stripe_price_id' => env('LIFNA_PLAN_PROFESSIONAL_STRIPE_PRICE_ID'),
+                'stripe_yearly_price_id' => env('LIFNA_PLAN_PROFESSIONAL_STRIPE_YEARLY_PRICE_ID'),
                 'previous_stripe_price_ids' => env('LIFNA_PLAN_PROFESSIONAL_PREVIOUS_STRIPE_PRICE_IDS', ''),
                 'available' => true,
             ],
@@ -75,8 +81,10 @@ return [
                 'servers' => (int) env('LIFNA_PLAN_AGENCY_SERVERS', 15),
                 'price_pence' => (int) env('LIFNA_PLAN_AGENCY_PRICE_PENCE', 7500),
                 'launch_price_pence' => (int) env('LIFNA_PLAN_AGENCY_LAUNCH_PRICE_PENCE', 5000),
+                'yearly_price_pence' => (int) env('LIFNA_PLAN_AGENCY_YEARLY_PRICE_PENCE', 75000),
                 'stripe_product_id' => env('LIFNA_PLAN_AGENCY_STRIPE_PRODUCT_ID'),
                 'stripe_price_id' => env('LIFNA_PLAN_AGENCY_STRIPE_PRICE_ID'),
+                'stripe_yearly_price_id' => env('LIFNA_PLAN_AGENCY_STRIPE_YEARLY_PRICE_ID'),
                 'previous_stripe_price_ids' => env('LIFNA_PLAN_AGENCY_PREVIOUS_STRIPE_PRICE_IDS', ''),
                 'available' => true,
             ],
@@ -141,6 +149,11 @@ return [
     ],
     'support' => [
         'notification_email' => env('LIFNA_SUPPORT_NOTIFICATION_EMAIL', 'admin@lifna.io'),
+    ],
+    // Members vote on this public repository's open issues. Blank turns the feature requests page off.
+    'feedback' => [
+        'repository' => env('LIFNA_FEEDBACK_REPOSITORY', 'lifnaio/lifna-core'),
+        'label' => env('LIFNA_FEEDBACK_LABEL', 'enhancement'),
     ],
     'ai' => [
         'openai_api_key' => env('LIFNA_OPENAI_API_KEY'),

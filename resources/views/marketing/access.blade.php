@@ -65,7 +65,7 @@
     </p>
     <p>Without your access, administrators can still:</p>
     <ul>
-        <li>see account names and email addresses, site names, server and billing status, and support messages</li>
+        <li>see account names and email addresses, site names, server and billing status, support messages, and feature requests</li>
         <li>see each site’s health, storage and traffic totals</li>
         <li>
             read short failure messages from deployments, backups and health checks, which can include a line of the output from your site

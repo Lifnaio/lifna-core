@@ -8,6 +8,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class Action extends Model
 {
+    public const array CONSOLE_TYPES = ['shell', 'db_query'];
+
     protected $fillable = [
         'site_id', 'environment_id', 'user_id',
         'type', 'status', 'progress', 'message', 'log', 'metadata', 'steps',

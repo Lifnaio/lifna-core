@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Enums\BillingInterval;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -94,14 +95,15 @@ class BillingDeal extends Model
     }
 
     /**
-     * How much comes off a monthly price, never more than the price itself.
+     * How much comes off a price, never more than the price itself. A fixed amount is "off a month", so a payment for a
+     * year takes it twelve times.
      */
-    public function discountPence(int $pricePence): int
+    public function discountPence(int $pricePence, BillingInterval $interval = BillingInterval::Month): int
     {
         $off = match ($this->kind) {
             self::KIND_FREE => $pricePence,
             self::KIND_PERCENT => (int) round($pricePence * (float) $this->percent_off / 100),
-            self::KIND_FIXED => (int) $this->amount_off_pence,
+            self::KIND_FIXED => (int) $this->amount_off_pence * $interval->months(),
             default => 0,
         };
 

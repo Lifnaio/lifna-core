@@ -18,8 +18,12 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->trustProxies(
             at: '*',
-            headers: Request::HEADER_X_FORWARDED_TRAEFIK,
+            // Without the prefix header: Lifna is never served under a path, and it would end up in every link.
+            headers: Request::HEADER_X_FORWARDED_TRAEFIK & ~Request::HEADER_X_FORWARDED_PREFIX,
         );
+
+        // Signs other browsers out when the password changes.
+        $middleware->authenticateSessions();
 
         $middleware->web(append: [
             App\Http\Middleware\SecureResponseHeaders::class,
