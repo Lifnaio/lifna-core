@@ -165,7 +165,9 @@ class PodHostService
         if ($server->isLocal()) {
             throw new ServerProviderException('The control-plane host cannot be destroyed.');
         }
-        if ($server->environments()->exists()) {
+        // A site being deleted doesn't count. If it did, a server that is gone for good would hold up the
+        // deletion, and the site would stop the server being removed.
+        if ($server->environments()->whereDoesntHave('site', fn ($site) => $site->where('status', 'deleting'))->exists()) {
             throw new ServerProviderException("{$server->slug} still hosts environments; move or delete them first.");
         }
 

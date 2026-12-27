@@ -108,10 +108,16 @@
     <h2>Return and deletion</h2>
     <p>
         Customers can export site databases and public files from Lifna, and their code stays in their own repository. When the service ends, Lifna will
-        return or delete Customer personal data, as the Customer chooses, unless the law requires Lifna to keep it. Deleting a site removes it from the server
-        when
-        the server can be reached. If it can’t, some data can stay on it until Lifna removes it by hand.
-        Encrypted backup copies of a deleted site are not removed automatically yet. Lifna will delete them when the Customer asks.
+        return or delete Customer personal data, as the Customer chooses, unless the law requires Lifna to keep it. Deleting a site
+        removes it from its servers and then deletes its backups, exports and other stored copies. The deletion is complete only once every server confirms. If
+        a
+        server can’t be reached, the site and its backups stay and Lifna tries again every hour.
+    </p>
+    <p>
+        Some data needs a separate step. A server that is disconnected from Lifna before a deletion finishes can keep data. Deleting a single environment keeps
+        its backups until the site is deleted. Backups of sites deleted before this version of the DPA may remain in storage, and Lifna will delete them when
+        the
+        Customer asks.
     </p>
 
     <h2>Audit</h2>

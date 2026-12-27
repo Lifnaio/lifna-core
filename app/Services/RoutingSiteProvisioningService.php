@@ -84,23 +84,28 @@ class RoutingSiteProvisioningService extends SiteProvisioningService
     {
         $podHosted = Environment::withTrashed()->where('site_id', $site->id)->whereNotNull('server_id')->get()
             ->filter(fn (Environment $env): bool => ! $this->resolver->serverFor($env)->isLocal());
+        $removed = true;
         foreach ($podHosted as $env) {
+            if ($this->resolver->serverFor($env)->isRevoked()) {
+                continue;
+            }
             try {
-                $this->resolver->for($env)->deleteEnvironment($env);
+                $removed = $this->resolver->for($env)->deleteEnvironment($env) && $removed;
             } catch (ServerExecutionUnavailableException $e) {
-                // Deleting the site must not stall on an unreachable Pod; its leftovers are logged for cleanup.
+                // The caller decides whether to wait for the Pod; the rest of the site is still removed.
+                $removed = false;
                 Log::warning('[POD] Could not remove environment from its Pod', ['environment' => $env->id, 'error' => $e->getMessage()]);
             }
         }
         if ($podHosted->isNotEmpty()) {
-            $this->pod->deleteSite($site);
+            $removed = $this->pod->deleteSite($site) && $removed;
         }
         // Without Docker there is nothing of the site's here, and asking for it would fail a deletion whose Pod data has already gone.
         if (! LocalDocker::enabled()) {
-            return true;
+            return $removed;
         }
 
-        return $this->local->deleteSite($site);
+        return $this->local->deleteSite($site) && $removed;
     }
 
     public function secureRedisSidecar(Site $site): array

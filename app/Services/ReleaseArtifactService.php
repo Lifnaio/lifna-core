@@ -293,7 +293,9 @@ class ReleaseArtifactService
             return;
         }
 
-        $this->diskFor($release)->delete(array_filter([$release->artifact_path, $release->manifestPath(), $release->signaturePath()]));
+        if (! $this->diskFor($release)->delete(array_filter([$release->artifact_path, $release->manifestPath(), $release->signaturePath()]))) {
+            throw new \RuntimeException("Release {$release->uid} could not be deleted from storage.");
+        }
     }
 
     /**

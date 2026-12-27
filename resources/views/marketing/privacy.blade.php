@@ -103,9 +103,9 @@
             </thead>
             <tbody class="divide-y divide-line">
                 @foreach ([
-        ['Your account', 'Until you ask us to delete it, then ' . config('lifna.deletion_retention_days') . ' more days in case you change your mind.'],
-        ['A site you delete', 'Removal from the server starts straight away. There is no waiting period. If the server can’t be reached at the time, some data can stay on it until we remove it.'],
-        ['Site backups', 'Lifna aims to keep ' . config('lifna.backup.retention.daily') . ' daily, ' . config('lifna.backup.retention.weekly') . ' weekly and ' . config('lifna.backup.retention.monthly') . ' monthly copies. Older copies can stay longer than that. Backups of a deleted site are not removed automatically yet, so ask us and we will delete them.'],
+        ['Your account', 'Until you ask us to delete it, then ' . config('lifna.deletion_retention_days') . ' more days in case you change your mind. Your sites are removed first, so it can take longer if one of their servers can’t be reached.'],
+        ['A site you delete', 'Removal from the server starts straight away. There is no waiting period. The site counts as deleted only once its servers confirm that it is gone. If one can’t be reached, the site and its backups stay and we try again every hour. If a server is disconnected from Lifna before that, data can stay on it.'],
+        ['Site backups', 'Lifna aims to keep ' . config('lifna.backup.retention.daily') . ' daily, ' . config('lifna.backup.retention.weekly') . ' weekly and ' . config('lifna.backup.retention.monthly') . ' monthly copies. Older copies can stay longer than that. Deleting a site deletes all its backups, exports and other stored copies. Deleting a single environment keeps its backups. If you deleted a site before this version of the policy, ask us to check for leftover backups and delete them.'],
         ['Exports you create', config('lifna.export_expiry_hours') . ' hours, then deleted.'],
         ['Site activity records', 'As long as the site exists.'],
         ['Support messages', 'As long as the account of the person who opened the ticket exists.'],

@@ -10,26 +10,10 @@
         ['Open Drupal', 'A new site opens in the Drupal installer. An imported site deploys your code, ready for its database and files.'],
     ];
 
-    $who = [
-        [
-            'The server itself',
-            'Installs an agent on it and sends it signed jobs',
-            'Runs the hardware, network and data centre',
-            'Choose the size, region and when to resize',
-        ],
-        ['Operating system', 'Turns on daily Ubuntu security updates and restarts when one needs it', '—', 'Nothing day to day'],
-        ['PHP and the web server', 'Builds the images your sites run on and moves sites to newer ones', '—', 'Choose the PHP version'],
-        ['Drupal core and modules', 'Audits them, prepares security updates and tests them', '—', 'Review changes, plan major upgrades, decide what goes live'],
-        ['Your own code', 'Builds and deploys it from Git', '—', 'Write it, review it, fix it'],
-        [
-            'Backups',
-            'Takes, encrypts and checks them, and restores when you ask',
-            'Offers its own server backups',
-            'Decide when to restore, and test that the result is what you expect',
-        ],
-        ['Domain and DNS', 'Issues and renews the HTTPS certificate', '—', 'Own the domain and point it at the server'],
-        ['Availability', 'Reports what it can see', 'Stands behind its own service terms', 'Decide how much downtime the site can stand, and size for it'],
-    ];
+    $who = array_map(
+        fn(array $row): array => [$row['area'], $row['lifna'], $row['provider'], $row['you']],
+        app(\App\Services\Legal\ServiceCommitments::class)->responsibilities(),
+    );
 
     $faq = [
         [
@@ -76,9 +60,10 @@
         </ol>
     </x-marketing.section>
 
-    <x-marketing.section :n="2" id="responsibilities" title="Who looks after what" alt
+    <x-marketing.section :n="2" id="responsibilities" title="Who does what" alt
         intro="Three parties are involved: Lifna, Hetzner and you. This is where each one’s work starts and stops.">
         <x-marketing.compare-table :cols="['Area', 'Lifna', 'Hetzner', 'You']" :rows="$who" />
+        <p class="mt-6 text-sm"><x-lifna::link :href="route('marketing.responsibilities')">The service levels, and what Lifna doesn’t do</x-lifna::link></p>
     </x-marketing.section>
 
     <x-marketing.section :n="3" id="owning-the-server" title="Whose account is the server in?">
