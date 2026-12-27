@@ -126,7 +126,7 @@
         <aside class="min-w-0 space-y-5">
             <x-card title="Local development with DDEV" subtitle="Pull this site into a local DDEV project.">
                 <ol class="space-y-3 text-sm text-fg-muted">
-                    @foreach (['Install <a href="https://ddev.readthedocs.io" target="_blank" rel="noopener" class="font-medium text-accent-fg hover:text-accent-fg">DDEV</a> on your machine.', 'Prepare a <strong class="font-semibold text-fg">Local dev kit</strong> export.', 'Extract it into an empty folder and run <code class="rounded bg-subtle px-1 text-xs">./lifna-local-setup.sh</code>.', 'Use <code class="rounded bg-subtle px-1 text-xs">ddev pull lifna</code> and <code class="rounded bg-subtle px-1 text-xs">ddev push lifna</code> to sync.'] as $step)
+                    @foreach (['Install <a href="https://ddev.readthedocs.io" target="_blank" rel="noopener" class="font-medium text-accent-fg hover:text-accent-fg">DDEV</a> and clone the site’s repository.', 'In the project, run <code class="rounded bg-subtle px-1 text-xs">ddev add-on get lifnaio/ddev-lifna</code>.', 'Create a <strong class="font-semibold text-fg">DDEV access token</strong> below and run the command it shows.', 'Use <code class="rounded bg-subtle px-1 text-xs">ddev pull lifna</code> and <code class="rounded bg-subtle px-1 text-xs">ddev push lifna</code> to copy the database and public files.'] as $step)
                         <li class="flex gap-3">
                             <span
                                 class="flex h-5 w-5 flex-shrink-0 items-center justify-center rounded-full bg-accent-soft text-[11px] font-semibold text-accent-fg">{{ $loop->iteration }}</span>
@@ -135,10 +135,40 @@
                     @endforeach
                 </ol>
                 <p class="mt-4 border-t border-line pt-3 text-xs text-fg-muted">
-                    The kit includes <code>.ddev/config.yaml</code>, <code>.ddev/providers/lifna.yaml</code>, <code>CLAUDE.md</code> and <code>AGENTS.md</code>.
-                    Git remote: <code class="break-all">{{ $site->git_remote_url ?? '[Internal Lifna repo]' }}</code>
+                    A copy of production has personal data removed before it leaves Lifna: email addresses, passwords, sessions, logs and form submissions. Code
+                    travels through Git, never through DDEV.
                 </p>
             </x-card>
+
+            @if ($liveEnvironment)
+                @php $uploadsOpen = $liveEnvironment->acceptsDataUploads(); @endphp
+                <x-card title="Uploads to production" data-upload-window>
+                    <x-slot name="action">
+                        <x-badge :tone="$uploadsOpen ? 'warning' : 'neutral'">{{ $uploadsOpen ? 'Allowed' : 'Off' }}</x-badge>
+                    </x-slot>
+                    <p class="text-sm text-fg-muted">
+                        @if ($uploadsOpen)
+                            <code class="text-xs">ddev push lifna</code> can replace the database and public files of {{ $liveEnvironment->name }} until
+                            {{ $liveEnvironment->data_uploads_allowed_until->format('H:i T') }}. Lifna takes a backup first and puts it back if the site
+                            doesn’t work.
+                        @else
+                            Nobody can replace the live site’s data from DDEV. Allow it for an hour when you are moving a site in.
+                        @endif
+                    </p>
+                    @can('delete', $site)
+                        <form method="POST" action="{{ route('environments.data-uploads.store', [$site->slug, $liveEnvironment->id]) }}" class="mt-4">
+                            @csrf
+                            @if ($uploadsOpen)
+                                @method('DELETE')
+                            @endif
+                            <x-button variant="secondary"
+                                class="w-full justify-center">{{ $uploadsOpen ? 'Turn uploads off' : 'Allow uploads for an hour' }}</x-button>
+                        </form>
+                    @else
+                        <p class="mt-3 text-xs text-fg-muted">Ask the site’s owner to change this.</p>
+                    @endcan
+                </x-card>
+            @endif
 
             <details class="group overflow-hidden rounded-card border border-line bg-surface" data-ddev-token @if (session('local_access_token') || $errors->has('name') || $errors->has('abilities')) open @endif>
                 <summary class="flex cursor-pointer list-none items-center justify-between gap-3 px-5 py-4 [&::-webkit-details-marker]:hidden">
@@ -164,7 +194,9 @@
                                 $localAccessToken['site_slug'] .
                                 ' --environment=' .
                                 $localAccessToken['environment_slug'] .
-                                ($isTrustedBaseUrl ? '' : ' --base-url=' . $baseUrl . ' --dev');
+                                ' --base-url=' .
+                                $baseUrl .
+                                ($isTrustedBaseUrl ? '' : ' --dev');
                         @endphp
                         <div class="rounded-card border border-success-line bg-success-soft p-4 text-sm text-success-fg mb-4">
                             <p class="font-semibold">Token for

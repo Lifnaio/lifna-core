@@ -68,6 +68,9 @@ Schedule::command('model:prune', ['--model' => [App\Models\ErrorEvent::class, Ap
 // Purge expired data export files after their short download window
 Schedule::command('lifna:expire-exports')->hourly()->withoutOverlapping(120);
 
+// Closes DDEV transfers whose worker died, putting the site back if one was half-way in, and deletes old copies
+Schedule::command('lifna:sweep-data-transfers')->everyMinute()->withoutOverlapping(30)->onOneServer();
+
 // Auto-clean actions left running by killed workers (every minute). Keep the
 // window longer than queue job timeouts so legitimate long deploy/sync steps
 // are not marked failed just because a child process is quiet. Every minute, because a deploy
