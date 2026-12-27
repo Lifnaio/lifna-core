@@ -122,7 +122,10 @@ class LeftoverArchiveReport
     {
         $files = [];
         foreach (Storage::disk($disk)->listContents($directory, true) as $item) {
-            if (! $item instanceof FileAttributes || preg_match($pattern, substr($item->path(), strlen($directory) + 1), $match) !== 1) {
+            if (! $item instanceof FileAttributes) {
+                continue;
+            }
+            if (preg_match($pattern, substr((string) $item->path(), strlen($directory) + 1), $match) !== 1) {
                 continue;
             }
             $files[] = [
