@@ -38,14 +38,42 @@ test('an unknown answer is treated as the smallest', function (): void {
     expect($this->guide->recommend($this->sizes, 'fsn1', 'nonsense'))->toBe('cx23');
 });
 
-test('it suggests how many servers and what size for the websites someone has', function (int $sites, string $kind, bool $staging, int $servers, float $memory): void {
-    $suggestion = $this->guide->suggest($this->guide->steps([], ''), $sites, $kind, $staging);
+test('it suggests how many servers and what size for what someone runs', function (int $sites, string $kind, int $visits, array $services, bool $staging, int $servers, float $memory): void {
+    $suggestion = $this->guide->suggest($this->guide->steps([], ''), $sites, $this->guide->need($kind, $visits, services: $services, staging: $staging));
 
     expect($suggestion['servers'])->toBe($servers)->and($suggestion['step']['memory_gb'])->toBe($memory);
 })->with([
-    [1, 'small', false, 1, 4.0], [5, 'small', false, 1, 8.0], [5, 'small', true, 1, 16.0], [12, 'small', false, 1, 16.0], [20, 'small', false, 2, 16.0],
-    [20, 'small', true, 2, 32.0], [1, 'busy', true, 1, 8.0], [4, 'busy', false, 1, 32.0], [1, 'shop', true, 1, 16.0], [3, 'shop', false, 2, 32.0],
+    [1, 'small', 10000, [], false, 1, 4.0],
+    [5, 'small', 10000, [], false, 1, 8.0],
+    [5, 'small', 10000, [], true, 1, 8.0],
+    [12, 'small', 10000, [], false, 1, 16.0],
+    [20, 'small', 10000, [], false, 2, 16.0],
+    [5, 'small', 10000, ['valkey', 'meilisearch'], false, 1, 16.0],
+    [1, 'small', 1000000, [], false, 1, 4.0],
+    [1, 'shop', 50000, [], false, 1, 8.0],
+    [1, 'shop', 500000, [], false, 1, 32.0],
+    [4, 'busy', 100000, ['valkey'], false, 1, 8.0],
+    [3, 'shop', 250000, [], false, 1, 32.0],
+    [20, 'small', 10000, ['valkey', 'meilisearch', 'rabbitmq', 'worker'], true, 3, 32.0],
 ]);
+
+test('big files need more disk, and a server that runs out of it takes fewer sites', function (): void {
+    $sizes = [[...sizeOnSale('cx33', 4, 8.0, ['fsn1' => 800]), 'disk_gb' => 80, 'cost_pence' => ['fsn1' => 800]]];
+    $steps = $this->guide->steps($sizes, 'fsn1');
+
+    expect($this->guide->suggest($steps, 5, $this->guide->need('small'))['servers'])->toBe(1)
+        ->and($this->guide->suggest($steps, 5, $this->guide->need('small', filesGb: 25))['servers'])->toBe(3);
+});
+
+test('a site too busy for any size has none suggested', function (): void {
+    expect($this->guide->suggest($this->guide->steps([], ''), 1, $this->guide->need('shop', 1_000_000)))->toMatchArray(['servers' => 1, 'step' => null]);
+});
+
+test('the calculator’s own tests use the figures the page is given', function (): void {
+    $fixture = json_decode((string) file_get_contents(base_path('tests/js/fixtures/size-guide.json')), true);
+
+    expect($fixture)->toEqual($this->guide->forBrowser($this->guide->steps([], '')));
+});
 
 test('its steps are the sizes on sale at their own cost, without what nothing on sale is big enough for', function (): void {
     $sizes = array_map(fn (array $size): array => [...$size, 'disk_gb' => 40, 'cost_pence' => $size['price_pence']], $this->sizes);
