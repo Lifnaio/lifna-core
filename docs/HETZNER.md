@@ -171,7 +171,7 @@ in composer + `SENTRY_LARAVEL_DSN`.
 
 ## 10. Updates
 
-Normal app updates are deployed by GitHub Actions when a GitHub Release is published (merging to `main` runs CI only; see README, "Releasing to production"). Do not use cloud-init or `scripts/deploy-hetzner.sh` for day-to-day deploys.
+Normal app updates are deployed by GitHub Actions when a GitHub Release is published and the repository variable `LIFNA_HETZNER_DEPLOY` is `true` (merging to `main` runs CI only; see README, "Releasing to a Hetzner server"). Do not use cloud-init or `scripts/deploy-hetzner.sh` for day-to-day deploys.
 
 Use `scripts/deploy-hetzner.sh` only when:
 

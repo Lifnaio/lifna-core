@@ -8,7 +8,7 @@ on:
     branches:
       - develop
       - main
-  # Production deploys only from a published GitHub Release. Merging to main runs CI only.
+  # This workflow deploys only from a published GitHub Release. A push to main runs CI only.
   release:
     types:
       - published
@@ -159,9 +159,11 @@ jobs:
       - build-shell-broker
     # A pre-release never deploys. A manual run must start from a release tag, so every
     # deploy (including a rollback) is a version people can see in the app.
+    # Only for an install that still runs on its own Hetzner host; Lifna Cloud uses the job below.
     if: >-
-      (github.event_name == 'release' && ! github.event.release.prerelease)
-      || (github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/tags/'))
+      vars.LIFNA_HETZNER_DEPLOY == 'true'
+      && ((github.event_name == 'release' && ! github.event.release.prerelease)
+      || (github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/tags/')))
     environment: production
     concurrency:
       group: production-deploy
@@ -703,3 +705,53 @@ jobs:
 
             echo "==> Production deploy complete"
           REMOTE
+
+  deploy-cloud:
+    name: Deploy to Lifna Cloud
+    runs-on: ubuntu-24.04
+    needs:
+      - test
+      - build-runner
+      - build-shell-broker
+    # Forks publish releases too, and have no Lifna Cloud to deploy to.
+    if: >-
+      github.repository == 'lifnaio/lifna-core'
+      && ((github.event_name == 'release' && ! github.event.release.prerelease)
+      || (github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/tags/')))
+    # Waits here for the environment's required reviewer. The hook is a secret of this
+    # environment, so no other job or branch can read it.
+    environment:
+      name: lifna-cloud
+      url: https://cloud.lifna.io
+    concurrency:
+      group: lifna-cloud-deploy
+      cancel-in-progress: false
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - name: Start the deploy
+        env:
+          DEPLOY_HOOK: ${{ secrets.LIFNA_CLOUD_DEPLOY_HOOK }}
+          DEPLOY_SHA: ${{ github.event.inputs.rollback_sha || github.sha }}
+        run: |
+          set -euo pipefail
+          if [ -z "$DEPLOY_HOOK" ]; then
+            echo "::error::LIFNA_CLOUD_DEPLOY_HOOK is not set on the lifna-cloud environment. See docs/RELEASING.md."
+            exit 1
+          fi
+          if ! sha="$(git rev-parse --verify --quiet "${DEPLOY_SHA}^{commit}")"; then
+            echo "::error::${DEPLOY_SHA} is not a commit in this repository."
+            exit 1
+          fi
+          # The host only deploys commits on the branch it follows.
+          if ! git merge-base --is-ancestor "$sha" origin/main; then
+            echo "::error::${sha} is not on main, so it can't be deployed."
+            exit 1
+          fi
+          curl --fail --silent --show-error --output /dev/null --max-time 60 -X POST "${DEPLOY_HOOK}?commit_hash=${sha}"
+          echo "Deploy of ${GITHUB_REF_NAME} (${sha}) started. The host builds it and switches over when it is ready." >> "$GITHUB_STEP_SUMMARY"

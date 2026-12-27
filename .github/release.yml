@@ -1,0 +1,9 @@
+# Groups pull requests by label when GitHub generates release notes.
+changelog:
+  categories:
+    - title: New
+      labels: [enhancement]
+    - title: Fixed
+      labels: [bug]
+    - title: Everything else
+      labels: ['*']

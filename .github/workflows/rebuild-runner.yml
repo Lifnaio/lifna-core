@@ -19,6 +19,8 @@ env:
 jobs:
   rebuild:
     name: Rebuild Drupal runner on production
+    # Pods pull published images instead (runner-image.yml), so only a Hetzner host needs this.
+    if: vars.LIFNA_HETZNER_DEPLOY == 'true'
     runs-on: ubuntu-24.04
     environment: production
     # Shares the deploy job's group so a rebuild never overlaps a deploy.

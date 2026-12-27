@@ -527,11 +527,13 @@ supervisorctl restart lifna-queue:*
 
 ## Git workflow and production deploy
 
-Feature branches are created from `develop` and merge back into `develop` by
-pull request. CI runs for every pull request into `develop`. When a release is
-ready, open a release pull request from `develop` into `main`; CI runs again on
-that pull request and on the merge. **Merging into `main` never deploys.**
-Production deploys only when a GitHub Release is published.
+Work happens on a branch and reaches `main` by pull request. CI runs on every
+pull request and again on `main`. Lifna Cloud is released from a GitHub Release
+that the maintainer approves: see [docs/RELEASING.md](docs/RELEASING.md).
+
+The rest of this section is for an install that runs on its own Hetzner server.
+Its deploy job is off unless the repository variable `LIFNA_HETZNER_DEPLOY` is
+`true`.
 
 CI runs through `.github/workflows/deploy-production.yml`.
 The workflow installs PHP dependencies, builds frontend assets, runs Pint,
@@ -539,7 +541,7 @@ Rector, Larastan/PHPStan, ESLint, Blade formatting checks, and the Pest suite
 with a 20% minimum coverage threshold. It uploads the coverage artifact and
 builds the Drupal runner image.
 
-### Releasing to production
+### Releasing to a Hetzner server
 
 1. Merge the release pull request into `main` and wait for CI to pass.
 2. In GitHub, **Releases → Draft a new release**, create a tag such as
@@ -562,7 +564,7 @@ Only one production deploy runs at a time; a second release waits for the first.
 Create a `hotfix/…` branch from the live release tag, open a pull request, and
 once CI passes publish a release (for example `v1.4.1`) targeting that branch.
 That deploys the hotfix without shipping anything else merged to `main`. Then
-merge the hotfix back into `main` and `develop`.
+merge the hotfix back into `main`.
 
 ### Rollback
 
@@ -579,16 +581,6 @@ with **Use workflow from** set to the earlier release tag (for example
 `v1.3.2`). That redeploys that release. To go to a commit that has no release,
 pick any release tag and set `rollback_sha` to the known good commit. A manual
 run started from a branch instead of a tag runs CI but never deploys.
-
-Enable branch protection for both `develop` and `main` in GitHub:
-
-- Require a pull request before merging
-- Require status checks to pass
-- Select `Test application` and `Build Drupal runner`
-- Require branches to be up to date before merging
-
-Use `develop` as the integration branch: feature PRs target `develop`; release
-PRs target `main`. Do not merge feature branches directly into `main`.
 
 Required repository or environment secrets:
 
@@ -660,16 +652,7 @@ test, so the suite never touches Docker / external services.
 
 ## Contributing
 
-This is an MVP codebase. Key areas for extension:
-
-- [ ] Real `RealSiteProvisioningService` using Docker + Nginx
-- [ ] Stripe webhook handling for subscription lifecycle
-- [ ] Email notifications for deploy success/failure, update approvals
-- [ ] Real Drupal security advisory API integration
-- [ ] Full DNS automation for custom domains
-- [ ] Two-factor authentication
-- [ ] API for CI/CD integration
-- [ ] Terraform/Ansible for Hetzner provisioning
+See [CONTRIBUTING.md](CONTRIBUTING.md). The backlog is in [GitHub Issues](https://github.com/lifnaio/lifna-core/issues). Report security problems privately, as [SECURITY.md](SECURITY.md) explains.
 
 ---
 
