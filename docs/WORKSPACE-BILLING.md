@@ -82,7 +82,14 @@ Use test mode first.
 1. `php artisan lifna:billing-plans --plans` shows what is missing. With `--create` it creates the monthly GBP prices and prints the lines to set. Don't run `--create` with live keys until the prices are approved.
 2. Set the price IDs and `LIFNA_PLAN_TAX_MODE`.
 3. The webhook at `/stripe/webhook` needs `customer.subscription.created`, `customer.subscription.updated`, `customer.subscription.deleted`, `customer.subscription.trial_will_end`, `invoice.paid`, `invoice.payment_failed` and `customer.updated` (a card changed in the portal).
-4. In the customer portal, allow card and billing detail changes and turn plan changes and cancelling off. Lifna handles those, because it checks servers first.
+4. Set `STRIPE_KEY` to the publishable key (`pk_…`) from the same account and mode as `STRIPE_SECRET`. The billing page needs it to show Stripe's card form.
+5. In the customer portal, allow card and billing detail changes and turn plan changes and cancelling off. Lifna handles those, because it checks servers first.
+
+## Card and billing details
+
+Owners and admins change the card, and the name, email, address and tax number on invoices, under **Invoices and payment**. Stripe keeps all of it, and the page reads it from there. The card number is typed into Stripe's own frame, so it never reaches Lifna. A new card becomes the default for both the plan's subscription and the customer, because servers are invoiced on their own.
+
+If `STRIPE_KEY` is missing, or is a test key beside a live secret, **Change card** opens Stripe's customer portal instead. Paying an unpaid invoice always happens on Stripe's page.
 
 ## Launch price
 
