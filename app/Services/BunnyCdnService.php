@@ -130,17 +130,18 @@ class BunnyCdnService
         $changed = $this->syncCookieForwarding($site, $pullZone);
         $changed = $this->maintainCachingDefaults($site, $pullZone) || $changed;
         $existingRules = $this->edgeRulesFromPayload($pullZone);
-        $takenOrder = $this->usedOrderIndexes($existingRules);
 
         foreach ($this->drupalEdgeRules() as $description => $rule) {
             $existing = $this->findEdgeRule($existingRules, $description);
-            $rule['OrderIndex'] = $this->orderIndexFor($rule, $existing, $takenOrder);
             if ($this->edgeRuleMatches($existing, $rule)) {
                 continue;
             }
 
             if (is_array($existing) && is_string($existing['Guid'] ?? null) && $existing['Guid'] !== '') {
                 $rule['Guid'] = $existing['Guid'];
+                if (is_int($existing['OrderIndex'] ?? null)) {
+                    $rule['OrderIndex'] = $existing['OrderIndex'];
+                }
             }
 
             $response = $this->request()->post($this->url("/pullzone/{$site->bunny_pull_zone_id}/edgerules/addOrUpdate"), $rule);
@@ -513,15 +514,7 @@ class BunnyCdnService
             }
         }
 
-        $takenOrder = $this->usedOrderIndexes(array_filter(
-            $existingRules,
-            fn (array $rule): bool => ! str_starts_with((string) ($rule['Description'] ?? ''), 'Lifna canonical redirect: ')
-                || array_key_exists((string) $rule['Description'], $desiredRules),
-        ));
         foreach ($desiredRules as $rule) {
-            if (! isset($rule['Guid'])) {
-                $rule['OrderIndex'] = $this->orderIndexFor($rule, null, $takenOrder);
-            }
             $response = $this->request()->post($this->url("/pullzone/{$site->bunny_pull_zone_id}/edgerules/addOrUpdate"), $rule);
             if (! $response->successful()) {
                 throw new RuntimeException($this->errorMessage($response, 'Bunny canonical redirect setup failed.'));
@@ -924,46 +917,6 @@ class BunnyCdnService
             'ReadOnly' => false,
             'ExtraActions' => $extraActions,
         ];
-    }
-
-    /**
-     * @param  array<int|string, array<string, mixed>>  $rules
-     * @return array<int, true>
-     */
-    private function usedOrderIndexes(array $rules): array
-    {
-        $taken = [];
-        foreach ($rules as $rule) {
-            if (is_int($rule['OrderIndex'] ?? null)) {
-                $taken[$rule['OrderIndex']] = true;
-            }
-        }
-
-        return $taken;
-    }
-
-    /**
-     * Bunny refuses two rules with the same OrderIndex, and a pull zone can already hold rules
-     * Lifna didn't make (or older Lifna rules) at the index a new rule wants. An existing rule
-     * keeps its index; a new one takes the first free index from the one it asks for.
-     *
-     * @param  array<string, mixed>  $rule
-     * @param  array<string, mixed>|null  $existing
-     * @param  array<int, true>  $taken
-     */
-    private function orderIndexFor(array $rule, ?array $existing, array &$taken): int
-    {
-        if (is_array($existing) && is_int($existing['OrderIndex'] ?? null)) {
-            return $existing['OrderIndex'];
-        }
-
-        $index = is_int($rule['OrderIndex'] ?? null) ? $rule['OrderIndex'] : 0;
-        while (isset($taken[$index])) {
-            $index++;
-        }
-        $taken[$index] = true;
-
-        return $index;
     }
 
     /**
