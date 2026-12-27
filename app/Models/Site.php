@@ -23,7 +23,7 @@ class Site extends Model
     public const array BUILD_STEP_TYPES = ['production' => 'Production', 'development' => 'Development', 'preview' => 'Preview'];
 
     protected $fillable = [
-        'user_id', 'agency_id', 'team_id', 'name', 'slug', 'type', 'hosting', 'server_id',
+        'user_id', 'agency_id', 'team_id', 'name', 'slug', 'type', 'hosting', 'server_id', 'staging_server_id',
         'git_repo_path', 'git_remote_url', 'git_provider', 'git_token', 'github_installation_id',
         'git_default_branch', 'git_develop_branch', 'github_webhook_checked_at', 'status', 'custom_domain',
         'custom_domain_verified', 'domain_status', 'ssl_status', 'domain_last_checked_at', 'domain_check_error',
@@ -215,6 +215,16 @@ class Site extends Model
     public function server(): BelongsTo
     {
         return $this->belongsTo(Server::class);
+    }
+
+    /**
+     * Where a dedicated site's staging, previews and updates go instead of its live server; null keeps them together.
+     *
+     * @return BelongsTo<Server, $this>
+     */
+    public function stagingServer(): BelongsTo
+    {
+        return $this->belongsTo(Server::class, 'staging_server_id');
     }
 
     public function isDedicated(): bool
