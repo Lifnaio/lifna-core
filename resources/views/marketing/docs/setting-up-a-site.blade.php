@@ -100,7 +100,8 @@
                             </tr>
                             <tr>
                                 <td class="px-4 py-3 font-medium text-fg">Cache</td>
-                                <td class="px-4 py-3 text-fg-muted">Valkey {{ \Illuminate\Support\Str::of(config('lifna.redis.image'))->afterLast(':')->before('-') }}</td>
+                                <td class="px-4 py-3 text-fg-muted">Valkey
+                                    {{ \Illuminate\Support\Str::of(config('lifna.redis.image'))->afterLast(':')->before('-') }}</td>
                                 <td class="px-4 py-3 text-fg-muted">Optional managed cache. It works with Drupal’s Redis module.</td>
                             </tr>
                             <tr>
