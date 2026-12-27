@@ -15,6 +15,8 @@ use Illuminate\Support\Carbon;
  */
 class SiteCardSummary
 {
+    public function __construct(private readonly EndOfLifeService $endOfLife) {}
+
     /** @return array<string, mixed> */
     public function for(Site $site): array
     {
@@ -139,6 +141,11 @@ class SiteCardSummary
 
         if ($security > 0) {
             $needs[] = ['key' => 'security-updates', 'icon' => 'lucide:shield-alert', 'text' => $security . ' security ' . str('update')->plural($security) . ' to review.', 'action' => 'Review', 'href' => route('security-updates.index', $site->slug)];
+        }
+
+        $ended = $this->endOfLife->endedDrupalMajor($site);
+        if ($ended !== null) {
+            $needs[] = ['key' => 'drupal-end-of-life', 'icon' => 'lucide:shield-x', 'text' => "Drupal {$ended['major']} reached end of life and gets no more security fixes." . ($ended['target'] !== null ? " Upgrade to Drupal {$ended['target']}." : ''), 'action' => 'How to upgrade', 'href' => route('support.help.show', 'upgrade-drupal')];
         }
 
         if ($queued > 0) {
