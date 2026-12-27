@@ -26,7 +26,8 @@
 </ol>
 
 <h2>Finish installing Drupal</h2>
-<p>When the site is ready, choose <strong>Open installer</strong> and complete Drupal's own setup steps. Until you do, visitors see the setup page.</p>
+<p>When the site is ready, choose <strong>Open installer</strong> and complete Drupal's own setup steps. Until you do, visitors see the setup page. If the
+    installer gets stuck, choose <strong>Start over</strong> to empty the database and begin again.</p>
 <p>An imported site needs its database. Install Drupal in the browser for an empty site, or <a href="{{ route('support.help.show', 'migrate-a-site') }}">bring
         the database and files from your current host</a>.</p>
 

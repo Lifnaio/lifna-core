@@ -29,6 +29,17 @@
     <li><strong>Disk:</strong> look for large uploaded files on each site's <strong>Usage</strong> page.</li>
 </ul>
 
+<h2>Keep staging on its own server</h2>
+<p>Test and preview copies run on the live site's server unless you choose another. With a second server, they never use the live site's memory.</p>
+<ol>
+    <li>In the site's <strong>Settings</strong>, open <strong>Plan and details</strong> and find <strong>Staging and previews</strong>.</li>
+    <li>Pick the <strong>Server for staging and previews</strong>.</li>
+    <li>To take the copies you already have, leave <strong>Move the copies you already have</strong> ticked. Each one shows its maintenance page while it is
+        copied. The live site isn't touched.</li>
+    <li>Choose <strong>Save staging server</strong>.</li>
+</ol>
+<p>You can also choose it while you create a site.</p>
+
 <h2>Move a server to a new owner</h2>
 <p>On the server's page you can move it to another of your workspaces, or offer it to someone by email. Its sites and its billing move with it once they accept.
     The new owner may have to connect GitHub again for the sites to deploy.</p>

@@ -14,7 +14,7 @@
 <ol>
     <li>Open <strong>Settings</strong>, then <strong>Services</strong>.</li>
     <li>Choose <strong>Turn on</strong> or <strong>Turn off</strong> beside the service and confirm. Every environment restarts.</li>
-    <li>Add the Drupal module for the service, as shown below. For Valkey, add the module first.</li>
+    <li>Add the Drupal module for the service, as shown below. </li>
 </ol>
 <p>Each environment gets its own private copy of Meilisearch and RabbitMQ, so Test never touches Production's data. Turning a service off empties it: Valkey
     loses its cache, Meilisearch its search indexes and RabbitMQ any messages still waiting. None of them is included in backups or exports.</p>
@@ -26,15 +26,14 @@
 
 <h2>Use Valkey</h2>
 <p>Valkey is an open-source fork of Redis, so Drupal's <a href="https://www.drupal.org/project/redis" target="_blank" rel="noopener">Redis module</a> works with
-    it unchanged. Do it in this order, because Drupal needs the
-    module as soon as Valkey is on:</p>
+    it unchanged. Drupal uses Valkey once the module is in your code:</p>
 <ol>
     <li>Add and turn on the module in your local copy, export the configuration, then commit and deploy:
         <pre tabindex="0"><code>composer require drupal/redis
 drush en redis -y
 drush cex -y</code></pre>
     </li>
-    <li>Once it is deployed to every environment, turn Valkey on. Lifna adds the connection settings.</li>
+    <li>Turn Valkey on. Lifna adds the connection settings. An environment without the module keeps its cache in the database.</li>
 </ol>
 
 <h2>Use Meilisearch</h2>
