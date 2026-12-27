@@ -4775,3 +4775,111 @@ parameters:
 			identifier: encapsedStringPart.nonString
 			count: 1
 			path: routes/web.php
+
+		-
+			message: '#^Cannot cast array\|bool\|float\|int\|string\|null to string\.$#'
+			identifier: cast.string
+			count: 1
+			path: app/Console/Commands/AdoptPooledServersCommand.php
+
+		-
+			message: '#^Cannot cast array\|bool\|float\|int\|string\|null to string\.$#'
+			identifier: cast.string
+			count: 3
+			path: app/Console/Commands/BuildReleaseCommand.php
+
+		-
+			message: '#^Cannot cast array\|bool\|float\|int\|string\|null to string\.$#'
+			identifier: cast.string
+			count: 3
+			path: app/Console/Commands/CreatePodHostCommand.php
+
+		-
+			message: '#^Part \$agencyId \(array\|bool\|float\|int\|string\) of encapsed string cannot be cast to string\.$#'
+			identifier: encapsedStringPart.nonString
+			count: 1
+			path: app/Console/Commands/CreatePodHostCommand.php
+
+		-
+			message: '#^Cannot cast array\|bool\|float\|int\|string to string\.$#'
+			identifier: cast.string
+			count: 1
+			path: app/Console/Commands/DispatchPodJobCommand.php
+
+		-
+			message: '#^Cannot cast array\|bool\|float\|int\|string\|null to string\.$#'
+			identifier: cast.string
+			count: 1
+			path: app/Console/Commands/DispatchPodJobCommand.php
+
+		-
+			message: '#^Cannot cast array\|bool\|float\|int\|string\|null to string\.$#'
+			identifier: cast.string
+			count: 1
+			path: app/Console/Commands/MakeSuperAdminCommand.php
+
+		-
+			message: '#^Part \$this\-\>argument\(''site''\) \(array\|bool\|float\|int\|string\|null\) of encapsed string cannot be cast to string\.$#'
+			identifier: encapsedStringPart.nonString
+			count: 1
+			path: app/Console/Commands/MoveEnvironmentCommand.php
+
+		-
+			message: '#^Parameter \#1 \$period of method App\\Services\\AgencyPayoutService\:\:calculateMonthlyPayouts\(\) expects string, array\|bool\|float\|int\|string given\.$#'
+			identifier: argument.type
+			count: 1
+			path: app/Console/Commands/ProcessPayoutsCommand.php
+
+		-
+			message: '#^Part \$period \(array\|bool\|float\|int\|string\) of encapsed string cannot be cast to string\.$#'
+			identifier: encapsedStringPart.nonString
+			count: 2
+			path: app/Console/Commands/ProcessPayoutsCommand.php
+
+		-
+			message: '#^Part \$this\-\>argument\(''env''\) \(array\|bool\|float\|int\|string\|null\) of encapsed string cannot be cast to string\.$#'
+			identifier: encapsedStringPart.nonString
+			count: 1
+			path: app/Console/Commands/RecreateEnvironmentCommand.php
+
+		-
+			message: '#^Part \$this\-\>argument\(''site''\) \(array\|bool\|float\|int\|string\|null\) of encapsed string cannot be cast to string\.$#'
+			identifier: encapsedStringPart.nonString
+			count: 1
+			path: app/Console/Commands/RecreateEnvironmentCommand.php
+
+		-
+			message: '#^Cannot cast array\|bool\|float\|int\|string to string\.$#'
+			identifier: cast.string
+			count: 1
+			path: app/Console/Commands/RefreshRunnerContainersCommand.php
+
+		-
+			message: '#^Cannot cast array\|bool\|float\|int\|string\|null to string\.$#'
+			identifier: cast.string
+			count: 3
+			path: app/Console/Commands/RegisterPodCommand.php
+
+		-
+			message: '#^Part \$agencyId \(array\|bool\|float\|int\|string\) of encapsed string cannot be cast to string\.$#'
+			identifier: encapsedStringPart.nonString
+			count: 1
+			path: app/Console/Commands/RegisterPodCommand.php
+
+		-
+			message: '#^Cannot cast array\|bool\|float\|int\|string\|null to string\.$#'
+			identifier: cast.string
+			count: 1
+			path: app/Console/Commands/SeedExampleSitesCommand.php
+
+		-
+			message: '#^Cannot cast array\|bool\|float\|int\|string\|null to string\.$#'
+			identifier: cast.string
+			count: 2
+			path: app/Console/Commands/SetDeployStrategyCommand.php
+
+		-
+			message: '#^Part \$slug \(array\|bool\|float\|int\|string\|null\) of encapsed string cannot be cast to string\.$#'
+			identifier: encapsedStringPart.nonString
+			count: 3
+			path: app/Console/Commands/WipeSiteCommand.php

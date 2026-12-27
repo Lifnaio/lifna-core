@@ -70,7 +70,7 @@ class SiteController extends Controller
         private readonly PodPlacementService $placement,
     ) {}
 
-    public function index(Request $request, CurrentTeam $currentTeam, VisitorCountService $visitors)
+    public function index(Request $request, CurrentTeam $currentTeam, VisitorCountService $visitors): View
     {
         $user = $this->signedInUser($request);
         $isAdmin = $user->isAdmin();
@@ -174,7 +174,7 @@ class SiteController extends Controller
         return [$page, $needYou];
     }
 
-    public function create(Request $request, CurrentTeam $currentTeam)
+    public function create(Request $request, CurrentTeam $currentTeam): View
     {
         $user = $this->signedInUser($request);
         $workspace = $currentTeam->workspace($user);
@@ -372,7 +372,7 @@ class SiteController extends Controller
             ->with('success', 'Site is being provisioned. This usually takes 1-2 minutes.');
     }
 
-    public function show(string $slug, EnvironmentMoveService $moves)
+    public function show(string $slug, EnvironmentMoveService $moves): View
     {
         $site = $this->getSiteForUser($slug);
 
@@ -463,7 +463,7 @@ class SiteController extends Controller
         return $branches;
     }
 
-    public function settings(string $slug, EnvVariableOverview $overview, EnvVariableBulkEditor $editor, LifnaManagedCron $cron, EnvironmentWorkerService $workers, RepositoryConnectionService $connections, StagingServerService $staging)
+    public function settings(string $slug, EnvVariableOverview $overview, EnvVariableBulkEditor $editor, LifnaManagedCron $cron, EnvironmentWorkerService $workers, RepositoryConnectionService $connections, StagingServerService $staging): View
     {
         $site = $this->getSiteForUser($slug);
         $this->authorize('update', $site);

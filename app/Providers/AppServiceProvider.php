@@ -22,6 +22,7 @@ use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
+use Laravel\Cashier\Cashier;
 use Lifnaio\LifnaUi\LifnaUiServiceProvider;
 
 class AppServiceProvider extends ServiceProvider
@@ -57,6 +58,10 @@ class AppServiceProvider extends ServiceProvider
         );
 
         $this->app->bind(\App\Services\Infrastructure\SshRunner::class, \App\Services\Infrastructure\PhpseclibSshRunner::class);
+
+        // Cashier's own payment page follows a redirect address from its link, and Lifna never sends anyone there.
+        // The webhook it would also register is in bootstrap/app.php.
+        Cashier::ignoreRoutes();
 
         // Override Cashier's webhook controller so we can react to invoice events.
         $this->app->bind(

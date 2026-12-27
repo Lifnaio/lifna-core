@@ -255,7 +255,7 @@ class GitHubService
 
         sort($branches);
 
-        return array_values(array_unique($branches));
+        return array_values(array_unique(array_filter($branches, is_string(...))));
     }
 
     /**

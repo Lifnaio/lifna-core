@@ -64,6 +64,8 @@ use App\Http\Controllers\TwoFactorController;
 use App\Http\Controllers\WorkspaceController;
 use App\Http\Controllers\Workspaces;
 use App\Services\MarketingPages;
+use Illuminate\Contracts\View\View;
+use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Route;
 
 // Marketing site — signed-in people go straight to their sites
@@ -79,15 +81,15 @@ Route::withoutMiddleware('web')->group(function (): void {
     Route::get('/manifest.webmanifest', [App\Http\Controllers\InstalledAppController::class, 'manifest'])->name('app.manifest');
     Route::get('/service-worker.js', [App\Http\Controllers\InstalledAppController::class, 'serviceWorker'])->name('app.service-worker');
 });
-Route::get('/pricing', fn () => view('marketing.pricing'))->name('pricing');
-Route::get('/migrate', fn () => view('marketing.migrate'))->name('migrate');
-Route::get('/how-it-works', fn () => view('marketing.how-it-works'))->name('marketing.how-it-works');
-Route::get('/drupal-cms-hosting', fn () => view('marketing.drupal-cms'))->name('marketing.drupal-cms');
-Route::get('/drupal-cloud-hosting', fn () => view('marketing.cloud'))->name('marketing.cloud');
-Route::get('/affordable-drupal-hosting', fn () => view('marketing.affordable'))->name('marketing.affordable');
-Route::get('/drupal-hosting-for-agencies', fn () => view('marketing.agencies'))->name('marketing.agencies');
-Route::get('/drupal-commerce-hosting', fn () => view('marketing.commerce'))->name('marketing.commerce');
-Route::get('/drupal-hosting-for-freelancers', fn () => view('marketing.freelancers'))->name('marketing.freelancers');
+Route::get('/pricing', fn (): View => view('marketing.pricing'))->name('pricing');
+Route::get('/migrate', fn (): View => view('marketing.migrate'))->name('migrate');
+Route::get('/how-it-works', fn (): View => view('marketing.how-it-works'))->name('marketing.how-it-works');
+Route::get('/drupal-cms-hosting', fn (): View => view('marketing.drupal-cms'))->name('marketing.drupal-cms');
+Route::get('/drupal-cloud-hosting', fn (): View => view('marketing.cloud'))->name('marketing.cloud');
+Route::get('/affordable-drupal-hosting', fn (): View => view('marketing.affordable'))->name('marketing.affordable');
+Route::get('/drupal-hosting-for-agencies', fn (): View => view('marketing.agencies'))->name('marketing.agencies');
+Route::get('/drupal-commerce-hosting', fn (): View => view('marketing.commerce'))->name('marketing.commerce');
+Route::get('/drupal-hosting-for-freelancers', fn (): View => view('marketing.freelancers'))->name('marketing.freelancers');
 // Temporary, because the page can come back if customers may connect their own servers again.
 Route::redirect('/bring-your-own-server', '/drupal-hosting-providers');
 Route::permanentRedirect('/drupal-hosting-for-developers', '/drupal-hosting-for-freelancers');
@@ -95,21 +97,21 @@ Route::permanentRedirect('/drupal-hosting', '/');
 // The public plan facts for other Lifna sites. No session, and no price until prices are published.
 Route::withoutMiddleware('web')->get('/plans.json', fn (App\Services\Billing\PlanCatalogue $plans) => response()
     ->json($plans->publicFeed())->setPublic()->setMaxAge(300)->header('Access-Control-Allow-Origin', '*'))->name('plans.feed');
-Route::get('/drupal-hosting-providers', fn () => view('marketing.providers'))->name('marketing.providers');
-Route::get('/self-hosted-drupal', fn () => view('marketing.self-hosted'))->name('marketing.self-hosted');
-Route::get('/drupal-preview-environments', fn () => view('marketing.previews'))->name('marketing.previews');
-Route::get('/drupal-security-updates', fn () => view('marketing.security'))->name('marketing.security');
-Route::get('/privacy', fn () => view('marketing.privacy'))->name('privacy');
-Route::get('/terms', fn () => view('marketing.terms'))->name('terms');
-Route::get('/what-we-do-and-what-you-do', fn () => view('marketing.responsibilities'))->name('marketing.responsibilities');
-Route::get('/dpa', fn () => view('marketing.dpa'))->name('dpa');
-Route::get('/cookies', fn () => view('marketing.cookies'))->name('cookies');
-Route::get('/subprocessors', fn () => view('marketing.subprocessors'))->name('subprocessors');
-Route::get('/what-lifna-can-access', fn () => view('marketing.access'))->name('access');
-Route::get('/docs', fn () => view('marketing.docs.index'))->name('docs.index');
-Route::get('/docs/php', fn () => view('marketing.docs.php'))->name('docs.php');
-Route::get('/docs/setting-up-a-site', fn () => view('marketing.docs.setting-up-a-site'))->name('docs.setting-up-a-site');
-Route::get('/.well-known/security.txt', function () {
+Route::get('/drupal-hosting-providers', fn (): View => view('marketing.providers'))->name('marketing.providers');
+Route::get('/self-hosted-drupal', fn (): View => view('marketing.self-hosted'))->name('marketing.self-hosted');
+Route::get('/drupal-preview-environments', fn (): View => view('marketing.previews'))->name('marketing.previews');
+Route::get('/drupal-security-updates', fn (): View => view('marketing.security'))->name('marketing.security');
+Route::get('/privacy', fn (): View => view('marketing.privacy'))->name('privacy');
+Route::get('/terms', fn (): View => view('marketing.terms'))->name('terms');
+Route::get('/what-we-do-and-what-you-do', fn (): View => view('marketing.responsibilities'))->name('marketing.responsibilities');
+Route::get('/dpa', fn (): View => view('marketing.dpa'))->name('dpa');
+Route::get('/cookies', fn (): View => view('marketing.cookies'))->name('cookies');
+Route::get('/subprocessors', fn (): View => view('marketing.subprocessors'))->name('subprocessors');
+Route::get('/what-lifna-can-access', fn (): View => view('marketing.access'))->name('access');
+Route::get('/docs', fn (): View => view('marketing.docs.index'))->name('docs.index');
+Route::get('/docs/php', fn (): View => view('marketing.docs.php'))->name('docs.php');
+Route::get('/docs/setting-up-a-site', fn (): View => view('marketing.docs.setting-up-a-site'))->name('docs.setting-up-a-site');
+Route::get('/.well-known/security.txt', function (): Response {
     $email = config('lifna.legal.security_email');
 
     return response(implode("\n", [
@@ -121,7 +123,7 @@ Route::get('/.well-known/security.txt', function () {
         '',
     ]), 200, ['Content-Type' => 'text/plain; charset=UTF-8']);
 })->name('security.txt');
-Route::get('/robots.txt', function (MarketingPages $pages) {
+Route::get('/robots.txt', function (MarketingPages $pages): Response {
     $lines = $pages->isCanonicalHost(request()->getHost())
         ? ['User-agent: *', 'Disallow: /api/', 'Disallow: /webhooks/', '', 'Sitemap: ' . $pages->canonical('sitemap.xml')]
         : ['User-agent: *', 'Disallow: /'];
@@ -129,7 +131,7 @@ Route::get('/robots.txt', function (MarketingPages $pages) {
     return response(implode("\n", $lines) . "\n", 200, ['Content-Type' => 'text/plain; charset=UTF-8']);
 })->name('robots');
 // Trimmed because an XML declaration after any whitespace makes the whole sitemap invalid.
-Route::get('/sitemap.xml', fn (MarketingPages $pages) => response(
+Route::get('/sitemap.xml', fn (MarketingPages $pages): Response => response(
     trim(view('marketing.sitemap', ['urls' => $pages->sitemapUrls()])->render()),
     200,
     ['Content-Type' => 'application/xml; charset=UTF-8'],
