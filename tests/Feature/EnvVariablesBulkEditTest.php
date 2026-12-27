@@ -36,8 +36,8 @@ test('both scopes edit variables in one editor', function (): void {
 
     $this->actingAs($user)->get(route('sites.settings', [$site->slug, 'tab' => 'variables', 'env' => 'staging']))
         ->assertOk()
-        ->assertSee('Environments copied from staging use these')
-        ->assertSee('Previews use these too')
+        ->assertSee('Environments copied from staging')
+        ->assertSee('Previews of pull requests')
         ->assertSee(route('environments.bulk-env-vars', [$site->slug, 'staging']), false)
         ->assertDontSee('old-value');
 });
@@ -73,7 +73,7 @@ test('environment preview notes overrides and what a removal falls back to', fun
     ])->assertOk();
 
     expect($response->json('added.0'))->toMatchArray(['key' => 'MAIN_ONLY', 'note' => 'Overrides Production'])
-        ->and($response->json('removed.0'))->toMatchArray(['key' => 'SHARED_KEY', 'note' => 'Falls back to project'])
+        ->and($response->json('removed.0'))->toMatchArray(['key' => 'SHARED_KEY', 'note' => 'Falls back to site-wide'])
         ->and(array_column($response->json('unchanged'), 'key'))->toBe(['DEBUG']);
 });
 

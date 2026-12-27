@@ -55,13 +55,13 @@ test('the site-wide scope edits site variables with masked values and says where
         ->assertSee('SHARED_KEY=' . $mask)
         ->assertSee(route('sites.bulk-env-vars', $site->slug), false)
         ->assertSee(route('sites.export-env-vars', $site->slug), false)
-        ->assertSee('Where these go')
+        ->assertSee('Previews built from pull requests get these too')
         ->assertSee(e(json_encode(['SHARED_KEY' => ['Production']])), false)
         ->assertDontSee('data-env-sharing', false)
         ->assertDontSee('project-value');
 });
 
-test('an environment shows its own names masked and what it inherits beside them', function (): void {
+test('an environment shows its own names masked and what it inherits under them', function (): void {
     [$user, $site] = envVarsSite();
 
     $html = (string) $this->actingAs($user)->get(route('sites.settings', [$site->slug, 'tab' => 'variables', 'env' => 'main']))
@@ -114,7 +114,7 @@ test('previews do not get an environment\'s variables until sharing with preview
         ->assertSee('From site-wide');
 
     $this->actingAs($user)->get(route('sites.settings', [$site->slug, 'tab' => 'variables', 'env' => 'main']))
-        ->assertSee('Previews use these too');
+        ->assertSee('Previews of pull requests');
 
     $this->actingAs($user)->post(route('environments.bulk-env-vars', [$site->slug, 'main']), [
         'env_text' => "SHARED_KEY=main-value\nMAIN_ONLY=abc1234",
@@ -129,7 +129,7 @@ test('previews do not get an environment\'s variables until sharing with preview
         ->assertSee('From Production');
 });
 
-test('the variables tab keeps the Drupal snippet beside the editor', function (): void {
+test('the variables tab keeps the Drupal snippet folded under the editor', function (): void {
     [$user, $site] = envVarsSite();
 
     $this->actingAs($user)->get(route('sites.settings', [$site->slug, 'tab' => 'variables', 'env' => 'main']))
@@ -178,4 +178,29 @@ test('the variables editor and its buttons sit together in one card', function (
     $this->actingAs($user)->get(route('sites.settings', [$site->slug, 'tab' => 'variables', 'env' => 'main']))
         ->assertOk()
         ->assertSee('data-env-card', false);
+});
+
+test('the variables tab is one column with sharing inside the editor card', function (): void {
+    [$user, $site] = envVarsSite();
+
+    $html = (string) $this->actingAs($user)->get(route('sites.settings', [$site->slug, 'tab' => 'variables', 'env' => 'main']))
+        ->assertOk()
+        ->assertDontSee('aria-label="Inherited variables and sharing"', false)
+        ->getContent();
+
+    [$form] = explode('</form>', explode('data-env-form', $html, 2)[1], 2);
+    expect($form)->toContain('name="env_vars_inheritable"')
+        ->toContain('name="share_env_vars_with_previews"')
+        ->toContain('data-env-inherited');
+});
+
+test('an environment that inherits nothing shows no inherited section', function (): void {
+    $user = User::factory()->create();
+    $site = Site::factory()->for($user)->create();
+    Environment::factory()->for($site)->create(['type' => 'production', 'slug' => 'main', 'name' => 'Production']);
+
+    $this->actingAs($user)->get(route('sites.settings', [$site->slug, 'tab' => 'variables', 'env' => 'main']))
+        ->assertOk()
+        ->assertSee('None set')
+        ->assertDontSee('data-env-inherited', false);
 });

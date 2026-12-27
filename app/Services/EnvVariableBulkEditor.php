@@ -32,6 +32,7 @@ class EnvVariableBulkEditor
      */
     public function plan(string $text, array $current, bool $replace, array $inheritedFrom = []): array
     {
+        $inheritedFrom = array_map(fn (string $from): string => $from === 'project' ? 'site-wide' : $from, $inheritedFrom);
         $parsed = $this->parser->parse($text);
         $plan = [
             'errors' => $parsed['errors'],
