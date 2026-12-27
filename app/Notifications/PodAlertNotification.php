@@ -7,11 +7,12 @@ namespace App\Notifications;
 use App\Models\Server;
 use App\Models\User;
 use Illuminate\Bus\Queueable;
+use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Notifications\Notification;
 
 /** A Pod went offline or is short of disk or memory, or has recovered from it. */
-class PodAlertNotification extends Notification
+class PodAlertNotification extends Notification implements ShouldQueue
 {
     use Queueable;
 

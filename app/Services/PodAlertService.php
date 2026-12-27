@@ -4,15 +4,17 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Enums\TeamRole;
 use App\Models\Server;
 use App\Models\ServerUsageSample;
+use App\Models\Team;
 use App\Models\User;
 use App\Notifications\PodAlertNotification;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Notification;
 
 /**
- * Emails admins, and a dedicated server's owner, when a Pod goes offline or runs short of disk or
+ * Emails admins, and whoever owns a dedicated server, when a Pod goes offline or runs short of disk or
  * memory, and again when it recovers. Each alert is sent once per episode, not on every check.
  */
 class PodAlertService
@@ -21,6 +23,9 @@ class PodAlertService
     public const MEMORY_WINDOW_MINUTES = 30;
 
     public const MEMORY_MIN_SAMPLES = 3;
+
+    // How long a server may take to start up and check in after a resize before being offline is news.
+    public const RESIZE_GRACE_MINUTES = 10;
 
     /** @return int Notifications sent */
     public function checkAll(): int
@@ -38,6 +43,10 @@ class PodAlertService
 
     public function check(Server $server): int
     {
+        if ($this->isDownForResize($server)) {
+            return 0;
+        }
+
         $raised = (array) ($server->alerts ?? []);
         $current = $this->conditions($server);
         $sent = 0;
@@ -93,6 +102,13 @@ class PodAlertService
         return $conditions;
     }
 
+    /** A resize switches the server off on purpose, and its last check-in stays old until it has started again. */
+    private function isDownForResize(Server $server): bool
+    {
+        return $server->isResizing()
+            || ($server->status === 'offline' && $server->last_resized_at?->gt(now()->subMinutes(self::RESIZE_GRACE_MINUTES)) === true);
+    }
+
     private function send(Server $server, PodAlertNotification $notification): void
     {
         Notification::send($this->recipients($server), $notification);
@@ -102,6 +118,13 @@ class PodAlertService
     private function recipients(Server $server): Collection
     {
         $recipients = User::administrators();
+        $team = $server->team();
+        if ($team instanceof Team) {
+            $managers = $team->members()->wherePivotIn('role', [TeamRole::Owner->value, TeamRole::Admin->value])->get();
+
+            return $recipients->concat($managers)->unique('id')->values();
+        }
+
         $owner = $server->user ?? $server->agency?->owner;
         if ($owner instanceof User) {
             $recipients->push($owner);

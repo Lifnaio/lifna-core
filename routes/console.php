@@ -123,7 +123,7 @@ Schedule::command('lifna:prune-releases')->dailyAt('04:30')->withoutOverlapping(
 // Pod heartbeats arrive every 30 seconds; flag Pods that stop reporting. No-op until a Pod enrols.
 Schedule::command('lifna:mark-stale-pods')->everyMinute()->withoutOverlapping(30)->onOneServer();
 Schedule::command('lifna:sweep-pod-jobs')->everyMinute()->withoutOverlapping(30)->onOneServer();
-Schedule::command('lifna:check-pod-alerts')->everyFiveMinutes()->withoutOverlapping(30)->onOneServer()
+Schedule::command('lifna:check-pod-alerts')->everyMinute()->withoutOverlapping(30)->onOneServer()
     ->when(static fn (): bool => (bool) config('lifna.pod.enabled'));
 // Push notifications for new incidents. Everyone's count is worked out afresh, so a missed run loses nothing.
 Schedule::command('lifna:notify-incidents')->everyMinute()->withoutOverlapping(30)->onOneServer()
