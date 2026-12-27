@@ -11,6 +11,7 @@ use App\Models\Server;
 use App\Models\Site;
 use App\Models\Workspace;
 use App\Models\WorkspaceSubscription;
+use App\Services\Billing\Money;
 use App\Services\Billing\Plan;
 use App\Services\Billing\PlanCatalogue;
 use App\Services\Billing\ServerMonthlyPrice;
@@ -68,6 +69,55 @@ class WorkspaceOverview
             'listPence' => $listPence,
             'deal' => $deal,
         ];
+    }
+
+    /**
+     * What the plan adds to this calendar month's bill. It is charged on its own renewal date, so a month holds one
+     * payment, or none while a trial runs past the end of it.
+     *
+     * @return array{plan: string, pence: int, note: string|null}|null
+     */
+    public function subscriptionThisMonth(Workspace $workspace): ?array
+    {
+        $subscription = $workspace->subscription();
+        if (! $subscription instanceof WorkspaceSubscription || $subscription->hasEnded()) {
+            return null;
+        }
+        $deal = $this->deals->forWorkspace($workspace);
+        $onTrial = $subscription->onTrial();
+        $chargedOn = ($onTrial ? $subscription->trial_ends_at : $subscription->current_period_ends_at)?->copy() ?? now();
+        if (! $onTrial && $chargedOn->gt(now()->endOfMonth())) {
+            $chargedOn->subMonthNoOverflow();
+        }
+        $renews = $subscription->isPaid() && ($subscription->cancels_at === null || $chargedOn->lt($subscription->cancels_at));
+        $pence = $renews ? $this->priceOn($subscription, $chargedOn, $deal) : 0;
+
+        $launch = $renews && $subscription->launch_ends_at?->gt($chargedOn) === true;
+
+        $note = null;
+        if ($onTrial) {
+            $note = 'free trial until ' . $chargedOn->format('j M') . ($renews ? ', then ' . Money::full($pence) . ' a month' : '') . ($launch ? ' at the launch price' : '');
+        } elseif ($subscription->cancels_at !== null) {
+            $note = 'ends on ' . $subscription->cancels_at->format('j M');
+        } elseif ($launch) {
+            $note = 'the launch price';
+        }
+
+        return [
+            'plan' => $this->plans->find($subscription->plan_key)->label ?? ucfirst($subscription->plan_key),
+            'pence' => $chargedOn->between(now()->startOfMonth(), now()->endOfMonth()) ? $pence : 0,
+            'note' => $note,
+        ];
+    }
+
+    private function priceOn(WorkspaceSubscription $subscription, Carbon $date, ?BillingDeal $deal): int
+    {
+        $moved = $subscription->next_plan_at?->lte($date) === true ? $this->plans->find($subscription->next_plan_key) : null;
+        $plan = $moved ?? $this->plans->find($subscription->plan_key);
+        $listPence = $moved->pricePence ?? $subscription->price_pence;
+        $launchOff = $subscription->launch_ends_at?->gt($date) === true ? $plan?->launchOffPence() ?? 0 : 0;
+
+        return max(0, $listPence - ($deal?->discountPence($listPence) ?? 0) - $launchOff);
     }
 
     /**

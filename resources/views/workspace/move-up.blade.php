@@ -29,7 +29,7 @@
         <section class="overflow-hidden rounded-card border border-line bg-surface shadow-surface">
             @include('workspace._rows', ['rows' => $rows])
             <p class="border-t border-line bg-subtle/60 px-4 py-3 text-sm text-fg-muted sm:px-5">
-                {{ $workspace->pm_last_four ? 'Charged to ' . ucfirst($workspace->pm_type ?? 'card') . ' ending ' . $workspace->pm_last_four . '. ' : 'Charged to your saved card. ' }}The
+                {{ 'Charged to ' . ($workspace->paymentMethodLabel() ?? 'your saved card') . '. ' }}The
                 extra servers are available straight away. Servers are paid for separately.</p>
         </section>
         <form method="POST" action="{{ route('workspace.subscription.change.store', $target->key) }}" class="mt-6 flex flex-wrap gap-3">

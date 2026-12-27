@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Billing\Workspaces;
 
+use App\Exceptions\WorkspaceBillingException;
 use App\Models\BillingDeal;
 use App\Models\User;
 use App\Models\Workspace;
@@ -43,6 +44,25 @@ interface SubscriptionGateway
      */
     public function invoices(Workspace $workspace, int $limit = 12): array;
 
-    /** The page where the customer changes card and billing details, pays an open invoice and downloads old ones. */
+    /** What invoices are charged to and made out to. Null before the workspace has been to checkout. */
+    public function billingDetails(Workspace $workspace): ?BillingDetails;
+
+    /**
+     * Changes the name, email, address and tax number on invoices from now on.
+     *
+     * @throws WorkspaceBillingException when the tax number is not one the country uses
+     */
+    public function updateBillingDetails(Workspace $workspace, BillingDetails $details): void;
+
+    /** The key that puts the provider's card form on our page, or null when a card can only be changed on its own page. */
+    public function cardFormKey(): ?string;
+
+    /** Lets the browser hand one card straight to the provider, so its number never reaches Lifna. */
+    public function startCardChange(Workspace $workspace): string;
+
+    /** Charges the plan and the servers to the card the browser saved. Returns false when it isn't this workspace's, or wasn't saved. */
+    public function finishCardChange(Workspace $workspace, string $setupId): bool;
+
+    /** The provider's own page for card and billing details, for when the form on ours can't be used. */
     public function portalUrl(Workspace $workspace, string $returnUrl): string;
 }
