@@ -100,8 +100,8 @@
                             </tr>
                             <tr>
                                 <td class="px-4 py-3 font-medium text-fg">Cache</td>
-                                <td class="px-4 py-3 text-fg-muted">Redis 7</td>
-                                <td class="px-4 py-3 text-fg-muted">Optional managed Redis cache sidecar.</td>
+                                <td class="px-4 py-3 text-fg-muted">Valkey {{ \Illuminate\Support\Str::of(config('lifna.redis.image'))->afterLast(':')->before('-') }}</td>
+                                <td class="px-4 py-3 text-fg-muted">Optional managed cache. It works with Drupal’s Redis module.</td>
                             </tr>
                             <tr>
                                 <td class="px-4 py-3 font-medium text-fg">Search</td>
@@ -252,7 +252,7 @@
                 <h2 id="configure-site-services">10. Configure site services</h2>
                 <p>Site settings control platform-managed services and access controls:</p>
                 <ul>
-                    <li><strong>Redis</strong>: optional managed Redis cache sidecar for Drupal cache storage.</li>
+                    <li><strong>Valkey</strong>: optional managed cache for Drupal, used through the Redis module.</li>
                     <li><strong>Meilisearch</strong>: optional search engine for Drupal Search API, with its own index in every environment.</li>
                     <li><strong>RabbitMQ</strong>: optional message broker for Drupal queues, with its own broker in every environment.</li>
                     <li><strong>Access</strong>: hide environments from search engines or restrict viewer IP addresses.</li>
