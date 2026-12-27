@@ -271,7 +271,7 @@ return [
     ],
 
     'redis' => [
-        'image' => env('LIFNA_REDIS_IMAGE', 'redis:7-alpine'),
+        'image' => env('LIFNA_REDIS_IMAGE', 'valkey/valkey:9-alpine'),
     ],
     'mariadb' => [
         'image' => env('LIFNA_MARIADB_IMAGE', 'mariadb:11'),

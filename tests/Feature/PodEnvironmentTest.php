@@ -113,6 +113,7 @@ test('creating a pod environment sends the full runtime spec and records where i
         ->and($call['params']['network'])->toBe('lifna-acme-net')
         ->and($call['params']['env']['STRIPE_KEY'])->toBe('sk_live_1')
         ->and($call['params']['settings_php'])->toStartWith('<?php')
+        ->and($call['params']['redis']['image'])->toBe('valkey/valkey:9-alpine')
         ->and($call['params']['redis']['container'])->toBe('lifna-acme-redis')
         ->and($call['params']['redis']['password'])->toBe($env->site->fresh()->getRedisPasswordDecrypted());
 
