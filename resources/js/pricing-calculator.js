@@ -1,6 +1,8 @@
-import { estimate, formatPence, launchNote, LIMITS, suggestServers, wholeNumber } from './lib/pricing.js';
+import { estimate, formatPence, launchNote, LIMITS, suggestServers, traffic, wholeNumber } from './lib/pricing.js';
 
 const plural = (count, word) => `${count} ${word}${count === 1 ? '' : 's'}`;
+const amount = (gb) => (gb >= 1000 ? `${(gb / 1000).toLocaleString('en-GB', { maximumFractionDigits: 1 })} TB` : `${gb} GB`);
+const HIGHEST_USE = { memory: 'of its memory in use', processor: 'of its processor in use at busy times', disk: 'of its disk in use' };
 
 /** Runs once on a press, then keeps going while the button is held, until `step` says there is nowhere further to go. */
 function repeatWhileHeld(button, step) {
@@ -50,20 +52,33 @@ function setUp(root) {
         field(name).setAttribute('aria-invalid', message ? 'true' : 'false');
     };
 
+    const answers = () => ({
+        kind: root.querySelector('[data-kind]:checked')?.value,
+        visits: Number(root.querySelector('[data-visits]').value),
+        filesGb: Number(root.querySelector('[data-files]').value),
+        services: [...root.querySelectorAll('[data-service]:checked')].map((input) => input.value),
+    });
+
     const suggestion = () => {
-        const kind = guide.kinds[root.querySelector('[data-kind]:checked')?.value] ?? guide.kinds.small;
-        show('kind', kind.description);
+        const chosen = answers();
+        show('kind', (guide.kinds[chosen.kind] ?? guide.kinds.small).description);
 
         return suggestServers({
-            steps: guide.steps,
+            ...chosen,
+            guide,
             sites: state.sites,
-            weight: kind.weight,
             staging: root.querySelector('[data-staging]').checked,
             apart: root.querySelector('[data-apart]').checked,
-            stagingWeight: guide.staging_weight,
-            sitesPerServer: guide.sites_per_server,
             chosen: state.servers,
         });
+    };
+
+    const showTraffic = (servers) => {
+        const { gb, included, includedGb } = traffic(guide, { sites: state.sites, visits: answers().visits, servers });
+        show('traffic', `About ${amount(gb)}`);
+        show('traffic-note', included
+            ? `Included. Hetzner allows ${amount(includedGb)} a month.`
+            : `More than the ${amount(includedGb)} included. Hetzner charges for the rest.`);
     };
 
     const showAdvice = ({ suggested, servers, groups: [fullest], fits }) => {
@@ -72,7 +87,7 @@ function setUp(root) {
             ? `We suggest ${suggested} for ${sites} like these.`
             : `We suggested ${suggested} for ${sites} like these.`);
         hide('too-few', fits);
-        show('too-few', `${sites} on ${plural(servers, 'server')} isn’t realistic. ${fullest.tooBig ? 'They would run short of memory, and one problem' : 'One problem'} could take ${servers === 1 ? `all ${fullest.sites}` : `up to ${fullest.sites} of them`} down.`);
+        show('too-few', `${sites} on ${plural(servers, 'server')} isn’t realistic. ${fullest.tooBig ? 'They would run short of room, and one problem' : 'One problem'} could take ${servers === 1 ? `all ${fullest.sites}` : `up to ${fullest.sites} of them`} down.`);
         hide('too-many', servers <= state.sites);
         const reset = root.querySelector('[data-use-suggested]');
         reset.hidden = servers === suggested;
@@ -84,7 +99,7 @@ function setUp(root) {
         show('server-count', servers === 1 ? 'One server' : `${servers} servers`);
         const list = root.querySelector('[data-servers]');
         let from = 1;
-        list.replaceChildren(...groups.map(({ count, sites, staging, size, tooBig }) => {
+        list.replaceChildren(...groups.map(({ count, sites, staging, size, tooBig, usage }) => {
             const row = list.firstElementChild.cloneNode(true);
             const set = (name, text) => {
                 row.querySelector(`[data-server="${name}"]`).textContent = text;
@@ -97,7 +112,7 @@ function setUp(root) {
             const copies = together ? (sites === 1 ? ', with its staging copy' : ', with their staging copies') : '';
             set('runs', sites === 0
                 ? 'Nothing to run yet.'
-                : `${staging ? `Staging and previews for ${plural(sites, 'website')}` : plural(sites, 'website')}${count > 1 ? ' each' : ''}${copies}.${tooBig ? ' Too much for the biggest size we suggest.' : ''}`);
+                : `${staging ? `Staging and previews for ${plural(sites, 'website')}` : plural(sites, 'website')}${count > 1 ? ' each' : ''}${copies}.${tooBig ? ' Too much for the biggest size we suggest.' : ` About ${usage.percent}% ${HIGHEST_USE[usage.what]}.`}`);
             row.querySelector('[data-server="production"]').hidden = sites === 0 || staging;
             row.querySelector('[data-server="staging"]').hidden = sites === 0 || !(staging || together);
             row.querySelector('[data-server="spare"]').hidden = sites > 0;
@@ -116,9 +131,10 @@ function setUp(root) {
         show('staging-hint', apart ? 'Test copies never use a live site’s memory.' : advice.together ? 'It runs on the same server as the live site, so we allow extra room.' : 'For trying changes before they go live.');
         showServers(advice);
 
-        const result = estimate({ plans: feed.plans, sites: state.sites, groups: advice.groups.map(({ count, size }) => ({ count, costPence: size.cost_pence })), billedBy: 'lifna', fee });
+        const result = estimate({ plans: feed.plans, sites: state.sites, groups: advice.groups.map(({ count, size }) => ({ count, costPence: size.cost_pence })), billedBy: 'lifna', fee, yearly: root.querySelector('[data-billing]:checked')?.value === 'year' });
         const covered = result.plan !== null;
-        const priced = result.monthly !== null;
+        const priced = result.annual !== null;
+        const yearly = result.paysYearly;
 
         hide('over-limit', covered);
         hide('costs', !covered);
@@ -129,25 +145,32 @@ function setUp(root) {
             link.textContent = 'Talk to us';
         } else {
             const query = new URLSearchParams({ plan: result.plan.key, servers: result.servers });
+            if (yearly) query.set('billing', 'year');
             link.href = `${register}?${query}`;
             link.textContent = link.dataset.label;
             show('plan', `${result.plan.label} plan`);
             show('allowance', result.plan.servers === 1 ? 'For one server' : `For up to ${result.plan.servers} servers`);
-            show('subscription', result.subscription === null ? 'To be confirmed' : formatPence(result.subscription));
-            show('infrastructure', priced ? formatPence(result.infrastructure) : 'Shown when you order');
+            const plan = result.subscription === null ? 'To be confirmed' : formatPence(result.subscription);
+            show('subscription', yearly ? `${plan} a year` : plan);
+            show('infrastructure', priced ? `${formatPence(result.infrastructure)}${yearly ? ' a month' : ''}` : 'Shown when you order');
             show('infrastructure-label', plural(result.servers, 'server'));
             hide('management', !result.management);
-            show('launch', launchNote(result.plan, feed.launch_months));
-            show('management', formatPence(result.management));
+            show('launch', yearly ? '' : launchNote(result.plan, feed.launch_months));
+            show('management', `${formatPence(result.management)}${yearly ? ' a month' : ''}`);
             hide('known', !priced);
-            show('unit', priced ? 'a month' : 'a month, plus servers');
-            show('monthly', priced ? formatPence(result.monthly) : result.subscription === null ? 'To be confirmed' : formatPence(result.subscription));
+            show('unit', `${yearly ? 'a year' : 'a month'}${priced ? '' : ', plus servers'}`);
+            show('monthly', !priced ? plan : formatPence(yearly ? result.annual : result.monthly));
+            hide('rhythm', !(yearly && priced));
+            if (yearly && priced) {
+                show('rhythm', `${plan} for Lifna once a year, then ${formatPence(result.serversMonthly)} a month for servers.${result.saving > 0 ? ` Saves ${formatPence(result.saving)} a year.` : ''}`);
+            }
             if (priced) {
                 show('per-site', formatPence(result.perSite));
                 show('annual', formatPence(result.annual));
             }
+            showTraffic(result.servers);
         }
-        hide('annual', !priced);
+        hide('annual', !priced || yearly);
         show('sites-count', plural(result.sites, 'website'));
 
         // One sentence, once someone stops changing a number, rather than every figure on every step.
@@ -158,7 +181,7 @@ function setUp(root) {
                 : [
                     advice.fits ? '' : `${plural(result.sites, 'website')} on ${plural(result.servers, 'server')} isn’t realistic. We suggest ${advice.suggested}. `,
                     `${advice.groups.map(({ count, size }) => `${plural(count, 'server')} with ${size.memory_gb} GB of memory`).join(' and ')}, on the ${result.plan.label} plan.`,
-                    priced ? ` Estimated total ${formatPence(result.monthly)} a month.` : '',
+                    priced ? ` Estimated total ${yearly ? `${formatPence(result.annual)} a year` : `${formatPence(result.monthly)} a month`}.` : '',
                 ].join(''));
         }, 600);
     };
@@ -207,7 +230,7 @@ function setUp(root) {
         // Leaving the box puts back what is being priced, so an empty or out of range answer never lingers.
         input.addEventListener('change', () => show(current));
     }
-    root.querySelectorAll('[data-kind], [data-staging], [data-apart]').forEach((input) => input.addEventListener('change', render));
+    root.querySelectorAll('[data-kind], [data-visits], [data-files], [data-service], [data-staging], [data-apart], [data-billing]').forEach((input) => input.addEventListener('change', render));
     root.querySelector('[data-use-suggested]').addEventListener('click', () => {
         state.servers = null;
         render();

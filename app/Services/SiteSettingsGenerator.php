@@ -226,8 +226,20 @@ PHP;
 \$settings['redis.connection']['interface'] = 'PhpRedis';
 \$settings['redis.connection']['host'] = '{$host}';
 \$settings['redis.connection']['port'] = 6379;{$passwordLine}
-\$settings['cache']['default'] = 'cache.backend.redis';
 \$settings['cache_prefix'] = 'lifna_{$site->slug}';
+// Drupal cannot start on a cache backend it has no code for, so the cache stays in the database until the
+// Redis module is there. Loading its services here lets it work from the first request, enabled or not.
+\$lifnaRedisPath = class_exists(\Composer\InstalledVersions::class) && \Composer\InstalledVersions::isInstalled('drupal/redis')
+    ? \Composer\InstalledVersions::getInstallPath('drupal/redis')
+    : null;
+foreach ([\$lifnaRedisPath, \$app_root . '/modules/contrib/redis', \$app_root . '/modules/redis'] as \$lifnaRedisCandidate) {
+    if (extension_loaded('redis') && is_string(\$lifnaRedisCandidate) && is_file(\$lifnaRedisCandidate . '/redis.services.yml')) {
+        \$class_loader->addPsr4('Drupal\\\\redis\\\\', \$lifnaRedisCandidate . '/src');
+        \$settings['container_yamls'][] = \$lifnaRedisCandidate . '/redis.services.yml';
+        \$settings['cache']['default'] = 'cache.backend.redis';
+        break;
+    }
+}
 
 
 PHP;

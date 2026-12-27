@@ -153,6 +153,8 @@ test('the calculator suggests a server with its specs and today’s price', func
         ->assertSee('aria-label="More: Drupal websites"', false)->assertSee('aria-label="Fewer: Servers"', false)
         ->assertDontSee('data-input="provider"', false)->assertDontSee('data-input="billed"', false)->assertDontSee('data-input="cost"', false)
         ->assertSeeInOrder(['One server', 'Server 1', 'Production', Money::short($cost), '4 vCPU · 8 GB memory · 80 GB disk', Money::short(1500 + $cost)])
+        ->assertSeeInOrder(['Visits to each, a month', 'Up to 1,000,000', 'Files on each', 'Valkey', 'Meilisearch', 'RabbitMQ', 'Queue worker'])
+        ->assertSee('About 200 GB')->assertDontSee('data-billing', false)
         ->assertSee('Lifna creates each server and sets it up for Drupal')
         ->assertDontSee('ervers Lifna manages');
 
