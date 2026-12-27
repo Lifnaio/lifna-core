@@ -18,9 +18,11 @@
 </ol>
 <p>Each environment gets its own private copy of Meilisearch and RabbitMQ, so Test never touches Production's data. Turning a service off empties it: Valkey
     loses its cache, Meilisearch its search indexes and RabbitMQ any messages still waiting. None of them is included in backups or exports.</p>
-<p>On your own server services cost nothing extra. They use its memory: up to {{ str_replace('m', ' MB', config('lifna.meilisearch.memory')) }} for Meilisearch
+<p>On your own server services cost nothing extra. They use its memory: up to
+    {{ \Illuminate\Support\Number::fileSize(\App\Services\RealSiteProvisioningService::memoryBytes(config('lifna.meilisearch.memory'))) }} for Meilisearch
     and
-    {{ str_replace('m', ' MB', config('lifna.rabbitmq.memory')) }} for RabbitMQ in every environment. On the earlier per-site plan, Meilisearch is
+    {{ \Illuminate\Support\Number::fileSize(\App\Services\RealSiteProvisioningService::memoryBytes(config('lifna.rabbitmq.memory'))) }} for RabbitMQ in every
+    environment. On the earlier per-site plan, Meilisearch is
     £{{ number_format(config('lifna.meilisearch.price_pence') / 100, 2) }} a month and RabbitMQ
     £{{ number_format(config('lifna.rabbitmq.price_pence') / 100, 2) }}.</p>
 
