@@ -142,6 +142,11 @@ return [
     'support' => [
         'notification_email' => env('LIFNA_SUPPORT_NOTIFICATION_EMAIL', 'admin@lifna.io'),
     ],
+    // Members vote on this public repository's open issues. Blank turns the feature requests page off.
+    'feedback' => [
+        'repository' => env('LIFNA_FEEDBACK_REPOSITORY', 'lifnaio/lifna-core'),
+        'label' => env('LIFNA_FEEDBACK_LABEL', 'enhancement'),
+    ],
     'ai' => [
         'openai_api_key' => env('LIFNA_OPENAI_API_KEY'),
         'openai_base_url' => env('LIFNA_OPENAI_BASE_URL', 'https://api.openai.com/v1'),

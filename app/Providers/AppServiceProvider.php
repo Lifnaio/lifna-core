@@ -79,6 +79,7 @@ class AppServiceProvider extends ServiceProvider
         RateLimiter::for('pod-enrol', fn (Request $request): Limit => Limit::perMinute(10)->by((string) $request->ip()));
         RateLimiter::for('pod-heartbeat', fn (Request $request): Limit => Limit::perMinute(30)->by($podId($request)));
         RateLimiter::for('pod-jobs', fn (Request $request): Limit => Limit::perMinute(240)->by($podId($request)));
+        RateLimiter::for('feature-requests', fn (Request $request): Limit => Limit::perHour(10)->by((string) $request->user()?->id));
 
         Gate::define('admin', fn (User $user): bool => $user->hasRole('admin'));
 
