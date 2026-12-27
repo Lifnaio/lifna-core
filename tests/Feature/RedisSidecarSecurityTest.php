@@ -8,8 +8,16 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Str;
 
-function fakeRedisDocker(string $redisAuthLabel, string $envRunning = 'false'): array
+/**
+ * @param  array{pull?: bool, cached?: bool, run?: bool, ping?: bool}  $works
+ */
+function fakeRedisDocker(string $redisAuthLabel, string $envRunning = 'false', array $works = []): array
 {
+    $works += ['pull' => true, 'cached' => false, 'run' => true, 'ping' => true];
+    $pull = $works['pull'] ? 'exit 0' : "echo 'registry-1.docker.io: TLS handshake timeout' >&2; exit 1";
+    $cached = $works['cached'] ? 'exit 0' : "echo 'No such image' >&2; exit 1";
+    $run = $works['run'] ? 'exit 0' : "echo 'exec: \"redis-server\": executable file not found' >&2; exit 125";
+    $ping = $works['ping'] ? 'echo PONG; exit 0' : "echo 'NOAUTH Authentication required.'; exit 1";
     $log = storage_path('framework/testing/docker-log-' . Str::random(8) . '.txt');
     $bin = storage_path('framework/testing/fake-docker-' . Str::random(8));
     File::ensureDirectoryExists(dirname($bin));
@@ -23,6 +31,10 @@ echo "\$*" >> {$escapedLog}
 case "\$*" in
   *lifna.redis_auth*-redis) {$authBranch} ;;
   *State.Running*) printf '%s\n' {$envRunning}; exit 0 ;;
+  pull*) {$pull} ;;
+  "image inspect"*) {$cached} ;;
+  "run -d --name "*-redis" "*) {$run} ;;
+  exec*ping) [ -n "\$REDISCLI_AUTH" ] || exit 1; {$ping} ;;
 esac
 exit 0
 SH);
@@ -147,4 +159,101 @@ test('the secure-redis command sets passwords for redis sites only', function ()
 
     expect($redis->fresh()->getRedisPasswordDecrypted())->not->toBeNull()
         ->and($plain->fresh()->getRedisPasswordDecrypted())->toBeNull();
+});
+
+function redisServiceWithoutWaiting(): RealSiteProvisioningService
+{
+    return new class extends RealSiteProvisioningService
+    {
+        protected int $redisHealthAttempts = 2;
+
+        protected int $redisHealthDelayMs = 0;
+    };
+}
+
+test('the cache image is pulled before an old sidecar is touched and checked after it starts', function (): void {
+    [$bin, $log] = fakeRedisDocker('');
+    config(['lifna.redis.image' => 'valkey/valkey:9-alpine']);
+    $site = Site::factory()->create(['slug' => 'demo', 'redis_enabled' => true]);
+    $password = $site->ensureRedisPassword();
+
+    $result = (new RealSiteProvisioningService)->secureRedisSidecar($site);
+    $calls = explode("\n", trim(file_get_contents($log)));
+    $at = fn (string $prefix): int|false => collect($calls)->search(fn (string $c): bool => str_starts_with($c, $prefix));
+
+    expect($result['success'])->toBeTrue()
+        ->and($at('pull -q valkey/valkey:9-alpine'))->toBeLessThan($at('stop lifna-demo-redis'))
+        ->and($at('rename lifna-demo-redis lifna-demo-redis--prev'))->toBeLessThan($at('run -d --name lifna-demo-redis'))
+        ->and($at('exec -e REDISCLI_AUTH lifna-demo-redis redis-cli ping'))->toBeGreaterThan($at('run -d --name lifna-demo-redis'))
+        ->and($at('rm -f lifna-demo-redis--prev'))->not->toBeFalse()
+        ->and(implode("\n", $calls))->toContain('--pull=never')
+        ->and(implode("\n", $calls))->toContain('--label lifna.redis_image=valkey/valkey:9-alpine')
+        ->and(collect($calls)->first(fn (string $c): bool => str_starts_with($c, 'exec')))->not->toContain($password);
+
+    @unlink($bin);
+    @unlink($log);
+});
+
+test('a registry failure leaves the old cache sidecar untouched', function (): void {
+    [$bin, $log] = fakeRedisDocker('', works: ['pull' => false]);
+    $site = Site::factory()->create(['slug' => 'demo', 'redis_enabled' => true]);
+
+    $result = (new RealSiteProvisioningService)->secureRedisSidecar($site);
+    $calls = file_get_contents($log);
+
+    expect($result['success'])->toBeFalse()
+        ->and($result['output'])->toContain('was left as it is')
+        ->and($calls)->not->toContain('stop lifna-demo-redis')
+        ->and($calls)->not->toContain('rm -f lifna-demo-redis')
+        ->and($calls)->not->toContain('run -d');
+
+    @unlink($bin);
+    @unlink($log);
+});
+
+test('a registry failure uses the copy of the cache image already on the host', function (): void {
+    [$bin, $log] = fakeRedisDocker('missing', works: ['pull' => false, 'cached' => true]);
+    $site = Site::factory()->create(['slug' => 'demo', 'redis_enabled' => true]);
+
+    $result = (new RealSiteProvisioningService)->secureRedisSidecar($site);
+
+    expect($result['success'])->toBeTrue()
+        ->and(file_get_contents($log))->toContain('run -d --name lifna-demo-redis');
+
+    @unlink($bin);
+    @unlink($log);
+});
+
+test('a cache sidecar that fails to start is rolled back to the previous one', function (): void {
+    [$bin, $log] = fakeRedisDocker('', works: ['run' => false]);
+    $site = Site::factory()->create(['slug' => 'demo', 'redis_enabled' => true]);
+
+    $result = redisServiceWithoutWaiting()->secureRedisSidecar($site);
+    $calls = explode("\n", trim(file_get_contents($log)));
+    $at = fn (string $prefix): int|false => collect($calls)->search(fn (string $c): bool => $c === $prefix);
+
+    expect($result['success'])->toBeFalse()
+        ->and($result['output'])->toContain('Restored the previous lifna-demo-redis')
+        ->and($at('rename lifna-demo-redis--prev lifna-demo-redis'))->toBeGreaterThan($at('rm -f lifna-demo-redis'))
+        ->and($at('start lifna-demo-redis'))->toBeGreaterThan($at('rename lifna-demo-redis--prev lifna-demo-redis'))
+        ->and($calls)->not->toContain('exec -e REDISCLI_AUTH lifna-demo-redis redis-cli ping');
+
+    @unlink($bin);
+    @unlink($log);
+});
+
+test('a cache sidecar that does not answer its health check is rolled back', function (): void {
+    [$bin, $log] = fakeRedisDocker('', works: ['ping' => false]);
+    $site = Site::factory()->create(['slug' => 'demo', 'redis_enabled' => true]);
+
+    $result = redisServiceWithoutWaiting()->secureRedisSidecar($site);
+    $calls = file_get_contents($log);
+
+    expect($result['success'])->toBeFalse()
+        ->and($result['output'])->toContain('did not answer an authenticated PING')
+        ->and($calls)->toContain('rename lifna-demo-redis--prev lifna-demo-redis')
+        ->and(substr_count($calls, 'rm -f lifna-demo-redis--prev'))->toBe(1);
+
+    @unlink($bin);
+    @unlink($log);
 });

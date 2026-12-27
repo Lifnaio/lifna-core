@@ -179,7 +179,7 @@ test('deploy endpoint returns a live progress panel for an ajax request', functi
 
     expect($response->json('action_id'))->toBeInt()
         ->and($response->json('status_html'))->toContain('Creating pre-deployment backup')
-        ->and($response->json('status_html'))->toContain('live logs');
+        ->and($response->json('status_html'))->toContain('data-operation-log');
 });
 
 test('deploy endpoint prevents a duplicate deployment while one is queued', function (): void {
@@ -225,14 +225,13 @@ test('active deployment uses a compact chronological step timeline', function ()
     $this->actingAs($user)
         ->get(route('environments.show', [$site->slug, $env->slug]))
         ->assertOk()
-        ->assertSee('Deploying to production')
+        ->assertSee('Deploying to Production')
         ->assertSee('data-operation-steps', false)
-        ->assertSee('grid-cols-[32px_minmax(0,1fr)]', false)
-        ->assertSee('leading-6 text-fg font-semibold">Installing Composer dependencies', false)
+        ->assertSeeInOrder(['data-step-key="backup"', 'Done: ', 'data-step-key="composer"', 'aria-current="step"', 'In progress: ', 'data-step-key="health"', 'Not started: '], false)
         ->assertDontSee('bg-accent-soft px-3 py-2', false)
         ->assertSee('lifna:action-complete', false)
         ->assertSee('window.location.reload()', false)
-        ->assertSee('live logs')
+        ->assertSee('data-operation-log', false)
         ->assertDontSee('>View logs<', false);
 });
 

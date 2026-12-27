@@ -15,7 +15,7 @@
         'deploying' => ['Deploying', 'info'],
         'deployed' => ['Deployed', 'success'],
         'failed' => ['Deploy failed', 'danger'],
-        'superseded' => ['Superseded', 'neutral'],
+        'superseded' => ['Replaced by a newer deploy', 'neutral'],
         default => [null, null],
     };
     // The mockup's row: what happened, one line of detail, then a status word and when, so the list scans like a log.

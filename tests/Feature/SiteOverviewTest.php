@@ -29,7 +29,7 @@ test('the plan lives on the settings page and the overview only says what the si
     $this->actingAs($user)
         ->get(route('sites.show', $site->slug))
         ->assertOk()
-        ->assertSee('Lifna-managed server · Per-site trial')
+        ->assertSee('Lifna’s server · Per-site trial')
         ->assertDontSee('data-plan-card', false)
         ->assertDontSee('Essentials')
         ->assertDontSee('Danger zone')
@@ -315,12 +315,11 @@ test('the domains page explains dns setup before adding a custom domain', functi
     $this->actingAs($user)
         ->get(route('sites.domains', $site->slug))
         ->assertOk()
-        ->assertSee('No domain connected yet')
+        ->assertSee('No domain of your own yet')
         ->assertSee('data-lifna-address', false)
-        ->assertSee('Lifna address, always available')
-        ->assertSee('For a subdomain, create a CNAME')
+        ->assertSee('Lifna address, included with the site')
         ->assertSee('atlas.' . config('lifna.domain'))
-        ->assertSee('For a root domain, use ALIAS, ANAME, or CNAME flattening')
+        ->assertSee('Lifna shows you the DNS record to add next')
         ->assertDontSee('data-dns-waiting', false)
         ->assertSee('Add domain');
 });
@@ -336,7 +335,7 @@ test('the domains page shows pending custom domain dns target', function (): voi
         'is_primary' => true,
         'domain_status' => 'pending',
         'ssl_status' => 'none',
-        'check_error' => 'Could not resolve www.customer.test to atlas.' . config('lifna.domain'),
+        'check_error' => 'No DNS record found yet.',
         'last_checked_at' => now()->subMinutes(9),
     ]);
 
@@ -346,11 +345,11 @@ test('the domains page shows pending custom domain dns target', function (): voi
         ->assertSee('data-domain-row="www.customer.test"', false)
         ->assertSee('Primary')
         ->assertSee('Waiting for DNS')
-        ->assertSee('Issued once DNS is connected')
-        ->assertSee('Could not resolve www.customer.test')
+        ->assertSee('No DNS record found yet.')
         ->assertSee('Last checked')
-        ->assertSee('Check again')
-        ->assertSee('www.customer.test   CNAME   atlas.' . config('lifna.domain'))
+        ->assertSee('Check now')
+        ->assertSeeInOrder(['CNAME', 'data-copy-value="www"', 'data-copy-value="atlas.' . config('lifna.domain') . '"'], false)
+        ->assertDontSee('data-root-domain-help', false)
         ->assertSee('Remove www.customer.test?');
 });
 
@@ -401,7 +400,7 @@ test('the domains page asks for dns on unverified domains and stops once all are
     $this->actingAs($user)
         ->get(route('sites.domains', $site->slug))
         ->assertOk()
-        ->assertSee('www.customer.test is not pointing at Lifna yet')
+        ->assertSee('Connect www.customer.test')
         ->assertSee('data-dns-waiting', false);
 
     $domain->update(['domain_status' => 'verified', 'verified' => true, 'ssl_status' => 'active']);
@@ -411,7 +410,7 @@ test('the domains page asks for dns on unverified domains and stops once all are
         ->assertOk()
         ->assertSee('Connected')
         ->assertDontSee('data-dns-waiting', false)
-        ->assertDontSee('No domain connected yet');
+        ->assertDontSee('No domain of your own yet');
 });
 
 test('the domains page lets a verified secondary domain become primary and explains its redirect', function (): void {
@@ -588,9 +587,8 @@ test('github site overview renders inactive branches from github', function (): 
     $this->actingAs($user)
         ->get(route('sites.environments', $site->slug))
         ->assertOk()
-        ->assertSeeInOrder(['Production', 'main', 'data-add-test', 'develop', 'data-add-preview', 'feature/search', 'on GitHub without an environment'], false)
-        ->assertSee('data-inactive-branches', false)
-        ->assertSee('<option value="feature/search"', false)
+        ->assertSeeInOrder(['Production', 'main', 'data-branch-row="develop"', 'Test', 'aria-label="Activate develop"', 'data-branch-row="feature/search"', 'Not active', 'name="branch" value="feature/search"'], false)
+        ->assertSee('action="' . route('environments.create-develop', $site->slug) . '"', false)
         ->assertSee('name="source"', false)
         ->assertSee(route('environments.create-preview', $site->slug), false);
 
@@ -636,12 +634,12 @@ test('github site overview can read branches from the connected user token', fun
         ->assertOk()
         ->assertSee('develop')
         ->assertSee('feature/search')
-        ->assertSee('<option value="feature/search"', false);
+        ->assertSee('name="branch" value="feature/search"', false);
 
     Http::assertSent(fn ($request) => $request->hasHeader('Authorization', 'Bearer gho_user_token'));
 });
 
-test('adding a preview is one form that leaves out branches from security updates', function (): void {
+test('branches without an environment are listed with Activate, except those from security updates', function (): void {
     $user = User::factory()->create(['account_type' => 'customer']);
     $site = Site::factory()->for($user)->create(['type' => 'github', 'git_provider' => 'github', 'git_remote_url' => 'https://github.com/acme/site.git']);
     $site->git_token = 'gho_site_token';
@@ -655,15 +653,23 @@ test('adding a preview is one form that leaves out branches from security update
 
     $html = (string) $this->actingAs($user)->get(route('sites.environments', $site->slug))
         ->assertOk()
-        ->assertSee('<option value="feature/search"', false)
-        ->assertSee('Type another branch')
-        ->assertSee('3 branches on GitHub without an environment.')
-        ->assertSee('2 are left over from security updates')
+        ->assertSee('aria-label="Activate feature/search"', false)
+        ->assertSee('2 branches left over from security updates are not listed.')
         ->assertDontSee('pilot/security/rerun-1')
         ->assertDontSee('data-add-test', false)
         ->getContent();
 
-    expect(substr_count($html, 'action="' . route('environments.create-preview', $site->slug) . '"'))->toBe(1);
+    // One for the branch's row and one for typing a branch by hand.
+    expect(substr_count($html, 'action="' . route('environments.create-preview', $site->slug) . '"'))->toBe(2)
+        ->and($html)->not->toMatch('/<button(?=[^>]*aria-label="Activate)(?=[^>]*\sdisabled[\s=>])/');
+
+    config(['lifna.max_preview_environments' => 1]);
+    $full = (string) $this->actingAs($user)->get(route('sites.environments', $site->slug))
+        ->assertOk()
+        ->assertSee('Delete one from its settings to activate another branch.')
+        ->assertDontSee('data-add-preview', false)
+        ->getContent();
+    expect($full)->toMatch('/<button(?=[^>]*aria-label="Activate feature\/search")(?=[^>]*\sdisabled[\s=>])/');
 });
 
 test('activating a branch respects existing environments and test slot limit', function (): void {
@@ -766,7 +772,7 @@ test('domains is a section of the site and no longer a settings card', function 
         ->get(route('sites.domains', $site->slug))
         ->assertOk()
         ->assertSee('data-default-address', false)
-        ->assertSee('www.customer.test is not pointing at Lifna yet')
+        ->assertSee('Connect www.customer.test')
         ->assertSee('Add domain');
 
     $this->actingAs($user)
@@ -817,7 +823,7 @@ test('the overview says how a site is hosted without server detail for shared si
         ->get(route('sites.show', $site->slug))
         ->assertOk()
         ->assertSee('data-site-hosting', false)
-        ->assertSee('This site runs on a server Lifna runs and watches. There is nothing here to manage.')
+        ->assertSee('This site runs on one of Lifna’s own servers. There is nothing here to set up.')
         ->assertDontSee('Figures are for the whole server');
 });
 

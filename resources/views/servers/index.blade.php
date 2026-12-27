@@ -1,7 +1,7 @@
 <x-app-layout title="Servers">
     <x-page-header title="Servers" :subtitle="$allowance
         ? 'Servers that run your websites, previews included. Several websites can share one.'
-        : 'Servers that run your sites, previews included. Sites on a Lifna-managed server are looked after by Lifna and are not listed here.'">
+        : 'Servers that run your sites, previews included. Sites on one of Lifna’s own servers are not listed here.'">
         @if ($podsEnabled && $canManage)
             <x-slot:actions>
                 <x-button :href="route('servers.create')" variant="secondary" icon="lucide:plus">Add a server</x-button>
@@ -10,7 +10,7 @@
     </x-page-header>
 
     @if (!$podsEnabled)
-        <x-alert tone="info" title="Coming soon" class="mb-4">Adding servers is not open yet. Your sites run on servers Lifna manages.</x-alert>
+        <x-alert tone="info" title="Coming soon" class="mb-4">Adding servers is not open yet. Your sites run on Lifna’s own servers.</x-alert>
     @else
         @if (session('return_to_site'))
             <x-lifna::alert tone="info" class="mb-4">
@@ -31,7 +31,7 @@
 
         @if ($allowance && $allowance['limit'])
             <p class="mb-4 text-sm text-fg-muted" data-server-allowance>
-                {{ $allowance['used'] . ' of ' . $allowance['limit'] . ' managed ' . str('server')->plural($allowance['limit']) . ' in use on your plan.' }}
+                {{ $allowance['used'] . ' of ' . $allowance['limit'] . ' ' . str('server')->plural($allowance['limit']) . ' in use on your plan.' }}
                 @if ($allowance['used'] >= $allowance['limit'] && $canManage)
                     <x-lifna::link :href="route('workspace.subscription')">See plans</x-lifna::link>
                 @endif
@@ -134,6 +134,9 @@
                                     @if ($canResize)
                                         <x-lifna::dropdown-item icon="lucide:scaling" :href="route('servers.size', $server)">Resize</x-lifna::dropdown-item>
                                     @endif
+                                    @if (!$ordered && in_array($server->id, $canGive, true))
+                                        <x-lifna::dropdown-item icon="lucide:arrow-right-left" :href="route('servers.transfer', $server)">Move to a new owner</x-lifna::dropdown-item>
+                                    @endif
                                     @if ($canManage)
                                         <x-lifna::dropdown-separator />
                                         <x-lifna::dropdown-item icon="lucide:trash-2" :danger="true"
@@ -150,7 +153,7 @@
         @endif
         @if ($sharedSites > 0)
             <p class="mt-4 text-sm text-fg-muted" data-shared-sites>
-                {{ $sharedSites . ' ' . str('site')->plural($sharedSites) . ($servers->isEmpty() ? ' ' : ' also ') . ($sharedSites === 1 ? 'runs' : 'run') . ' on a Lifna-managed server, looked after by Lifna.' }}
+                {{ $sharedSites . ' ' . str('site')->plural($sharedSites) . ($servers->isEmpty() ? ' ' : ' also ') . ($sharedSites === 1 ? 'runs' : 'run') . ' on Lifna’s own servers.' }}
                 <x-lifna::link :href="route('sites.index')">See all sites</x-lifna::link>
             </p>
         @endif

@@ -60,7 +60,7 @@
     $canSubmit = $podsEnabled && ($allowConnect || $offered->isNotEmpty());
     $startsManual = $selectedProvider === 'manual' || $selectedProvider === null;
     $orderNote = empty($planCoversManagement)
-        ? 'The server, daily backups kept for 7 days and the Lifna management fee. Billed monthly by Lifna, no setup fee.'
+        ? 'The server, daily backups kept for 7 days and the Lifna fee. Billed monthly by Lifna, no setup fee.'
         : 'The server, its IP address and daily backups kept for 7 days, at what the provider charges Lifna, tax included. Billed monthly by Lifna, no setup fee.';
 @endphp
 
@@ -354,7 +354,7 @@
                     <div>
                         <dt class="font-medium text-fg">The provider</dt>
                         <dd class="text-fg-muted">Runs the machine, its network and its disks. A server Lifna creates is billed through Lifna at the provider's
-                            price{{ !empty($planCoversManagement) ? '' : ' plus a management fee' }}{{ $allowConnect && !$simulated ? '; your own server is billed to you by its provider' : '' }}.
+                            price{{ !empty($planCoversManagement) ? '' : ' plus a Lifna fee' }}{{ $allowConnect && !$simulated ? '; your own server is billed to you by its provider' : '' }}.
                         </dd>
                     </div>
                     <div>

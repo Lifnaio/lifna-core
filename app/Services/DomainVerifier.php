@@ -59,7 +59,7 @@ class DomainVerifier
             }
 
             if ($status !== 'verified') {
-                $error = "Could not resolve {$domain} to {$expected}. Add a CNAME record pointing at {$expected}.";
+                $error = $this->notConnectedMessage($domain);
             }
         } catch (\Throwable $e) {
             $error = 'DNS lookup failed: ' . $e->getMessage();
@@ -115,7 +115,7 @@ class DomainVerifier
             }
 
             if ($status !== 'verified') {
-                $error = "Could not resolve {$domain->domain} to {$expected}. Add a CNAME record pointing at {$expected}.";
+                $error = $this->notConnectedMessage($domain->domain);
             }
         } catch (\Throwable $e) {
             $error = 'DNS lookup failed: ' . $e->getMessage();
@@ -142,13 +142,42 @@ class DomainVerifier
         return ['status' => $domain->domain_status, 'message' => $error ?? 'Verified.'];
     }
 
-    private function expectedSiteTarget(Site $site): string
+    /** The host a production domain has to point at. */
+    public function expectedSiteTarget(Site $site): string
     {
         if ($site->hasBunnyCdn() && $site->bunnyDnsTarget()) {
             return $site->bunnyDnsTarget();
         }
 
         return $site->slug . '.' . $site->siteDomain();
+    }
+
+    /**
+     * The record to add at the DNS provider. A root domain can't hold a CNAME next to its other
+     * records, so it needs the provider's ALIAS kind instead.
+     *
+     * @return array{type: string, name: string, value: string, root: bool}
+     */
+    public function dnsRecord(string $domain, string $target): array
+    {
+        $labels = explode('.', $domain);
+        $suffixLength = count($labels) > 2 && preg_match('/\.(?:co|com|org|net|gov|ac|edu|me|ltd|plc|sch|or|ne)\.[a-z]{2}$/i', $domain) === 1 ? 2 : 1;
+        $name = implode('.', array_slice($labels, 0, -($suffixLength + 1)));
+
+        return ['type' => $name === '' ? 'ALIAS' : 'CNAME', 'name' => $name === '' ? '@' : $name, 'value' => $target, 'root' => $name === ''];
+    }
+
+    /** Says what DNS answers today, and leaves the record to add to the page, which knows the current target. */
+    private function notConnectedMessage(string $domain): string
+    {
+        foreach ([DNS_CNAME => 'target', DNS_A => 'ip', DNS_AAAA => 'ipv6'] as $type => $key) {
+            $found = $this->dnsRecords($domain, $type)[0][$key] ?? null;
+            if (is_string($found) && $found !== '') {
+                return 'Points at ' . rtrim($found, '.') . ', not at Lifna.';
+            }
+        }
+
+        return 'No DNS record found yet.';
     }
 
     private function hasBunnyEdgeAddress(string $domain): bool
@@ -219,7 +248,7 @@ class DomainVerifier
                 }
             }
             if ($status !== 'verified') {
-                $error = "Could not resolve {$domain} to {$expected}. Add a CNAME record pointing at {$expected}.";
+                $error = $this->notConnectedMessage($domain);
             }
         } catch (\Throwable $e) {
             $error = 'DNS lookup failed: ' . $e->getMessage();

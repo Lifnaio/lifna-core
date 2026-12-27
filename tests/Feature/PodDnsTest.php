@@ -106,7 +106,7 @@ test('creating a pod environment points its hostname at the pod before starting 
     {
         public array $operations = [];
 
-        public function run(Server $server, string $operation, array $params, ?Environment $environment = null, int $timeoutSeconds = 600, bool $idempotent = true): array
+        public function run(Server $server, string $operation, array $params, ?Environment $environment = null, int $timeoutSeconds = 600, bool $idempotent = true, int $operationVersion = 1): array
         {
             $this->operations[] = $operation;
 

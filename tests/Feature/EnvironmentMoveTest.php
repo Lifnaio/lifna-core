@@ -104,7 +104,7 @@ beforeEach(function (): void {
         /** @var array<string, Closure(): void> operation => what happens elsewhere while the Pod runs it */
         public array $meanwhile = [];
 
-        public function run(Server $server, string $operation, array $params, ?Environment $environment = null, int $timeoutSeconds = 600, bool $idempotent = true): array
+        public function run(Server $server, string $operation, array $params, ?Environment $environment = null, int $timeoutSeconds = 600, bool $idempotent = true, int $operationVersion = 1): array
         {
             // The real dispatcher's placement rule, which the old copy's removal has to satisfy too.
             if ($environment instanceof Environment && $environment->server_id !== $server->id) {

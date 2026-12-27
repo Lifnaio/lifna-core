@@ -2,9 +2,9 @@
     /** @var array{rows: \Illuminate\Support\Collection<int, array<string, mixed>>, total_pence: int} $summary */
     $money = fn(int $pence): string => '£' . number_format($pence / 100, 2);
     $size = fn(float $mb): string => $mb >= 1024 ? number_format($mb / 1024, 1) . ' GB' : number_format($mb, 0) . ' MB';
-    $servers = $servers ?? collect();
+    $serverCosts = $serverCosts ?? [];
     $badgeTone = ['purple' => 'neutral', 'success' => 'success', 'warning' => 'warning', 'neutral' => 'neutral'];
-    $grandTotal = $summary['total_pence'] + $servers->sum('monthly_price_pence');
+    $grandTotal = $summary['total_pence'] + array_sum(array_column($serverCosts, 'pence'));
 @endphp
 <div data-spend-section="{{ $headingId }}">
     <div class="mb-3 flex flex-wrap items-baseline justify-between gap-2">
@@ -24,7 +24,7 @@
             <thead class="border-b border-line text-left text-xs text-fg-muted">
                 <tr>
                     <th scope="col" class="px-4 py-2.5 font-medium">Site</th>
-                    <th scope="col" class="px-4 py-2.5 font-medium">Plan</th>
+                    <th scope="col" class="px-4 py-2.5 font-medium">Server</th>
                     <th scope="col" class="px-4 py-2.5 font-medium">Visitors this month</th>
                     <th scope="col" class="px-4 py-2.5 font-medium">Storage now</th>
                     <th scope="col" class="px-4 py-2.5 text-right font-medium">Cost this month</th>
@@ -35,7 +35,7 @@
                     @php
                         $site = $row['site'];
                         $onServer = $row['plan'] === 'server';
-                        $planLabel = $onServer && $site->server ? 'On ' . $site->server->name : $row['plan_label'];
+                        $planLabel = $row['plan_label'];
                         if ($row['plan'] === 'trial' && $site->trial_ends_at && $site->trial_ends_at->isFuture()) {
                             $daysLeft = (int) ceil(now()->diffInDays($site->trial_ends_at));
                             $planLabel = 'Per-site trial, ' . $daysLeft . ' ' . str('day')->plural($daysLeft) . ' left';
@@ -59,6 +59,9 @@
                                 ? 'Not measured'
                                 : $size($row['storage_mb']) . ($hasAllowance ? ' of ' . $size($row['storage_quota_mb']) : '');
                         $host = parse_url($site->main_url, PHP_URL_HOST) ?: $site->slug;
+                        $sharing = array_filter($serverCosts, fn(array $cost): bool => isset($cost['shares'][$site->id]));
+                        $sharePence = array_sum(array_map(fn(array $cost): int => $cost['shares'][$site->id], $sharing));
+                        $shareText = $row['total_pence'] > 0 ? $money($sharePence) . ' server share' : 'Server share';
                     @endphp
                     <tr data-spend-row="{{ $site->slug }}">
                         <td data-primary class="px-4 py-3">
@@ -66,7 +69,12 @@
                                 class="font-medium text-fg hover:underline hover:underline-offset-4">{{ $site->name }}</a>
                             <span class="mt-0.5 block text-xs text-fg-muted">{{ $host }}</span>
                         </td>
-                        <td data-label="Plan" class="px-4 py-3"><x-lifna::badge :tone="$badgeTone[$row['plan_tone']] ?? 'neutral'">{{ $planLabel }}</x-lifna::badge></td>
+                        <td data-label="Server" class="px-4 py-3">
+                            @include('sites._servers')
+                            @unless ($onServer)
+                                <x-lifna::badge class="mt-1" :tone="$badgeTone[$row['plan_tone']] ?? 'neutral'">{{ $planLabel }}</x-lifna::badge>
+                            @endunless
+                        </td>
                         <td data-label="Visitors this month" class="px-4 py-3">
                             <span @class([
                                 'text-xs',
@@ -91,23 +99,28 @@
                         </td>
                         <td data-label="Cost this month" class="px-4 py-3 sm:text-right">
                             <span
-                                class="font-mono text-xs">{{ $onServer && $row['total_pence'] === 0 ? 'No site charge' : $money($row['total_pence']) }}</span>
+                                class="font-mono text-xs">{{ $onServer && $sharing === [] && $row['total_pence'] === 0 ? 'No site charge' : $money($row['total_pence'] + $sharePence) }}</span>
+                            @if ($sharing !== [])
+                                <span class="mt-0.5 block text-xs text-fg-muted" data-spend-share>{{ $shareText }}</span>
+                            @endif
                             @if ($row['discount_pence'] > 0)
                                 <span class="mt-0.5 block text-xs text-fg-muted">{{ $money($row['discount_pence']) }} off</span>
                             @endif
                         </td>
                     </tr>
                 @endforeach
-                @foreach ($servers as $server)
-                    <tr class="bg-subtle" data-spend-server="{{ $server->slug }}">
-                        <td colspan="4" class="px-4 py-3 text-right text-fg-muted max-sm:hidden">{{ $server->name }}, server billed by Lifna</td>
-                        <td data-label="{{ $server->name }}" class="px-4 py-3 sm:text-right"><span
-                                class="font-mono text-xs">{{ $money((int) $server->monthly_price_pence) }}</span></td>
-                    </tr>
-                @endforeach
             </tbody>
         </x-lifna::table>
         <p class="mt-2 text-right text-sm"><span class="text-fg-muted">Estimated total this month</span> <span class="ml-3 font-mono font-medium text-fg"
                 data-spend-total>{{ $money($grandTotal) }}</span></p>
+        @if ($serverCosts !== [])
+            <ul class="mt-1 space-y-1 text-right text-xs text-fg-muted">
+                @foreach ($serverCosts as $cost)
+                    <li data-spend-server="{{ $cost['server']->slug }}">Includes {{ $cost['server']->name }}, server billed by Lifna: <span
+                            class="font-mono text-fg">{{ $money($cost['pence']) }}</span>{{ $cost['billed_from'] ? ' from ' . \Illuminate\Support\Carbon::parse($cost['billed_from'])->format('j M') . ', then ' . $money($cost['full_month_pence']) . ' a month' : '' }}
+                    </li>
+                @endforeach
+            </ul>
+        @endif
     @endif
 </div>

@@ -297,6 +297,32 @@ class Site extends Model
     }
 
     /**
+     * The servers this site's environments run on, the one with Production first. A site on a formerly pooled server
+     * names it only on its environments, and a new site only on itself until it has some.
+     *
+     * @return \Illuminate\Support\Collection<int, Server>
+     */
+    public function hostingServers(): \Illuminate\Support\Collection
+    {
+        $production = $others = [];
+        foreach ($this->environments as $env) {
+            if (! $env instanceof Environment) {
+                continue;
+            }
+            if (! $env->server instanceof Server) {
+                continue;
+            }
+            if ($env->type === 'production') {
+                $production[] = $env->server;
+            } else {
+                $others[] = $env->server;
+            }
+        }
+
+        return collect([...$production, ...$others, $this->server])->filter()->unique('id')->values();
+    }
+
+    /**
      * Live environments a security audit inspects; Pilot's temporary copies are left out.
      *
      * @return HasMany<Environment, $this>
@@ -799,6 +825,12 @@ class Site extends Model
     public function validCdnPurgeToken(?string $token): bool
     {
         return filled($token) && hash_equals($this->cdnPurgeToken(), $token);
+    }
+
+    /** A Pod only answers on the environment's own hostname, so its custom domains have to arrive through the CDN. */
+    public function needsCdnForDomains(): bool
+    {
+        return ! $this->hasBunnyCdn() && $this->runsOnPods();
     }
 
     public function bunnyDnsTarget(): ?string

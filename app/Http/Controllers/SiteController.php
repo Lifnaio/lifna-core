@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Enums\WorkspaceBillingState;
 use App\Jobs\ProvisionSiteJob;
 use App\Jobs\RefreshDrupalInstallStateJob;
+use App\Models\Action;
 use App\Models\Environment;
 use App\Models\EnvironmentWorker;
 use App\Models\EnvironmentWorkerRun;
@@ -16,6 +17,7 @@ use App\Models\User;
 use App\Models\Workspace;
 use App\Services\Billing\Workspaces\WorkspaceBilling;
 use App\Services\BillingService;
+use App\Services\BunnyCdnService;
 use App\Services\CurrentTeam;
 use App\Services\Demo\DemoMode;
 use App\Services\DomainVerifier;
@@ -29,9 +31,12 @@ use App\Services\GitHubService;
 use App\Services\LifnaManagedCron;
 use App\Services\LocalDocker;
 use App\Services\PodPlacementService;
+use App\Services\RepositoryConnectionService;
 use App\Services\SiteBuildStepService;
 use App\Services\SiteCardSummary;
+use App\Services\SiteCdnSetup;
 use App\Services\SiteProvisioningService;
+use App\Services\VisitorCountService;
 use App\Services\WorkspaceBillingService;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
@@ -63,13 +68,13 @@ class SiteController extends Controller
         private readonly PodPlacementService $placement,
     ) {}
 
-    public function index(Request $request, CurrentTeam $currentTeam)
+    public function index(Request $request, CurrentTeam $currentTeam, VisitorCountService $visitors)
     {
         $user = $this->signedInUser($request);
         $isAdmin = $user->isAdmin();
 
         $sites = ($isAdmin ? Site::query() : $currentTeam->sites($user))
-            ->with(['currentUsage', 'environments', 'user', 'agency', 'server', 'primaryDomain'])
+            ->with(['currentUsage', 'environments.server', 'user', 'agency', 'server', 'primaryDomain'])
             ->withCount(['environments', 'queuedDeployments', 'openPilotTasks']);
 
         $filters = [
@@ -110,6 +115,7 @@ class SiteController extends Controller
 
         return view('sites.index', [
             'sites' => $page,
+            'traffic' => $isAdmin ? $visitors->monthToDate(array_values(array_map(fn (Site $site): int => $site->id, $page->items()))) : [],
             'isAdmin' => $isAdmin,
             'filters' => $filters,
             'hasSites' => $hasSites,
@@ -439,7 +445,7 @@ class SiteController extends Controller
         return $branches;
     }
 
-    public function settings(string $slug, EnvVariableOverview $overview, EnvVariableBulkEditor $editor, LifnaManagedCron $cron, EnvironmentWorkerService $workers)
+    public function settings(string $slug, EnvVariableOverview $overview, EnvVariableBulkEditor $editor, LifnaManagedCron $cron, EnvironmentWorkerService $workers, RepositoryConnectionService $connections)
     {
         $site = $this->getSiteForUser($slug);
         $this->authorize('update', $site);
@@ -461,7 +467,46 @@ class SiteController extends Controller
             'workersTab' => $settingsEnv instanceof Environment ? $this->workersTabData($settingsEnv, $cron, $workers) : null,
             'phpVersions' => $site->phpVersionChoices(),
             'needsCardToActivate' => $this->billingService->needsCardToActivate($site, $this->signedInUser(request())),
+            'repository' => $this->repositoryCard($site, $connections),
         ]);
+    }
+
+    /**
+     * @return array{connecting: ?Action, refusal: ?string, last_failure: mixed, choices: array<mixed>, error: ?string, install_url: ?string}
+     */
+    private function repositoryCard(Site $site, RepositoryConnectionService $connections): array
+    {
+        $user = $this->signedInUser(request());
+        $connecting = $connections->inProgress($site);
+        $refusal = $connecting instanceof Action ? null : $connections->refusal($site);
+        $choices = [];
+        $error = null;
+
+        $lastAttempt = blank($site->git_remote_url) && ! $connecting instanceof Action
+            ? Action::query()
+                ->where('site_id', $site->id)
+                ->where('type', RepositoryConnectionService::ACTION_TYPE)
+                ->where('created_at', '>=', now()->subDay())
+                ->latest('id')
+                ->first()
+            : null;
+
+        if ($refusal === null && ! $connecting instanceof Action && $user->hasGithubConnection()) {
+            try {
+                $choices = $this->github->repositories($user);
+            } catch (RuntimeException $e) {
+                $error = $e->getMessage();
+            }
+        }
+
+        return [
+            'connecting' => $connecting,
+            'refusal' => $refusal,
+            'last_failure' => $lastAttempt?->status === 'failed' ? $lastAttempt->message : null,
+            'choices' => $choices,
+            'error' => $error,
+            'install_url' => $this->github->installUrl(),
+        ];
     }
 
     /** @return array<string, mixed> */
@@ -618,6 +663,12 @@ class SiteController extends Controller
         $this->syncPrimaryDomainMirror($this->refreshSiteWithPrimary($site));
         $this->billingService->activateBilling($site, $user);
 
+        // Before the first check, so the record people copy never changes under them.
+        $addressReady = ! $site->needsCdnForDomains()
+            || ! app(BunnyCdnService::class)->configured()
+            || app(SiteCdnSetup::class)->run($site, $user);
+        $domain->unsetRelation('site');
+
         app(DomainVerifier::class)->verifySiteDomain($domain);
         $domain->refresh();
         if ($domain->is_primary) {
@@ -632,7 +683,13 @@ class SiteController extends Controller
             ->start('audit', $site, null, $user, "Custom domain added {$domainName}")
             ->succeed('Done.');
 
-        return back()->with('success', 'Custom domain added. Follow the DNS instructions to activate.');
+        if (! $addressReady) {
+            return back()->with('warning', "{$domainName} is added, but the address to point it at is not ready. Choose Set up the address to try again.");
+        }
+
+        return back()->with('success', $domain->verified
+            ? "{$domainName} is added and connected."
+            : "{$domainName} is added. Next, add the DNS record shown on this page.");
     }
 
     public function verifyDomain(string $slug)
@@ -643,12 +700,12 @@ class SiteController extends Controller
             return back()->with('error', 'No custom domain configured.');
         }
         app(DomainVerifier::class)->verify($site);
-        $site = $site->fresh();
+        $site->refresh();
         if ($site->custom_domain_verified) {
             $this->finalizeVerifiedDomain($site);
         }
 
-        return back()->with('success', "DNS check complete: {$site->domain_status}.");
+        return $this->domainCheckResponse([(string) $site->custom_domain => (bool) $site->custom_domain_verified]);
     }
 
     public function verifySiteDomain(string $slug, SiteDomain $domain): RedirectResponse
@@ -657,7 +714,25 @@ class SiteController extends Controller
         $this->authorize('update', $site);
         $this->ensureDomainBelongsToSite($site, $domain);
 
-        $result = app(DomainVerifier::class)->verifySiteDomain($domain);
+        return $this->domainCheckResponse([$domain->domain => $this->checkSiteDomain($site, $domain)]);
+    }
+
+    public function verifyWaitingDomains(string $slug): RedirectResponse
+    {
+        $site = $this->getSiteForUser($slug);
+        $this->authorize('update', $site);
+
+        $results = [];
+        foreach (SiteDomain::query()->whereBelongsTo($site)->where('verified', false)->orderByDesc('is_primary')->get() as $domain) {
+            $results[$domain->domain] = $this->checkSiteDomain($site, $domain);
+        }
+
+        return $this->domainCheckResponse($results);
+    }
+
+    private function checkSiteDomain(Site $site, SiteDomain $domain): bool
+    {
+        app(DomainVerifier::class)->verifySiteDomain($domain);
         $domain->refresh();
         if ($domain->is_primary) {
             $this->syncPrimaryDomainMirror($this->refreshSiteWithPrimary($site));
@@ -666,7 +741,18 @@ class SiteController extends Controller
             $this->finalizeVerifiedDomain($this->refreshSiteWithPrimary($site), $domain);
         }
 
-        return back()->with('success', "DNS check complete for {$domain->domain}: {$result['status']}.");
+        return $domain->verified;
+    }
+
+    /** @param  array<string, bool>  $results  domain => connected */
+    private function domainCheckResponse(array $results): RedirectResponse
+    {
+        $waiting = array_keys(array_filter($results, fn (bool $connected): bool => ! $connected));
+        if ($waiting === []) {
+            return back()->with('success', count($results) === 1 ? array_key_first($results) . ' is connected.' : 'All domains are connected.');
+        }
+
+        return back()->with('info', 'Still waiting for DNS on ' . implode(' and ', $waiting) . '. New records can take a while to show up.');
     }
 
     public function setPrimaryDomain(string $slug, SiteDomain $domain): RedirectResponse
@@ -676,7 +762,7 @@ class SiteController extends Controller
         $this->ensureDomainBelongsToSite($site, $domain);
 
         if (! $domain->verified) {
-            return back()->withErrors(['custom_domain' => 'Verify this domain before making it the default.']);
+            return back()->withErrors(['custom_domain' => 'Connect this domain before making it primary.']);
         }
 
         $site->domains()->update(['is_primary' => false]);
@@ -686,7 +772,7 @@ class SiteController extends Controller
         app(\App\Services\TraefikRouter::class)->regenerate();
         if ($site->hasBunnyCdn()) {
             try {
-                $bunny = app(\App\Services\BunnyCdnService::class);
+                $bunny = app(BunnyCdnService::class);
                 $bunny->activateCustomHostnameFor($site, $domain->domain);
                 $bunny->syncCanonicalRedirects($this->refreshSiteWithPrimary($site));
             } catch (\Throwable $e) {
@@ -698,7 +784,7 @@ class SiteController extends Controller
             \App\Jobs\EnsureTenantCertificatesJob::dispatch($productionEnvironment->id)->onQueue('default');
         }
 
-        return back()->with('success', "{$domain->domain} is now the default domain.");
+        return back()->with('success', "{$domain->domain} is now the primary domain.");
     }
 
     public function removeSiteDomain(string $slug, SiteDomain $domain): RedirectResponse
@@ -733,7 +819,7 @@ class SiteController extends Controller
 
         if ($site->hasBunnyCdn()) {
             try {
-                $bunny = app(\App\Services\BunnyCdnService::class);
+                $bunny = app(BunnyCdnService::class);
                 $hostname = $domain?->domain ?: $site->custom_domain;
                 if ($hostname) {
                     $bunny->activateCustomHostnameFor($site, $hostname);
@@ -973,8 +1059,10 @@ class SiteController extends Controller
             $env->update([
                 'php_version' => $validated['php_version'],
             ]);
-
             if (blank($env->server_path)) {
+                continue;
+            }
+            if ($environments->waitsForNextStart($env)) {
                 continue;
             }
 

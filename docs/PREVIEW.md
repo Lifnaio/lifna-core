@@ -124,6 +124,8 @@ Sign in as `billing@demo.lifna.test` and switch workspace from the menu at the t
 | Bellwether Books | Cancelled, running until the end of the paid month |
 | Silverbirch Lodges | Ended, changes paused |
 
+To try moving a server, open Harbour Lane Studio's **Servers**, then **Move to a new owner** in a server's menu. Larkspur Digital has room. For **Someone else**, use `owner@demo.lifna.test`: a demo sends no email, so the page shows the link that account would get.
+
 For the older per-site plan and the move to a workspace plan, sign in as `support@demo.lifna.test` and open **Billing › Older per-site plans**. Meridian Studio is ready to move once its agreement is recorded. Upland Rambles needs a server first. After opening a move, sign in as `owner@demo.lifna.test` and start a plan to finish it.
 
 ### Reset

@@ -103,12 +103,12 @@ test('one set of plan values drives the public page, the app and the Stripe cata
     config()->set('lifna.plans.tiers.agency.price_pence', 7700);
     config()->set('lifna.plans.tiers.agency.servers', 25);
 
-    $this->get(route('pricing'))->assertOk()->assertSeeInOrder(['£12.50', '£33', '£77'])->assertSee('Up to 25 managed servers');
+    $this->get(route('pricing'))->assertOk()->assertSeeInOrder(['£12.50', '£33', '£77'])->assertSee('Up to 25 servers');
 
     $user = User::factory()->create();
     $this->actingAs($user)->get(route('workspace.billing'))->assertOk()
         ->assertSeeInOrder(['£12.50 a month', '£33 a month', '£77 a month'])
-        ->assertSee('Up to 25 managed servers')
+        ->assertSee('Up to 25 servers')
         ->assertDontSee('not confirmed');
     config()->set('lifna.docker.enabled', false);
     $this->get(route('sites.create'))->assertOk()->assertSee('Workspace plans start at £12.50 a month.');
