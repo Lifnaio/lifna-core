@@ -25,11 +25,18 @@ interface ServerProvider
      */
     public function resizeServer(Server $server, string $serverType): void;
 
+    /**
+     * Whether the provider has this size free in the region right now; null when it doesn't say. Even a yes is no promise.
+     *
+     * @throws ServerProviderException
+     */
+    public function sizeAvailable(string $serverType, string $location): ?bool;
+
     public function configured(): bool;
 
     /**
      * Regions and machine sizes on offer, with monthly prices keyed by region in the provider's
-     * currency (monthly_eur or monthly_usd).
+     * currency (monthly_eur or monthly_usd), before VAT.
      *
      * @return array{locations: list<array{name: string, city: string, country: string}>, server_types: list<array{name: string, label?: string, family?: string, cores: int, memory_gb: float, disk_gb: int, architecture: string, monthly_eur?: array<string, string>, monthly_usd?: array<string, string>}>}
      *

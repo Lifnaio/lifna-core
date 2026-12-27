@@ -17,7 +17,7 @@
         $isFreeTrial => ['Live trial', $trialDaysLeft . ' ' . str('day')->plural($trialDaysLeft) . ' left', 'neutral'],
         $site->isFree() => ['Activate Live', 'Trial ended', 'warning'],
         $site->isServerBilled() => ['Included with your server', 'Server plan', 'neutral'],
-        $site->isBillingExempt() => ['Free plan', 'Free', 'success'],
+        $site->isBillingExempt() => ['No per-site charge', 'Free', 'success'],
         $site->billing_status !== 'active' => ['Live site plan', ucfirst(str_replace('_', ' ', (string) $site->billing_status)), 'warning'],
         default => ['Live site plan', 'Active', 'success'],
     };

@@ -25,7 +25,7 @@
             </div>
             <label for="user-status" class="sr-only">Status</label>
             <x-lifna::select id="user-status" name="status" class="!w-auto">
-                @foreach (['' => 'All statuses', 'active' => 'Active', 'blocked' => 'Blocked', 'no-2fa' => 'No two-factor'] as $value => $label)
+                @foreach (['' => 'All statuses', 'active' => 'Active', 'blocked' => 'Blocked', 'no-2fa' => 'No two-factor', 'discounted' => 'Free or discounted'] as $value => $label)
                     <option value="{{ $value }}" @selected($status === $value)>{{ $label }}</option>
                 @endforeach
             </x-lifna::select>
@@ -41,6 +41,7 @@
                     <th scope="col" class="px-4 py-2.5 font-medium">Type</th>
                     <th scope="col" class="px-4 py-2.5 font-medium">Agency</th>
                     <th scope="col" class="px-4 py-2.5 font-medium">Sites</th>
+                    <th scope="col" class="px-4 py-2.5 font-medium">Discount</th>
                     <th scope="col" class="px-4 py-2.5 font-medium">Joined</th>
                     <th scope="col" class="px-4 py-2.5"><span class="sr-only">Actions</span></th>
                 </tr>
@@ -49,6 +50,7 @@
                 @forelse ($users as $user)
                     @php
                         $isSelf = $user->is(auth()->user());
+                        $deal = $user->activeBillingDeals->first();
                         $agency = $user->ownedAgency ?? $user->agencies->first();
                         $typeLabel = match ($user->account_type) {
                             'admin' => 'Lifna admin',
@@ -92,6 +94,7 @@
 
                         </td>
                         <td data-label="Sites" class="px-4 py-3 font-mono text-xs">{{ $user->sites_count }}</td>
+                        <td data-label="Discount" class="px-4 py-3">@include('admin.billing-deals._account-deal')</td>
                         <td data-label="Joined" class="px-4 py-3 text-fg-muted">{{ $user->created_at->format('j M Y') }}</td>
                         <td data-actions class="px-4 py-3 sm:text-right max-sm:absolute max-sm:right-2 max-sm:top-2 max-sm:!w-auto">
                             <x-lifna::dropdown :id="'user-menu-' . $user->id" icon="lucide:ellipsis" :ariaLabel="'Actions for ' . $user->email" align="right" size="sm" variant="ghost"
@@ -100,6 +103,7 @@
                                     link</x-lifna::dropdown-item>
                                 <x-lifna::dropdown-item icon="lucide:key-round" data-submit-form="user-reset-password-{{ $user->id }}">Set temporary
                                     password</x-lifna::dropdown-item>
+                                @include('admin.billing-deals._account-deal-items', ['type' => 'customer', 'target' => $user->email])
                                 @if ($user->hasTwoFactorEnabled())
                                     <x-lifna::dropdown-item icon="lucide:shield-off" onclick="openConfirmModal('user-reset-2fa-{{ $user->id }}')">Reset
                                         two-factor…</x-lifna::dropdown-item>
@@ -116,6 +120,7 @@
                                     <x-lifna::dropdown-item :href="route('admin.users.confirm-delete', $user)" icon="lucide:trash-2" :danger="true">Delete account…</x-lifna::dropdown-item>
                                 @endunless
                             </x-lifna::dropdown>
+                            @include('admin.billing-deals._end-modal', ['name' => $user->email])
                             <form id="user-reset-link-{{ $user->id }}" method="POST" action="{{ route('admin.users.password-reset-link', $user) }}"
                                 class="hidden">@csrf</form>
                             <form id="user-reset-password-{{ $user->id }}" method="POST" action="{{ route('admin.users.reset-password', $user) }}"
@@ -140,7 +145,7 @@
                     </tr>
                     @empty
                         <tr>
-                            <td colspan="7" class="px-4 py-8 text-center text-fg-muted">No accounts match.</td>
+                            <td colspan="8" class="px-4 py-8 text-center text-fg-muted">No accounts match.</td>
                         </tr>
                     @endforelse
                 </tbody>

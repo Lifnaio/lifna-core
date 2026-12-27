@@ -49,7 +49,7 @@ test('the control plane host and servers that already have an owner are not touc
     expect($local->refresh()->user_id)->toBeNull()->and($owned->refresh()->user_id)->toBe($other->id);
 });
 
-test('after adoption the servers page lists the pooled sites under the server, not as Lifna-managed', function (): void {
+test('after adoption the servers page lists the pooled sites under the server, not as Lifna’s own', function (): void {
     config(['lifna.pod.enabled' => true]);
     $owner = User::factory()->create(['email' => 'owner@example.test', 'account_type' => 'customer']);
     $server = Server::factory()->create(['user_id' => $owner->id, 'agency_id' => null, 'pool' => 'shared', 'provider' => 'hetzner', 'status' => 'active']);
@@ -71,4 +71,26 @@ test('the billing estimate includes the same server price as the servers page', 
 
     $this->actingAs($owner)->get(route('servers.index'))->assertSee('£32.79');
     $this->get(route('workspace.usage'))->assertOk()->assertSee("{$server->name}, server billed by Lifna")->assertSee('£32.79');
+});
+
+test('a pooled server named in except stays pooled', function (): void {
+    $owner = User::factory()->create(['email' => 'owner@example.test']);
+    $kept = Server::factory()->create(['user_id' => null, 'agency_id' => null, 'slug' => 'going-away', 'provider' => 'manual']);
+    $given = Server::factory()->create(['user_id' => null, 'agency_id' => null, 'slug' => 'staying', 'provider' => 'manual']);
+
+    $this->artisan('lifna:servers:adopt-pooled', ['owner' => 'owner@example.test', '--except' => ['going-away'], '--apply' => true])->assertSuccessful();
+
+    expect($kept->refresh()->user_id)->toBeNull()
+        ->and($given->refresh()->user_id)->toBe($owner->id);
+});
+
+test('the dry run says whether owning each server would start invoices', function (): void {
+    User::factory()->create(['email' => 'owner@example.test']);
+    Server::factory()->create(['user_id' => null, 'agency_id' => null, 'provider' => 'hetzner', 'provider_server_id' => '123', 'monthly_cost_minor' => 1549, 'cost_currency' => 'EUR']);
+    Server::factory()->create(['user_id' => null, 'agency_id' => null, 'provider' => 'manual', 'provider_server_id' => null, 'monthly_cost_minor' => null]);
+
+    $this->artisan('lifna:servers:adopt-pooled', ['owner' => 'owner@example.test'])
+        ->expectsOutputToContain('it is invoiced monthly: its cost of 15.49 EUR')
+        ->expectsOutputToContain('it is not invoiced')
+        ->assertSuccessful();
 });

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Services\Billing\PlanCatalogue;
+
 /**
  * What the public pages may promise: plan prices and the state of each capability that isn't finished.
  * Every page reads them here, so a launch or a price change is one edit and no page is left behind.
@@ -15,10 +17,14 @@ class MarketingOffer
      */
     private const array STATUS = [
         'lifna_created_server' => 'available',
-        'own_provider_account' => 'development',
-        'own_server' => 'available',
-        'aws' => 'planned',
-        'google_cloud' => 'planned',
+        // A customer's site keeps every environment on the one server picked for it (PodPlacementService::choose),
+        // server roles are set by operators only, and only an admin can move an environment.
+        'split_environments_across_servers' => 'planned',
+        'customer_moves_site' => 'planned',
+        'server_balancing' => 'planned',
+        // Auto resize makes one server bigger; nothing adds servers yet.
+        'multi_server_scaling' => 'planned',
+        'dedicated_service_servers' => 'planned',
         // Today a passing security update merges on GitHub by itself (PreparePilotSecurityUpdateJob::ready).
         'person_approves_security_updates' => 'development',
         'previews_without_production_secrets' => 'development',
@@ -29,14 +35,15 @@ class MarketingOffer
         'other_git_hosts' => 'planned',
     ];
 
-    // Used until config('lifna.plans') exists. No prices here: only the config may carry them.
-    private const array PLANS = [
-        'starter' => ['label' => 'Starter', 'production_sites' => 1],
-        'team' => ['label' => 'Team', 'production_sites' => 5],
-        'agency' => ['label' => 'Agency', 'production_sites' => 20],
-    ];
+    /** Companies whose terms ask for permission before their logo appears in marketing. Remove one here once it is given. */
+    private const array NAME_ONLY = ['digitalocean', 'aws', 'google-cloud'];
 
-    public const string PRICE_PENDING = 'Price to be confirmed';
+    public function __construct(private readonly PlanCatalogue $catalogue) {}
+
+    public function mayShowLogo(?string $brand): bool
+    {
+        return $brand !== null && ! in_array($brand, self::NAME_ONLY, true);
+    }
 
     public function status(string $capability): string
     {
@@ -45,34 +52,7 @@ class MarketingOffer
 
     public function pricesConfirmed(): bool
     {
-        return config('lifna.plans.prices_confirmed', false) === true;
-    }
-
-    /** @return list<array{label: string, sites: int, price: string, pence: int|null}> */
-    public function plans(): array
-    {
-        $tiers = config('lifna.plans.tiers');
-        $plans = [];
-        foreach (is_array($tiers) && $tiers !== [] ? $tiers : self::PLANS as $tier) {
-            if (! is_array($tier)) {
-                continue;
-            }
-            if (! is_string($tier['label'] ?? null)) {
-                continue;
-            }
-            if (! is_int($tier['production_sites'] ?? null)) {
-                continue;
-            }
-            $pence = $this->pricesConfirmed() && is_int($tier['price_pence'] ?? null) ? $tier['price_pence'] : null;
-            $plans[] = [
-                'label' => $tier['label'],
-                'sites' => $tier['production_sites'],
-                'price' => $pence === null ? self::PRICE_PENDING : '£' . str_replace('.00', '', number_format($pence / 100, 2)),
-                'pence' => $pence,
-            ];
-        }
-
-        return $plans;
+        return $this->catalogue->pricesConfirmed();
     }
 
     /**
@@ -83,13 +63,14 @@ class MarketingOffer
     public function structuredOffers(): array
     {
         $offers = [];
-        foreach ($this->plans() as $plan) {
-            if ($plan['pence'] !== null) {
+        foreach ($this->catalogue->onSale() as $plan) {
+            if ($plan->pricePublished) {
                 $offers[] = [
                     '@type' => 'Offer',
-                    'name' => $plan['label'],
-                    'price' => number_format($plan['pence'] / 100, 2, '.', ''),
-                    'priceCurrency' => config()->string('lifna.plans.currency', 'GBP'),
+                    'name' => $plan->label,
+                    'description' => $plan->serversLabel(),
+                    'price' => number_format($plan->pricePence / 100, 2, '.', ''),
+                    'priceCurrency' => $plan->currency,
                 ];
             }
         }

@@ -14,6 +14,7 @@ use Stripe\StripeClient;
 beforeEach(function (): void {
     config([
         'lifna.exchange_rates_url' => 'https://rates.test/v1',
+        'lifna.plans.tax_mode' => 'vat_rate',
         'lifna.server_billing' => [
             'management_percent' => 15,
             'management_minimum_pence' => 2500,
@@ -235,7 +236,7 @@ test('the monthly command sends each invoice to Stripe with VAT as a tax rate', 
     expect($invoice->status)->toBe('sent')
         ->and($invoice->stripe_invoice_id)->toBe('in_1')
         ->and(array_map(fn (array $call): int => $call[1]['amount'], $items))->toBe([4300, 2500, 14000])
-        ->and($items[1][1]['description'])->toBe('Web 1: management fee (£25.00 minimum)')
+        ->and($items[1][1]['description'])->toBe('Web 1: Lifna fee (£25.00 minimum)')
         ->and($items[2][1]['description'])->toContain('24/7 cover')
         ->and($calls[0])->toBe(['taxRates.create', ['display_name' => 'VAT', 'percentage' => 20.0, 'inclusive' => false, 'country' => 'GB', 'jurisdiction' => 'GB']])
         ->and($calls[1][1]['default_tax_rates'])->toBe(['txr_vat'])
@@ -245,3 +246,17 @@ test('the monthly command sends each invoice to Stripe with VAT as a tax rate', 
     $this->artisan('lifna:invoice-servers')->assertSuccessful();
     expect(array_filter($calls->getArrayCopy(), fn (array $call): bool => $call[0] === 'invoices.create'))->toHaveCount(1);
 });
+
+test('no VAT is charged unless Lifna is set to charge it', function (?string $mode): void {
+    config(['lifna.plans.tax_mode' => $mode]);
+    $user = User::factory()->create();
+    $this->travelTo('2026-10-01');
+    Server::factory()->dedicatedFor($user, 5000)->create();
+    $this->travelTo('2026-12-01');
+
+    $invoice = invoiceFor($user);
+
+    expect((float) $invoice->vat_percent)->toBe(0.0)
+        ->and($invoice->vat_pence)->toBe(0)
+        ->and($invoice->total_pence)->toBe($invoice->subtotal_pence);
+})->with(['not registered' => 'none', 'not decided' => null]);

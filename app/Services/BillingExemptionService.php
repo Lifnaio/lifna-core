@@ -34,7 +34,8 @@ class BillingExemptionService
                 return;
             }
 
-            if ($site->hosting === 'dedicated') {
+            // A shared site whose server was handed to its owner has no per-site plan to go back to either.
+            if ($site->hosting === 'dedicated' || $site->runsOnOwnServer()) {
                 $site->update(['billing_status' => 'server']);
 
                 return;

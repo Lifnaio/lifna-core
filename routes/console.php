@@ -104,6 +104,9 @@ Schedule::command('lifna:cleanup-tenants')->hourly()->withoutOverlapping(120)->w
 // Advance failed-payment grace ladder daily at 1 AM
 Schedule::command('lifna:enforce-billing-states')->dailyAt('01:00')->withoutOverlapping(720);
 
+// Compare workspace plans with Stripe, in case an event was missed, and send trial and payment reminders
+Schedule::command('lifna:workspace-billing')->dailyAt('08:15')->withoutOverlapping(720)->onOneServer();
+
 // Expire release artifacts beyond the rollback policy; live and in-flight releases are kept
 Schedule::command('lifna:prune-releases')->dailyAt('04:30')->withoutOverlapping(720)->onOneServer();
 
@@ -120,6 +123,11 @@ Schedule::command('lifna:upgrade-pod-agents')->everyFiveMinutes()->withoutOverla
     ->when(static fn (): bool => (bool) config('lifna.pod.enabled') && (bool) config('lifna.pod.auto_upgrade'));
 // Each opted-in server is only looked at in its own resize window, so running hourly covers every window.
 Schedule::command('lifna:autoscale-servers')->hourlyAt(5)->withoutOverlapping(120)->onOneServer();
+// Busy spells customers planned: up to a bigger size at one time, back down at another.
+Schedule::command('lifna:run-server-size-schedules')->everyMinute()->withoutOverlapping(30)->onOneServer();
+// Live sites share a Pod's spare memory, so their caps follow its size and how many environments it runs.
+Schedule::command('lifna:sync-environment-memory')->everyFiveMinutes()->withoutOverlapping(30)->onOneServer()
+    ->when(static fn (): bool => (bool) config('lifna.pod.enabled'));
 
 // Recover from crashed build workers and remove leftover build workspaces
 Schedule::command('lifna:reap-release-builds')->everyTenMinutes()->withoutOverlapping(30)->onOneServer()->when($usesLocalDocker);

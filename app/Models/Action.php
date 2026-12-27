@@ -217,6 +217,7 @@ class Action extends Model
             'environment_delete' => 'Delete environment',
             'move' => 'Move to another server',
             'connect_repository' => 'Connect repository',
+            'ownership_change' => 'Change of owner',
             default => ucfirst(str_replace('_', ' ', $this->type)),
         };
     }
@@ -285,6 +286,7 @@ class Action extends Model
             'drush' => 'lucide:square-terminal',
             'environment_delete' => 'lucide:trash-2',
             'move' => 'lucide:arrow-right-left',
+            'ownership_change' => 'lucide:user-round-check',
             default => $this->getStatusIconAttribute(),
         };
     }
@@ -296,7 +298,7 @@ class Action extends Model
         }
 
         return match ($this->type) {
-            'deploy', 'provision', 'restart', 'move' => 'purple',
+            'deploy', 'provision', 'restart', 'move', 'ownership_change' => 'purple',
             'sync', 'promote', 'code_push' => 'blue',
             'cache_clear', 'cron' => 'amber',
             'backup', 'restore' => 'slate',
@@ -388,6 +390,7 @@ class Action extends Model
             'ssl' => 'SSL certificate',
             'code_push' => 'Code push',
             'environment_delete' => 'Environment deletion',
+            'ownership_change' => 'Change of owner',
         ];
         $verb = $verbs[$this->type] ?? ucfirst(str_replace('_', ' ', $this->type));
         $outcome = match ($this->status) {

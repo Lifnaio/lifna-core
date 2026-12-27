@@ -3,6 +3,7 @@
 use App\Models\Action;
 use App\Models\Environment;
 use App\Models\LocalAccessToken;
+use App\Models\Server;
 use App\Models\Site;
 use App\Models\User;
 use App\Services\LocalAccessTokenService;
@@ -10,6 +11,7 @@ use App\Services\MockSiteProvisioningService;
 use App\Services\SiteProvisioningService;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Str;
 use Symfony\Component\Process\Process;
 
@@ -509,6 +511,90 @@ test('site owner can revoke their account-wide local access token', function ():
     $this->withToken($plainToken)
         ->getJson("/api/ddev/v1/sites/{$site->slug}/environments/{$env->slug}")
         ->assertUnauthorized();
+});
+
+test('a refused pull says why instead of failing with a server error', function (): void {
+    [$user, $site, $env] = createDdevSite([], ['status' => 'paused']);
+    $plainToken = issueDdevToken($user, $site, $env, ['pull']);
+
+    $this->withToken($plainToken)
+        ->getJson("/api/ddev/v1/sites/{$site->slug}/environments/{$env->slug}/pull/database")
+        ->assertStatus(409)
+        ->assertJsonPath('message', 'main is paused. Start it with `ddev lifna spinup`, then pull again.');
+});
+
+test('a DDEV pull does not email the person who ran it', function (): void {
+    Notification::fake();
+    [$user, $site, $env] = createDdevSite();
+
+    $this->withToken(issueDdevToken($user, $site, $env, ['pull']))
+        ->get("/api/ddev/v1/sites/{$site->slug}/environments/{$env->slug}/pull/database", ['Accept' => 'application/json'])
+        ->assertOk();
+
+    Notification::assertNothingSent();
+});
+
+test('a push to an environment on a Pod is refused before anything is uploaded', function (): void {
+    [$user, $site, $env] = createDdevSite();
+    $env->update(['server_id' => Server::factory()->create()->id]);
+    $this->withToken(issueDdevToken($user, $site, $env, ['push']));
+
+    foreach (['push/database', 'push/database/chunk', 'push/database/complete', 'push/files', 'push/files/chunk', 'push/files/complete'] as $path) {
+        $this->postJson("/api/ddev/v1/sites/{$site->slug}/environments/{$env->slug}/{$path}")
+            ->assertStatus(409)
+            ->assertJsonPath('message', 'Pushing from DDEV is not available yet for environments on Pods. Nothing was changed.');
+    }
+
+    expect(Action::where('type', 'sync')->count())->toBe(0);
+});
+
+test('a pause that throws leaves nothing stuck', function (): void {
+    [$user, $site, $env] = createDdevSite();
+    app()->instance(SiteProvisioningService::class, new class extends DdevApiProvisioningSpy
+    {
+        #[Override]
+        public function pauseEnvironment(Environment $env): array
+        {
+            throw new RuntimeException('secret detail');
+        }
+    });
+
+    $this->withToken(issueDdevToken($user, $site, $env, ['lifecycle']))
+        ->postJson("/api/ddev/v1/sites/{$site->slug}/environments/{$env->slug}/pause")
+        ->assertStatus(422)
+        ->assertDontSee('secret detail');
+
+    expect($env->fresh()->status)->toBe('active')
+        ->and(Action::where('type', 'restart')->first()->status)->toBe('failed');
+});
+
+test('an invalid token cannot tell a real site from a made-up one', function (): void {
+    [$user, $site, $env] = createDdevSite();
+
+    $this->withToken('lft_wrong');
+    $this->getJson("/api/ddev/v1/sites/{$site->slug}/environments/{$env->slug}")->assertUnauthorized();
+    $this->getJson('/api/ddev/v1/sites/made-up/environments/main')->assertUnauthorized();
+
+    $this->withToken(issueDdevToken($user, $site, $env, ['pull']))
+        ->getJson("/api/ddev/v1/sites/{$site->slug}/environments/made-up")
+        ->assertNotFound();
+});
+
+test('the export page lists active DDEV tokens with a way to revoke them', function (): void {
+    [$user, $site, $env] = createDdevSite();
+    $tokens = app(LocalAccessTokenService::class);
+    [$active] = $tokens->issue($user, $site, $env, 'Work laptop', ['pull'], now()->addDays(30));
+    $tokens->issue($user, $site, $env, 'Expired laptop', ['pull'], now()->subDay());
+    [$revoked] = $tokens->issue($user, $site, $env, 'Lost laptop', ['pull'], now()->addDays(30));
+    $tokens->revoke($revoked);
+
+    $this->actingAs($user)
+        ->get(route('exports.create', $site->slug))
+        ->assertOk()
+        ->assertSee('Work laptop')
+        ->assertSee(route('sites.local-access-tokens.destroy', [$site->slug, $active]), false)
+        ->assertDontSee('Expired laptop')
+        ->assertDontSee('Lost laptop');
 });
 
 class DdevApiProvisioningSpy extends MockSiteProvisioningService

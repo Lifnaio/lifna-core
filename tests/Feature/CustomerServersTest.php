@@ -26,7 +26,8 @@ test('customers see only their own servers', function (): void {
         ->assertOk()->assertSee('Mine')->assertDontSee('Someone else')->assertDontSee('Lifna shared');
 });
 
-test('connecting a server makes it the customer\'s and shows a one-time install command', function (): void {
+test('where connecting is offered, it makes the server the customer\'s and shows a one-time install command', function (): void {
+    config(['lifna.dedicated.customer_providers' => ['hetzner', 'manual']]);
     $this->actingAs($this->user)->post(route('servers.store'), ['pool' => 'shared', 'owner' => 'me'])
         ->assertRedirect(route('servers.index'))
         ->assertSessionHas('install_command', fn (string $command): bool => str_contains($command, "'--token' 'lpe_"));
@@ -38,6 +39,7 @@ test('connecting a server makes it the customer\'s and shows a one-time install 
 });
 
 test('an agency owner can connect a server for the whole agency, others cannot', function (): void {
+    config(['lifna.dedicated.customer_providers' => ['hetzner', 'manual']]);
     $agency = Agency::factory()->create(['owner_id' => $this->user->id]);
     $this->actingAs($this->user)->post(route('servers.store'), ['pool' => 'production', 'owner' => 'agency']);
     expect(Server::where('name', 'server-1')->sole()->agency_id)->toBe($agency->id);
@@ -46,6 +48,30 @@ test('an agency owner can connect a server for the whole agency, others cannot',
         ->assertSessionHasErrors('owner');
     expect(Server::count())->toBe(1);
 });
+
+test('customers are refused every provider except Hetzner, whatever the form sends', function (array $order): void {
+    config(['lifna.digitalocean.api_token' => 'do-test-token']);
+    Agency::factory()->create(['owner_id' => $this->user->id]);
+
+    $this->actingAs($this->user)->post(route('servers.store'), ['pool' => 'shared', ...$order])
+        ->assertSessionHasErrors(['provider' => 'New servers can only be created at Hetzner Cloud.'])
+        ->assertSessionMissing('install_command');
+
+    expect(Server::count())->toBe(0);
+})->with([
+    'connecting their own' => [['provider' => 'manual']],
+    'connecting one for an agency' => [['provider' => 'manual', 'owner' => 'agency']],
+    'DigitalOcean' => [['provider' => 'digitalocean', 'server_type' => 's-4vcpu-8gb', 'location' => 'lon1']],
+    'no provider named' => [[]],
+]);
+
+test('a server connected or ordered elsewhere before stays listed, with its own page and a way to remove it', function (string $provider, string $label): void {
+    $server = Server::factory()->create(['name' => 'older-box', 'user_id' => $this->user->id, 'provider' => $provider, 'status' => 'active', 'capabilities' => ['environment.ensure@1']]);
+
+    $this->actingAs($this->user)->get(route('servers.index'))->assertOk()->assertSee('older-box')->assertSee($label);
+    $this->get(route('servers.show', $server))->assertOk()->assertSee('older-box');
+    $this->get(route('sites.create'))->assertOk()->assertSee('data-server-option="' . $server->slug . '"', false);
+})->with([['manual', 'Connected by you'], ['digitalocean', 'DigitalOcean']]);
 
 test('customers can only disconnect their own empty servers', function (): void {
     $other = Server::factory()->create(['user_id' => User::factory()->create()->id]);

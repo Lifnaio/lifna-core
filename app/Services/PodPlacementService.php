@@ -25,6 +25,9 @@ class PodPlacementService
      */
     public function newSiteRefusal(string $type, ?Server $dedicated = null): ?string
     {
+        if ($dedicated instanceof Server && ! $dedicated->takesLiveSites()) {
+            return "{$dedicated->name} is kept for previews and staging. Pick another server for the live site, or add one.";
+        }
         if ($dedicated instanceof Server && ! $dedicated->canHostNewSites()) {
             return "{$dedicated->name} isn't ready to host sites yet. Pick another server, or wait until it shows Online.";
         }
@@ -34,12 +37,20 @@ class PodPlacementService
                 ? null
                 : "{$dedicated->name} needs an agent update to host this site. Re-run the Pod installer on it, then try again.";
         }
-        if (LocalDocker::enabled()) {
+        if (! $this->needsOwnServer()) {
             return null;
         }
 
-        // On Lifna Cloud every new site runs on a server of its owner's; the pooled servers only keep the sites already on them.
         return 'New sites run on a server of your own. Pick one of your servers, or add one first.';
+    }
+
+    /**
+     * Whether every new site runs on a server of its owner's. Only an install that keeps its sites on Core's own
+     * Docker host, with no Pods, works without one. The pooled servers keep the sites already on them.
+     */
+    public function needsOwnServer(): bool
+    {
+        return config('lifna.pod.enabled') || ! LocalDocker::enabled();
     }
 
     /** Whether the customer's dedicated server can take a new site of this type right now. */

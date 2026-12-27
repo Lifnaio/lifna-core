@@ -44,7 +44,7 @@ class ClientTaskController extends Controller
             'sites' => $sites,
             'currentTasks' => $currentTasks,
             'archivedTasks' => $archivedTasks,
-            'activeTab' => $request->query('tab', 'current'),
+            'activeTab' => $request->query('tab') === 'new' && ! config('lifna.features.client_access') ? 'current' : $request->query('tab', 'current'),
         ]);
     }
 

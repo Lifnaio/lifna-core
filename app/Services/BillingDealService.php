@@ -8,9 +8,13 @@ use App\Models\BillingDeal;
 use App\Models\Site;
 use App\Models\Team;
 use App\Models\User;
+use App\Models\Workspace;
+use App\Services\Billing\PlanCatalogue;
+use App\Services\Billing\Workspaces\WorkspaceSubscriptions;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use InvalidArgumentException;
 
 class BillingDealService
 {
@@ -18,12 +22,14 @@ class BillingDealService
         private readonly BillingDealResolver $resolver,
         private readonly BillingExemptionService $exemptions,
         private readonly LivePlanSubscriptionService $livePlan,
+        private readonly PlanCatalogue $plans,
+        private readonly WorkspaceSubscriptions $subscriptions,
     ) {}
 
     /**
      * @param  array{kind: string, percent_off?: float|int|string|null, amount_off_pence?: int|null, reason: string, ends_at?: \DateTimeInterface|null}  $terms
      */
-    public function give(User|Team|Site $target, array $terms, User $admin): BillingDeal
+    public function give(User|Team $target, array $terms, User $admin): BillingDeal
     {
         $deal = DB::transaction(function () use ($target, $terms, $admin): BillingDeal {
             // One live deal per target: a new one replaces the old, which stays in the history.
@@ -43,9 +49,46 @@ class BillingDealService
             return $deal;
         });
 
-        $this->apply($this->sitesCoveredBy($target));
+        $this->applyTo($target);
 
         return $deal;
+    }
+
+    /**
+     * Turns a deal on one site, from before discounts belonged to accounts, into the same deal on the team or person who
+     * owns the site. Their other sites with the same terms come along, so none is left holding a deal of its own.
+     */
+    public function moveToAccount(BillingDeal $deal, User $admin): BillingDeal
+    {
+        $site = $deal->dealable;
+        if (! $site instanceof Site || ! $deal->isActive()) {
+            throw new InvalidArgumentException('Only a running deal on a site can move to its account.');
+        }
+        $account = $site->team ?? $site->user;
+        if (! $account instanceof Team && ! $account instanceof User) {
+            throw new InvalidArgumentException("{$site->name} has no owner to give the deal to.");
+        }
+        $existing = $this->activeDealOn($account);
+        if ($existing instanceof BillingDeal) {
+            throw new InvalidArgumentException("{$existing->targetName()} already has {$existing->label()}. End one of the two first.");
+        }
+
+        // The account's deal is in place before the site's ends, so no site is ever without one in between.
+        $moved = $this->give($account, [
+            'kind' => $deal->kind,
+            'percent_off' => $deal->percent_off,
+            'amount_off_pence' => $deal->amount_off_pence,
+            'reason' => $deal->reason,
+            'ends_at' => $deal->ends_at,
+        ], $admin);
+        $siteIds = $this->sitesCoveredBy($account)->where('team_id', $site->team_id)->pluck('id')->push($site->id)->unique();
+        BillingDeal::query()->active()
+            ->where('dealable_type', $deal->dealable_type)->whereIn('dealable_id', $siteIds)
+            ->where('kind', $deal->kind)->where('percent_off', $deal->percent_off)->where('amount_off_pence', $deal->amount_off_pence)
+            ->where('ends_at', $deal->ends_at)
+            ->update(['ended_at' => now(), 'ended_by_id' => $admin->id]);
+
+        return $moved;
     }
 
     public function end(BillingDeal $deal, ?User $admin): void
@@ -58,7 +101,7 @@ class BillingDealService
 
         $target = $deal->dealable;
         if ($target instanceof User || $target instanceof Team || $target instanceof Site) {
-            $this->apply($this->sitesCoveredBy($target));
+            $this->applyTo($target);
         }
     }
 
@@ -80,7 +123,7 @@ class BillingDealService
 
             $target = $deal->dealable;
             if ($target instanceof User || $target instanceof Team || $target instanceof Site) {
-                $this->apply($this->sitesCoveredBy($target));
+                $this->applyTo($target);
             }
         }
 
@@ -97,6 +140,10 @@ class BillingDealService
         $owners = [];
 
         foreach ($sites as $site) {
+            // On workspace plans the discount is on the plan, and a site on its owner's server has no price of its own.
+            if ($site->billing_status === 'server' && $this->plans->billingEnabled()) {
+                continue;
+            }
             $free = $this->resolver->effectiveFor($site)?->isFree() ?? false;
             if ($free !== $site->isBillingExempt()) {
                 $this->exemptions->set($site, $free);
@@ -109,6 +156,19 @@ class BillingDealService
 
         foreach ($owners as $owner) {
             $this->livePlan->syncQuietly($owner->fresh());
+        }
+    }
+
+    private function applyTo(User|Team|Site $target): void
+    {
+        $this->apply($this->sitesCoveredBy($target));
+        $workspace = match (true) {
+            $target instanceof Team => Workspace::where('team_id', $target->id)->first(),
+            $target instanceof User => Workspace::where('user_id', $target->id)->first(),
+            default => null,
+        };
+        if ($workspace instanceof Workspace) {
+            $this->subscriptions->syncDiscount($workspace);
         }
     }
 

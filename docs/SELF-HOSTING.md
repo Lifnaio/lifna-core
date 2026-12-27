@@ -23,6 +23,8 @@ You choose where containers run with two settings:
 | Core on its own, sites on Pods | `false` | `true` | `real` |
 | Both (a migration in progress) | `true` | `true` | `real` |
 
+With Pods on, every new site runs on a server its owner has added. Only the one-server setups create sites without one.
+
 `mock` pretends to create containers and is for tests and demos only. Never use it where customers have real sites.
 
 ## Requirements

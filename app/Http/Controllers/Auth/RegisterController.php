@@ -3,7 +3,9 @@
 namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
+use App\Http\Controllers\Workspaces\SetupController;
 use App\Models\User;
+use App\Services\Billing\PlanCatalogue;
 use App\Services\CurrentTeam;
 use App\Services\EmailSignupService;
 use App\Services\PasswordPolicy;
@@ -14,11 +16,11 @@ use Illuminate\Support\Facades\Auth;
 
 class RegisterController extends Controller
 {
-    public function __construct(private readonly EmailSignupService $signup) {}
+    public function __construct(private readonly EmailSignupService $signup, private readonly PlanCatalogue $plans) {}
 
-    public function showForm(): View
+    public function showForm(Request $request): View
     {
-        return view('auth.register');
+        return view('auth.register', ['preferences' => SetupController::preferences($request)]);
     }
 
     public function register(Request $request): RedirectResponse
@@ -29,7 +31,7 @@ class RegisterController extends Controller
             'terms_accepted' => ['accepted'],
         ]);
 
-        $this->signup->sendLink($validated['name'], $validated['email']);
+        $this->signup->sendLink($validated['name'], $validated['email'], SetupController::preferences($request));
 
         return redirect()->route('register.sent')->with('signup_email', strtolower(trim((string) $validated['email'])));
     }
@@ -79,6 +81,8 @@ class RegisterController extends Controller
             $currentTeam->switch($user, $user->teams()->first());
         }
 
-        return redirect()->route('sites.index')->with('success', 'Welcome to Lifna. Your account is ready.');
+        return $this->plans->billingEnabled()
+            ? redirect()->route('workspace.setup', SetupController::preferences($request))
+            : redirect()->route('sites.index')->with('success', 'Welcome to Lifna. Your account is ready.');
     }
 }

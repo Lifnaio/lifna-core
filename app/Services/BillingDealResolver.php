@@ -9,6 +9,8 @@ use App\Models\BillingDeal;
 use App\Models\Site;
 use App\Models\Team;
 use App\Models\User;
+use App\Models\Workspace;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 
 /**
@@ -18,8 +20,8 @@ use Illuminate\Support\Collection;
 class BillingDealResolver
 {
     /**
-     * The deal a site is billed under: its own, else its team's, else its owner's, else an approved agency discount.
-     * The most specific one wins, so an admin can carve a single site out of a team-wide deal.
+     * The deal a site is billed under: its team's, else its owner's, else an approved agency discount. A deal on the
+     * site itself, from before discounts belonged to accounts, still comes first until it ends or moves.
      */
     public function effectiveFor(Site $site): ?BillingDeal
     {
@@ -37,6 +39,20 @@ class BillingDealResolver
         }
 
         return $this->agencyDiscount($site);
+    }
+
+    /** The discount on a workspace's own plan: the team's for a team, the customer's for their personal workspace. */
+    public function forWorkspace(Workspace $workspace): ?BillingDeal
+    {
+        return $this->dealsOn($workspace)->active()->latest('id')->first();
+    }
+
+    /** @return Builder<BillingDeal> every deal the workspace's team or person has ever had */
+    public function dealsOn(Workspace $workspace): Builder
+    {
+        return BillingDeal::query()
+            ->where('dealable_type', $workspace->team_id !== null ? (new Team)->getMorphClass() : (new User)->getMorphClass())
+            ->where('dealable_id', $workspace->team_id ?? $workspace->user_id);
     }
 
     /**

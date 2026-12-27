@@ -4,7 +4,7 @@
     $pages = app(\App\Services\MarketingPages::class);
     $nav = array_map(fn(array $item): array => [$item[0], route($item[1]), $item[1] === $current], [
         ['How it works', 'marketing.how-it-works'],
-        ['Providers', 'marketing.providers'],
+        ['Servers', 'marketing.providers'],
         ['Security', 'marketing.security'],
         ['Agencies', 'marketing.agencies'],
         ['Migrate', 'migrate'],

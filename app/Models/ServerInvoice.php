@@ -9,10 +9,11 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
- * One customer's monthly bill for their dedicated servers, charged in arrears.
+ * One customer's monthly bill for their dedicated servers, charged in arrears. With a workspace, that workspace's card pays.
  *
  * @property int $id
  * @property int $user_id
+ * @property int|null $workspace_id
  * @property \Illuminate\Support\Carbon $period_start
  * @property \Illuminate\Support\Carbon $period_end
  * @property int $server_cost_pence
@@ -28,7 +29,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 class ServerInvoice extends Model
 {
     protected $fillable = [
-        'user_id', 'period_start', 'period_end', 'server_cost_pence', 'management_fee_pence', 'cover_pence',
+        'user_id', 'workspace_id', 'period_start', 'period_end', 'server_cost_pence', 'management_fee_pence', 'cover_pence',
         'subtotal_pence', 'vat_percent', 'vat_pence', 'total_pence', 'stripe_invoice_id', 'status',
     ];
 
@@ -45,6 +46,12 @@ class ServerInvoice extends Model
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
+    }
+
+    /** @return BelongsTo<Workspace, $this> */
+    public function workspace(): BelongsTo
+    {
+        return $this->belongsTo(Workspace::class);
     }
 
     /** @return HasMany<ServerInvoiceLine, $this> */

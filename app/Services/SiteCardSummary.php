@@ -33,7 +33,7 @@ class SiteCardSummary
         return [
             'host' => $site->primaryDomain->domain ?? ($site->custom_domain ?: $site->slug . '.' . $site->siteDomain()),
             'initials' => $this->initials($site->name),
-            'hosting' => $site->isDedicated() || $site->runsOnOwnServer() ? 'Your server' : 'Lifna-managed',
+            'hosting' => $site->isDedicated() || $site->runsOnOwnServer() ? 'Your server' : 'Lifna’s server',
             'plan' => $this->plan($site),
             'health' => $this->health($site, $production, $everDeployed, $needsInstaller),
             'deploy' => $this->deploy($deployment, $everDeployed),
@@ -51,8 +51,7 @@ class SiteCardSummary
     {
         return match ($site->billing_status) {
             'active' => 'Live plan, billed per site',
-            'exempt' => 'No billing',
-            'server' => 'No per-site charge',
+            'exempt', 'server' => 'No per-site charge',
             'past_due' => 'Payment failed',
             'restricted' => 'Restricted',
             'suspended' => 'Suspended',

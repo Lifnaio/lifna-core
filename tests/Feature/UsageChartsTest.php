@@ -176,6 +176,6 @@ test('server capacity links to the server only when the team owns it', function 
 
     $this->actingAs($user)->get(route('sites.usage', $site->slug))
         ->assertOk()
-        ->assertSee('runs on a server Lifna manages')
+        ->assertSee('runs on one of Lifna’s own servers')
         ->assertDontSee('View server capacity');
 });

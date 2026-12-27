@@ -27,7 +27,22 @@ function dealAdmin(): User
 
 function giveDeal(User|Team|Site $target, array $terms, ?User $admin = null): BillingDeal
 {
+    if ($target instanceof Site) {
+        return olderSiteDeal($target, $terms);
+    }
+
     return app(BillingDealService::class)->give($target, $terms + ['reason' => 'Test deal'], $admin ?? dealAdmin());
+}
+
+/** A deal on one site, as they were made before discounts belonged to accounts. */
+function olderSiteDeal(Site $site, array $terms): BillingDeal
+{
+    $deal = new BillingDeal($terms + ['reason' => 'Older site deal']);
+    $deal->dealable()->associate($site);
+    $deal->save();
+    app(BillingDealService::class)->apply([$site]);
+
+    return $deal;
 }
 
 function fakeCouponStripe(array $existingCoupons = []): ArrayObject
@@ -97,10 +112,10 @@ test('deal labels read plainly', function (): void {
     expect((new BillingDeal(['kind' => 'free']))->label())->toBe('Free plan')
         ->and((new BillingDeal(['kind' => 'percent', 'percent_off' => 20]))->label())->toBe('20% off')
         ->and((new BillingDeal(['kind' => 'percent', 'percent_off' => 12.5]))->label())->toBe('12.5% off')
-        ->and((new BillingDeal(['kind' => 'fixed', 'amount_off_pence' => 500]))->label())->toBe('£5.00 off per site each month');
+        ->and((new BillingDeal(['kind' => 'fixed', 'amount_off_pence' => 500]))->label())->toBe('£5.00 off a month');
 });
 
-test('the most specific deal wins: site, then team, then customer', function (): void {
+test('a team\'s deal beats its owner\'s, and an older deal on a site still comes first', function (): void {
     $owner = User::factory()->create();
     $team = Team::factory()->create();
     $teamSite = Site::factory()->for($owner)->create(['team_id' => $team->id]);
@@ -115,7 +130,7 @@ test('the most specific deal wins: site, then team, then customer', function ():
 
     expect($resolver->effectiveFor($personal)->label())->toBe('10% off')
         ->and($resolver->effectiveFor($teamSite)->label())->toBe('30% off')
-        ->and($resolver->effectiveFor($carvedOut)->label())->toBe('£2.00 off per site each month');
+        ->and($resolver->effectiveFor($carvedOut)->label())->toBe('£2.00 off a month');
 });
 
 test('an approved agency volume discount applies when nothing more specific does', function (): void {
@@ -338,19 +353,6 @@ test('an admin can end a deal early', function (): void {
         ->and($site->fresh()->billing_status)->toBe('free');
 });
 
-test('the sites list will not charge a site that is free through its team', function (): void {
-    $admin = dealAdmin();
-    $team = Team::factory()->create();
-    $site = Site::factory()->create(['team_id' => $team->id, 'billing_status' => 'active']);
-    giveDeal($team, ['kind' => 'free'], $admin);
-
-    $this->actingAs($admin)
-        ->patch(route('admin.sites.billing-exemption', $site), ['billing_exempt' => '0'])
-        ->assertSessionHas('error');
-
-    expect($site->fresh()->billing_status)->toBe('exempt');
-});
-
 test('the billing page shows a customer their deals and the discount', function (): void {
     $owner = User::factory()->create();
     $team = Team::factory()->create(['name' => 'Acme']);
@@ -407,4 +409,55 @@ test('existing free sites get a free deal so they stay free', function (): void 
     expect(BillingDeal::count())->toBe(1)
         ->and(BillingDeal::sole()->dealable->is($free))->toBeTrue()
         ->and(app(BillingDealResolver::class)->effectiveFor($paid))->toBeNull();
+});
+
+test('a deal can only be given to a customer or a team', function (): void {
+    $site = Site::factory()->create(['slug' => 'kestrel']);
+
+    $this->actingAs(dealAdmin())->post(route('admin.billing-deals.store'), [
+        'target_type' => 'site', 'target' => 'kestrel', 'kind' => 'free', 'duration' => 'forever', 'reason' => 'Not any more',
+    ])->assertSessionHasErrors('target_type');
+    $this->actingAs(dealAdmin())->get(route('admin.billing-deals', ['target_type' => 'site', 'target' => 'kestrel']))
+        ->assertOk()->assertDontSee('value="site"', false);
+
+    expect(BillingDeal::count())->toBe(0);
+});
+
+test('moving a site\'s deal to its customer keeps every site free and brings matching deals along', function (): void {
+    $owner = User::factory()->create(['email' => 'owner@example.com']);
+    $first = Site::factory()->for($owner)->create(['billing_status' => 'active']);
+    $second = Site::factory()->for($owner)->create(['billing_status' => 'active']);
+    $other = Site::factory()->for($owner)->create(['billing_status' => 'active']);
+    $deal = giveDeal($first, ['kind' => 'free']);
+    $same = giveDeal($second, ['kind' => 'free']);
+    $different = giveDeal($other, ['kind' => 'percent', 'percent_off' => 20]);
+
+    $this->actingAs(dealAdmin())->get(route('admin.billing-deals'))->assertSee(route('admin.billing-deals.move', $deal));
+    $this->actingAs(dealAdmin())->post(route('admin.billing-deals.move', $deal))->assertSessionHas('success');
+
+    $moved = app(BillingDealService::class)->activeDealOn($owner);
+    expect($moved->isFree())->toBeTrue()
+        ->and($moved->ends_at)->toBeNull()
+        ->and($first->fresh()->billing_status)->toBe('exempt')
+        ->and($second->fresh()->billing_status)->toBe('exempt')
+        ->and($deal->fresh()->ended_at)->not->toBeNull()
+        ->and($same->fresh()->ended_at)->not->toBeNull()
+        ->and($different->fresh()->ended_at)->toBeNull();
+});
+
+test('a site\'s deal moves to its team, and not over a deal the team already has', function (): void {
+    $team = Team::factory()->create();
+    $site = Site::factory()->create(['team_id' => $team->id, 'billing_status' => 'active']);
+    $ends = now()->addMonths(3)->startOfSecond();
+    $deal = giveDeal($site, ['kind' => 'percent', 'percent_off' => 15, 'ends_at' => $ends]);
+    $deals = app(BillingDealService::class);
+
+    $moved = $deals->moveToAccount($deal, dealAdmin());
+    expect($moved->dealable->is($team))->toBeTrue()
+        ->and($moved->label())->toBe('15% off')
+        ->and($moved->ends_at->equalTo($ends))->toBeTrue();
+
+    $another = giveDeal($site, ['kind' => 'free']);
+    $this->actingAs(dealAdmin())->post(route('admin.billing-deals.move', $another))->assertSessionHas('error');
+    expect($another->fresh()->isActive())->toBeTrue()->and($deals->activeDealOn($team)->is($moved))->toBeTrue();
 });

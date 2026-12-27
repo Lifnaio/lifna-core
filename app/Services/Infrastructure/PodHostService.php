@@ -58,12 +58,11 @@ class PodHostService
      * an operator approves it, so an order alone never costs Lifna anything.
      */
     /** @param array{minor: int, currency: string}|null $providerCost */
-    public function order(string $provider, string $name, string $serverType, string $location, int $monthlyPricePence, ?int $userId, ?int $agencyId = null, ?array $providerCost = null): Server
+    public function order(string $provider, string $name, string $serverType, string $location, int $monthlyPricePence, ?int $userId, ?int $agencyId = null, ?array $providerCost = null, ?int $workspaceId = null): Server
     {
         $this->providerFor($provider);
-        $server = $this->enrolment->register($name, 'shared', $agencyId, $provider);
+        $server = $this->enrolment->register($name, 'shared', $agencyId, $provider, $agencyId === null ? $userId : null, $workspaceId);
         $server->update([
-            'user_id' => $agencyId === null ? $userId : null,
             'provider_server_type' => $serverType,
             'provider_location' => $location,
             'ordered_at' => now(),
@@ -135,14 +134,11 @@ class PodHostService
      *
      * @return array{server: Server, command: string}
      */
-    public function connect(string $name, string $pool = 'shared', ?int $agencyId = null, ?int $userId = null): array
+    public function connect(string $name, string $pool = 'shared', ?int $agencyId = null, ?int $userId = null, ?int $workspaceId = null): array
     {
         $coreUrl = $this->coreUrl();
         $this->assertCanSignJobs();
-        $server = $this->enrolment->register($name, $pool, $agencyId, 'manual');
-        if ($userId !== null) {
-            $server->update(['user_id' => $userId]);
-        }
+        $server = $this->enrolment->register($name, $pool, $agencyId, 'manual', $userId, $workspaceId);
         $token = $this->enrolment->issueToken($server);
 
         return ['server' => $server, 'command' => $this->cloudInit->installCommand($coreUrl, $token, $this->agentVersion())];

@@ -47,7 +47,7 @@
         lead="“Cloud hosting” can mean anything from one virtual server to a fleet of them. Lifna runs each site in containers on one server that is only yours. This page shows what is on that server, and when one is not enough.">
         <x-slot:actions>
             <x-lifna::button size="lg" :href="route('register')">Create an account</x-lifna::button>
-            <x-lifna::button size="lg" variant="secondary" :href="route('marketing.providers')">Compare providers</x-lifna::button>
+            <x-lifna::button size="lg" variant="secondary" :href="route('marketing.providers')">See the servers</x-lifna::button>
         </x-slot:actions>
         <x-marketing.author checked="2026-12-21" />
     </x-marketing.hero>
@@ -70,7 +70,7 @@
             ],
             [
                 'title' => 'Move to a bigger size',
-                'text' => 'Resize a server Lifna created, from the dashboard. Its sites are offline for a few minutes while it restarts.',
+                'text' => 'Resize a server from the dashboard. Its sites are offline for a few minutes while it restarts.',
                 'status' => 'available',
             ],
             ['title' => 'Resize automatically', 'text' => 'Set the largest size you will pay for and the hour it may happen.', 'status' => 'available'],

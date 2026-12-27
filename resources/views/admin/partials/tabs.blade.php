@@ -2,11 +2,14 @@
     $groups = [
         'accounts' => [
             ['Accounts', route('admin.users'), 'admin.users*'],
+            ['Teams', route('admin.teams'), 'admin.teams'],
             ['Agencies', route('admin.agencies'), 'admin.agencies'],
             ['Interest', route('admin.interest'), 'admin.interest*'],
         ],
         'billing' => [
-            ['Revenue', route('admin.revenue'), 'admin.revenue*'],
+            ['Workspaces', route('admin.workspaces'), 'admin.workspaces*'],
+            ['Older per-site plans', route('admin.older-plans'), 'admin.older-plans*'],
+            ['Server revenue', route('admin.revenue'), 'admin.revenue*'],
             ['Billing deals', route('admin.billing-deals'), 'admin.billing-deals*'],
             ['Discount applications', route('admin.discount-applications'), 'admin.discount-applications*'],
         ],

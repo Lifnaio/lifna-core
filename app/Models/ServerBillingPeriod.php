@@ -13,6 +13,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property int $id
  * @property int|null $server_id
  * @property int $user_id
+ * @property int|null $workspace_id
  * @property string $server_name
  * @property \Illuminate\Support\Carbon $starts_at
  * @property \Illuminate\Support\Carbon|null $ends_at
@@ -26,7 +27,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 class ServerBillingPeriod extends Model
 {
     protected $fillable = [
-        'server_id', 'user_id', 'server_name', 'starts_at', 'ends_at', 'monthly_cost_minor', 'cost_currency', 'server_type',
+        'server_id', 'user_id', 'workspace_id', 'server_name', 'starts_at', 'ends_at', 'monthly_cost_minor', 'cost_currency', 'server_type',
         'cost_passed_through', 'cover_enabled', 'cover_partner_cost_pence',
     ];
 
@@ -39,9 +40,16 @@ class ServerBillingPeriod extends Model
             'cost_passed_through' => 'boolean',
             'cover_enabled' => 'boolean',
             'user_id' => 'integer',
+            'workspace_id' => 'integer',
             'monthly_cost_minor' => 'integer',
             'cover_partner_cost_pence' => 'integer',
         ];
+    }
+
+    /** @return BelongsTo<Workspace, $this> */
+    public function workspace(): BelongsTo
+    {
+        return $this->belongsTo(Workspace::class);
     }
 
     /** @return BelongsTo<Server, $this> */

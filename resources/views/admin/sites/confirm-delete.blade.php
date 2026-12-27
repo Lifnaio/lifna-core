@@ -23,10 +23,12 @@
                     <dt class="text-xs text-fg-muted">Status</dt>
                     <dd class="mt-1"><x-badge tone="neutral">{{ str_replace('_', ' ', $site->status) }}</x-badge></dd>
                 </div>
-                <div>
-                    <dt class="text-xs text-fg-muted">Billing</dt>
-                    <dd class="mt-1"><x-badge tone="neutral">{{ str_replace('_', ' ', $site->billing_status) }}</x-badge></dd>
-                </div>
+                @unless ($site->isBillingExempt())
+                    <div>
+                        <dt class="text-xs text-fg-muted">Billing</dt>
+                        <dd class="mt-1"><x-badge tone="neutral">{{ str_replace('_', ' ', $site->billing_status) }}</x-badge></dd>
+                    </div>
+                @endunless
             </dl>
 
             @if ($site->environments_count > 0)

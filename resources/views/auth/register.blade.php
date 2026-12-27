@@ -12,6 +12,9 @@
     @endif
 
     <form method="POST" action="{{ route('register.post') }}" class="space-y-4">
+        @foreach ($preferences as $name => $value)
+            <input type="hidden" name="{{ $name }}" value="{{ $value }}">
+        @endforeach
         <div>
             <x-lifna::label for="name">Your name</x-lifna::label>
             <x-lifna::input id="name" name="name" autocomplete="name" required :value="old('name')" :invalid="$errors->has('name')" />

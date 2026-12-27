@@ -44,7 +44,7 @@ class AgencyTeamController extends Controller
             abort(403);
         }
 
-        $email = $membership->user->email;
+        $email = $membership->user->email ?? 'a deleted account';
         $stripeSynced = $teamService->removeMember($agency, $membership);
         $message = "Removed {$email} from the agency team.";
 

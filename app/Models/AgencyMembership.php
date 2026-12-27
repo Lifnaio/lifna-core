@@ -23,7 +23,8 @@ class AgencyMembership extends Model
         return $this->belongsTo(Agency::class);
     }
 
-    public function user()
+    /** @return \Illuminate\Database\Eloquent\Relations\BelongsTo<User, $this> */
+    public function user(): \Illuminate\Database\Eloquent\Relations\BelongsTo
     {
         return $this->belongsTo(User::class);
     }

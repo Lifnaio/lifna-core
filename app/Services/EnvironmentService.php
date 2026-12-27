@@ -7,14 +7,18 @@ use App\Jobs\EnsureTenantCertificatesJob;
 use App\Jobs\RestartEnvironmentJob;
 use App\Models\Action;
 use App\Models\Environment;
+use App\Models\PilotTask;
 use App\Models\Site;
 use App\Models\User;
+use App\Models\Workspace;
+use App\Services\Billing\Workspaces\WorkspaceBilling;
 
 class EnvironmentService
 {
     public function __construct(
         private readonly SiteProvisioningService $provisioner,
         private readonly ActionRecorder $recorder,
+        private readonly WorkspaceBilling $billing,
     ) {}
 
     /**
@@ -94,6 +98,10 @@ class EnvironmentService
         string $branch,
         string $sourceEnvSlug = 'main',
     ): Environment {
+        $workspace = Workspace::forSite($site);
+        if ($workspace instanceof Workspace && $site->billing_status === 'server') {
+            $this->billing->assertCanAdd($workspace);
+        }
         if (! $site->canAddTestEnvironment()) {
             throw new \RuntimeException('Maximum preview environments reached (' . config('lifna.max_preview_environments') . ').');
         }
@@ -166,6 +174,17 @@ class EnvironmentService
     }
 
     /**
+     * A security preview is recreated with the current settings when someone starts it. Restarting it before
+     * then would leave a paused one running, possibly with production data that hasn't been scrubbed, or
+     * break a run that is still building it.
+     */
+    public function waitsForNextStart(Environment $env): bool
+    {
+        return $env->type === 'update'
+            && ($env->status === 'paused' || PilotTask::working()->where('environment_id', $env->id)->exists());
+    }
+
+    /**
      * Recreates every running environment so container env vars and lifna.settings.php
      * pick up a site-wide settings change.
      */
@@ -175,7 +194,9 @@ class EnvironmentService
             if (! $env instanceof Environment) {
                 continue;
             }
-
+            if ($this->waitsForNextStart($env)) {
+                continue;
+            }
             $this->queueRestart($env, $user, "Auto-restart {$env->name} ({$reason})", "Restarted {$env->name} after {$reason}.", "Auto-restart failed after {$reason}.");
         }
     }

@@ -36,8 +36,10 @@ class ServerBillingService
         if ($open !== null) {
             $unchanged = array_filter($current, fn (mixed $value, string $key): bool => $open->{$key} !== $value, ARRAY_FILTER_USE_BOTH) === [];
             if ($unchanged) {
-                if ($open->server_name !== $server->name) {
-                    $open->update(['server_name' => $server->name]);
+                // Neither changes the price, so the period carries on.
+                $open->fill(['server_name' => $server->name, 'workspace_id' => $server->workspace_id]);
+                if ($open->isDirty()) {
+                    $open->save();
                 }
 
                 return;
@@ -45,7 +47,7 @@ class ServerBillingService
             $open->update(['ends_at' => now()]);
         }
 
-        ServerBillingPeriod::create([...$current, 'server_id' => $server->id, 'server_name' => $server->name, 'starts_at' => now()]);
+        ServerBillingPeriod::create([...$current, 'server_id' => $server->id, 'workspace_id' => $server->workspace_id, 'server_name' => $server->name, 'starts_at' => now()]);
     }
 
     public function stop(Server $server): void

@@ -18,11 +18,11 @@ class AgencyMarkupController extends Controller
             abort(403);
         }
 
+        $basePricePence = config()->integer('lifna.base_price_pence');
         $validated = $request->validate([
-            'client_price_pence' => ['required', 'integer', 'min:2500'], // min £25 (base price)
+            'client_price_pence' => ['required', 'integer', "min:{$basePricePence}"],
         ]);
 
-        $basePricePence = 2500;
         $clientPricePence = (int) $validated['client_price_pence'];
         $markupPence = $clientPricePence - $basePricePence;
 

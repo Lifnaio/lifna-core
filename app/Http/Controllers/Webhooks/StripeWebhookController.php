@@ -4,7 +4,10 @@ namespace App\Http\Controllers\Webhooks;
 
 use App\Models\Site;
 use App\Models\User;
+use App\Models\Workspace;
 use App\Notifications\PaymentFailedNotification;
+use App\Services\Billing\Workspaces\WorkspaceWebhooks;
+use Illuminate\Http\Request;
 use Laravel\Cashier\Http\Controllers\WebhookController as CashierController;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -14,6 +17,26 @@ use Symfony\Component\HttpFoundation\Response;
  */
 class StripeWebhookController extends CashierController
 {
+    /**
+     * Workspace customers never reach Cashier, which would record their plan as the person's own per-site subscription.
+     */
+    #[\Override]
+    public function handleWebhook(Request $request): Response
+    {
+        /** @var mixed $payload */
+        $payload = json_decode($request->getContent(), true);
+        $webhooks = app(WorkspaceWebhooks::class);
+        $workspace = is_array($payload) ? $webhooks->workspaceFor($payload) : null;
+        if (! is_array($payload) || ! $workspace instanceof Workspace) {
+            return parent::handleWebhook($request);
+        }
+        // Cashier skips the signature check when no secret is set. Plans must never change on an unsigned request.
+        abort_unless(filled(config('cashier.webhook.secret')), 403, 'Webhook signing is not set up.');
+        $webhooks->handle($workspace, $payload);
+
+        return $this->successMethod();
+    }
+
     public function handleInvoicePaymentFailed(array $payload): Response
     {
         $stripeCustomer = $payload['data']['object']['customer'] ?? null;

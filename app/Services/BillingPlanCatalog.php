@@ -2,11 +2,14 @@
 
 namespace App\Services;
 
+use App\Services\Billing\PlanCatalogue;
 use Laravel\Cashier\Cashier;
 use Stripe\StripeClient;
 
 class BillingPlanCatalog
 {
+    public function __construct(private readonly PlanCatalogue $plans) {}
+
     /**
      * Every recurring charge Lifna puts on a customer's "default" subscription.
      *
@@ -25,7 +28,12 @@ class BillingPlanCatalog
             ['cdn_overage_gb', 'CDN bandwidth overage (per GB)', config('lifna.bunny.overage_price_pence_per_gb'), 'LIFNA_BUNNY_OVERAGE_STRIPE_PRICE_ID', config('lifna.bunny.overage_stripe_price_id'), false],
         ];
 
-        // array_values: with seven items PHPStan stops treating the mapped literal as a list.
+        // A Stripe price can't have its amount edited, so none is made from a figure that may still change.
+        foreach ($this->plans->onSale() as $plan) {
+            $items[] = ['plan_' . $plan->key, "{$plan->label} plan (per workspace)", $plan->pricePence, 'LIFNA_PLAN_' . strtoupper($plan->key) . '_STRIPE_PRICE_ID', $plan->stripePriceId, $plan->pricePublished];
+        }
+
+        // array_values: with this many items PHPStan stops treating the mapped literal as a list.
         return array_values(array_map(fn (array $item): array => [
             'key' => $item[0],
             'name' => $item[1],
@@ -51,10 +59,11 @@ class BillingPlanCatalog
             return $existing->data[0]->id;
         }
 
-        $product = $stripe->products->create(['name' => 'Lifna ' . $item['name']]);
+        $productId = $this->plans->find(str_replace('plan_', '', $item['key']))->stripeProductId
+            ?? $stripe->products->create(['name' => 'Lifna ' . $item['name']])->id;
 
         return $stripe->prices->create([
-            'product' => $product->id,
+            'product' => $productId,
             'currency' => 'gbp',
             'unit_amount' => $item['price_pence'],
             'recurring' => ['interval' => 'month'],

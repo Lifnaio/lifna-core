@@ -105,6 +105,7 @@
     <x-marketing.section :n="1" id="before" title="Before you start"
         intro="Most moves that go wrong were going to go wrong here. Check these on the current site first.">
         <x-marketing.table :cols="['Check', 'What to confirm']" :rows="$before" />
+        <x-marketing.cost-link />
     </x-marketing.section>
 
     <x-marketing.section :n="2" id="cut-over" title="A calm cut-over" alt intro="The four steps get a copy running. These get your visitors to it.">

@@ -14,9 +14,10 @@ class EmailSignupService
 {
     public const LINK_EXPIRES_IN_MINUTES = 60;
 
+    /** @param  array<string, string|int>  $preferences  What the calculator knew, carried through the emailed link. */
     // The account is only created once the person opens the emailed link, so every account has a verified email
     // and the form never reveals whether an address is already registered.
-    public function sendLink(string $name, string $email): void
+    public function sendLink(string $name, string $email, array $preferences = []): void
     {
         $email = strtolower(trim($email));
 
@@ -29,6 +30,7 @@ class EmailSignupService
         $url = URL::temporarySignedRoute('register.complete', now()->addMinutes(self::LINK_EXPIRES_IN_MINUTES), [
             'email' => $email,
             'name' => trim($name),
+            ...$preferences,
         ]);
 
         Notification::route('mail', $email)->notify(new EmailSignupLinkNotification($url));

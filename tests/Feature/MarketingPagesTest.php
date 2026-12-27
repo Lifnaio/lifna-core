@@ -2,6 +2,7 @@
 
 use App\Models\User;
 use Illuminate\Support\Facades\Blade;
+use Illuminate\Support\Str;
 
 test('proxy https requests keep generated redirects secure', function (): void {
     $this->withServerVariables([
@@ -26,12 +27,33 @@ test('marketing homepage leads with Drupal on the customer\'s own server', funct
         ->assertDontSee('hosted in the EU');
 });
 
+test('marketing homepage explains what servers can do today', function (): void {
+    $this->get(route('welcome'))
+        ->assertOk()
+        ->assertSee('id="servers"', false)
+        ->assertSeeInOrder(['What you can do with your servers', 'Run several sites on one server', 'Put a new site on the quietest server', 'Let a server grow by itself', 'Some things you can’t do yet']);
+});
+
+// Customers can't do these yet: only an admin moves environments, and a site keeps all of them on one server.
+test('marketing homepage keeps unbuilt server features on the roadmap', function (): void {
+    $html = $this->get(route('welcome'))->assertOk()->getContent();
+    $available = Str::between($html, 'id="servers"', 'id="roadmap"');
+    $roadmap = Str::between($html, 'id="roadmap"', '</section>');
+
+    foreach (['Production and staging apart', 'Move a site between your servers', 'Balance sites across servers', 'Auto scaling', 'MySQL and Redis servers', 'Worker servers'] as $title) {
+        expect($roadmap)->toContain($title)
+            ->and($available)->not->toContain($title);
+    }
+    expect($roadmap)->not->toContain('data-status="available"')
+        ->and($available)->not->toContain('data-status="planned"');
+});
+
 test('marketing homepage lists New Relic and Blackfire as planned', function (): void {
     $this->get(route('welcome'))
         ->assertOk()
         ->assertSee('id="roadmap"', false)
         ->assertSee('data-status="planned"', false)
-        ->assertSeeInOrder(['Coming next for performance', 'New Relic', 'Blackfire']);
+        ->assertSeeInOrder(['Coming next', 'New Relic', 'Blackfire']);
 });
 
 test('marketing homepage links to sign in, the migration guide and the rest of Lifna', function (): void {

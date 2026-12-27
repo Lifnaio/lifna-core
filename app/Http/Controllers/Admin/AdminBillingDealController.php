@@ -4,7 +4,6 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\BillingDeal;
-use App\Models\Site;
 use App\Models\Team;
 use App\Models\User;
 use App\Services\BillingDealService;
@@ -14,6 +13,7 @@ use Illuminate\Support\Carbon;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
+use InvalidArgumentException;
 
 class AdminBillingDealController extends Controller
 {
@@ -30,7 +30,6 @@ class AdminBillingDealController extends Controller
                 ->with($with)->latest('updated_at')->paginate(25),
             'customers' => User::query()->orderBy('email')->limit(500)->pluck('email'),
             'teams' => Team::query()->orderBy('slug')->limit(500)->pluck('slug'),
-            'sites' => Site::query()->orderBy('slug')->limit(500)->pluck('slug'),
             'prefill' => $request->only(['target_type', 'target']),
         ]);
     }
@@ -38,7 +37,7 @@ class AdminBillingDealController extends Controller
     public function store(Request $request): RedirectResponse
     {
         $data = $request->validate([
-            'target_type' => ['required', Rule::in(['customer', 'team', 'site'])],
+            'target_type' => ['required', Rule::in(['customer', 'team'])],
             'target' => ['required', 'string', 'max:255'],
             'kind' => ['required', Rule::in(BillingDeal::KINDS)],
             'percent_off' => ['nullable', 'required_if:kind,percent', 'numeric', 'gt:0', 'lt:100'],
@@ -78,12 +77,25 @@ class AdminBillingDealController extends Controller
             ->with('success', "{$deal->label()} for {$deal->targetName()} has ended. Their sites are back on standard billing.");
     }
 
-    private function findTarget(string $type, string $target): User|Team|Site
+    /** A deal on one site, from before discounts belonged to accounts, becomes a deal on whoever owns the site. */
+    public function move(Request $request, BillingDeal $deal): RedirectResponse
+    {
+        $admin = $request->user();
+        abort_unless($admin instanceof User, 403);
+        try {
+            $moved = $this->deals->moveToAccount($deal, $admin);
+        } catch (InvalidArgumentException $e) {
+            return to_route('admin.billing-deals')->with('error', $e->getMessage());
+        }
+
+        return to_route('admin.billing-deals')->with('success', "{$moved->label()} now belongs to {$moved->targetName()} and covers all their sites and their plan.");
+    }
+
+    private function findTarget(string $type, string $target): User|Team
     {
         $found = match ($type) {
             'customer' => User::query()->where('email', $target)->first(),
-            'team' => Team::query()->where('slug', $target)->first(),
-            default => Site::query()->where('slug', $target)->first(),
+            default => Team::query()->where('slug', $target)->first(),
         };
 
         if ($found === null) {

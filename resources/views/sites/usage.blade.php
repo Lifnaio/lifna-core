@@ -193,7 +193,7 @@
                             {{ $site->name }} runs on {{ $capacityServer->name }}. CPU, memory and disk belong to the whole server, so they are on its page,
                             not here.
                         @elseif ($server || !$site->isDedicated())
-                            {{ $site->name }} runs on a server Lifna manages, and Lifna looks after its capacity.
+                            {{ $site->name }} runs on one of Lifna’s own servers, and Lifna looks after its capacity.
                         @else
                             {{ $site->name }} is not on a server yet.
                         @endif

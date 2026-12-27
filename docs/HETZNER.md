@@ -136,6 +136,7 @@ listening for at least:
 - `customer.subscription.*`
 - `invoice.payment_succeeded`
 - `invoice.payment_failed`
+- `customer.updated`
 - `customer.deleted`
 
 Paste the signing secret into `.env` as `STRIPE_WEBHOOK_SECRET`.

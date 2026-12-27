@@ -28,4 +28,10 @@ class ResizeServerJob implements ShouldQueue
     {
         $resizes->perform($this->server->fresh() ?? $this->server, $this->automatic);
     }
+
+    // Only reached when the worker is killed or times out; perform() records every other failure itself.
+    public function failed(): void
+    {
+        app(ServerResizeService::class)->abandon($this->server->fresh() ?? $this->server);
+    }
 }
