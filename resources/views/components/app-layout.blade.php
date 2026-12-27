@@ -247,7 +247,8 @@
                 <aside aria-label="Drupal {{ $endedDrupal['major'] }} end of life" class="mb-6">
                     <x-lifna::alert tone="danger" icon="lucide:shield-x" :live="false" :title="$endedDrupal['target']
                         ? 'Upgrade this site to Drupal ' . $endedDrupal['target']
-                        : 'Drupal ' . $endedDrupal['major'] . ' has reached end of life'" data-drupal-end-of-life="{{ $endedDrupal['major'] }}">
+                        : 'Drupal ' . $endedDrupal['major'] . ' has reached end of life'"
+                        data-drupal-end-of-life="{{ $endedDrupal['major'] }}">
                         Production runs Drupal {{ $endedDrupal['version'] }}. Drupal {{ $endedDrupal['major'] }} reached end of life on
                         {{ $endedDrupal['ended']->format('j F Y') }} and no longer gets security fixes.
                         <x-slot:actions>
