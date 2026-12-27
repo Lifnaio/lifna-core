@@ -118,15 +118,24 @@
         <section aria-labelledby="calc-size-h" class="rounded-control border border-line bg-surface p-4" data-size>
             <h3 id="calc-size-h" class="text-[15px] font-medium" data-out="server-count">
                 {{ $servers === 1 ? 'One server' : $servers . ' servers' }}</h3>
-            <dl class="mt-3 grid grid-cols-3 gap-3">
-                @foreach ([['cores', 'Processor', $size['cores'] . ' vCPU'], ['memory', 'Memory', $size['memory_gb'] . ' GB'], ['disk', 'Disk', $size['disk_gb'] . ' GB']] as [$out, $term, $value])
-                    <div @if ($out === 'disk') data-disk-row @if ($size['disk_gb'] === null) hidden @endif @endif>
-                        <dt class="text-[13px] text-fg-muted">{{ $term }}</dt>
-                        <dd class="mt-0.5 font-mono text-[15px]" data-out="{{ $out }}">{{ $value }}</dd>
+            {{-- The script copies the first row for each kind of server. --}}
+            <ul class="mt-3 divide-y divide-line border-t border-line" data-servers>
+                <li class="py-3 last:pb-0">
+                    <div class="flex items-baseline justify-between gap-3">
+                        <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
+                            <span class="text-sm font-medium" data-server="name">Server 1</span>
+                            <x-lifna::badge tone="success" data-server="production">Production</x-lifna::badge>
+                            <x-lifna::badge tone="info" data-server="staging" hidden>Staging</x-lifna::badge>
+                            <x-lifna::badge tone="neutral" data-server="spare" hidden>Spare</x-lifna::badge>
+                        </div>
+                        <span class="flex-shrink-0 font-mono text-sm" data-server="cost">{{ $cost === null ? '' : $short($cost) }}</span>
                     </div>
-                @endforeach
-            </dl>
-            <p class="mt-3 text-[13px] text-fg-muted" data-out="each">Runs all {{ $sites }} websites.</p>
+                    <p class="mt-1.5 font-mono text-[13px]" data-server="size">
+                        {{ $size['cores'] . ' vCPU · ' . $size['memory_gb'] . ' GB memory' . ($size['disk_gb'] === null ? '' : ' · ' . $size['disk_gb'] . ' GB disk') }}
+                    </p>
+                    <p class="mt-1 text-[13px] text-fg-muted" data-server="runs">{{ $sites }} websites.</p>
+                </li>
+            </ul>
         </section>
 
         <h3 class="mt-6 text-[13px] font-medium text-fg-subtle">Estimated total</h3>

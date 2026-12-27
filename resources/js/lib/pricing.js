@@ -27,17 +27,25 @@ export function recommendPlan(plans, servers) {
 
 /**
  * How many servers the sites sit comfortably on and the size of each, as ServerSizeGuide::suggest works it out. `chosen`
- * is the visitor's own number of servers: `size` is then what each of those needs, and `fits` says whether it is enough.
+ * is the visitor's own number of servers, and `fits` says whether it is enough. The sites are shared out evenly, so
+ * `groups` holds at most two kinds of server, each with the size its own sites need.
  */
 export function suggestServers({ steps, sites, weight, staging = false, stagingWeight, sitesPerServer, chosen = null }) {
     const each = weight + (staging ? stagingWeight : 0);
     const most = Math.max(0, ...steps.map((step) => step.holds));
     const suggested = Math.max(1, Math.ceil(sites / Math.min(sitesPerServer, Math.max(1, Math.floor(most / each)))));
     const servers = chosen ?? suggested;
-    const sitesEach = Math.ceil(sites / servers);
-    const enough = steps.find((step) => step.holds >= sitesEach * each);
+    const fewest = Math.floor(sites / servers);
+    const fuller = sites % servers;
+    const groups = [{ count: fuller, sites: fewest + 1 }, { count: servers - fuller, sites: fewest }]
+        .filter((group) => group.count > 0)
+        .map((group) => {
+            const enough = steps.find((step) => step.holds >= group.sites * each);
 
-    return { suggested, servers, sitesEach, size: enough ?? steps[steps.length - 1] ?? null, fits: servers >= suggested, tooBig: !enough };
+            return { ...group, size: enough ?? steps[steps.length - 1], tooBig: !enough };
+        });
+
+    return { suggested, servers, groups, fits: servers >= suggested };
 }
 
 /** Said beside the estimate, which always uses the full price, or nothing when there is no launch price. */
@@ -57,16 +65,17 @@ export function managementFee(costPence, fee) {
 /**
  * Everything the summary shows. Totals are null whenever a part of them isn't known, so a gap is never shown as free.
  * billedBy 'lifna' puts the servers on the Lifna bill, with the management fee where there is one; anything else is
- * paid to someone else.
+ * paid to someone else. `groups` is the servers, as a count and a monthly cost for each kind.
  */
-export function estimate({ plans, sites, servers, costPence, billedBy = 'provider', fee = null }) {
+export function estimate({ plans, sites, groups, billedBy = 'provider', fee = null }) {
     const siteCount = Math.max(1, sites || 1);
-    const serverCount = Math.max(1, servers || 1);
+    const serverCount = groups.reduce((sum, { count }) => sum + count, 0);
+    const known = groups.every(({ costPence }) => costPence !== null && costPence !== undefined);
     const plan = recommendPlan(plans, serverCount);
     const subscription = plan?.price_pence ?? null;
-    const infrastructure = costPence === null || costPence === undefined ? null : costPence * serverCount;
+    const infrastructure = known ? groups.reduce((sum, { count, costPence }) => sum + count * costPence, 0) : null;
     const throughLifna = billedBy === 'lifna';
-    const management = throughLifna && infrastructure !== null ? managementFee(costPence, fee) * serverCount : 0;
+    const management = throughLifna && infrastructure !== null ? groups.reduce((sum, { count, costPence }) => sum + count * managementFee(costPence, fee), 0) : 0;
     const monthly = subscription === null || infrastructure === null ? null : subscription + infrastructure + management;
 
     return {

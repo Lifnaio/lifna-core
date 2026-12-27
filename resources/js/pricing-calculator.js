@@ -65,40 +65,52 @@ function setUp(root) {
         });
     };
 
-    const showAdvice = ({ suggested, servers, sitesEach, fits, tooBig }) => {
+    const showAdvice = ({ suggested, servers, groups: [fullest], fits }) => {
         const sites = plural(state.sites, 'website');
         show('suggested', servers === suggested
             ? `We suggest ${suggested} for ${sites} like these.`
             : `We suggested ${suggested} for ${sites} like these.`);
         hide('too-few', fits);
-        show('too-few', `${sites} on ${plural(servers, 'server')} isn’t realistic. ${tooBig ? 'They would run short of memory, and one problem' : 'One problem'} could take ${servers === 1 ? `all ${sitesEach}` : `up to ${sitesEach} of them`} down.`);
+        show('too-few', `${sites} on ${plural(servers, 'server')} isn’t realistic. ${fullest.tooBig ? 'They would run short of memory, and one problem' : 'One problem'} could take ${servers === 1 ? `all ${fullest.sites}` : `up to ${fullest.sites} of them`} down.`);
         hide('too-many', servers <= state.sites);
         const reset = root.querySelector('[data-use-suggested]');
         reset.hidden = servers === suggested;
         reset.textContent = `Use ${suggested}`;
     };
 
-    const showSize = ({ servers, sitesEach, size, tooBig }) => {
+    const showServers = ({ servers, groups }, staging) => {
         show('server-count', servers === 1 ? 'One server' : `${servers} servers`);
-        show('cores', `${size.cores} vCPU`);
-        show('memory', `${size.memory_gb} GB`);
-        show('disk', size.disk_gb === null ? '' : `${size.disk_gb} GB`);
-        hide('disk-row', size.disk_gb === null);
-        show('each', [
-            servers > 1 ? `Each runs ${sitesEach === 1 ? 'one website' : `up to ${sitesEach} websites`}` : `Runs ${sitesEach === 1 ? 'your website' : `all ${sitesEach} websites`}`,
-            size.cost_pence !== null && servers > 1 ? ` and costs ${formatPence(size.cost_pence)} a month` : '',
-            tooBig ? '. This is the biggest size we suggest, and it still isn’t enough' : '',
-            '.',
-        ].join(''));
+        const list = root.querySelector('[data-servers]');
+        let from = 1;
+        list.replaceChildren(...groups.map(({ count, sites, size, tooBig }) => {
+            const row = list.firstElementChild.cloneNode(true);
+            const set = (name, text) => {
+                row.querySelector(`[data-server="${name}"]`).textContent = text;
+            };
+            const to = from + count - 1;
+            set('name', count === 1 ? `Server ${from}` : `Servers ${from} ${count === 2 ? 'and' : 'to'} ${to}`);
+            from = to + 1;
+            set('cost', size.cost_pence === null ? '' : `${formatPence(size.cost_pence)}${count > 1 ? ' each' : ''}`);
+            set('size', [`${size.cores} vCPU`, `${size.memory_gb} GB memory`, size.disk_gb === null ? null : `${size.disk_gb} GB disk`].filter(Boolean).join(' · '));
+            const copies = staging ? (sites === 1 ? ', with its staging copy' : ', with their staging copies') : '';
+            set('runs', sites === 0
+                ? 'Nothing to run yet.'
+                : `${plural(sites, 'website')}${count > 1 ? ' each' : ''}${copies}.${tooBig ? ' Too much for the biggest size we suggest.' : ''}`);
+            row.querySelector('[data-server="production"]').hidden = sites === 0;
+            row.querySelector('[data-server="staging"]').hidden = sites === 0 || !staging;
+            row.querySelector('[data-server="spare"]').hidden = sites > 0;
+
+            return row;
+        }));
     };
 
     const render = () => {
         const advice = suggestion();
         if (state.servers === null) steppers.servers.show(advice.servers);
         showAdvice(advice);
-        showSize(advice);
+        showServers(advice, root.querySelector('[data-staging]').checked);
 
-        const result = estimate({ plans: feed.plans, sites: state.sites, servers: advice.servers, costPence: advice.size.cost_pence, billedBy: 'lifna', fee });
+        const result = estimate({ plans: feed.plans, sites: state.sites, groups: advice.groups.map(({ count, size }) => ({ count, costPence: size.cost_pence })), billedBy: 'lifna', fee });
         const covered = result.plan !== null;
         const priced = result.monthly !== null;
 
@@ -139,7 +151,7 @@ function setUp(root) {
                 ? `${plural(result.servers, 'server')} is more than our largest plan covers.`
                 : [
                     advice.fits ? '' : `${plural(result.sites, 'website')} on ${plural(result.servers, 'server')} isn’t realistic. We suggest ${advice.suggested}. `,
-                    `${plural(result.servers, 'server')}, ${advice.size.memory_gb} GB of memory each, on the ${result.plan.label} plan.`,
+                    `${advice.groups.map(({ count, size }) => `${plural(count, 'server')} with ${size.memory_gb} GB of memory`).join(' and ')}, on the ${result.plan.label} plan.`,
                     priced ? ` Estimated total ${formatPence(result.monthly)} a month.` : '',
                 ].join(''));
         }, 600);
