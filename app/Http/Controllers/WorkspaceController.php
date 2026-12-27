@@ -12,6 +12,7 @@ use App\Services\Billing\PlanCatalogue;
 use App\Services\Billing\Workspaces\BillingDetails;
 use App\Services\Billing\Workspaces\SubscriptionGateway;
 use App\Services\Billing\Workspaces\WorkspaceBilling;
+use App\Services\Billing\Workspaces\WorkspaceOverview;
 use App\Services\BillingDealResolver;
 use App\Services\CurrentTeam;
 use App\Services\LivePlanSubscriptionService;
@@ -67,6 +68,7 @@ class WorkspaceController extends Controller
             'team' => $this->currentTeam->for($user),
             'summary' => $this->spend->summarise($sites),
             'serverCosts' => $this->spend->serverCosts($servers, $sites),
+            'subscriptionCost' => $state === WorkspaceBillingState::NotApplied ? null : app(WorkspaceOverview::class)->subscriptionThisMonth($workspace),
             'portalAvailable' => filled(config('cashier.secret')),
             'moveReady' => $workspace->moving_user_id !== null,
             'workspacePlan' => $state !== WorkspaceBillingState::NotApplied,
