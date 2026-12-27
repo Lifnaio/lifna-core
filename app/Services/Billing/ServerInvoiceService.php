@@ -119,7 +119,7 @@ class ServerInvoiceService
             $rate = $this->rates->rateOn($period->cost_currency, $rateDay);
             $monthlyCost = $this->calculator->toGbpPence($period->monthly_cost_minor, $period->cost_currency, $rate['rate']);
             $fee = $this->calculator->managementFee($monthlyCost, $terms);
-            $partnerCost = $period->cover_enabled ? ($period->cover_partner_cost_pence ?? $defaultPartnerCost) : null;
+            $partnerCost = $period->cover_enabled && FeeTerms::coverOffered() ? ($period->cover_partner_cost_pence ?? $defaultPartnerCost) : null;
             $passedThrough = $period->cost_passed_through;
 
             $serverCost = $this->calculator->prorate($monthlyCost, $days, $daysInMonth);

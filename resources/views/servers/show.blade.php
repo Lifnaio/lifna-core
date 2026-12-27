@@ -235,8 +235,10 @@
                     @if ($canManage && $server->canResize())
                         <x-lifna::dropdown-item :href="route('servers.size', $server)"
                             icon="lucide:trending-up">{{ 'Auto resize: ' . ($server->autoscale_enabled ? 'on' : 'off') }}</x-lifna::dropdown-item>
-                        <x-lifna::dropdown-item :href="route('servers.size', $server)"
-                            icon="lucide:shield-check">{{ '24/7 cover: ' . ($server->cover_enabled ? 'on' : 'off') }}</x-lifna::dropdown-item>
+                        @if ($server->cover_enabled || \App\Services\Billing\FeeTerms::coverOffered())
+                            <x-lifna::dropdown-item :href="route('servers.size', $server)"
+                                icon="lucide:shield-check">{{ '24/7 cover: ' . ($server->cover_enabled ? 'on' : 'off') }}</x-lifna::dropdown-item>
+                        @endif
                     @endif
                     @if ($server->takesLiveSites())
                         <x-lifna::dropdown-item :href="route('sites.create', ['server' => $server->id])" icon="lucide:plus">New site on this server</x-lifna::dropdown-item>

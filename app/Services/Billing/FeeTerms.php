@@ -33,6 +33,12 @@ final readonly class FeeTerms
         return is_numeric($value) ? (float) $value : 0.0;
     }
 
+    /** While cover isn't offered nobody provides it, so it can't be turned on and isn't charged for. */
+    public static function coverOffered(): bool
+    {
+        return (bool) config('lifna.server_billing.cover_offered', false);
+    }
+
     /**
      * Terms for servers in a workspace on a plan. The plan pays for managing them, so there is no management fee
      * unless config says otherwise. Cover is still extra.
