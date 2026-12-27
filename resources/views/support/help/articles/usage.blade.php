@@ -20,4 +20,4 @@
 
 <h2>Workspace usage and costs</h2>
 <p><a href="{{ route('workspace.usage') }}">Usage and billing</a> in the main sidebar covers every site and server in the workspace. See <a
-        href="{{ route('support.help.show', 'billing') }}">Plans and billing</a>.</p>
+        href="{{ route('docs.guides.show', 'billing') }}">Plans and billing</a>.</p>

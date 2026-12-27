@@ -6,7 +6,7 @@ use Illuminate\Support\Facades\View;
 use Illuminate\Support\Str;
 
 /**
- * The help articles on the Support page. Each slug has a view at support/help/articles/{slug}.
+ * The guides at /docs/guides, open to everyone, and linked from the Support page. Each slug has a view at support/help/articles/{slug}.
  *
  * @phpstan-type Article array{title: string, summary: string, icon: string, category: string, keywords: string}
  */

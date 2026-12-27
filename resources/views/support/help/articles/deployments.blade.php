@@ -30,12 +30,12 @@
 <p>Open <strong>Deployments</strong> in the site sidebar and open the failed one. Its log opens at the line that stopped it. If the build fails, Lifna puts the
     previous code back and the live site stays as it was. Common causes:</p>
 <ul>
-    <li>A PHP version that doesn't match: see <a href="{{ route('support.help.show', 'upgrade-php') }}">Upgrade PHP</a>.</li>
+    <li>A PHP version that doesn't match: see <a href="{{ route('docs.guides.show', 'upgrade-php') }}">Upgrade PHP</a>.</li>
     <li>A Composer error: run <code>composer install</code> locally and commit the updated <code>composer.lock</code>.</li>
-    <li>A missing setting: check the <a href="{{ route('support.help.show', 'environment-variables') }}">environment variables</a>.</li>
+    <li>A missing setting: check the <a href="{{ route('docs.guides.show', 'environment-variables') }}">environment variables</a>.</li>
     <li>A failed database update or config import: run the same Drush command from the <a
-            href="{{ route('support.help.show', 'shell-database-and-logs') }}">console</a> to see the full error.</li>
+            href="{{ route('docs.guides.show', 'shell-database-and-logs') }}">console</a> to see the full error.</li>
 </ul>
 <p>Once you have fixed it, choose <strong>Deploy again</strong> on the failed deploy, or push the fix.</p>
-<p>There's no one-click rollback. To undo a change, revert it in Git and deploy, or <a href="{{ route('support.help.show', 'backups') }}">restore a backup</a>.
+<p>There's no one-click rollback. To undo a change, revert it in Git and deploy, or <a href="{{ route('docs.guides.show', 'backups') }}">restore a backup</a>.
 </p>

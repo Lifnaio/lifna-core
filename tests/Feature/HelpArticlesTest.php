@@ -4,9 +4,28 @@ use App\Models\SupportTicket;
 use App\Models\User;
 use App\Services\Support\HelpArticles;
 
-test('guests are sent to sign in for help articles', function (string $url): void {
-    $this->get($url)->assertRedirect('/login');
-})->with(['/support/help', '/support/help/deployments']);
+test('anyone can read and search the guides without signing in', function (): void {
+    $this->get(route('docs.guides.index'))->assertOk()->assertSee('Upgrade PHP');
+    $this->get(route('docs.guides.index', ['q' => 'cname']))->assertOk()->assertSee('for “cname”', false);
+    $this->get(route('docs.guides.show', 'deployments'))->assertOk()
+        ->assertSee('Sign in and the Lifna team can help')
+        ->assertDontSee('Your sites');
+    $this->get(route('support.index'))->assertRedirect('/login');
+});
+
+test('the old addresses inside the app lead to the public guides', function (): void {
+    $this->get('/support/help')->assertStatus(301)->assertRedirect('/docs/guides');
+    $this->get('/support/help/upgrade-php')->assertStatus(301)->assertRedirect('/docs/guides/upgrade-php');
+});
+
+test('every guide reads the same for a visitor and keeps to its public address', function (string $slug): void {
+    config()->set('lifna.canonical_url', 'https://cloud.lifna.io');
+
+    $this->get(route('docs.guides.show', $slug))->assertOk()
+        ->assertSee('data-help-article="' . $slug . '"', false)
+        ->assertSee('<link rel="canonical" href="https://cloud.lifna.io/docs/guides/' . $slug . '">', false);
+    $this->get('/sitemap.xml')->assertSee('https://cloud.lifna.io/docs/guides/' . $slug . '</loc>', false);
+})->with(fn (): array => array_keys(app(HelpArticles::class)->all()));
 
 test('the support page lists the conversations and every guide', function (): void {
     $user = User::factory()->create();
@@ -18,7 +37,7 @@ test('the support page lists the conversations and every guide', function (): vo
         ->assertSee('No conversations yet');
 
     foreach (app(HelpArticles::class)->all() as $slug => $article) {
-        $response->assertSee($article['title'])->assertSee(route('support.help.show', $slug), false);
+        $response->assertSee($article['title'])->assertSee(route('docs.guides.show', $slug), false);
     }
 });
 
@@ -35,15 +54,16 @@ test('the support page still lists the user\'s tickets', function (): void {
 test('every help article opens', function (string $slug): void {
     $user = User::factory()->create();
 
-    $this->actingAs($user)->get(route('support.help.show', $slug))
+    $this->actingAs($user)->get(route('docs.guides.show', $slug))
         ->assertOk()
+        ->assertSee('Your sites')
         ->assertSee('data-help-article="' . $slug . '"', false)
         ->assertSee(app(HelpArticles::class)->find($slug)['title'])
         ->assertSee(route('support.create'), false);
 })->with(fn (): array => array_keys(app(HelpArticles::class)->all()));
 
 test('an unknown article is not found', function (): void {
-    $this->actingAs(User::factory()->create())->get('/support/help/not-an-article')->assertNotFound();
+    $this->actingAs(User::factory()->create())->get('/docs/guides/not-an-article')->assertNotFound();
 });
 
 test('ticket pages still resolve beside the help routes', function (): void {
@@ -95,7 +115,7 @@ test('links from one guide to another lead somewhere', function (): void {
     $html = array_combine($slugs, array_map(fn (string $slug): string => view('support.help.articles.' . $slug)->render(), $slugs));
 
     foreach ($html as $slug => $body) {
-        preg_match_all('~/support/help/([a-z-]+)(?:#([a-z-]+))?"~', $body, $links, PREG_SET_ORDER);
+        preg_match_all('~/docs/guides/([a-z-]+)(?:#([a-z-]+))?"~', $body, $links, PREG_SET_ORDER);
         foreach ($links as $link) {
             expect($articles->find($link[1]))->not->toBeNull("{$slug} links to {$link[1]}");
             if (isset($link[2])) {
@@ -114,18 +134,18 @@ test('guides never suggest Lifna manages a customer\'s server or offer other pro
 test('the help search page shows matching articles', function (): void {
     $user = User::factory()->create();
 
-    $this->actingAs($user)->get(route('support.help.index', ['q' => 'cname']))
+    $this->actingAs($user)->get(route('docs.guides.index', ['q' => 'cname']))
         ->assertOk()
         ->assertSee('for “cname”', false)
-        ->assertSee(route('support.help.show', 'domains-and-ssl'), false);
+        ->assertSee(route('docs.guides.show', 'domains-and-ssl'), false);
 });
 
 test('a search with no matches offers a ticket with the query as the subject', function (): void {
     $user = User::factory()->create();
 
-    $this->actingAs($user)->get(route('support.help.index', ['q' => 'xyzzy']))
+    $this->actingAs($user)->get(route('docs.guides.index', ['q' => 'xyzzy']))
         ->assertOk()
-        ->assertSee('No articles match')
+        ->assertSee('No guides match')
         ->assertSee(route('support.create', ['subject' => 'xyzzy']), false);
 });
 
@@ -136,7 +156,7 @@ test('the new ticket form suggests articles for the chosen ticket type', functio
         ->assertOk()
         ->assertSee('These guides might help')
         ->assertSee('data-suggested-for="domain_issue"', false)
-        ->assertSee(route('support.help.show', 'domains-and-ssl'), false);
+        ->assertSee(route('docs.guides.show', 'domains-and-ssl'), false);
 });
 
 test('every suggested article exists', function (): void {
@@ -183,7 +203,7 @@ test('a guide lists its sections and links to each one', function (string $slug)
     $body = app(HelpArticles::class)->body($slug);
 
     expect($body['headings'])->toHaveCount(substr_count($body['html'], '<h2'));
-    $response = $this->actingAs(User::factory()->create())->get(route('support.help.show', $slug))->assertOk()->assertSee('On this page');
+    $response = $this->actingAs(User::factory()->create())->get(route('docs.guides.show', $slug))->assertOk()->assertSee('On this page');
     foreach ($body['headings'] as $id => $heading) {
         expect(substr_count((string) $response->getContent(), 'id="' . $id . '"'))->toBe(1);
         $response->assertSee('href="#' . $id . '"', false)->assertSee($heading);
@@ -205,7 +225,7 @@ test('every command in a guide has its own copy button', function (): void {
 });
 
 test('only the topic being read is open in the list of guides', function (): void {
-    $content = $this->actingAs(User::factory()->create())->get(route('support.help.show', 'upgrade-php'))->assertOk()->getContent();
+    $content = $this->actingAs(User::factory()->create())->get(route('docs.guides.show', 'upgrade-php'))->assertOk()->getContent();
 
     preg_match('~<nav aria-label="Guides".*?</nav>~s', (string) $content, $nav);
     preg_match_all('~<details class="group/topic"\s+open\s*>.*?</details>~s', $nav[0], $open);

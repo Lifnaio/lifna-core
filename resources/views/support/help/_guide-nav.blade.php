@@ -13,7 +13,7 @@
                 <ul class="mb-3 ml-4 mt-1 border-l border-line">
                     @foreach ($category['articles'] as $other => $item)
                         <li>
-                            <a href="{{ route('support.help.show', $other) }}" @if ($other === $slug) aria-current="page" @endif
+                            <a href="{{ route('docs.guides.show', $other) }}" @if ($other === $slug) aria-current="page" @endif
                                 @class([
                                     '-ml-px block border-l-2 py-1.5 pl-4 pr-2 leading-5',
                                     'border-accent font-medium text-accent-fg' => $other === $slug,

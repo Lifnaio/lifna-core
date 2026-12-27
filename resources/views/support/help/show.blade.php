@@ -1,7 +1,8 @@
-<x-app-layout :title="$article['title']">
-    <div class="grid grid-cols-[minmax(0,1fr)] gap-x-10 gap-y-6 lg:grid-cols-[14rem_minmax(0,1fr)] xl:grid-cols-[14rem_minmax(0,1fr)_11rem]">
+<x-docs-shell :title="$article['title']" :description="$article['summary']">
+    <div
+        class="mx-auto max-w-7xl px-5 py-10 sm:px-6 lg:px-8 grid grid-cols-[minmax(0,1fr)] gap-x-10 gap-y-6 lg:grid-cols-[14rem_minmax(0,1fr)] xl:grid-cols-[14rem_minmax(0,1fr)_11rem]">
         <nav aria-label="Guides" class="text-sm max-lg:hidden">
-            <div class="space-y-4 lg:sticky lg:top-8 lg:-m-1 lg:max-h-[calc(100dvh-4rem)] lg:overflow-y-auto lg:p-1">
+            <div class="space-y-4 lg:sticky lg:top-24 lg:-m-1 lg:max-h-[calc(100dvh-8rem)] lg:overflow-y-auto lg:p-1">
                 @include('support.help._search', [
                     'query' => '',
                     'placeholder' => 'Search the guides',
@@ -14,8 +15,8 @@
 
         <div class="min-w-0 max-w-[42rem]">
             <x-page-header :title="$article['title']" :subtitle="$article['summary']" :breadcrumbs="[
-                ['label' => 'Help and support', 'url' => route('support.index')],
-                ['label' => $categoryTitle, 'url' => route('support.index') . '#help'],
+                ['label' => 'Guides', 'url' => route('docs.guides.index')],
+                ['label' => $categoryTitle, 'url' => route('docs.guides.index') . '#' . $article['category']],
                 ['label' => $article['title']],
             ]" />
 
@@ -46,7 +47,7 @@
             <article data-help-article="{{ $slug }}" @class([
                 'prose prose-sm prose-slate max-w-none text-[0.9375rem] dark:prose-invert',
                 'prose-p:text-fg prose-li:my-2 prose-li:text-fg prose-strong:font-semibold prose-strong:text-fg',
-                'prose-headings:font-semibold prose-headings:text-fg prose-h2:mb-3 prose-h2:mt-10 prose-h2:scroll-mt-20 prose-h2:text-lg lg:prose-h2:scroll-mt-8',
+                'prose-headings:font-semibold prose-headings:text-fg prose-h2:mb-3 prose-h2:mt-10 prose-h2:scroll-mt-24 prose-h2:text-lg',
                 'prose-a:font-medium prose-a:text-accent-fg prose-a:decoration-accent-fg/40 prose-a:underline-offset-[3px] hover:prose-a:decoration-current',
                 'prose-code:rounded prose-code:border prose-code:border-line prose-code:bg-subtle prose-code:px-1 prose-code:py-0.5 prose-code:font-normal prose-code:text-fg prose-code:before:content-none prose-code:after:content-none',
                 '[&_ol]:list-none [&_ol]:pl-0 [&_ol>li]:relative [&_ol>li]:my-3 [&_ol>li]:pl-9',
@@ -61,14 +62,15 @@
             <div class="mt-12 flex flex-wrap items-center justify-between gap-3 rounded-card border border-line bg-surface p-4 text-sm">
                 <span>
                     <span class="block font-medium text-fg">Still stuck?</span>
-                    <span class="text-fg-muted">The Lifna team can help with this.</span>
+                    <span
+                        class="text-fg-muted">{{ auth()->check() ? 'The Lifna team can help with this.' : 'Sign in and the Lifna team can help with this.' }}</span>
                 </span>
                 <x-button size="sm" variant="secondary" icon="lucide:message-square-plus" :href="route('support.create', ['subject' => 'Question about ' . Str::lower($article['title'])])">Ask the Lifna team</x-button>
             </div>
 
             <nav aria-label="More guides" class="mt-4 grid gap-3 text-sm sm:grid-cols-2">
                 @if ($previous)
-                    <a href="{{ route('support.help.show', $previous[0]) }}"
+                    <a href="{{ route('docs.guides.show', $previous[0]) }}"
                         class="block rounded-card border border-line bg-surface p-4 hover:border-line-strong">
                         <span class="flex items-center gap-1 text-xs text-fg-muted"><iconify-icon icon="lucide:arrow-left" aria-hidden="true"></iconify-icon>
                             Previous</span>
@@ -76,7 +78,7 @@
                     </a>
                 @endif
                 @if ($next)
-                    <a href="{{ route('support.help.show', $next[0]) }}"
+                    <a href="{{ route('docs.guides.show', $next[0]) }}"
                         class="block rounded-card border border-line bg-surface p-4 text-right hover:border-line-strong sm:col-start-2">
                         <span class="flex items-center justify-end gap-1 text-xs text-fg-muted">Next <iconify-icon icon="lucide:arrow-right"
                                 aria-hidden="true"></iconify-icon></span>
@@ -87,7 +89,7 @@
         </div>
 
         <nav aria-labelledby="contents-heading" class="text-sm max-xl:hidden">
-            <div class="xl:sticky xl:top-8 xl:max-h-[calc(100dvh-4rem)] xl:overflow-y-auto">
+            <div class="xl:sticky xl:top-24 xl:max-h-[calc(100dvh-8rem)] xl:overflow-y-auto">
                 <h2 id="contents-heading" class="mb-2 text-xs font-medium text-fg-muted">On this page</h2>
                 <ul class="border-l border-line" data-contents>
                     @foreach ($body['headings'] as $id => $heading)
@@ -127,4 +129,4 @@
             mark();
         })();
     </script>
-</x-app-layout>
+</x-docs-shell>

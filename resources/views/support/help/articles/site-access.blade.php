@@ -16,4 +16,4 @@
     the site to everyone.</p>
 
 <h2>Who can change the site in Lifna</h2>
-<p>That is decided by each person's <a href="{{ route('support.help.show', 'teams') }}">role in the team</a>, not by this list.</p>
+<p>That is decided by each person's <a href="{{ route('docs.guides.show', 'teams') }}">role in the team</a>, not by this list.</p>

@@ -7,7 +7,7 @@
     Sessions are logged, with secrets removed from the history.</p>
 <p>The console isn't available on every server yet. If <strong>Open console</strong> isn't in the menu, use the database console, logs and other tools below.
 </p>
-<p>Prefer your own terminal? Use the <a href="{{ route('support.help.show', 'cli') }}">lifna command-line tool</a>.</p>
+<p>Prefer your own terminal? Use the <a href="{{ route('docs.guides.show', 'cli') }}">lifna command-line tool</a>.</p>
 
 <h2>Database</h2>
 <p><strong>Database console</strong>, on the environment's page, runs SQL against the environment's database. Start from one of the <strong>Common

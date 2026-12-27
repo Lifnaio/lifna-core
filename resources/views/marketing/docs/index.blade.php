@@ -43,7 +43,7 @@ $ lifna db pull acme.main</code></pre>
             </div>
             <div class="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
                 @foreach ([
-        ['lucide:rocket', 'Quick start', 'Create your first Drupal site and complete the initial setup.', route('docs.setting-up-a-site')],
+        ['lucide:rocket', 'Quick start', 'Create your first Drupal site and complete the initial setup.', route('docs.guides.show', 'create-a-site')],
         ['lucide:server-cog', 'Supported runtimes', 'PHP, database, and Drupal project requirements.', route('docs.php')],
         ['lucide:laptop', 'Run locally first', 'Prepare and test a Drupal repository before importing it.', route('docs.setting-up-a-site') . '#get-a-site-ready-locally'],
         ['lucide:github', 'Git imports', 'Connect GitHub, import a repository, and deploy branches.', route('docs.setting-up-a-site') . '#connect-github-for-existing-projects'],
@@ -62,6 +62,16 @@ $ lifna db pull acme.main</code></pre>
                     </a>
                 @endforeach
             </div>
+        </div>
+    </section>
+
+    <section class="px-5 pb-12 sm:px-6 lg:px-8">
+        <div class="mx-auto max-w-7xl">
+            <div class="mb-6">
+                <h2 class="text-2xl font-extrabold tracking-tight text-fg">Guides</h2>
+                <p class="mt-1 text-sm text-fg-muted">Step-by-step help with each part of Lifna.</p>
+            </div>
+            @include('support.help._categories', ['categories' => app(\App\Services\Support\HelpArticles::class)->byCategory()])
         </div>
     </section>
 

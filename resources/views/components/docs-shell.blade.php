@@ -9,6 +9,11 @@
     @if ($description)
         <meta name="description" content="{{ $description }}">
     @endif
+    @php $pages = app(\App\Services\MarketingPages::class); @endphp
+    @unless ($pages->isCanonicalHost(request()->getHost()))
+        <meta name="robots" content="noindex, nofollow">
+    @endunless
+    <link rel="canonical" href="{{ $pages->canonical(request()->getPathInfo()) }}">
     <x-lifna::theme-script />
     <x-favicon />
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -46,22 +51,30 @@
             </a>
             <nav class="hidden items-center gap-5 text-sm font-medium text-fg-muted md:flex">
                 <a href="{{ route('docs.index') }}" class="hover:text-fg">Home</a>
-                <a href="{{ route('docs.setting-up-a-site') }}" class="hover:text-fg">Guides</a>
+                <a href="{{ route('docs.guides.index') }}" class="hover:text-fg">Guides</a>
+                <a href="{{ route('docs.setting-up-a-site') }}" class="hover:text-fg">Setup</a>
                 <a href="{{ route('docs.php') }}" class="hover:text-fg">PHP</a>
                 <a href="{{ route('pricing') }}" class="hover:text-fg">Pricing</a>
             </nav>
             <div class="ml-auto hidden min-w-0 max-w-sm flex-1 lg:block">
-                <div class="flex items-center gap-2 rounded-lg border border-line bg-subtle px-3 py-2 text-sm text-fg-muted">
-                    <iconify-icon icon="lucide:search" class="text-base"></iconify-icon>
-                    <span>Search docs</span>
-                    <span class="ml-auto rounded border border-line bg-surface px-1.5 py-0.5 text-[10px] font-semibold text-fg-subtle">Soon</span>
-                </div>
+                @unless (request()->routeIs('docs.guides.*'))
+                    @include('support.help._search', [
+                        'query' => '',
+                        'placeholder' => 'Search the guides',
+                        'searchId' => 'docs-search',
+                        'compact' => true,
+                    ])
+                @endunless
             </div>
             <div class="ml-auto flex items-center gap-2 lg:ml-0">
-                <a href="{{ route('login') }}" class="px-2 py-2 text-sm font-semibold text-fg-muted hover:text-fg">Console</a>
-                <a href="{{ route('register') }}"
-                    class="rounded-lg bg-accent-solid px-3 py-2 text-sm font-semibold text-accent-on shadow-sm hover:bg-accent-solid-hover">Create an
-                    account</a>
+                @auth
+                    <a href="{{ route('sites.index') }}" class="whitespace-nowrap px-2 py-2 text-sm font-semibold text-fg-muted hover:text-fg">Your sites</a>
+                @else
+                    <a href="{{ route('login') }}" class="whitespace-nowrap px-2 py-2 text-sm font-semibold text-fg-muted hover:text-fg">Sign in</a>
+                    <a href="{{ route('register') }}"
+                        class="whitespace-nowrap rounded-lg bg-accent-solid px-3 py-2 text-sm font-semibold text-accent-on shadow-sm hover:bg-accent-solid-hover"><span
+                            class="sm:hidden">Sign up</span><span class="max-sm:hidden">Create an account</span></a>
+                @endauth
             </div>
         </div>
     </header>
@@ -86,6 +99,7 @@
             </div>
         </div>
     </footer>
+    <x-lifna::behaviours />
 </body>
 
 </html>

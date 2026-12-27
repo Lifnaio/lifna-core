@@ -3,10 +3,10 @@
 
 <h2>Before you start</h2>
 <ul>
-    <li>The site's code is in a <a href="{{ route('support.help.show', 'connect-a-repository') }}">GitHub repository</a> and builds with
+    <li>The site's code is in a <a href="{{ route('docs.guides.show', 'connect-a-repository') }}">GitHub repository</a> and builds with
         <code>composer install</code>.
     </li>
-    <li>It works on a <a href="{{ route('support.help.show', 'upgrade-php') }}">PHP version</a> Lifna offers.</li>
+    <li>It works on a <a href="{{ route('docs.guides.show', 'upgrade-php') }}">PHP version</a> Lifna offers.</li>
     <li>It runs on your computer in DDEV, with a recent copy of the database and files.</li>
     <li>You have a list of the API keys, cron jobs and email settings the current host provides.</li>
 </ul>
@@ -32,9 +32,9 @@ ddev push lifna --environment=LIFNA_CONFIRM_PUSH=my-site/main</code></pre>
 <h2>Switch over</h2>
 <ol>
     <li>Stop editing the old site, then pull its latest database and files into DDEV and push once more.</li>
-    <li>Set up <a href="{{ route('support.help.show', 'email-delivery') }}">email</a>, and check <a href="{{ route('support.help.show', 'workers') }}">scheduled
+    <li>Set up <a href="{{ route('docs.guides.show', 'email-delivery') }}">email</a>, and check <a href="{{ route('docs.guides.show', 'workers') }}">scheduled
             jobs</a>.</li>
-    <li><a href="{{ route('support.help.show', 'domains-and-ssl') }}">Add your domain</a> and change its DNS records.</li>
+    <li><a href="{{ route('docs.guides.show', 'domains-and-ssl') }}">Add your domain</a> and change its DNS records.</li>
     <li>Keep the old host until you have seen the new site working on your own domain for a few days.</li>
 </ol>
 <p>A day before, lower the <abbr title="time to live">TTL</abbr> on your DNS records so the change spreads faster.</p>

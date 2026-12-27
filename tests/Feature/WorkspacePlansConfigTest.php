@@ -112,7 +112,7 @@ test('one set of plan values drives the public page, the app and the Stripe cata
         ->assertDontSee('not confirmed');
     config()->set('lifna.docker.enabled', false);
     $this->get(route('sites.create'))->assertOk()->assertSee('Workspace plans start at £12.50 a month.');
-    $this->get(route('support.help.show', 'billing'))->assertOk()->assertDontSee('Prices are still being confirmed');
+    $this->get(route('docs.guides.show', 'billing'))->assertOk()->assertDontSee('Prices are still being confirmed');
 
     $catalogue = collect(app(BillingPlanCatalog::class)->items())->keyBy('key');
     expect($catalogue['plan_starter']['price_pence'])->toBe(1250)

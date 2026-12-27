@@ -8,12 +8,12 @@
     <li>Choose who the account is for:
         <ul>
             <li><strong>Just me</strong>: an individual account.</li>
-            <li><strong>A business</strong>: enter your business or team name and Lifna creates a <a href="{{ route('support.help.show', 'teams') }}">team</a>
+            <li><strong>A business</strong>: enter your business or team name and Lifna creates a <a href="{{ route('docs.guides.show', 'teams') }}">team</a>
                 with that name, ready for you to invite people.</li>
         </ul>
     </li>
     <li>Choose a password and <strong>Create account</strong>. You land on your dashboard, ready to <a
-            href="{{ route('support.help.show', 'create-a-site') }}">create your first site</a>.</li>
+            href="{{ route('docs.guides.show', 'create-a-site') }}">create your first site</a>.</li>
 </ol>
 
 <h2>Sign up with GitHub</h2>
@@ -44,8 +44,8 @@
     <li><strong>Sign-in and security</strong>: change your password, phone and recovery codes.</li>
     <li><strong>Notifications</strong>: choose what Lifna tells you about.</li>
     <li><strong>Connected apps</strong>: connect or disconnect GitHub. See the computers signed in to the <a
-            href="{{ route('support.help.show', 'cli') }}">command-line tool</a> and sign them out. See and disconnect <a
-            href="{{ route('support.help.show', 'ai-assistants') }}">AI assistants</a>.</li>
+            href="{{ route('docs.guides.show', 'cli') }}">command-line tool</a> and sign them out. See and disconnect <a
+            href="{{ route('docs.guides.show', 'ai-assistants') }}">AI assistants</a>.</li>
     <li><strong>Privacy and data</strong>: ask for a copy of your data, or delete your account.</li>
 </ul>
 
