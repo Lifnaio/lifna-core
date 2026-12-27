@@ -3,7 +3,7 @@
     "license": "Apache-2.0",
     "type": "module",
     "scripts": {
-        "test:shell": "node --test tests/js/shell-modal.test.cjs",
+        "test:shell": "node --test tests/js/shell-modal.test.cjs tests/js/shell-broker.test.cjs",
         "test:pricing": "node --test tests/js/pricing.test.mjs",
         "dev": "vite",
         "build": "vite build",

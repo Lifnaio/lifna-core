@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Environment;
 use App\Models\Site;
 use App\Models\User;
+use App\Rules\AvailableCustomDomain;
 use App\Services\Demo\DemoMode;
 use App\Services\DrupalWatchdogLogParser;
 use App\Services\EnvFileParser;
@@ -813,7 +814,7 @@ class EnvironmentController extends Controller
         }
 
         $validated = $request->validate([
-            'custom_domain' => ['required', 'string', 'max:253', 'regex:/^[a-z0-9]([a-z0-9\-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9\-]*[a-z0-9])?)+$/i'],
+            'custom_domain' => ['required', 'string', 'max:253', 'regex:/^[a-z0-9]([a-z0-9\-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9\-]*[a-z0-9])?)+$/i', new AvailableCustomDomain(environment: $env)],
         ]);
 
         $env->update([

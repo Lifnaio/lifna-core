@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\User;
 use App\Services\Billing\PlanCatalogue;
+use App\Services\GitHubAccountLinker;
 use App\Services\GitHubService;
 use App\Services\InteractiveLogin;
 use Illuminate\Http\RedirectResponse;
@@ -18,7 +19,7 @@ class GitHubController extends Controller
     // Connecting from a site's settings returns there, to the repository card.
     private const string SITE_SETTINGS_RETURN = '/^sites\.settings:([a-z0-9\-]+)$/';
 
-    public function __construct(private readonly GitHubService $github) {}
+    public function __construct(private readonly GitHubService $github, private readonly GitHubAccountLinker $linker) {}
 
     public function redirect(Request $request)
     {
@@ -74,7 +75,7 @@ class GitHubController extends Controller
 
         if ($request->user()) {
             try {
-                $this->connectUser($request->user(), $githubUser, $tokens);
+                $this->linker->connect($request->user(), ['id' => $githubUser['id'], 'login' => $githubUser['login']], $tokens);
             } catch (RuntimeException $e) {
                 return $this->redirectTo($returnTo)->with('error', $e->getMessage());
             }
@@ -94,9 +95,8 @@ class GitHubController extends Controller
                 ->with('error', 'This account has been blocked. Please contact Lifna support.');
         }
 
-        $this->connectUser($user, $githubUser, $tokens);
-
         return $login->start($request, $user, options: [
+            'github' => ['user' => ['id' => $githubUser['id'], 'login' => $githubUser['login']], 'tokens' => $tokens],
             'redirect_route' => $user->wasRecentlyCreated && app(PlanCatalogue::class)->billingEnabled() ? 'workspace.setup' : $returnTo,
             'success' => $user->wasRecentlyCreated ? 'Lifna account created with GitHub.' : 'Signed in with GitHub.',
         ]);
@@ -148,30 +148,6 @@ class GitHubController extends Controller
         }
 
         return redirect()->route($returnTo);
-    }
-
-    /**
-     * @param  array{access_token: string, refresh_token: ?string, expires_at: ?\Illuminate\Support\Carbon}  $tokens
-     */
-    private function connectUser(User $user, array $githubUser, array $tokens): void
-    {
-        $githubId = (string) $githubUser['id'];
-        $existingUser = User::where('github_id', $githubId)
-            ->whereKeyNot($user->getKey())
-            ->first();
-
-        if ($existingUser) {
-            throw new RuntimeException('That GitHub account is already connected to another Lifna account. Sign in to that Lifna account or disconnect GitHub there first.');
-        }
-
-        $user->update([
-            'github_id' => $githubId,
-            'github_username' => $githubUser['login'],
-            'github_token' => $tokens['access_token'],
-            'github_refresh_token' => $tokens['refresh_token'],
-            'github_token_expires_at' => $tokens['expires_at'],
-            'github_connected_at' => now(),
-        ]);
     }
 
     private function findOrCreateUser(string $token, array $githubUser): User

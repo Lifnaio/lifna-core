@@ -40,8 +40,33 @@ class EnvironmentService
         $this->queueRestart($env, $user, "Restart {$env->name} on PHP {$version}", "Restarted {$env->name} on PHP {$version}.", 'Container restart failed after the PHP change.');
     }
 
+    /**
+     * Containers are named lifna-{site}-{environment}, so acme with shop-main and acme-shop with main would share a
+     * name. Refused here, so one customer's environment can never stand in the way of another's.
+     */
+    private function assertContainerNameIsFree(Site $site, string $envSlug): void
+    {
+        $name = $site->slug . '-' . $envSlug;
+        $parts = explode('-', $name);
+        $otherSites = [];
+        $partCount = count($parts);
+        for ($i = 1; $i < $partCount; $i++) {
+            $otherSites[implode('-', array_slice($parts, 0, $i))] = implode('-', array_slice($parts, $i));
+        }
+        unset($otherSites[$site->slug]);
+
+        foreach (Site::query()->whereIn('slug', array_map(strval(...), array_keys($otherSites)))->get() as $other) {
+            $suffix = $otherSites[$other->slug];
+            if (in_array($suffix, ['db', 'redis', 'net'], true) || $other->environments()->where('slug', $suffix)->exists()) {
+                throw new \RuntimeException("The name {$name} is already taken on Lifna. Use a different branch or site name.");
+            }
+        }
+    }
+
     public function createProductionEnvironment(Site $site): Environment
     {
+        $this->assertContainerNameIsFree($site, 'main');
+
         // firstOrCreate, not create — provisioning jobs can be retried by the queue
         // worker (long composer create-project + drush si runs can outlast the queue's
         // retry_after window). A retry must pick up the existing env row, not crash on
@@ -73,6 +98,8 @@ class EnvironmentService
 
     public function createDevelopEnvironment(Site $site): Environment
     {
+        $this->assertContainerNameIsFree($site, 'develop');
+
         $sourceEnv = $site->productionEnvironment;
         $phpVersion = ($sourceEnv instanceof Environment ? $sourceEnv->php_version : null) ?: $site->php_version ?: config('lifna.default_php_version');
         $env = $site->environments()->firstOrCreate(
@@ -107,6 +134,7 @@ class EnvironmentService
         }
 
         $slug = $this->sanitiseBranchSlug($branch);
+        $this->assertContainerNameIsFree($site, $slug);
         $url = $site->getPreviewUrl($branch);
 
         $sourceEnv = $site->environments()->where('slug', $sourceEnvSlug)->first()

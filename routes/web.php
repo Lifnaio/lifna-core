@@ -144,7 +144,7 @@ Route::middleware('guest')->group(function (): void {
     Route::post('/register', [RegisterController::class, 'register'])->middleware('throttle:5,1')->name('register.post');
     Route::get('/register/sent', [RegisterController::class, 'sent'])->name('register.sent');
     Route::get('/two-factor-challenge', [TwoFactorChallengeController::class, 'show'])->name('two-factor.challenge');
-    Route::post('/two-factor-challenge', [TwoFactorChallengeController::class, 'store'])->middleware('throttle:5,1')->name('two-factor.challenge.store');
+    Route::post('/two-factor-challenge', [TwoFactorChallengeController::class, 'store'])->middleware(['throttle:5,1', 'throttle:two-factor'])->name('two-factor.challenge.store');
     Route::get('/register/complete', [RegisterController::class, 'showComplete'])->middleware('signed')->name('register.complete');
     Route::post('/register/complete', [RegisterController::class, 'complete'])->middleware(['signed', 'throttle:6,1'])->name('register.complete.store');
 });
@@ -280,7 +280,8 @@ Route::middleware(['auth', 'not_blocked', 'password.safe', 'two_factor'])->group
     Route::post('/account/notifications/test', [NotificationController::class, 'test'])->middleware('throttle:6,1,push-test')->name('notifications.test');
     Route::patch('/account/notifications', [NotificationController::class, 'update'])->name('notifications.update');
     Route::delete('/account/notifications/devices/{device}', [NotificationController::class, 'remove'])->name('notifications.devices.remove');
-    Route::patch('/account/profile', [AccountController::class, 'updateProfile'])->name('account.profile.update');
+    Route::patch('/account/profile', [AccountController::class, 'updateProfile'])->middleware('throttle:10,1,account-profile')->name('account.profile.update');
+    Route::get('/account/email/confirm', [AccountController::class, 'confirmEmail'])->middleware('signed')->name('account.email.confirm');
     Route::patch('/account/password', [AccountController::class, 'updatePassword'])->middleware('throttle:6,1')->name('account.password.update');
     Route::post('/account/delete', [AccountController::class, 'requestDeletion'])->name('account.delete');
 

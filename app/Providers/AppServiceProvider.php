@@ -80,6 +80,13 @@ class AppServiceProvider extends ServiceProvider
         RateLimiter::for('pod-heartbeat', fn (Request $request): Limit => Limit::perMinute(30)->by($podId($request)));
         RateLimiter::for('pod-jobs', fn (Request $request): Limit => Limit::perMinute(240)->by($podId($request)));
 
+        // Per account as well as per address, so spreading guesses over many addresses doesn't help.
+        RateLimiter::for('two-factor', function (Request $request): Limit {
+            $pending = app(\App\Services\InteractiveLogin::class)->pendingUser($request);
+
+            return Limit::perMinutes(15, 10)->by('two-factor:' . ($pending instanceof User ? 'user:' . $pending->id : (string) $request->ip()));
+        });
+
         Gate::define('admin', fn (User $user): bool => $user->hasRole('admin'));
 
         // Shared components also answer to their bare names (<x-button>), so the

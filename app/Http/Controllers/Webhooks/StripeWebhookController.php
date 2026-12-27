@@ -23,6 +23,9 @@ class StripeWebhookController extends CashierController
     #[\Override]
     public function handleWebhook(Request $request): Response
     {
+        // Cashier skips the signature check when no secret is set, and anyone could then post billing events.
+        abort_if(app()->isProduction() && blank(config('cashier.webhook.secret')), 403, 'Webhook signing is not set up.');
+
         /** @var mixed $payload */
         $payload = json_decode($request->getContent(), true);
         $webhooks = app(WorkspaceWebhooks::class);

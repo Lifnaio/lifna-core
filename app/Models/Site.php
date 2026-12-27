@@ -17,6 +17,12 @@ class Site extends Model
 {
     use HasFactory, SoftDeletes;
 
+    /** Names that would make a customer's address look like part of Lifna. */
+    public const array RESERVED_SLUGS = [
+        'www', 'cloud', 'app', 'api', 'admin', 'account', 'login', 'auth', 'sso', 'secure', 'billing', 'pay', 'support', 'help',
+        'status', 'docs', 'mail', 'smtp', 'webmail', 'ns1', 'ns2', 'mcp', 'pilot', 'pod', 'shell', 'lifna', 'staging', 'demo',
+    ];
+
     private ?bool $runsOnPods = null;
 
     /** @var array<string, string> Environment types that can have their own site-wide build steps. */

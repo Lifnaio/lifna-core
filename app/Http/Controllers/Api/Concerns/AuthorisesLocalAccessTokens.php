@@ -36,8 +36,9 @@ trait AuthorisesLocalAccessTokens
             abort(401, 'Invalid Lifna local access token.');
         }
 
-        $policy = $ability === LocalAccessTokenService::ABILITY_PULL ? 'view' : 'deploy';
-        if (! $token->user instanceof User || Gate::forUser($token->user)->denies($policy, $site)) {
+        // Pulling copies the site's data out, so it needs the same right as downloading a backup.
+        $policy = $ability === LocalAccessTokenService::ABILITY_PULL ? 'update' : 'deploy';
+        if (! $token->user instanceof User || $token->user->isBlocked() || Gate::forUser($token->user)->denies($policy, $site)) {
             abort(403);
         }
 
