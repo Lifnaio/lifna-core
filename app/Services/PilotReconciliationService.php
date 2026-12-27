@@ -6,13 +6,15 @@ use App\Enums\PilotTaskState;
 use App\Jobs\DiscardPilotEnvironmentJob;
 use App\Models\Environment;
 use App\Models\PilotTask;
+use App\Models\SecurityFinding;
 use App\Models\Site;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Cache;
 use RuntimeException;
 
 class PilotReconciliationService
 {
-    public function __construct(private readonly GitHubService $github, private readonly PilotLockAuditor $auditor, private readonly PilotEnvironmentService $environments, private readonly ActionRecorder $recorder) {}
+    public function __construct(private readonly GitHubService $github, private readonly PilotLockAuditor $auditor, private readonly PilotEnvironmentService $environments, private readonly ActionRecorder $recorder, private readonly JavaScriptAuditService $javascript, private readonly JavaScriptLockfileParser $lockfiles) {}
 
     public function reconcile(Site $site): void
     {
@@ -22,8 +24,11 @@ class PilotReconciliationService
             return;
         }
         $sha = $this->github->defaultBranchCommit($site);
-        $remaining = $this->auditor->audit($this->github->composerLockAtCommit($site, $sha));
-        foreach ($tasks as $task) {
+        // Composer runs go first, so an npm registry outage never holds them up.
+        $composerTasks = $tasks->reject(fn (PilotTask $task): bool => $task->fixesJavaScript());
+        $javascriptTasks = $tasks->filter(fn (PilotTask $task): bool => $task->fixesJavaScript());
+        $composerAdvisories = $composerTasks->isEmpty() ? [] : $this->auditor->audit($this->github->composerLockAtCommit($site, $sha));
+        foreach ($composerTasks->concat($javascriptTasks) as $task) {
             $lock = Cache::lock('pilot-preparation:' . $task->id, 1860);
             if (! $lock->get()) {
                 throw new RuntimeException('Security update run is busy; reconciliation will retry.');
@@ -35,6 +40,10 @@ class PilotReconciliationService
                 }
                 $findings = $task->advisoryFindings();
                 if ($findings->isEmpty()) {
+                    continue;
+                }
+                $remaining = $task->fixesJavaScript() ? $this->javascriptAdvisories($site, $sha, $findings) : $composerAdvisories;
+                if ($remaining === null) {
                     continue;
                 }
                 foreach ($findings as $finding) {
@@ -57,6 +66,35 @@ class PilotReconciliationService
                 DiscardPilotEnvironmentJob::dispatch($task->id, 'Temporary security environment deleted now that the update is on the default branch.')->onQueue('provisioning');
             }
         }
+    }
+
+    /**
+     * Null when a lockfile is missing or unreadable: that proves nothing about the fix, so the run stays open.
+     *
+     * @param  Collection<int, SecurityFinding>  $findings
+     * @return list<array{package: string, advisory_id: string, cve: null}>|null
+     */
+    private function javascriptAdvisories(Site $site, string $sha, Collection $findings): ?array
+    {
+        $contents = [];
+        foreach ($findings as $finding) {
+            $paths = $finding->lockfilePaths();
+            if ($paths === []) {
+                return null;
+            }
+            foreach ($paths as $path) {
+                $lockfile = $contents[$path] ?? $this->github->fileAtCommit($site, $path, $sha);
+                if ($lockfile === null || $this->lockfiles->packages($path, $lockfile) === []) {
+                    return null;
+                }
+                $contents[$path] = $lockfile;
+            }
+        }
+
+        return array_map(
+            fn (array $advisory): array => ['package' => $advisory['package'], 'advisory_id' => 'npm-' . $advisory['advisory_id'], 'cve' => null],
+            $this->javascript->audit($contents)['advisories'],
+        );
     }
 
     private function resolve(PilotTask $task, string $sha): void
