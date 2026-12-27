@@ -201,8 +201,6 @@ class GitHubController extends Controller
             'email_verified_at' => now(),
             'password' => Hash::make(Str::random(64)),
             'account_type' => 'customer',
-            'terms_accepted_at' => now(),
-            'privacy_accepted_at' => now(),
             'github_id' => $githubId,
             'github_username' => $githubUser['login'],
             'github_token' => $token,

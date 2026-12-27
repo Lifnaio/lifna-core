@@ -58,11 +58,8 @@
                 @if ($current)
                     <x-lifna::button variant="secondary" class="mt-4 w-full" :href="route('workspace.subscription.change', $plan->key)">{{ $moveLabel }}</x-lifna::button>
                 @elseif (!$tooSmall)
-                    <form method="POST" action="{{ route('workspace.subscription.checkout', $plan->key) }}" class="mt-4">
-                        <x-lifna::button :variant="$plan->key === $suggestedKey ? 'primary' : 'secondary'"
-                            class="w-full">{{ $freeDays > 0 ? 'Try ' . $plan->label . ' free' : 'Choose ' . $plan->label }}</x-lifna::button>
-                        @csrf
-                    </form>
+                    <x-lifna::button form="choose-plan" :formaction="route('workspace.subscription.checkout', $plan->key)" :variant="$plan->key === $suggestedKey ? 'primary' : 'secondary'"
+                        class="mt-4 w-full">{{ $freeDays > 0 ? 'Try ' . $plan->label . ' free' : 'Choose ' . $plan->label }}</x-lifna::button>
                 @endif
             @endif
         </li>
