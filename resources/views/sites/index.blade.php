@@ -110,8 +110,9 @@
                             <th class="px-5 py-3 text-left text-xs text-fg-muted">User</th>
                             <th class="px-5 py-3 text-left text-xs text-fg-muted">Agency</th>
                             <th class="px-5 py-3 text-left text-xs text-fg-muted">Status</th>
+                            <th class="px-5 py-3 text-left text-xs text-fg-muted">Server</th>
                             <th class="px-5 py-3 text-left text-xs text-fg-muted">Envs</th>
-                            <th class="px-5 py-3 text-left text-xs text-fg-muted">Usage</th>
+                            <th class="px-5 py-3 text-left text-xs text-fg-muted">Visitors this month</th>
                             <th class="px-5 py-3 text-left text-xs text-fg-muted">Updated</th>
                             <th class="px-5 py-3 text-right text-xs text-fg-muted">Actions</th>
                         </tr>
@@ -128,7 +129,6 @@
                                 };
                                 $billingTone = match ($site->billing_status) {
                                     'active' => 'success',
-                                    'server' => 'neutral',
                                     'past_due', 'grace_period' => 'warning',
                                     'restricted', 'suspended', 'cancelled' => 'danger',
                                     default => 'neutral',
@@ -138,7 +138,7 @@
                                 <td class="px-5 py-3">
                                     <a href="{{ route('sites.show', $site->slug) }}"
                                         class="text-sm font-semibold text-fg hover:text-accent-fg">{{ $site->name }}</a>
-                                    <p class="font-mono text-xs text-fg-muted">{{ $site->custom_domain ?: $site->slug . '.' . config('lifna.domain') }}</p>
+                                    <p class="font-mono text-xs text-fg-muted">{{ parse_url($site->main_url, PHP_URL_HOST) ?: $site->slug }}</p>
                                 </td>
                                 <td class="px-5 py-3">
                                     <p class="text-sm font-medium text-fg">{{ $site->user->name ?? 'No owner' }}</p>
@@ -150,23 +150,23 @@
                                 <td class="px-5 py-3">
                                     <div class="flex flex-wrap gap-1.5">
                                         <x-badge :tone="$statusTone">{{ str_replace('_', ' ', $site->status) }}</x-badge>
-                                        @unless ($site->isBillingExempt())
-                                            <x-badge
-                                                :tone="$billingTone">{{ $site->isServerBilled() ? 'server plan' : str_replace('_', ' ', $site->billing_status) }}</x-badge>
+                                        @unless ($site->isBillingExempt() || $site->isServerBilled())
+                                            <x-badge :tone="$billingTone">{{ str_replace('_', ' ', $site->billing_status) }}</x-badge>
                                         @endunless
                                     </div>
                                 </td>
+                                <td class="px-5 py-3">@include('sites._servers', ['showAll' => true])</td>
                                 <td class="px-5 py-3 font-mono text-sm text-fg-muted">{{ $site->environments_count }}</td>
                                 <td class="px-5 py-3 text-sm text-fg-muted">
-                                    @if ($site->currentUsage)
-                                        {{ number_format($site->currentUsage->visits) }} visits
-                                        @if ($site->currentUsage->over_limit)
-                                            <x-badge class="ml-2" tone="danger">Over limit</x-badge>
-                                        @elseif ($site->currentUsage->hasAnyWarning())
-                                            <x-badge class="ml-2" tone="warning">Warning</x-badge>
-                                        @endif
+                                    @if (isset($traffic[$site->id]))
+                                        <span class="font-mono">{{ number_format($traffic[$site->id]['visitors']) }}</span>
                                     @else
-                                        —
+                                        Not counted
+                                    @endif
+                                    @if ($site->currentUsage?->over_limit)
+                                        <x-badge class="ml-2" tone="danger">Over limit</x-badge>
+                                    @elseif ($site->currentUsage?->hasAnyWarning())
+                                        <x-badge class="ml-2" tone="warning">Warning</x-badge>
                                     @endif
                                 </td>
                                 <td class="px-5 py-3 text-xs text-fg-muted">{{ $site->updated_at->diffForHumans() }}</td>

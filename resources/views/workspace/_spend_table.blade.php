@@ -24,7 +24,7 @@
             <thead class="border-b border-line text-left text-xs text-fg-muted">
                 <tr>
                     <th scope="col" class="px-4 py-2.5 font-medium">Site</th>
-                    <th scope="col" class="px-4 py-2.5 font-medium">Plan</th>
+                    <th scope="col" class="px-4 py-2.5 font-medium">Server</th>
                     <th scope="col" class="px-4 py-2.5 font-medium">Visitors this month</th>
                     <th scope="col" class="px-4 py-2.5 font-medium">Storage now</th>
                     <th scope="col" class="px-4 py-2.5 text-right font-medium">Cost this month</th>
@@ -35,7 +35,7 @@
                     @php
                         $site = $row['site'];
                         $onServer = $row['plan'] === 'server';
-                        $planLabel = $onServer && $site->server ? 'On ' . $site->server->name : $row['plan_label'];
+                        $planLabel = $row['plan_label'];
                         if ($row['plan'] === 'trial' && $site->trial_ends_at && $site->trial_ends_at->isFuture()) {
                             $daysLeft = (int) ceil(now()->diffInDays($site->trial_ends_at));
                             $planLabel = 'Per-site trial, ' . $daysLeft . ' ' . str('day')->plural($daysLeft) . ' left';
@@ -61,8 +61,7 @@
                         $host = parse_url($site->main_url, PHP_URL_HOST) ?: $site->slug;
                         $sharing = array_filter($serverCosts, fn(array $cost): bool => isset($cost['shares'][$site->id]));
                         $sharePence = array_sum(array_map(fn(array $cost): int => $cost['shares'][$site->id], $sharing));
-                        $shareNames = \Illuminate\Support\Arr::join(array_map(fn(array $cost): string => $cost['server']->name, $sharing), ', ', ' and ');
-                        $shareText = ($row['total_pence'] > 0 ? $money($sharePence) . ' is its share' : 'Share') . ' of ' . $shareNames;
+                        $shareText = $row['total_pence'] > 0 ? $money($sharePence) . ' server share' : 'Server share';
                     @endphp
                     <tr data-spend-row="{{ $site->slug }}">
                         <td data-primary class="px-4 py-3">
@@ -70,7 +69,12 @@
                                 class="font-medium text-fg hover:underline hover:underline-offset-4">{{ $site->name }}</a>
                             <span class="mt-0.5 block text-xs text-fg-muted">{{ $host }}</span>
                         </td>
-                        <td data-label="Plan" class="px-4 py-3"><x-lifna::badge :tone="$badgeTone[$row['plan_tone']] ?? 'neutral'">{{ $planLabel }}</x-lifna::badge></td>
+                        <td data-label="Server" class="px-4 py-3">
+                            @include('sites._servers')
+                            @unless ($onServer)
+                                <x-lifna::badge class="mt-1" :tone="$badgeTone[$row['plan_tone']] ?? 'neutral'">{{ $planLabel }}</x-lifna::badge>
+                            @endunless
+                        </td>
                         <td data-label="Visitors this month" class="px-4 py-3">
                             <span @class([
                                 'text-xs',
