@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Demo;
 
+use App\Enums\BillingInterval;
 use App\Exceptions\WorkspaceBillingException;
 use App\Models\BillingDeal;
 use App\Models\User;
@@ -31,13 +32,13 @@ class SimulatedSubscriptionGateway implements SubscriptionGateway
     public function __construct(private readonly PlanCatalogue $plans, private readonly BillingDealResolver $deals) {}
 
     #[\Override]
-    public function checkoutUrl(Workspace $workspace, Plan $plan, User $by, int $trialDays, string $successUrl, string $cancelUrl, int $launchMonths = 0): string
+    public function checkoutUrl(Workspace $workspace, Plan $plan, User $by, int $trialDays, string $successUrl, string $cancelUrl, int $launchMonths = 0, BillingInterval $interval = BillingInterval::Month): string
     {
-        return URL::temporarySignedRoute('demo.checkout', now()->addMinutes(31), ['workspace' => $workspace->id, 'plan' => $plan->key, 'trial' => $trialDays, 'launch' => $launchMonths]);
+        return URL::temporarySignedRoute('demo.checkout', now()->addMinutes(31), ['workspace' => $workspace->id, 'plan' => $plan->key, 'trial' => $trialDays, 'launch' => $launchMonths, 'billing' => $interval->value]);
     }
 
     /** What Stripe would report once the customer has paid. */
-    public function startPaid(Workspace $workspace, Plan $plan, int $trialDays = 0, int $launchMonths = 0): StripeSubscriptionState
+    public function startPaid(Workspace $workspace, Plan $plan, int $trialDays = 0, int $launchMonths = 0, BillingInterval $interval = BillingInterval::Month): StripeSubscriptionState
     {
         $starts = $workspace->plan_starts_at?->isFuture() === true ? $workspace->plan_starts_at : ($trialDays > 0 ? now()->addDays($trialDays) : null);
         $workspace->update(['stripe_id' => $workspace->stripe_id ?? "cus_demo_{$workspace->id}"]);
@@ -46,16 +47,17 @@ class SimulatedSubscriptionGateway implements SubscriptionGateway
             id: 'sub_demo_' . $workspace->id . '_' . ($workspace->subscriptions()->count() + 1),
             customerId: (string) $workspace->stripe_id,
             status: $starts !== null ? 'trialing' : 'active',
-            priceId: (string) $plan->stripePriceId,
-            pricePence: $workspace->approved_price_pence ?? $plan->pricePence,
+            priceId: (string) $plan->stripePrice($interval),
+            pricePence: $workspace->approved_price_pence ?? $plan->pence($interval),
             currency: $plan->currency,
             trialEndsAt: $starts,
-            periodEndsAt: $starts ?? now()->addMonthNoOverflow(),
+            periodEndsAt: $starts ?? $interval->after(now()),
             cancelsAt: null,
             endedAt: null,
             cardBrand: 'visa',
             cardLastFour: '4242',
             launchMonths: $launchMonths,
+            interval: $interval,
         );
     }
 
@@ -66,21 +68,31 @@ class SimulatedSubscriptionGateway implements SubscriptionGateway
     }
 
     #[\Override]
-    public function preview(WorkspaceSubscription $subscription, Plan $plan): PlanChangePreview
+    public function preview(WorkspaceSubscription $subscription, Plan $plan, BillingInterval $interval = BillingInterval::Month): PlanChangePreview
     {
         $renews = $subscription->current_period_ends_at ?? now()->addMonth();
-        $share = $subscription->onTrial() ? 0.0 : max(0.0, min(1.0, now()->diffInSeconds($renews) / now()->diffInSeconds(now()->addMonth())));
+        $share = $subscription->onTrial() ? 0.0 : max(0.0, min(1.0, now()->diffInSeconds($renews) / now()->diffInSeconds($subscription->billing_interval->after(now()))));
         $off = fn (?Plan $of): int => $subscription->onLaunchPrice() ? $of?->launchOffPence() ?? 0 : 0;
-        $net = (int) round(max(0, $plan->pricePence - $off($plan) - $subscription->price_pence + $off($this->plans->find($subscription->plan_key))) * $share);
+        $paid = $subscription->price_pence - $off($this->plans->find($subscription->plan_key));
+        $net = match (true) {
+            $interval === $subscription->billing_interval => (int) round(max(0, $plan->pence($interval) - $off($plan) - $paid) * $share),
+            $subscription->onTrial() => 0,
+            default => max(0, $plan->pence($interval) - (int) round($paid * $share)),
+        };
         $tax = $this->plans->chargesVat() ? (int) round($net * 0.2) : 0;
 
         return new PlanChangePreview($net + $tax, $tax, $plan->currency, now()->getTimestamp());
     }
 
     #[\Override]
-    public function changeNow(WorkspaceSubscription $subscription, Plan $plan, int $prorationDate): StripeSubscriptionState
+    public function changeNow(WorkspaceSubscription $subscription, Plan $plan, int $prorationDate, BillingInterval $interval = BillingInterval::Month): StripeSubscriptionState
     {
-        return $this->state($subscription, ['priceId' => (string) $plan->stripePriceId, 'pricePence' => $plan->pricePence]);
+        $change = ['priceId' => (string) $plan->stripePrice($interval), 'pricePence' => $plan->pence($interval), 'interval' => $interval];
+        if ($interval !== $subscription->billing_interval && ! $subscription->onTrial()) {
+            $change['periodEndsAt'] = $interval->after(now());
+        }
+
+        return $this->state($subscription, $change);
     }
 
     #[\Override]
@@ -88,13 +100,15 @@ class SimulatedSubscriptionGateway implements SubscriptionGateway
     {
         $plan = $this->plans->findByStripePrice($stripePriceId);
 
-        return $this->state($subscription, ['priceId' => $stripePriceId, 'pricePence' => $plan->pricePence ?? $subscription->price_pence]);
+        $interval = $plan?->intervalOf($stripePriceId) ?? $subscription->billing_interval;
+
+        return $this->state($subscription, ['priceId' => $stripePriceId, 'pricePence' => $plan?->pence($interval) ?? $subscription->price_pence, 'interval' => $interval]);
     }
 
     #[\Override]
     public function applyDiscount(WorkspaceSubscription $subscription, ?BillingDeal $deal): ?string
     {
-        return $deal instanceof BillingDeal ? StripeCoupons::idFor($deal) : null;
+        return $deal instanceof BillingDeal ? StripeCoupons::idFor($deal, $subscription->billing_interval) : null;
     }
 
     #[\Override]
@@ -120,12 +134,16 @@ class SimulatedSubscriptionGateway implements SubscriptionGateway
         $change = [];
         $next = $this->plans->find($subscription->next_plan_key);
         if ($next instanceof Plan) {
-            $change = ['priceId' => (string) $next->stripePriceId, 'pricePence' => $next->pricePence];
+            $interval = $subscription->next_billing_interval ?? $subscription->billing_interval;
+            $change = ['priceId' => (string) $next->stripePrice($interval), 'pricePence' => $next->pence($interval), 'interval' => $interval];
         }
         if ($subscription->cancels_at?->isPast()) {
             $change = ['status' => 'canceled', 'endedAt' => $subscription->cancels_at];
         } elseif ($subscription->ended_at === null && $subscription->current_period_ends_at?->isPast()) {
-            $change['periodEndsAt'] = $subscription->current_period_ends_at->copy()->addMonthsNoOverflow((int) ceil($subscription->current_period_ends_at->diffInMonths(now())));
+            $change['periodEndsAt'] = ($change['interval'] ?? $subscription->billing_interval)->after(
+                $subscription->current_period_ends_at,
+                (int) ceil($subscription->current_period_ends_at->diffInMonths(now()) / ($change['interval'] ?? $subscription->billing_interval)->months()),
+            );
         }
 
         return $this->state($subscription, $change);
@@ -139,8 +157,8 @@ class SimulatedSubscriptionGateway implements SubscriptionGateway
             $label = $this->plans->find($subscription->plan_key)->label ?? 'Lifna';
             $unpaid = $subscription->past_due_since !== null;
             $end = $subscription->ended_at ?? now();
-            for ($date = $subscription->created_at?->copy() ?? now(); $date->lte($end); $date->addMonthNoOverflow()) {
-                $rows[] = [$date->copy(), $subscription, $label, $unpaid && $date->copy()->addMonthNoOverflow()->gt($end)];
+            for ($date = Carbon::instance($subscription->created_at ?? now()); $date->lte($end); $date = $subscription->billing_interval->after($date)) {
+                $rows[] = [$date->copy(), $subscription, $label, $unpaid && $subscription->billing_interval->after($date)->gt($end)];
             }
         }
         usort($rows, fn (array $a, array $b): int => $b[0] <=> $a[0]);
@@ -148,8 +166,8 @@ class SimulatedSubscriptionGateway implements SubscriptionGateway
         $deal = $this->deals->forWorkspace($workspace);
         $invoices = [];
         foreach (array_slice($rows, 0, $limit) as $index => [$date, $subscription, $label, $open]) {
-            $launch = $subscription->launch_ends_at?->gt($date) ? $this->plans->find($subscription->plan_key)?->launchOffPence() ?? 0 : 0;
-            $net = $subscription->price_pence - ($deal?->discountPence($subscription->price_pence) ?? 0) - $launch;
+            $launch = $subscription->launch_ends_at?->gt($date) ? $this->plans->find($subscription->plan_key)?->launchOffPence($subscription->billing_interval) ?? 0 : 0;
+            $net = $subscription->price_pence - ($deal?->discountPence($subscription->price_pence, $subscription->billing_interval) ?? 0) - $launch;
             $tax = $this->plans->chargesVat() ? (int) round($net * 0.2) : 0;
             $invoices[] = new WorkspaceInvoice(
                 number: sprintf('DEMO-%04d-%04d', $workspace->id, $total - $index),
@@ -221,7 +239,7 @@ class SimulatedSubscriptionGateway implements SubscriptionGateway
         return URL::temporarySignedRoute('demo.portal', now()->addMinutes(31), ['workspace' => $workspace->id]);
     }
 
-    /** @param  array{status?: string, priceId?: string, pricePence?: int, periodEndsAt?: Carbon, cancelsAt?: Carbon|null, endedAt?: Carbon}  $change */
+    /** @param  array{status?: string, priceId?: string, pricePence?: int, interval?: BillingInterval, periodEndsAt?: Carbon, cancelsAt?: Carbon|null, endedAt?: Carbon}  $change */
     private function state(WorkspaceSubscription $subscription, array $change): StripeSubscriptionState
     {
         return new StripeSubscriptionState(
@@ -235,6 +253,7 @@ class SimulatedSubscriptionGateway implements SubscriptionGateway
             periodEndsAt: $change['periodEndsAt'] ?? $subscription->current_period_ends_at,
             cancelsAt: array_key_exists('cancelsAt', $change) ? $change['cancelsAt'] : $subscription->cancels_at,
             endedAt: $change['endedAt'] ?? $subscription->ended_at,
+            interval: $change['interval'] ?? $subscription->billing_interval,
         );
     }
 }

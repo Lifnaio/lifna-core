@@ -32,6 +32,12 @@
         attention</strong> hit a problem it couldn't solve, such as a Composer conflict; its log says what happened.
 </p>
 
+<h2>Major Drupal versions</h2>
+<p>Lifna keeps Drupal up to date within its major version, but never moves a site from Drupal 10 to 11 by itself, because modules and themes may need
+    changes. When a site's version reaches end of life, a warning stays on its pages until it is upgraded. See
+    <a href="{{ route('support.help.show', 'upgrade-drupal') }}">Upgrade from Drupal 10 to Drupal 11</a>.
+</p>
+
 <h2>Turn it off</h2>
 <p>Automatic preparation is on by default. To turn it off, open the site's <strong>Settings</strong>, go to <strong>Access</strong>, untick
     <strong>Prepare security updates automatically</strong>, and choose <strong>Save security updates setting</strong>.

@@ -1,4 +1,5 @@
 @php
+    use App\Enums\BillingInterval;
     use App\Enums\WorkspaceBillingState as State;
     use App\Services\Billing\Money;
     $active = $subscription !== null && $subscription->isPaid() && !$subscription->hasEnded();
@@ -20,7 +21,12 @@
     $renews = $subscription?->current_period_ends_at?->format('j M Y');
     $paying = $active
         ? Money::short(
-            max(0, $subscription->price_pence - ($deal?->discountPence($subscription->price_pence) ?? 0) - ($launchEndsAt ? $plan?->launchOffPence() ?? 0 : 0)),
+            max(
+                0,
+                $subscription->price_pence -
+                    ($deal?->discountPence($subscription->price_pence, $subscription->billing_interval) ?? 0) -
+                    ($launchEndsAt ? $plan?->launchOffPence() ?? 0 : 0),
+            ),
         )
         : '';
     $then =
@@ -30,18 +36,31 @@
     $planLine = match (true) {
         $state === State::NoPlan => 'Choose a plan, or start a trial, to add servers.',
         $state === State::Trial && $active => $paying .
-            ' a month from ' .
+            ' ' .
+            $subscription->billing_interval->per() .
+            ' from ' .
             $subscription->trial_ends_at->format('j M Y') .
             '.' .
             $then .
             ' The plan costs nothing before the trial ends. Servers are charged from the day they are created.',
         $state === State::Trial => 'Your trial ends on ' . $subscription->trial_ends_at->format('j M Y') . '. Nothing is charged unless you choose a plan.',
-        $active => $paying . ' a month.' . $then . ($renews && !$subscription->cancels_at ? ' Renews on ' . $renews . '.' : ''),
+        $active => $paying .
+            ' ' .
+            $subscription->billing_interval->per() .
+            '.' .
+            $then .
+            ($renews && !$subscription->cancels_at ? ' Renews on ' . $renews . '.' : ''),
         default => 'Ended on ' . ($subscription?->endedOn()?->format('j M Y') ?? 'an earlier date') . '.',
     };
     $lifnaRows = [];
+    $payYearly = $listPence > 0 && $interval === BillingInterval::Year;
     if ($listPence > 0) {
-        $lifnaRows[] = ['Lifna subscription', ($nextPlan ?? $plan)?->label . ', monthly', Money::full($listPence), null];
+        $lifnaRows[] = [
+            'Lifna subscription',
+            ($nextPlan ?? $plan)?->label . ', ' . $interval->adverb(),
+            Money::full($listPence),
+            $interval === BillingInterval::Year ? 'a year' : null,
+        ];
         if ($deal) {
             $lifnaRows[] = [
                 'Your discount',
@@ -120,15 +139,17 @@
         </section>
         <div class="grid items-start gap-6 lg:grid-cols-2">
             <section aria-labelledby="lifna-h" class="overflow-hidden rounded-card border border-line bg-surface shadow-surface" data-paid-to-lifna>
-                <h2 id="lifna-h" class="border-b border-line px-4 py-3 text-sm font-semibold text-fg sm:px-5">What you pay Lifna each month</h2>
+                <h2 id="lifna-h" class="border-b border-line px-4 py-3 text-sm font-semibold text-fg sm:px-5">
+                    {{ $payYearly ? 'What you pay Lifna' : 'What you pay Lifna each month' }}</h2>
                 @if ($lifnaRows === [])
                     <p class="px-4 py-4 text-sm text-fg-muted sm:px-5">Nothing at the moment.</p>
                 @else
                     @include('workspace._rows', ['rows' => $lifnaRows])
                     <div class="flex items-baseline justify-between gap-4 border-t border-line bg-subtle/60 px-4 py-3 sm:px-5">
                         <span
-                            class="text-sm font-medium text-fg">{{ app(\App\Services\Billing\PlanCatalogue::class)->chargesVat() ? 'Estimated, before VAT' : 'Estimated' }}</span>
-                        <span class="font-mono text-lg font-medium text-fg">{{ Money::full($subscriptionPence + $lifnaServersPence) }}</span>
+                            class="text-sm font-medium text-fg">{{ $payYearly ? 'Each month, besides the yearly plan' : '' }}{{ $payYearly ? '' : (app(\App\Services\Billing\PlanCatalogue::class)->chargesVat() ? 'Estimated, before VAT' : 'Estimated') }}</span>
+                        <span
+                            class="font-mono text-lg font-medium text-fg">{{ Money::full(($payYearly ? 0 : $subscriptionPence) + $lifnaServersPence) }}</span>
                     </div>
                 @endif
             </section>

@@ -29,8 +29,11 @@
             <p class="mb-3 mt-1 text-sm text-fg-muted">Every plan has the same features, for everyone in your workspace and as many websites as your servers can
                 run.
                 They differ in how many servers they include.</p>
+            @include('workspace._billing_switch', ['route' => 'workspace.subscription'])
             @includeWhen($checkoutOpen && !$paid && $canManage, 'workspace._agree')
             @include('workspace._plans', [
+                'paidEvery' => $paid ? $subscription->billing_interval : $billing,
+                'trialing' => $paid && $subscription->onTrial(),
                 'current' => $paid ? $subscription->plan_key : null,
                 'currentServers' => $paid ? $subscription->servers : 0,
                 'used' => $workspace->approved_servers !== null ? 0 : $used,
@@ -51,7 +54,8 @@
                     from {{ now()->addDays($trialDays)->format('j M Y') }}, unless you cancel before then. A server Lifna creates for you isn't part of the
                     trial: it is charged to
                     the same card from the day it is
-                    created.{{ $launchMonths > 0 ? ' The first ' . $launchMonths . ' payments for the plan are at the launch price.' : '' }}</p>
+                    created.{{ $launchMonths > 0 && $billing === \App\Enums\BillingInterval::Month ? ' The first ' . $launchMonths . ' payments for the plan are at the launch price.' : '' }}
+                </p>
             @endif
             @if ($trialDays > 0 && !$trialNeedsCard && $canManage)
                 <x-lifna::button form="choose-plan" :formaction="route('workspace.subscription.trial')" variant="secondary" class="mt-4">Try

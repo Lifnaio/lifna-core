@@ -24,11 +24,15 @@ class CliSiteController extends Controller
         /** @var User $user */
         $user = $request->user();
         $agencyIds = $user->agencies()->pluck('agencies.id');
+        $teamIds = $user->teams()->pluck('teams.id');
 
         // Admins see their own and agency sites here like everyone else; listing every
         // tenant would bury them. A site a customer has opened to support can still be addressed by slug.
         $sites = Site::query()
-            ->where(fn (Builder $q) => $q->where('user_id', $user->id)->orWhereIn('agency_id', $agencyIds))
+            ->where(fn (Builder $q) => $q
+                ->where(fn (Builder $own) => $own->where('user_id', $user->id)->whereNull('team_id'))
+                ->orWhereIn('team_id', $teamIds)
+                ->orWhereIn('agency_id', $agencyIds))
             ->with('environments')
             ->orderBy('slug')
             ->get();

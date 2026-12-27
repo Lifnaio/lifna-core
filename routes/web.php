@@ -5,6 +5,7 @@ use App\Http\Controllers\ActionController;
 use App\Http\Controllers\Admin\AdminBillingDealController;
 use App\Http\Controllers\Admin\AdminDashboardController;
 use App\Http\Controllers\Admin\AdminEnvironmentMoveController;
+use App\Http\Controllers\Admin\AdminFeatureRequestController;
 use App\Http\Controllers\Admin\AdminInterestRegistrationController;
 use App\Http\Controllers\Admin\AdminOlderPlanController;
 use App\Http\Controllers\Admin\AdminQueueController;
@@ -38,6 +39,7 @@ use App\Http\Controllers\EnvironmentController;
 use App\Http\Controllers\EnvironmentPerformanceController;
 use App\Http\Controllers\EnvironmentWorkerController;
 use App\Http\Controllers\ErrorIssueController;
+use App\Http\Controllers\FeatureRequestController;
 use App\Http\Controllers\GitHubController;
 use App\Http\Controllers\HelpArticleController;
 use App\Http\Controllers\InterestRegistrationController;
@@ -149,7 +151,7 @@ Route::middleware('guest')->group(function (): void {
     Route::post('/register', [RegisterController::class, 'register'])->middleware('throttle:5,1')->name('register.post');
     Route::get('/register/sent', [RegisterController::class, 'sent'])->name('register.sent');
     Route::get('/two-factor-challenge', [TwoFactorChallengeController::class, 'show'])->name('two-factor.challenge');
-    Route::post('/two-factor-challenge', [TwoFactorChallengeController::class, 'store'])->middleware('throttle:5,1')->name('two-factor.challenge.store');
+    Route::post('/two-factor-challenge', [TwoFactorChallengeController::class, 'store'])->middleware(['throttle:5,1', 'throttle:two-factor'])->name('two-factor.challenge.store');
     Route::get('/register/complete', [RegisterController::class, 'showComplete'])->middleware('signed')->name('register.complete');
     Route::post('/register/complete', [RegisterController::class, 'complete'])->middleware(['signed', 'throttle:6,1'])->name('register.complete.store');
 });
@@ -291,7 +293,8 @@ Route::middleware(['auth', 'not_blocked', 'password.safe', 'two_factor', 'terms'
     Route::post('/account/notifications/test', [NotificationController::class, 'test'])->middleware('throttle:6,1,push-test')->name('notifications.test');
     Route::patch('/account/notifications', [NotificationController::class, 'update'])->name('notifications.update');
     Route::delete('/account/notifications/devices/{device}', [NotificationController::class, 'remove'])->name('notifications.devices.remove');
-    Route::patch('/account/profile', [AccountController::class, 'updateProfile'])->name('account.profile.update');
+    Route::patch('/account/profile', [AccountController::class, 'updateProfile'])->middleware('throttle:10,1,account-profile')->name('account.profile.update');
+    Route::get('/account/email/confirm', [AccountController::class, 'confirmEmail'])->middleware('signed')->name('account.email.confirm');
     Route::patch('/account/password', [AccountController::class, 'updatePassword'])->middleware('throttle:6,1')->name('account.password.update');
     Route::post('/account/delete', [AccountController::class, 'requestDeletion'])->name('account.delete');
 
@@ -457,6 +460,12 @@ Route::middleware(['auth', 'not_blocked', 'password.safe', 'two_factor', 'terms'
     Route::delete('/exports/{export}', [DataExportController::class, 'destroy'])->name('exports.destroy');
     Route::get('/exports/download/{token}', [DataExportController::class, 'download'])->middleware('signed')->name('exports.download');
 
+    // Feature requests and votes
+    Route::get('/feature-requests', [FeatureRequestController::class, 'index'])->name('feature-requests.index');
+    Route::post('/feature-requests', [FeatureRequestController::class, 'store'])->middleware('throttle:feature-requests')->name('feature-requests.store');
+    Route::post('/feature-requests/{issue}/vote', [FeatureRequestController::class, 'vote'])->whereNumber('issue')->name('feature-requests.vote');
+    Route::delete('/feature-requests/{issue}/vote', [FeatureRequestController::class, 'withdrawVote'])->whereNumber('issue')->name('feature-requests.withdraw-vote');
+
     // Support tickets
     Route::get('/support', [SupportTicketController::class, 'index'])->name('support.index');
     Route::get('/support/create', [SupportTicketController::class, 'create'])->name('support.create');
@@ -543,6 +552,8 @@ Route::middleware(['auth', 'not_blocked', 'password.safe', 'two_factor', 'terms'
         Route::get('/support', [AdminSupportController::class, 'index'])->name('support.index');
         Route::get('/support/{ticket}', [AdminSupportController::class, 'show'])->name('support.show');
         Route::post('/support/{ticket}/reply', [AdminSupportController::class, 'reply'])->name('support.reply');
+        Route::get('/feature-requests', [AdminFeatureRequestController::class, 'index'])->name('feature-requests.index');
+        Route::post('/feature-requests/{featureRequest}/review', [AdminFeatureRequestController::class, 'review'])->name('feature-requests.review');
         Route::get('/discount-applications', [AdminSupportController::class, 'discountApplications'])->name('discount-applications');
         Route::post('/discount-applications/{application}/review', [AdminSupportController::class, 'reviewDiscountApplication'])->name('discount-applications.review');
     });

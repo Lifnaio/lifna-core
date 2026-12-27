@@ -42,8 +42,12 @@ class LogRedactor
     {
         return [
             ['name' => 'stripe_secret', 'pattern' => '/\bsk_(?:live|test)_[A-Za-z0-9]{16,}\b/'],
+            ['name' => 'stripe_restricted', 'pattern' => '/\brk_(?:live|test)_[A-Za-z0-9]{16,}\b/'],
+            ['name' => 'stripe_webhook', 'pattern' => '/\bwhsec_[A-Za-z0-9+\/=]{16,}/'],
             ['name' => 'stripe_publishable', 'pattern' => '/\bpk_(?:live|test)_[A-Za-z0-9]{16,}\b/'],
             ['name' => 'github_pat', 'pattern' => '/\bghp_[A-Za-z0-9]{30,}\b/'],
+            ['name' => 'github_fine_grained', 'pattern' => '/\bgithub_pat_\w{30,}\b/'],
+            ['name' => 'url_password', 'pattern' => '#(\b[a-z][a-z0-9+.-]*://[^\s/:@\[]*:)([^\s/@\[]+)(?=@)#i'],
             ['name' => 'github_oauth', 'pattern' => '/\bgho_[A-Za-z0-9]{30,}\b/'],
             ['name' => 'github_app', 'pattern' => '/\bghs_[A-Za-z0-9]{30,}\b/'],
             ['name' => 'aws_access_key', 'pattern' => '/\bAKIA[0-9A-Z]{16}\b/'],

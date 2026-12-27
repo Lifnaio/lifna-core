@@ -52,12 +52,13 @@
     </x-lifna::alert>
 @elseif ($nextPlan !== null && $subscription?->next_plan_at !== null)
     <x-lifna::alert tone="neutral" data-billing-notice="moving-down"
-        title="You move to {{ $nextPlan->label }} on {{ $subscription->next_plan_at->format('j M Y') }}">
-        Until then you can’t add servers beyond the {{ $nextPlan->servers }} it covers.
+        title="You {{ $nextPlan->key === $subscription->plan_key ? 'switch to ' . $subscription->next_billing_interval?->adverb() . ' billing' : 'move to ' . $nextPlan->label . ($subscription->switchesInterval() ? ', paid ' . $subscription->next_billing_interval?->adverb() . ',' : '') }} on {{ $subscription->next_plan_at->format('j M Y') }}">
+        {{ $nextPlan->servers < $subscription->servers ? 'Until then you can’t add servers beyond the ' . $nextPlan->servers . ' it covers.' : 'Your plan stays as it is until then.' }}
         @if ($canManage)
             <x-slot:actions>
-                <form method="POST" action="{{ route('workspace.subscription.keep') }}"><x-lifna::button size="sm" variant="secondary">Stay on
-                        {{ $plan?->label }}</x-lifna::button>@csrf</form>
+                <form method="POST" action="{{ route('workspace.subscription.keep') }}"><x-lifna::button size="sm" variant="secondary">Stay
+                        {{ $nextPlan->key === $subscription->plan_key ? 'on ' . $subscription->billing_interval->adverb() . ' billing' : 'on ' . $plan?->label }}</x-lifna::button>@csrf
+                </form>
             </x-slot:actions>
         @endif
     </x-lifna::alert>

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Workspaces;
 
+use App\Enums\BillingInterval;
 use App\Enums\WorkspaceBillingState;
 use App\Http\Controllers\Controller;
 use App\Services\Billing\PlanCatalogue;
@@ -22,7 +23,7 @@ use Illuminate\View\View;
 class SetupController extends Controller
 {
     /** What the calculator knew about the visitor. Only used to pre-select, never to price anything. */
-    public const array PREFERENCES = ['plan', 'servers', 'provider'];
+    public const array PREFERENCES = ['plan', 'servers', 'provider', 'billing'];
 
     public function __invoke(Request $request, CurrentTeam $currentTeam, WorkspaceBilling $billing, WorkspaceSubscriptions $subscriptions, PlanCatalogue $plans, ServerCatalogue $catalogue): View|RedirectResponse
     {
@@ -33,7 +34,8 @@ class SetupController extends Controller
             return to_route('sites.index');
         }
         if ($request->hasAny(self::PREFERENCES)) {
-            $request->session()->put('setup_preferences', static::preferences($request));
+            // Switching between monthly and yearly on the page must not lose what the calculator said.
+            $request->session()->put('setup_preferences', [...(array) $request->session()->get('setup_preferences', []), ...static::preferences($request)]);
         }
         $preferences = (array) $request->session()->get('setup_preferences', []);
 
@@ -44,6 +46,10 @@ class SetupController extends Controller
             return view('workspace.setup-plan', [
                 'workspace' => $workspace,
                 'plans' => $plans->onSale(),
+                'soldYearly' => $plans->soldYearly(),
+                'billing' => $plans->soldYearly() && ($preferences['billing'] ?? null) === 'year' ? BillingInterval::Year : BillingInterval::Month,
+                'yearlySaving' => $plans->yearlySaving(),
+                'yearlyRefusal' => $subscriptions->yearlyRefusal($workspace),
                 'suggested' => $plans->find(is_string($preferences['plan'] ?? null) ? $preferences['plan'] : null) ?? ($servers !== null ? $plans->recommendedFor($servers) : null),
                 'servers' => $servers,
                 'used' => $workspace->approved_servers !== null ? 0 : $billing->serversUsed($workspace),
@@ -82,6 +88,7 @@ class SetupController extends Controller
         return array_filter([
             'plan' => is_string($plan) && app(PlanCatalogue::class)->find($plan) !== null ? $plan : null,
             'servers' => is_numeric($servers) && (int) $servers > 0 ? min(999, (int) $servers) : null,
+            'billing' => BillingInterval::tryFrom(is_string($request->input('billing')) ? $request->input('billing') : '')?->value,
             'provider' => is_string($provider) && in_array($provider, app(ServerCatalogue::class)->customerChoices(), true) ? $provider : null,
         ], fn (string|int|null $value): bool => $value !== null);
     }

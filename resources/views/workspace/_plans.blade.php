@@ -1,5 +1,14 @@
-{{-- The plans on sale. $current is the paid plan's key, or null when there is none to change. --}}
+{{-- The plans on sale. $current is the paid plan's key, or null when there is none to change; $paidEvery is how often it is paid. --}}
 @php
+    use App\Enums\BillingInterval;
+    use App\Services\Billing\Money;
+    $billing = $billing ?? BillingInterval::Month;
+    $yearly = $billing === BillingInterval::Year;
+    $paidEvery = $paidEvery ?? $billing;
+    $switches = $billing !== $paidEvery;
+    // Someone who has paid for a year adds servers on yearly billing; during a trial nothing is paid yet.
+    $yearPaid = $switches && !$yearly && !($trialing ?? false);
+    $refused = $yearly && ($yearlyRefusal ?? null) !== null;
     $current = $current ?? null;
     $used = $used ?? 0;
     $suggestedKey = $suggestedKey ?? null;
@@ -9,15 +18,23 @@
     $currentServers = $currentServers ?? 0;
     $launchMonths = $launchMonths ?? 0;
     $launchEndsAt = $launchEndsAt ?? null;
-    $launch = !$deal && ($launchMonths > 0 || $launchEndsAt);
+    $launch = !$yearly && !$deal && ($launchMonths > 0 || $launchEndsAt);
 @endphp
 <ul class="grid gap-4 md:grid-cols-3">
     @foreach ($plans as $plan)
         @php
-            $isCurrent = $plan->key === $current;
+            $isCurrent = $plan->key === $current && !$switches;
+            $samePlan = $plan->key === $current;
+            $price = $yearly ? $plan->yearlyPence ?? 0 : $plan->pricePence;
             $tooSmall = $plan->servers < $used;
             $extra = $used - $plan->servers;
-            $moveLabel = $plan->servers > $currentServers ? 'Move up to ' . $plan->label : ($tooSmall ? 'See what to remove' : 'Move down to ' . $plan->label);
+            $moveLabel = $samePlan
+                ? 'Switch to ' . $billing->adverb()
+                : ($plan->servers > $currentServers
+                    ? 'Move up to ' . $plan->label
+                    : ($tooSmall
+                        ? 'See what to remove'
+                        : 'Move down to ' . $plan->label));
         @endphp
         <li @class([
             'flex flex-col rounded-card border bg-surface p-5 shadow-surface',
@@ -32,11 +49,16 @@
                     <x-lifna::badge tone="info">Suggested</x-lifna::badge>
                 @endif
             </div>
-            @if ($plan->price())
+            @if ($yearly && !$plan->soldYearly() && !$isCurrent)
+                <p class="mt-3 text-sm text-fg-muted">Monthly only</p>
+            @elseif ($plan->price())
                 <p class="mt-3"><span
-                        class="font-mono text-2xl font-medium text-fg">{{ $deal ? \App\Services\Billing\Money::short($plan->pricePence - $deal->discountPence($plan->pricePence)) : ($launch && $plan->launchPence ? \App\Services\Billing\Money::short($plan->launchPence) : $plan->price()) }}</span>
-                    <span class="text-sm text-fg-muted">a month</span>
+                        class="font-mono text-2xl font-medium text-fg">{{ Money::short($deal ? $price - $deal->discountPence($price, $billing) : ($launch && $plan->launchPence ? $plan->launchPence : $price)) }}</span>
+                    <span class="text-sm text-fg-muted">{{ $billing->per() }}</span>
                 </p>
+                @if ($yearly && !$deal)
+                    <p class="mt-1 text-sm text-fg-muted" data-yearly-price>{{ Money::short((int) round($price / 12)) }} a month, paid once a year</p>
+                @endif
                 @if ($launch && $plan->launchPence)
                     <p class="mt-1 text-sm text-fg" data-launch-price>
                         {{ $launchEndsAt ? 'Until ' . $launchEndsAt->format('j M Y') : 'For your first ' . $launchMonths . ' months' }}, then
@@ -45,7 +67,7 @@
                 @if ($deal)
                     <p class="mt-1 text-xs font-medium text-success-fg" data-plan-discount>
                         {{ $deal->isFree() ? 'Free' : $deal->label() }}{{ $deal->ends_at ? ' until ' . $deal->ends_at->format('j M Y') : '' }}, usually
-                        {{ $plan->price() }}</p>
+                        {{ Money::short($price) }}</p>
                 @endif
             @else
                 <p class="mt-3 text-sm text-fg-muted">{{ $plan->priceLabel() }}</p>
@@ -54,9 +76,11 @@
             <p class="mt-1 flex-1 text-sm text-fg-muted">
                 {{ $tooSmall && !$isCurrent ? 'You have ' . $used . ' ' . str('server')->plural($used) . '. Remove ' . $extra . ' to use this plan.' : $plan->description }}
             </p>
-            @if (!$isCurrent && $canManage && !$locked && app(\App\Services\Billing\PlanCatalogue::class)->canBeBought($plan))
-                @if ($current)
-                    <x-lifna::button variant="secondary" class="mt-4 w-full" :href="route('workspace.subscription.change', $plan->key)">{{ $moveLabel }}</x-lifna::button>
+            @if (!$isCurrent && $canManage && !$locked && app(\App\Services\Billing\PlanCatalogue::class)->canBeBought($plan, $billing) && !$refused)
+                @if ($yearPaid && $plan->servers > $currentServers)
+                    <p class="mt-4 text-sm text-fg-muted" data-year-paid>You have paid for a year. Move up on yearly billing first, then switch to monthly.</p>
+                @elseif ($current)
+                    <x-lifna::button variant="secondary" class="mt-4 w-full" :href="route('workspace.subscription.change', ['plan' => $plan->key, 'billing' => $billing->value])">{{ $moveLabel }}</x-lifna::button>
                 @elseif (!$tooSmall)
                     <x-lifna::button form="choose-plan" :formaction="route('workspace.subscription.checkout', $plan->key)" :variant="$plan->key === $suggestedKey ? 'primary' : 'secondary'"
                         class="mt-4 w-full">{{ $freeDays > 0 ? 'Try ' . $plan->label . ' free' : 'Choose ' . $plan->label }}</x-lifna::button>

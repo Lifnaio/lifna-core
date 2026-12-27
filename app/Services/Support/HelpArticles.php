@@ -195,12 +195,26 @@ class HelpArticles
             'category' => 'tools',
             'keywords' => 'security update audit composer npm pilot pull request merge end of life supported versions',
         ],
+        'upgrade-drupal' => [
+            'title' => 'Upgrade from Drupal 10 to Drupal 11',
+            'summary' => 'Drupal 10 no longer gets security fixes. How to check, test and release the upgrade.',
+            'icon' => 'lucide:circle-arrow-up',
+            'category' => 'build-and-deploy',
+            'keywords' => 'upgrade drupal 10 11 major version end of life eol upgrade status rector core unsupported',
+        ],
         'ai-assistants' => [
             'title' => 'Connect an AI assistant',
             'summary' => 'Let Claude or another assistant look after your sites, with only the access you choose.',
             'icon' => 'lucide:sparkles',
             'category' => 'tools',
             'keywords' => 'ai assistant mcp claude connector chatgpt',
+        ],
+        'feature-requests' => [
+            'title' => 'Feature requests and releases',
+            'summary' => 'See which release of Lifna you are on, vote for ideas and ask for new ones.',
+            'icon' => 'lucide:lightbulb',
+            'category' => 'tools',
+            'keywords' => 'feature request idea vote roadmap release version changelog suggestion feedback',
         ],
     ];
 
