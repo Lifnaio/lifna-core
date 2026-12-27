@@ -125,7 +125,7 @@ class LeftoverArchiveReport
             if (! $item instanceof FileAttributes) {
                 continue;
             }
-            if (preg_match($pattern, substr((string) $item->path(), strlen($directory) + 1), $match) !== 1) {
+            if (preg_match($pattern, substr($item->path(), strlen($directory) + 1), $match) !== 1) {
                 continue;
             }
             $files[] = [
