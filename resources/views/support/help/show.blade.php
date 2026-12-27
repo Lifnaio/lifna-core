@@ -1,65 +1,130 @@
 <x-app-layout :title="$article['title']">
-    <x-page-header :title="$article['title']" :subtitle="$article['summary']" :breadcrumbs="[
-        ['label' => 'Help and support', 'url' => route('support.index')],
-        ['label' => $categoryTitle, 'url' => route('support.index') . '#help'],
-        ['label' => $article['title']],
-    ]" />
-
-    <div class="grid gap-8 lg:grid-cols-[13rem_minmax(0,1fr)]">
+    <div class="grid grid-cols-[minmax(0,1fr)] gap-x-10 gap-y-6 lg:grid-cols-[14rem_minmax(0,1fr)] xl:grid-cols-[14rem_minmax(0,1fr)_11rem]">
         <nav aria-label="Guides" class="text-sm max-lg:hidden">
-            @foreach ($categories as $category)
-                <h2 @class([
-                    'mb-2 text-xs font-medium text-fg-muted',
-                    'mt-5' => !$loop->first,
-                ])>{{ $category['title'] }}</h2>
-                <ul class="space-y-1">
-                    @foreach ($category['articles'] as $other => $item)
-                        <li>
-                            <a href="{{ route('support.help.show', $other) }}" @if ($other === $slug) aria-current="page" @endif
-                                @class([
-                                    'block rounded-md px-2 py-1.5',
-                                    'bg-subtle font-medium text-fg' => $other === $slug,
-                                    'text-fg-muted hover:bg-subtle hover:text-fg' => $other !== $slug,
-                                ])>{{ $item['title'] }}</a>
-                        </li>
-                    @endforeach
-                </ul>
-            @endforeach
+            <div class="space-y-4 lg:sticky lg:top-8 lg:-m-1 lg:max-h-[calc(100dvh-4rem)] lg:overflow-y-auto lg:p-1">
+                @include('support.help._search', [
+                    'query' => '',
+                    'placeholder' => 'Search the guides',
+                    'searchId' => 'help-search',
+                    'compact' => true,
+                ])
+                @include('support.help._guide-nav')
+            </div>
         </nav>
 
-        <div class="min-w-0 max-w-prose space-y-6">
-            <article data-help-article="{{ $slug }}"
-                class="prose prose-sm prose-slate max-w-none dark:prose-invert prose-headings:font-semibold prose-headings:text-fg prose-h2:mt-8 prose-h2:text-base first:prose-h2:mt-0 prose-p:text-fg prose-a:font-medium prose-a:text-accent-fg prose-a:no-underline hover:prose-a:underline prose-strong:text-fg prose-code:rounded prose-code:bg-subtle prose-code:px-1 prose-code:py-0.5 prose-code:font-normal prose-code:text-fg prose-code:before:content-none prose-code:after:content-none prose-pre:bg-slate-950 prose-pre:text-slate-100 [&_pre_code]:bg-transparent [&_pre_code]:p-0 [&_pre_code]:text-slate-100 prose-li:my-0.5 prose-li:text-fg prose-table:text-sm">
-                @include('support.help.articles.' . $slug)
+        <div class="min-w-0 max-w-[42rem]">
+            <x-page-header :title="$article['title']" :subtitle="$article['summary']" :breadcrumbs="[
+                ['label' => 'Help and support', 'url' => route('support.index')],
+                ['label' => $categoryTitle, 'url' => route('support.index') . '#help'],
+                ['label' => $article['title']],
+            ]" />
+
+            <div class="mb-8 space-y-3">
+                <x-lifna::disclosure id="all-guides" title="All guides" :level="2" class="lg:hidden">
+                    <nav aria-label="All guides" class="space-y-4 p-4 text-sm">
+                        @include('support.help._search', [
+                            'query' => '',
+                            'placeholder' => 'Search the guides',
+                            'searchId' => 'help-search-small',
+                            'compact' => true,
+                        ])
+                        @include('support.help._guide-nav')
+                    </nav>
+                </x-lifna::disclosure>
+                <x-lifna::disclosure id="on-this-page" title="On this page" :level="2" class="xl:hidden">
+                    <nav aria-label="Sections">
+                        <ul class="px-4 py-2 text-sm sm:px-5">
+                            @foreach ($body['headings'] as $id => $heading)
+                                <li><a href="#{{ $id }}" class="block py-2 text-fg-muted hover:text-fg">{{ $heading }}</a></li>
+                            @endforeach
+                        </ul>
+                    </nav>
+                </x-lifna::disclosure>
+            </div>
+
+            {{-- Steps, definitions and commands are styled here, so a guide stays plain HTML. --}}
+            <article data-help-article="{{ $slug }}" @class([
+                'prose prose-sm prose-slate max-w-none text-[0.9375rem] dark:prose-invert',
+                'prose-p:text-fg prose-li:my-2 prose-li:text-fg prose-strong:font-semibold prose-strong:text-fg',
+                'prose-headings:font-semibold prose-headings:text-fg prose-h2:mb-3 prose-h2:mt-10 prose-h2:scroll-mt-20 prose-h2:text-lg lg:prose-h2:scroll-mt-8',
+                'prose-a:font-medium prose-a:text-accent-fg prose-a:decoration-accent-fg/40 prose-a:underline-offset-[3px] hover:prose-a:decoration-current',
+                'prose-code:rounded prose-code:border prose-code:border-line prose-code:bg-subtle prose-code:px-1 prose-code:py-0.5 prose-code:font-normal prose-code:text-fg prose-code:before:content-none prose-code:after:content-none',
+                '[&_ol]:list-none [&_ol]:pl-0 [&_ol>li]:relative [&_ol>li]:my-3 [&_ol>li]:pl-9',
+                '[&_ol>li]:before:absolute [&_ol>li]:before:left-0 [&_ol>li]:before:top-0 [&_ol>li]:before:flex [&_ol>li]:before:h-6 [&_ol>li]:before:w-6 [&_ol>li]:before:items-center [&_ol>li]:before:justify-center [&_ol>li]:before:rounded-full [&_ol>li]:before:border [&_ol>li]:before:border-line-strong [&_ol>li]:before:bg-surface [&_ol>li]:before:text-xs [&_ol>li]:before:font-semibold [&_ol>li]:before:text-fg-muted [&_ol>li]:before:content-[counter(list-item)]',
+                '[&_dl]:overflow-hidden [&_dl]:rounded-card [&_dl]:border [&_dl]:border-line [&_dl]:bg-surface',
+                '[&_dt]:mt-0 [&_dt]:px-4 [&_dt]:pt-3 [&_dt]:text-fg [&_dt:not(:first-child)]:border-t [&_dt:not(:first-child)]:border-line',
+                '[&_dd]:mt-0.5 [&_dd]:px-4 [&_dd]:pb-3 [&_dd]:text-fg-muted',
+            ])>
+                {!! $body['html'] !!}
             </article>
 
-            <div class="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4 text-sm">
-                <span class="text-fg-muted">Did this help? If not, the Lifna team will.</span>
+            <div class="mt-12 flex flex-wrap items-center justify-between gap-3 rounded-card border border-line bg-surface p-4 text-sm">
+                <span>
+                    <span class="block font-medium text-fg">Still stuck?</span>
+                    <span class="text-fg-muted">The Lifna team can help with this.</span>
+                </span>
                 <x-button size="sm" variant="secondary" icon="lucide:message-square-plus" :href="route('support.create', ['subject' => 'Question about ' . Str::lower($article['title'])])">Ask the Lifna team</x-button>
             </div>
 
-            <nav aria-label="More guides" class="grid gap-3 sm:grid-cols-2">
+            <nav aria-label="More guides" class="mt-4 grid gap-3 text-sm sm:grid-cols-2">
                 @if ($previous)
                     <a href="{{ route('support.help.show', $previous[0]) }}"
-                        class="block rounded-card border border-line bg-surface p-4 text-sm hover:border-line-strong">
-                        <span class="text-xs text-fg-muted">Previous</span>
+                        class="block rounded-card border border-line bg-surface p-4 hover:border-line-strong">
+                        <span class="flex items-center gap-1 text-xs text-fg-muted"><iconify-icon icon="lucide:arrow-left" aria-hidden="true"></iconify-icon>
+                            Previous</span>
                         <span class="mt-1 block font-medium text-fg">{{ $previous[1]['title'] }}</span>
                     </a>
-                @else
-                    <span class="hidden sm:block"></span>
                 @endif
                 @if ($next)
                     <a href="{{ route('support.help.show', $next[0]) }}"
-                        class="block rounded-card border border-line bg-surface p-4 text-right text-sm hover:border-line-strong">
-                        <span class="text-xs text-fg-muted">Next</span>
+                        class="block rounded-card border border-line bg-surface p-4 text-right hover:border-line-strong sm:col-start-2">
+                        <span class="flex items-center justify-end gap-1 text-xs text-fg-muted">Next <iconify-icon icon="lucide:arrow-right"
+                                aria-hidden="true"></iconify-icon></span>
                         <span class="mt-1 block font-medium text-fg">{{ $next[1]['title'] }}</span>
                     </a>
                 @endif
             </nav>
-
-            <div class="lg:hidden">
-                @include('support.help._search', ['query' => '', 'placeholder' => 'Search the guides'])
-            </div>
         </div>
+
+        <nav aria-labelledby="contents-heading" class="text-sm max-xl:hidden">
+            <div class="xl:sticky xl:top-8 xl:max-h-[calc(100dvh-4rem)] xl:overflow-y-auto">
+                <h2 id="contents-heading" class="mb-2 text-xs font-medium text-fg-muted">On this page</h2>
+                <ul class="border-l border-line" data-contents>
+                    @foreach ($body['headings'] as $id => $heading)
+                        <li><a href="#{{ $id }}"
+                                class="-ml-px block border-l-2 border-transparent py-1.5 pl-3 leading-5 text-fg-muted hover:text-fg aria-[current=location]:border-accent aria-[current=location]:font-medium aria-[current=location]:text-fg">{{ $heading }}</a>
+                        </li>
+                    @endforeach
+                </ul>
+            </div>
+        </nav>
     </div>
+
+    <script>
+        (function() {
+            const links = [...document.querySelectorAll('[data-contents] a')];
+            const headings = links.map(link => document.getElementById(link.hash.slice(1)));
+            let waiting = false;
+
+            const mark = () => {
+                waiting = false;
+                const root = document.documentElement;
+                const atEnd = window.scrollY > 0 && window.scrollY + window.innerHeight >= root.scrollHeight - 2;
+                const passed = headings.filter(heading => heading.getBoundingClientRect().top < 120).length;
+                // The last sections can be too short to reach the top: there, trust the link that was followed, or count the last one.
+                const followed = links.findIndex((link, index) => link.hash === location.hash && headings[index].getBoundingClientRect().top >= 0);
+                const current = !atEnd ? passed - 1 : followed >= 0 ? followed : links.length - 1;
+                links.forEach((link, index) => index === current ? link.setAttribute('aria-current', 'location') : link.removeAttribute('aria-current'));
+            };
+
+            window.addEventListener('scroll', () => {
+                if (waiting) return;
+                waiting = true;
+                requestAnimationFrame(mark);
+            }, {
+                passive: true
+            });
+            mark();
+        })();
+    </script>
 </x-app-layout>

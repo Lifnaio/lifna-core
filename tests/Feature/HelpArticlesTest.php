@@ -178,3 +178,37 @@ test('support conversations show who has the next move', function (): void {
         ->and($waiting->queueStatus()[0])->toBe('Waiting for Lifna')
         ->and($replied->queueStatus()[0])->toBe('Waiting for customer');
 });
+
+test('a guide lists its sections and links to each one', function (string $slug): void {
+    $body = app(HelpArticles::class)->body($slug);
+
+    expect($body['headings'])->toHaveCount(substr_count($body['html'], '<h2'));
+    $response = $this->actingAs(User::factory()->create())->get(route('support.help.show', $slug))->assertOk()->assertSee('On this page');
+    foreach ($body['headings'] as $id => $heading) {
+        expect(substr_count((string) $response->getContent(), 'id="' . $id . '"'))->toBe(1);
+        $response->assertSee('href="#' . $id . '"', false)->assertSee($heading);
+    }
+})->with(fn (): array => array_keys(app(HelpArticles::class)->all()));
+
+test('a section keeps the link target its guide gives it', function (): void {
+    expect(app(HelpArticles::class)->body('connect-a-repository')['headings'])->toHaveKey('gitlab', 'Use a GitLab project');
+});
+
+test('every command in a guide has its own copy button', function (): void {
+    $source = view('support.help.articles.upgrade-php')->render();
+    $html = app(HelpArticles::class)->body('upgrade-php')['html'];
+
+    preg_match_all('/data-lifna-copy="([^"]+)"/', $html, $buttons);
+    expect($buttons[1])->toHaveCount(substr_count($source, '<pre'))
+        ->and(array_unique($buttons[1]))->toHaveCount(count($buttons[1]))
+        ->and($html)->toContain('<pre id="command-1"')->toContain('composer why-not php 8.5</code>');
+});
+
+test('only the topic being read is open in the list of guides', function (): void {
+    $content = $this->actingAs(User::factory()->create())->get(route('support.help.show', 'upgrade-php'))->assertOk()->getContent();
+
+    preg_match('~<nav aria-label="Guides".*?</nav>~s', (string) $content, $nav);
+    preg_match_all('~<details class="group/topic"\s+open\s*>.*?</details>~s', $nav[0], $open);
+    expect($open[0])->toHaveCount(1)
+        ->and($open[0][0])->toContain('Build and deploy')->toContain('aria-current="page"');
+});
