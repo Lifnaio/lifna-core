@@ -302,6 +302,12 @@ class Site extends Model
         return $this->hasMany(SiteDomain::class)->orderByDesc('is_primary')->orderBy('domain');
     }
 
+    /** @return HasOne<SiteFavicon, $this> */
+    public function favicon(): HasOne
+    {
+        return $this->hasOne(SiteFavicon::class);
+    }
+
     /** @return HasOne<SiteDomain, $this> */
     public function primaryDomain(): HasOne
     {

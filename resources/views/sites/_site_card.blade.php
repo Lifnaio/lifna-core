@@ -8,6 +8,14 @@
 {{-- The card itself is lifna-ui's generic entity card. Everything about sites and hosting is filled in here. --}}
 <x-lifna::entity-card :level="$level ?? 3" :title="$site->name" :href="route('sites.show', $site->slug)" :id="'site-card-' . $site->id" :meta="$card['host']" :description="$description" :initials="$card['initials']"
     link-hint="open site overview" data-site-card="{{ $site->slug }}" data-site-hosting="{{ $site->isDedicated() ? 'dedicated' : 'shared' }}">
+    @if ($favicon = $site->favicon?->dataUri())
+        {{-- White behind the icon: most are drawn for a light browser tab. --}}
+        <x-slot:media>
+            <span class="flex h-10 w-10 items-center justify-center rounded-control border border-line bg-white" aria-hidden="true" data-site-favicon>
+                <img src="{{ $favicon }}" alt="" width="28" height="28" class="h-7 w-7 object-contain">
+            </span>
+        </x-slot:media>
+    @endif
     <x-slot:facts>
         <div class="flex items-center gap-1.5">
             <dt class="sr-only">Health</dt>
