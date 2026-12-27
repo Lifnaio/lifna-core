@@ -12,6 +12,7 @@
             <x-lifna::alert tone="info" title="Plans aren’t open yet" class="mb-6" data-plans-closed>You can see what each one costs, but you can’t choose one
                 today. Nothing is charged, and any sites you have keep running.</x-lifna::alert>
         @endunless
+        @includeWhen($checkoutOpen && $canManage, 'workspace._agree')
         @include('workspace._plans', ['suggestedKey' => $suggested?->key, 'freeDays' => $trialNeedsCard ? $trialDays : 0, 'used' => $used])
         @if ($checkoutOpen && $trialDays > 0 && $trialNeedsCard && $canManage)
             <p class="mt-4 text-sm text-fg" data-trial-terms>Your first {{ $trialDays }} days of the plan are free. We take a card now and charge the plan to
@@ -30,8 +31,8 @@
                         charged unless you choose a plan.
                         Servers are not part of the trial.</p>
                 </div>
-                <form method="POST" action="{{ route('workspace.subscription.trial') }}"><x-lifna::button :variant="$suggested && $suggested->key !== $trialPlan->key ? 'secondary' : 'primary'">Start a {{ $trialDays }}-day
-                        trial</x-lifna::button>@csrf</form>
+                <x-lifna::button form="choose-plan" :formaction="route('workspace.subscription.trial')" :variant="$suggested && $suggested->key !== $trialPlan->key ? 'secondary' : 'primary'">Start a {{ $trialDays }}-day
+                        trial</x-lifna::button>
             </section>
         @endif
         <p class="mt-4 text-sm text-fg-muted">For {{ $workspace->name() }}. {{ $taxNote ? $taxNote . ' ' : '' }}Servers are paid for separately.

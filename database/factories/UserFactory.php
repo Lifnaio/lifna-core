@@ -21,6 +21,7 @@ class UserFactory extends Factory
             'remember_token' => Str::random(10),
             'account_type' => 'customer',
             'terms_accepted_at' => now(),
+            'terms_version' => config('lifna.legal.terms_version'),
             'privacy_accepted_at' => now(),
             'two_factor_secret' => app(Google2FA::class)->generateSecretKey(32),
             'two_factor_recovery_codes' => ['aaaaa-11111', 'bbbbb-22222'],

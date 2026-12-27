@@ -59,8 +59,6 @@ class AdminUserController extends Controller
             'account_type' => $validated['account_type'],
             'company_name' => $validated['company_name'] ?? null,
             'email_verified_at' => now(),
-            'terms_accepted_at' => now(),
-            'privacy_accepted_at' => now(),
         ]);
 
         $this->syncPrimaryRole($user, $validated['account_type']);
@@ -92,8 +90,6 @@ class AdminUserController extends Controller
             'account_type' => $accountType,
             'company_name' => $registration->company,
             'email_verified_at' => now(),
-            'terms_accepted_at' => now(),
-            'privacy_accepted_at' => now(),
         ]);
 
         $this->syncPrimaryRole($user, $accountType);
