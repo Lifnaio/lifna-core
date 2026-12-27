@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Services\Billing;
 
+use App\Enums\BillingInterval;
+
 /**
  * The workspace plans, read from config('lifna.plans') and nowhere else. The public pages, the calculator, checkout,
  * server allowances, admin, the plans feed and Stripe setup all ask here, so a change is made once.
@@ -124,14 +126,34 @@ class PlanCatalogue
     }
 
     /** Whether checkout would accept this plan. Pages ask here too, so they never offer what it refuses. */
-    public function canBeBought(Plan $plan): bool
+    public function canBeBought(Plan $plan, BillingInterval $interval = BillingInterval::Month): bool
     {
-        return $this->billingEnabled() && $this->taxMode() !== null && $plan->purchasable();
+        return $this->billingEnabled() && $this->taxMode() !== null && $plan->purchasable($interval);
     }
 
     public function checkoutOpen(): bool
     {
-        return array_filter($this->onSale(), $this->canBeBought(...)) !== [];
+        return array_filter($this->onSale(), fn (Plan $plan): bool => $this->canBeBought($plan)) !== [];
+    }
+
+    public function soldYearly(): bool
+    {
+        return array_filter($this->onSale(), fn (Plan $plan): bool => $plan->soldYearly()) !== [];
+    }
+
+    /** What paying yearly saves, such as "2 months free", or null when it saves nothing. */
+    public function yearlySaving(): ?string
+    {
+        $plans = array_filter($this->onSale(), fn (Plan $plan): bool => $plan->soldYearly() && $plan->yearlySavingPence() > 0);
+        if ($plans === []) {
+            return null;
+        }
+        $months = array_unique(array_map(fn (Plan $plan): float => round($plan->yearlySavingPence() / $plan->pricePence, 4), $plans));
+        if (count($months) === 1 && reset($months) === floor(reset($months))) {
+            return (int) reset($months) . ' ' . str('month')->plural((int) reset($months)) . ' free';
+        }
+
+        return 'save up to ' . Money::short(max(array_map(fn (Plan $plan): int => $plan->yearlySavingPence(), $plans)));
     }
 
     /** What a price on a page has to say about VAT, or null when there is none. */
@@ -143,7 +165,7 @@ class PlanCatalogue
     /**
      * What other sites and the calculator may read: public plan facts, and prices only once they are published.
      *
-     * @return array{currency: string, prices_published: bool, tax_note: string|null, trial_days: int, launch_months: int, plans: list<array{key: string, label: string, description: string, servers: int, price_pence: int|null, launch_price_pence: int|null}>}
+     * @return array{currency: string, prices_published: bool, tax_note: string|null, trial_days: int, launch_months: int, plans: list<array{key: string, label: string, description: string, servers: int, price_pence: int|null, launch_price_pence: int|null, yearly_price_pence: int|null}>}
      */
     public function publicFeed(): array
     {
@@ -162,6 +184,7 @@ class PlanCatalogue
                 'servers' => $plan->servers,
                 'price_pence' => $plan->pricePublished ? $plan->pricePence : null,
                 'launch_price_pence' => $plan->pricePublished ? $plan->launchPence : null,
+                'yearly_price_pence' => $plan->soldYearly() ? $plan->yearlyPence : null,
             ], $this->onSale()),
         ];
     }
@@ -176,6 +199,7 @@ class PlanCatalogue
     {
         $pence = is_numeric($tier['price_pence'] ?? null) ? (int) $tier['price_pence'] : 0;
         $launch = is_numeric($tier['launch_price_pence'] ?? null) ? (int) $tier['launch_price_pence'] : 0;
+        $yearly = is_numeric($tier['yearly_price_pence'] ?? null) ? (int) $tier['yearly_price_pence'] : 0;
         $text = fn (string $field): ?string => is_string($tier[$field] ?? null) && $tier[$field] !== '' ? $tier[$field] : null;
 
         return new Plan(
@@ -192,6 +216,8 @@ class PlanCatalogue
             stripePriceId: $text('stripe_price_id'),
             previousStripePriceIds: array_values(array_filter(array_map(trim(...), explode(',', $text('previous_stripe_price_ids') ?? '')))),
             launchPence: $this->launchMonths() > 0 && $launch > 0 && $launch < $pence ? $launch : null,
+            yearlyPence: $yearly > 0 ? $yearly : null,
+            yearlyStripePriceId: $text('stripe_yearly_price_id'),
         );
     }
 }

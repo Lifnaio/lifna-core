@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Demo;
 
+use App\Enums\BillingInterval;
 use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Models\Workspace;
@@ -28,7 +29,7 @@ class DemoPaymentController extends Controller
 
     public function checkout(Request $request, Workspace $workspace, string $plan): View
     {
-        return view('demo.payment', ['workspace' => $workspace, 'plan' => $this->guard($request, $workspace, $plan), 'launchMonths' => $request->integer('launch'), 'action' => $request->fullUrl()]);
+        return view('demo.payment', ['workspace' => $workspace, 'plan' => $this->guard($request, $workspace, $plan), 'launchMonths' => $request->integer('launch'), 'billing' => $this->billing($request), 'action' => $request->fullUrl()]);
     }
 
     public function pay(Request $request, Workspace $workspace, string $plan): RedirectResponse
@@ -39,11 +40,16 @@ class DemoPaymentController extends Controller
         }
         $current = $workspace->subscription();
         if (! $current instanceof WorkspaceSubscription || ! $current->isPaid() || $current->hasEnded()) {
-            $this->subscriptions->sync($this->gateway->startPaid($workspace, $target, $request->integer('trial'), $request->integer('launch')));
+            $this->subscriptions->sync($this->gateway->startPaid($workspace, $target, $request->integer('trial'), $request->integer('launch'), $this->billing($request)));
             $this->subscriptions->record($workspace, 'plan_started', "Started {$target->label}", $this->person($request));
         }
 
         return to_route('workspace.overview', ['started' => 1]);
+    }
+
+    private function billing(Request $request): BillingInterval
+    {
+        return BillingInterval::tryFrom($request->string('billing')->toString()) ?? BillingInterval::Month;
     }
 
     public function portal(Request $request, Workspace $workspace): View

@@ -12,6 +12,7 @@
             <x-lifna::alert tone="info" title="Plans aren’t open yet" class="mb-6" data-plans-closed>You can see what each one costs, but you can’t choose one
                 today. Nothing is charged, and any sites you have keep running.</x-lifna::alert>
         @endunless
+        @include('workspace._billing_switch', ['route' => 'workspace.setup'])
         @include('workspace._plans', ['suggestedKey' => $suggested?->key, 'freeDays' => $trialNeedsCard ? $trialDays : 0, 'used' => $used])
         @if ($checkoutOpen && $trialDays > 0 && $trialNeedsCard && $canManage)
             <p class="mt-4 text-sm text-fg" data-trial-terms>Your first {{ $trialDays }} days of the plan are free. We take a card now and charge the plan to
@@ -19,7 +20,8 @@
                 from {{ now()->addDays($trialDays)->format('j M Y') }}, unless you cancel before then. A server Lifna creates for you isn't part of the trial:
                 it is charged to
                 the same card from the day it is
-                created.{{ $launchMonths > 0 ? ' The first ' . $launchMonths . ' payments for the plan are at the launch price.' : '' }}</p>
+                created.{{ $launchMonths > 0 && $billing === \App\Enums\BillingInterval::Month ? ' The first ' . $launchMonths . ' payments for the plan are at the launch price.' : '' }}
+            </p>
         @endif
         @if ($trialDays > 0 && !$trialNeedsCard && $trialPlan && $canManage)
             <section class="mt-6 flex flex-wrap items-center justify-between gap-4 rounded-card border border-line bg-surface p-5 shadow-surface"

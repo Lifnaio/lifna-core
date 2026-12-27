@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Billing\Workspaces;
 
+use App\Enums\BillingInterval;
 use App\Enums\TeamRole;
 use App\Exceptions\WorkspaceBillingException;
 use App\Models\BillingDeal;
@@ -26,6 +27,8 @@ class WorkspaceSubscriptions
 {
     /** Kept where the coupon's id goes, because the launch price is one coupon for each plan. */
     private const string LAUNCH = 'lifna_launch';
+
+    private const array NOTHING_BOOKED = ['next_plan_key' => null, 'next_billing_interval' => null, 'next_plan_at' => null];
 
     public function __construct(
         private readonly PlanCatalogue $plans,
@@ -68,6 +71,20 @@ class WorkspaceSubscriptions
         return $hadPlan ? 0 : $this->plans->launchMonths();
     }
 
+    /** Why this workspace can't start paying yearly, or null when it can. */
+    public function yearlyRefusal(Workspace $workspace): ?string
+    {
+        if ($workspace->approved_stripe_price_id !== null) {
+            return 'Your agreed price is monthly. Contact us if you would like to pay yearly.';
+        }
+        $deal = $this->deals->forWorkspace($workspace);
+
+        // One yearly payment would stretch a discount meant for a few months over all twelve.
+        return $deal instanceof BillingDeal && $deal->ends_at !== null
+            ? "Your discount is for monthly payments until {$deal->ends_at->format('j M Y')}. You can switch to yearly after that."
+            : null;
+    }
+
     /** Starts a trial with no card. It ends by itself and nothing is charged. */
     public function startTrial(Workspace $workspace, Plan $plan, User $by): WorkspaceSubscription
     {
@@ -94,10 +111,13 @@ class WorkspaceSubscriptions
     }
 
     /** Where to send the customer to pay. The plan starts when Stripe confirms it, not when they come back. */
-    public function checkout(Workspace $workspace, Plan $plan, User $by, string $successUrl, string $cancelUrl): string
+    public function checkout(Workspace $workspace, Plan $plan, User $by, string $successUrl, string $cancelUrl, BillingInterval $interval = BillingInterval::Month): string
     {
         $this->authorize($workspace, $by);
-        $this->assertSellable($plan);
+        $this->assertSellable($plan, $interval);
+        if ($interval === BillingInterval::Year) {
+            $this->assertMayPayYearly($workspace);
+        }
         $current = $workspace->subscription();
         if ($current instanceof WorkspaceSubscription && $current->isPaid() && ! $current->hasEnded()) {
             throw new WorkspaceBillingException('This workspace already has a plan. Change it instead of starting another.');
@@ -110,27 +130,34 @@ class WorkspaceSubscriptions
             $trialDays = (int) ceil(now()->diffInDays($workspace->plan_starts_at));
         }
 
-        return $this->gateway->checkoutUrl($workspace, $plan, $by, $trialDays, $successUrl, $cancelUrl, $plan->launchPence === null ? 0 : $this->launchMonths($workspace));
+        return $this->gateway->checkoutUrl($workspace, $plan, $by, $trialDays, $successUrl, $cancelUrl, $plan->launchOffPence($interval) === 0 ? 0 : $this->launchMonths($workspace), $interval);
     }
 
-    /** What moving up would cost today, or null for a move down, which costs nothing until renewal. */
-    public function preview(Workspace $workspace, Plan $plan, User $by): ?PlanChangePreview
+    /**
+     * What a change made now would cost today, or null for one that waits for renewal and costs nothing until then.
+     * Without an interval the subscription keeps its own.
+     */
+    public function preview(Workspace $workspace, Plan $plan, User $by, ?BillingInterval $interval = null): ?PlanChangePreview
     {
-        $subscription = $this->changeable($workspace, $plan, $by);
+        $subscription = $this->changeable($workspace, $plan, $by, $interval);
+        $interval ??= $subscription->billing_interval;
 
-        return $this->isMoveUp($subscription, $plan) ? $this->gateway->preview($subscription, $plan) : null;
+        return $this->happensNow($subscription, $plan, $interval) ? $this->gateway->preview($subscription, $plan, $interval) : null;
     }
 
-    public function change(Workspace $workspace, Plan $plan, User $by, ?int $prorationDate = null): WorkspaceSubscription
+    public function change(Workspace $workspace, Plan $plan, User $by, ?int $prorationDate = null, ?BillingInterval $interval = null): WorkspaceSubscription
     {
-        $subscription = $this->changeable($workspace, $plan, $by);
-        if ($this->isMoveUp($subscription, $plan)) {
+        $subscription = $this->changeable($workspace, $plan, $by, $interval);
+        $interval ??= $subscription->billing_interval;
+        $switches = $interval !== $subscription->billing_interval;
+        $samePlan = $subscription->plan_key === $plan->key;
+        if ($this->happensNow($subscription, $plan, $interval)) {
             // Stripe is asked to charge what was shown, so a preview left open too long has to be shown again.
             if ($prorationDate === null || $prorationDate < now()->subMinutes(30)->getTimestamp() || $prorationDate > now()->addMinute()->getTimestamp()) {
                 throw new WorkspaceBillingException('Check the amount again before you confirm: it changes during the day.');
             }
-            $synced = $this->sync($this->gateway->changeNow($subscription, $plan, $prorationDate));
-            $this->record($workspace, 'plan_changed', "Moved up to {$plan->label}", $by);
+            $synced = $this->sync($this->gateway->changeNow($subscription, $plan, $prorationDate, $interval));
+            $this->record($workspace, 'plan_changed', $samePlan ? "Switched to {$interval->adverb()} billing" : "Moved up to {$plan->label}" . ($switches ? ", paid {$interval->adverb()}" : ''), $by);
 
             return $synced;
         }
@@ -138,14 +165,14 @@ class WorkspaceSubscriptions
         $this->assertFits($workspace, $plan);
         $renewal = $subscription->current_period_ends_at ?? throw new WorkspaceBillingException('Stripe has not told us your renewal date yet. Try again in a minute.');
         // Written first: the webhook for this change can arrive before the call returns and must not apply it early.
-        $subscription->update(['next_plan_key' => $plan->key, 'next_plan_at' => $renewal]);
+        $subscription->update(['next_plan_key' => $plan->key, 'next_billing_interval' => $interval, 'next_plan_at' => $renewal]);
         try {
-            $state = $this->gateway->changeAtRenewal($subscription, (string) $plan->stripePriceId);
+            $state = $this->gateway->changeAtRenewal($subscription, (string) $plan->stripePrice($interval));
         } catch (\Throwable $e) {
-            $subscription->update(['next_plan_key' => null, 'next_plan_at' => null]);
+            $subscription->update(self::NOTHING_BOOKED);
             throw $e;
         }
-        $this->record($workspace, 'plan_change_booked', "Booked a move down to {$plan->label} on {$renewal->format('j M Y')}", $by);
+        $this->record($workspace, 'plan_change_booked', ($samePlan ? "Booked a switch to {$interval->adverb()} billing" : "Booked a move down to {$plan->label}" . ($switches ? ", paid {$interval->adverb()}," : '')) . " on {$renewal->format('j M Y')}", $by);
 
         return $this->sync($state);
     }
@@ -158,7 +185,7 @@ class WorkspaceSubscriptions
             return $subscription;
         }
         $state = $this->gateway->changeAtRenewal($subscription, (string) $subscription->stripe_price_id);
-        $subscription->update(['next_plan_key' => null, 'next_plan_at' => null]);
+        $subscription->update(self::NOTHING_BOOKED);
         $this->record($workspace, 'plan_change_dropped', 'Kept the current plan', $by);
 
         return $this->sync($state);
@@ -169,7 +196,13 @@ class WorkspaceSubscriptions
         if ($workspace->roleOf($by) !== TeamRole::Owner) {
             throw new AuthorizationException('Only an owner can cancel the plan.');
         }
-        $subscription = $this->sync($this->gateway->cancelAtPeriodEnd($this->running($workspace)));
+        $subscription = $this->running($workspace);
+        $state = $this->gateway->cancelAtPeriodEnd($subscription);
+        if ($subscription->switchesInterval()) {
+            // Cancelling drops the schedule this change was waiting in.
+            $subscription->update(self::NOTHING_BOOKED);
+        }
+        $subscription = $this->sync($state);
         $this->record($workspace, 'cancelled', 'Cancelled the plan' . ($subscription->cancels_at === null ? '' : ", which ends on {$subscription->cancels_at->format('j M Y')}"), $by);
 
         return $subscription;
@@ -266,7 +299,7 @@ class WorkspaceSubscriptions
 
             return;
         }
-        if (! $force && $subscription->stripe_coupon_id === ($deal instanceof BillingDeal ? StripeCoupons::idFor($deal) : null)) {
+        if (! $force && $subscription->stripe_coupon_id === ($deal instanceof BillingDeal ? StripeCoupons::idFor($deal, $subscription->billing_interval) : null)) {
             return;
         }
         try {
@@ -320,9 +353,16 @@ class WorkspaceSubscriptions
         if ($plan instanceof Plan && ($changed || $subscription->plan_key !== $plan->key)) {
             $subscription->fill(['plan_key' => $plan->key, 'servers' => $plan->servers]);
         }
+        if ($state->interval === BillingInterval::Year && $subscription->launch_ends_at !== null) {
+            $subscription->fill(['launch_ends_at' => null, 'stripe_coupon_id' => null]);
+        } elseif ($state->interval === BillingInterval::Month && $subscription->billing_interval === BillingInterval::Year && $state->launchMonths > 0
+            && $state->trialEndsAt?->isFuture() === true && $subscription->stripe_coupon_id === null) {
+            // Back to monthly before the trial is over: Stripe still holds the launch price, and none of it is used.
+            $subscription->fill(['launch_ends_at' => $state->trialEndsAt->copy()->addMonthsNoOverflow($state->launchMonths), 'stripe_coupon_id' => self::LAUNCH]);
+        }
         $subscription->fill([
-            'stripe_price_id' => $state->priceId, 'price_pence' => $state->pricePence, 'currency' => $state->currency,
-            'next_plan_key' => null, 'next_plan_at' => null,
+            'stripe_price_id' => $state->priceId, 'price_pence' => $state->pricePence, 'billing_interval' => $state->interval, 'currency' => $state->currency,
+            ...self::NOTHING_BOOKED,
         ]);
     }
 
@@ -331,19 +371,28 @@ class WorkspaceSubscriptions
         $workspace->subscriptions()->whereNull('stripe_subscription_id')->whereNull('ended_at')->update(['ended_at' => now()]);
     }
 
-    private function changeable(Workspace $workspace, Plan $plan, User $by): WorkspaceSubscription
+    private function changeable(Workspace $workspace, Plan $plan, User $by, ?BillingInterval $interval): WorkspaceSubscription
     {
         $this->authorize($workspace, $by);
-        $this->assertSellable($plan);
         $subscription = $this->running($workspace);
-        if ($subscription->plan_key === $plan->key) {
+        $interval ??= $subscription->billing_interval;
+        $switches = $interval !== $subscription->billing_interval;
+        $this->assertSellable($plan, $interval);
+        if ($subscription->plan_key === $plan->key && ! $switches) {
             throw new WorkspaceBillingException("This workspace is already on {$plan->label}.");
         }
         if ($subscription->next_plan_key !== null) {
-            throw new WorkspaceBillingException('A move down is already booked. Keep your current plan first, then choose another.');
+            throw new WorkspaceBillingException('A change is already booked. Keep your current plan first, then choose another.');
         }
         if ($subscription->past_due_since !== null) {
             throw new WorkspaceBillingException('Pay the outstanding invoice before you change plan.');
+        }
+        if ($switches && $interval === BillingInterval::Year) {
+            $this->assertMayPayYearly($workspace);
+        }
+        if ($switches && $interval === BillingInterval::Month && ! $subscription->onTrial() && $plan->servers > $subscription->servers) {
+            // Now would leave most of a paid year unused, and at renewal is too late for someone who needs servers.
+            throw new WorkspaceBillingException("You have paid for a year. Move up to {$plan->label} on yearly billing, then switch to monthly for when the year ends.");
         }
 
         return $subscription;
@@ -359,15 +408,28 @@ class WorkspaceSubscriptions
         return $subscription;
     }
 
-    private function isMoveUp(WorkspaceSubscription $subscription, Plan $plan): bool
+    /** More servers, or a year paid up front, start today. Anything that gives back what is already paid for waits. */
+    private function happensNow(WorkspaceSubscription $subscription, Plan $plan, BillingInterval $interval): bool
     {
-        return $plan->servers > $subscription->servers || $plan->pricePence > $subscription->price_pence;
+        if ($interval !== $subscription->billing_interval) {
+            return $plan->servers >= $subscription->servers && ($interval === BillingInterval::Year || $subscription->onTrial());
+        }
+
+        return $plan->servers > $subscription->servers || $plan->pence($interval) > $subscription->price_pence;
     }
 
-    private function assertSellable(Plan $plan): void
+    private function assertSellable(Plan $plan, BillingInterval $interval): void
     {
-        if (! $this->plans->canBeBought($plan)) {
-            throw new WorkspaceBillingException("{$plan->label} can't be bought yet.");
+        if (! $this->plans->canBeBought($plan, $interval)) {
+            throw new WorkspaceBillingException("{$plan->label} can't be bought " . ($interval === BillingInterval::Year ? 'yearly ' : '') . 'yet.');
+        }
+    }
+
+    private function assertMayPayYearly(Workspace $workspace): void
+    {
+        $refusal = $this->yearlyRefusal($workspace);
+        if ($refusal !== null) {
+            throw new WorkspaceBillingException($refusal);
         }
     }
 

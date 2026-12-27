@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Billing\Workspaces;
 
+use App\Enums\BillingInterval;
 use App\Exceptions\WorkspaceBillingException;
 use App\Models\BillingDeal;
 use App\Models\User;
@@ -29,7 +30,7 @@ class StripeSubscriptionGateway implements SubscriptionGateway
     public function __construct(private readonly PlanCatalogue $plans, private readonly StripeVatRate $vat, private readonly BillingDealResolver $deals, private readonly StripeCoupons $coupons) {}
 
     #[\Override]
-    public function checkoutUrl(Workspace $workspace, Plan $plan, User $by, int $trialDays, string $successUrl, string $cancelUrl, int $launchMonths = 0): string
+    public function checkoutUrl(Workspace $workspace, Plan $plan, User $by, int $trialDays, string $successUrl, string $cancelUrl, int $launchMonths = 0, BillingInterval $interval = BillingInterval::Month): string
     {
         $data = ['metadata' => ['lifna_workspace_id' => (string) $workspace->id]];
         if ($trialDays > 0) {
@@ -38,7 +39,7 @@ class StripeSubscriptionGateway implements SubscriptionGateway
         $session = [
             'mode' => 'subscription',
             'customer' => $this->customerId($workspace, $by),
-            'line_items' => [['price' => $workspace->approved_stripe_price_id ?? $plan->stripePriceId, 'quantity' => 1]],
+            'line_items' => [['price' => $workspace->approved_stripe_price_id ?? $plan->stripePrice($interval), 'quantity' => 1]],
             'success_url' => $successUrl,
             'cancel_url' => $cancelUrl,
             'billing_address_collection' => 'required',
@@ -47,8 +48,8 @@ class StripeSubscriptionGateway implements SubscriptionGateway
             // An old tab must not start a second subscription days later.
             'expires_at' => now()->addMinutes(31)->getTimestamp(),
         ];
-        $coupon = $this->coupons->forDeal($this->deals->forWorkspace($workspace));
-        if ($coupon === null && $launchMonths > 0) {
+        $coupon = $this->coupons->forDeal($this->deals->forWorkspace($workspace), $interval);
+        if ($coupon === null && $launchMonths > 0 && $interval === BillingInterval::Month) {
             $coupon = $this->coupons->forLaunch($plan, $launchMonths);
             $data['metadata']['lifna_launch_months'] = (string) $launchMonths;
         }
@@ -77,7 +78,7 @@ class StripeSubscriptionGateway implements SubscriptionGateway
     }
 
     #[\Override]
-    public function preview(WorkspaceSubscription $subscription, Plan $plan): PlanChangePreview
+    public function preview(WorkspaceSubscription $subscription, Plan $plan, BillingInterval $interval = BillingInterval::Month): PlanChangePreview
     {
         $current = $this->subscription($subscription);
         $at = now()->getTimestamp();
@@ -85,26 +86,28 @@ class StripeSubscriptionGateway implements SubscriptionGateway
             'customer' => $this->id($current->customer),
             'subscription' => $current->id,
             'subscription_details' => [
-                'items' => [['id' => $current->items->data[0]->id, 'price' => $plan->stripePriceId]],
+                'items' => [['id' => $current->items->data[0]->id, 'price' => $plan->stripePrice($interval)]],
                 'proration_behavior' => 'always_invoice',
                 'proration_date' => $at,
             ],
+            ...$this->discountsAfter($subscription, $interval),
         ]);
 
         return new PlanChangePreview(max(0, (int) $invoice->amount_due), (int) ($invoice->tax ?? 0), strtoupper((string) $invoice->currency), $at);
     }
 
     #[\Override]
-    public function changeNow(WorkspaceSubscription $subscription, Plan $plan, int $prorationDate): StripeSubscriptionState
+    public function changeNow(WorkspaceSubscription $subscription, Plan $plan, int $prorationDate, BillingInterval $interval = BillingInterval::Month): StripeSubscriptionState
     {
         $current = $this->subscription($subscription);
 
         // error_if_incomplete: a declined card leaves the old plan as it was instead of half way between the two.
         return $this->state($this->stripe()->subscriptions->update($current->id, [
-            'items' => [['id' => $current->items->data[0]->id, 'price' => $plan->stripePriceId]],
+            'items' => [['id' => $current->items->data[0]->id, 'price' => $plan->stripePrice($interval)]],
             'proration_behavior' => 'always_invoice',
             'proration_date' => $prorationDate,
             'payment_behavior' => 'error_if_incomplete',
+            ...$this->discountsAfter($subscription, $interval),
             'expand' => ['default_payment_method'],
         ]));
     }
@@ -113,6 +116,12 @@ class StripeSubscriptionGateway implements SubscriptionGateway
     public function changeAtRenewal(WorkspaceSubscription $subscription, string $stripePriceId): StripeSubscriptionState
     {
         $current = $this->subscription($subscription);
+        $interval = $this->plans->findByStripePrice($stripePriceId)?->intervalOf($stripePriceId);
+        if ($interval instanceof BillingInterval && $interval !== $this->interval($current) && $current->status !== 'trialing') {
+            $this->schedule($subscription, $current, $stripePriceId, $interval);
+
+            return $this->retrieve($current->id);
+        }
 
         return $this->state($this->stripe()->subscriptions->update($current->id, [
             'items' => [['id' => $current->items->data[0]->id, 'price' => $stripePriceId]],
@@ -121,11 +130,63 @@ class StripeSubscriptionGateway implements SubscriptionGateway
         ]));
     }
 
+    /**
+     * Stripe charges at once when a price with another interval replaces the current one, so that change has to wait in
+     * a schedule: what is already paid for runs out first, then the new price starts.
+     */
+    private function schedule(WorkspaceSubscription $subscription, Subscription $current, string $stripePriceId, BillingInterval $interval): void
+    {
+        $schedule = $this->stripe()->subscriptionSchedules->create(['from_subscription' => $current->id]);
+        $phase = $schedule->phases[0]->toArray();
+        $running = [];
+        foreach ($this->stripe()->subscriptions->retrieve($current->id, ['expand' => ['discounts']])->discounts as $discount) {
+            if ($discount instanceof Discount) {
+                $running[] = ['discount' => $discount->id];
+            }
+        }
+        $coupon = $this->coupons->forDeal($this->deals->forWorkspace($subscription->workspace), $interval);
+        // An update drops whatever it leaves out, so each phase says how it is taxed.
+        $tax = match ($this->plans->taxMode()) {
+            'stripe_tax' => ['automatic_tax' => ['enabled' => true]],
+            'vat_rate' => ['default_tax_rates' => [$this->vat->id(FeeTerms::number('vat_percent'))]],
+            default => [],
+        };
+        $this->stripe()->subscriptionSchedules->update($schedule->id, [
+            'end_behavior' => 'release',
+            'proration_behavior' => 'none',
+            'phases' => [
+                ['items' => [['price' => $current->items->data[0]->price->id, 'quantity' => 1]], 'start_date' => $phase['start_date'], 'end_date' => $phase['end_date'], 'proration_behavior' => 'none', 'discounts' => $running === [] ? '' : $running, ...$tax],
+                ['items' => [['price' => $stripePriceId, 'quantity' => 1]], 'iterations' => 1, 'proration_behavior' => 'none', 'discounts' => $coupon === null ? '' : [['coupon' => $coupon]], ...$tax],
+            ],
+        ]);
+    }
+
+    /**
+     * An amount off depends on how often it is taken, so a change of interval swaps the coupon. The launch price needs
+     * nothing: it is tied to the monthly price's product, and leaving it on makes Stripe credit what was really paid.
+     *
+     * @return array{discounts?: list<array{coupon: string}>}
+     */
+    private function discountsAfter(WorkspaceSubscription $subscription, BillingInterval $interval): array
+    {
+        if ($interval === $subscription->billing_interval) {
+            return [];
+        }
+        $coupon = $this->coupons->forDeal($this->deals->forWorkspace($subscription->workspace), $interval);
+
+        return $coupon === null ? [] : ['discounts' => [['coupon' => $coupon]]];
+    }
+
     #[\Override]
     public function applyDiscount(WorkspaceSubscription $subscription, ?BillingDeal $deal): ?string
     {
-        $coupon = $this->coupons->forDeal($deal);
+        $coupon = $this->coupons->forDeal($deal, $subscription->billing_interval);
         $this->stripe()->subscriptions->update((string) $subscription->stripe_subscription_id, ['discounts' => $coupon !== null ? [['coupon' => $coupon]] : '']);
+        $next = $subscription->switchesInterval() ? $this->plans->find($subscription->next_plan_key)?->stripePrice($subscription->next_billing_interval ?? $subscription->billing_interval) : null;
+        if ($next !== null) {
+            // The booked price has a discount of its own in the schedule, which would otherwise stay as it was.
+            $this->changeAtRenewal($subscription, $next);
+        }
 
         return $coupon;
     }
@@ -167,7 +228,7 @@ class StripeSubscriptionGateway implements SubscriptionGateway
     #[\Override]
     public function cancelAtPeriodEnd(WorkspaceSubscription $subscription): StripeSubscriptionState
     {
-        return $this->state($this->stripe()->subscriptions->update((string) $subscription->stripe_subscription_id, ['cancel_at_period_end' => true, 'expand' => ['default_payment_method']]));
+        return $this->state($this->stripe()->subscriptions->update($this->subscription($subscription)->id, ['cancel_at_period_end' => true, 'expand' => ['default_payment_method']]));
     }
 
     #[\Override]
@@ -366,9 +427,23 @@ class StripeSubscriptionGateway implements SubscriptionGateway
         return $customer->id;
     }
 
+    /** The subscription, free of any schedule: Stripe refuses or later undoes changes made beside one. */
     private function subscription(WorkspaceSubscription $subscription): Subscription
     {
-        return $this->stripe()->subscriptions->retrieve((string) $subscription->stripe_subscription_id);
+        $current = $this->stripe()->subscriptions->retrieve((string) $subscription->stripe_subscription_id);
+        $schedule = isset($current->schedule) ? $this->id($current->schedule) : '';
+        if ($schedule !== '') {
+            $this->stripe()->subscriptionSchedules->release($schedule);
+        }
+
+        return $current;
+    }
+
+    private function interval(Subscription $stripe): BillingInterval
+    {
+        $interval = data_get($stripe->items->data[0]->price->toArray(), 'recurring.interval');
+
+        return (is_string($interval) ? BillingInterval::tryFrom($interval) : null) ?? BillingInterval::Month;
     }
 
     private function state(Subscription $stripe): StripeSubscriptionState
@@ -393,6 +468,7 @@ class StripeSubscriptionGateway implements SubscriptionGateway
             cardBrand: is_string($card['brand'] ?? null) ? $card['brand'] : $method?->type,
             cardLastFour: is_string($card['last4'] ?? null) ? $card['last4'] : null,
             launchMonths: is_numeric($months) ? (int) $months : 0,
+            interval: $this->interval($stripe),
         );
     }
 

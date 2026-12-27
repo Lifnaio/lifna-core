@@ -49,7 +49,7 @@ class AdminWorkspaceController extends Controller
         return view('admin.workspaces.index', [
             'rows' => new LengthAwarePaginator($shown->forPage($page, self::PER_PAGE), $shown->count(), self::PER_PAGE, $page, ['path' => $request->url(), 'query' => $request->query()]),
             'counts' => $counts,
-            'monthlyPence' => $rows->sum('subscriptionPence'),
+            'monthlyPence' => $rows->sum('monthlyPence'),
             'plans' => $this->plans->all(),
             'filters' => $filters,
             'billingEnabled' => $this->plans->billingEnabled(),

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Notifications;
 
+use App\Enums\BillingInterval;
 use App\Models\User;
 use App\Models\Workspace;
 use Illuminate\Bus\Queueable;
@@ -52,11 +53,11 @@ class WorkspaceBillingNotification extends Notification implements ShouldQueue
         ], 'Open billing');
     }
 
-    public static function trialEnding(Workspace $workspace, Carbon $on, bool $charged, ?string $price = null): self
+    public static function trialEnding(Workspace $workspace, Carbon $on, bool $charged, ?string $price = null, BillingInterval $interval = BillingInterval::Month): self
     {
         return new self("Your Lifna trial ends on {$on->format('j F')}", [
             "The trial for {$workspace->name()} ends on {$on->format('j F Y')}.",
-            $charged ? 'Your card is charged for the first month of your plan that day' . ($price === null ? '' : ": {$price}") . '. Servers are charged separately, as they were during the trial. Cancel before then if you do not want to carry on.' : 'Nothing is charged unless you choose a plan.',
+            $charged ? "Your card is charged for the first {$interval->value} of your plan that day" . ($price === null ? '' : ": {$price}") . '. Servers are charged separately, as they were during the trial. Cancel before then if you do not want to carry on.' : 'Nothing is charged unless you choose a plan.',
         ], $charged ? 'Review your plan' : 'Choose a plan');
     }
 
@@ -66,6 +67,15 @@ class WorkspaceBillingNotification extends Notification implements ShouldQueue
             "The launch price for {$workspace->name()} ends soon. {$plan} costs {$launch} a month now, and {$full} a month from {$on->format('j F Y')}.",
             'Servers are charged separately, and their price is not affected.',
             'There is nothing to do if you want to carry on. To change or cancel your plan, open billing before then.',
+        ], 'Review your plan');
+    }
+
+    public static function yearlyRenewal(Workspace $workspace, Carbon $on, string $plan, string $price): self
+    {
+        return new self("Your Lifna plan renews on {$on->format('j F')} for {$price}", [
+            "{$workspace->name()} pays for {$plan} yearly. The next year starts on {$on->format('j F Y')}, and {$price} is charged to your card that day.",
+            'Servers are charged separately each month, as they are now.',
+            'There is nothing to do if you want to carry on. To cancel, change plan or go back to paying monthly, open billing before then.',
         ], 'Review your plan');
     }
 
