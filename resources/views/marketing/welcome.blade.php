@@ -26,7 +26,7 @@
                 'tone' => 'progress',
                 'lead' => 'Push the database and files from DDEV with the Lifna add-on.',
                 'terminal' =>
-                    "\$ ddev push lifna\nDatabase  acme.sql.gz    186 MB  done\nFiles     files.tar.gz   1.2 GB  done\ndrush updb, cim, cr              done",
+                    "\$ ddev push lifna\nUploading db: 100%\nBacking up main first...\nChecking and importing the upload...\nData imported from DDEV.\nUploading files: 100%\nData imported from DDEV.",
             ],
             [
                 'tab' => 'Check it at a temporary address',
