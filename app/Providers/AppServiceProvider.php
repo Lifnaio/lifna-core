@@ -9,6 +9,7 @@ use App\Services\QueueJobStopper;
 use Illuminate\Auth\Events\Login;
 use Illuminate\Auth\Events\Logout;
 use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Foundation\Events\DiagnosingHealth;
 use Illuminate\Http\Request;
 use Illuminate\Queue\Events\JobExceptionOccurred;
 use Illuminate\Queue\Events\JobFailed;
@@ -16,6 +17,7 @@ use Illuminate\Queue\Events\JobProcessed;
 use Illuminate\Queue\Events\JobProcessing;
 use Illuminate\Queue\Events\Looping;
 use Illuminate\Support\Facades\Blade;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\RateLimiter;
@@ -106,5 +108,8 @@ class AppServiceProvider extends ServiceProvider
         // Register model policies
         Gate::policy(\App\Models\Site::class, \App\Policies\SitePolicy::class);
         Gate::policy(\App\Models\SupportTicket::class, \App\Policies\SupportTicketPolicy::class);
+
+        // The uptime monitor watches /up; without this it reports healthy while the database is unreachable.
+        Event::listen(DiagnosingHealth::class, fn () => DB::select('select 1'));
     }
 }

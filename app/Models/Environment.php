@@ -11,6 +11,11 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Facades\Crypt;
 
+/**
+ * @property \Illuminate\Support\Carbon|null $uptime_status_changed_at
+ * @property \Illuminate\Support\Carbon|null $uptime_checked_at
+ * @property \Illuminate\Support\Carbon|null $uptime_monitored_since
+ */
 class Environment extends Model
 {
     use HasFactory, SoftDeletes;
@@ -25,6 +30,7 @@ class Environment extends Model
         'env_vars', 'pending_env_vars', 'env_vars_inheritable', 'auto_deploy', 'deploy_mode', 'deploy_strategy', 'current_release_id', 'build_commands', 'deploy_commands', 'inherit_build_commands', 'inherit_deploy_commands', 'share_env_vars_with_previews',
         'last_deploy_at', 'last_health_check_at', 'drupal_installed_at',
         'health_ok', 'health_message',
+        'uptime_status', 'uptime_failures', 'uptime_status_changed_at', 'uptime_checked_at', 'uptime_monitored_since',
         'runner_update_outcome', 'runner_update_message', 'runner_update_at',
         'custom_domain', 'custom_domain_verified', 'domain_status', 'ssl_status',
         'domain_last_checked_at', 'domain_check_error',
@@ -69,6 +75,10 @@ class Environment extends Model
             'share_env_vars_with_previews' => 'boolean',
             'domain_last_checked_at' => 'datetime',
             'runner_update_at' => 'datetime',
+            'uptime_failures' => 'integer',
+            'uptime_status_changed_at' => 'datetime',
+            'uptime_checked_at' => 'datetime',
+            'uptime_monitored_since' => 'datetime',
         ];
     }
 
@@ -214,6 +224,12 @@ class Environment extends Model
     public function errorIssues(): HasMany
     {
         return $this->hasMany(ErrorIssue::class);
+    }
+
+    /** @return HasMany<UptimeIncident, $this> */
+    public function uptimeIncidents(): HasMany
+    {
+        return $this->hasMany(UptimeIncident::class);
     }
 
     public function errorTrackingKey(): string
