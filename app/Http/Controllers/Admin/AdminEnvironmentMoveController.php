@@ -23,7 +23,7 @@ class AdminEnvironmentMoveController extends Controller
         ]);
         $target = Server::query()->whereKey($data['server_id'])->firstOrFail();
         $site = $environment->site;
-        $back = redirect()->back(fallback: $site instanceof Site ? route('sites.show', $site->slug) : route('dashboard'));
+        $back = redirect()->back(fallback: $site instanceof Site ? route('admin.sites.show', $site) : route('admin.sites'));
 
         try {
             $moves->queue($environment, $target, $request->user());
@@ -31,6 +31,6 @@ class AdminEnvironmentMoveController extends Controller
             return $back->with('error', $e->getMessage());
         }
 
-        return $back->with('success', "Moving {$environment->name} to {$target->name}. It goes into maintenance mode while its data is copied; follow it in Activity.");
+        return $back->with('success', "Moving {$environment->name} to {$target->name}. It goes into maintenance mode while its data is copied; follow it here.");
     }
 }

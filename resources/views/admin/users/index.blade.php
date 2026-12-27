@@ -1,6 +1,6 @@
 <x-app-layout title="Accounts">
     @php
-        $createFields = ['name', 'email', 'company_name', 'account_type', 'password'];
+        $createFields = ['name', 'email', 'company_name', 'account_type'];
         $openAddUser = request()->boolean('add') || collect($createFields)->contains(fn($field) => $errors->has($field));
     @endphp
 
@@ -10,13 +10,6 @@
         </x-slot:actions>
     </x-page-header>
     @include('admin.partials.tabs', ['group' => 'accounts'])
-
-    @if (session('temporary_password'))
-        <x-lifna::alert tone="warning" title="Temporary password for {{ session('temporary_password_email') }}" class="mb-5" data-temporary-password>
-            Share it through a trusted channel. It is only shown once.
-            <code class="mt-2 block w-fit rounded-control bg-subtle px-3 py-2 font-mono text-sm font-semibold text-fg">{{ session('temporary_password') }}</code>
-        </x-lifna::alert>
-    @endif
 
     <div class="space-y-4">
         <form method="GET" action="{{ route('admin.users') }}" role="search" class="flex flex-wrap items-center gap-2">
@@ -101,8 +94,6 @@
                                 data-user-actions>
                                 <x-lifna::dropdown-item icon="lucide:mail" data-submit-form="user-reset-link-{{ $user->id }}">Email password reset
                                     link</x-lifna::dropdown-item>
-                                <x-lifna::dropdown-item icon="lucide:key-round" data-submit-form="user-reset-password-{{ $user->id }}">Set temporary
-                                    password</x-lifna::dropdown-item>
                                 @include('admin.billing-deals._account-deal-items', ['type' => 'customer', 'target' => $user->email])
                                 @if ($user->hasTwoFactorEnabled())
                                     <x-lifna::dropdown-item icon="lucide:shield-off" onclick="openConfirmModal('user-reset-2fa-{{ $user->id }}')">Reset
@@ -122,8 +113,6 @@
                             </x-lifna::dropdown>
                             @include('admin.billing-deals._end-modal', ['name' => $user->email])
                             <form id="user-reset-link-{{ $user->id }}" method="POST" action="{{ route('admin.users.password-reset-link', $user) }}"
-                                class="hidden">@csrf</form>
-                            <form id="user-reset-password-{{ $user->id }}" method="POST" action="{{ route('admin.users.reset-password', $user) }}"
                                 class="hidden">@csrf</form>
                             @if ($user->hasTwoFactorEnabled())
                                 <x-confirm-modal id="user-reset-2fa-{{ $user->id }}" title="Reset two-factor for {{ $user->email }}?"
@@ -160,7 +149,7 @@
                 <div class="flex items-start justify-between gap-4 border-b border-line px-6 py-5">
                     <div>
                         <h2 id="add-user-title" class="text-base font-semibold text-fg">Add account</h2>
-                        <p class="mt-0.5 text-sm text-fg-muted">They get the password you set here, or one Lifna makes up and shows you once.</p>
+                        <p class="mt-0.5 text-sm text-fg-muted">Lifna emails them a link to choose their own password.</p>
                     </div>
                     <button type="button" data-add-user-close aria-label="Close" class="rounded-control p-1 text-fg-muted hover:bg-subtle hover:text-fg">
                         <iconify-icon icon="lucide:x" class="text-xl"></iconify-icon>
@@ -187,12 +176,6 @@
                                 <option value="{{ $value }}" @selected(old('account_type', 'customer') === $value)>{{ $label }}</option>
                             @endforeach
                         </x-lifna::select>
-                    </div>
-                    <div>
-                        <x-lifna::label for="password" :optional="true">Password</x-lifna::label>
-                        <x-lifna::input id="password" name="password" :value="old('password')" placeholder="Leave blank to make one up" autocomplete="off"
-                            :error="$errors->get('password')" />
-                        <x-password-strength for="password" />
                     </div>
                 </div>
 

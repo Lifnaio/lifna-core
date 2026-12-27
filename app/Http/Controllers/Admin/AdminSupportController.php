@@ -4,7 +4,9 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\AgencyDiscountApplication;
+use App\Models\Site;
 use App\Models\SupportTicket;
+use App\Services\SupportAccess;
 use Illuminate\Http\Request;
 
 class AdminSupportController extends Controller
@@ -25,11 +27,14 @@ class AdminSupportController extends Controller
         return view('admin.support.index', ['tickets' => $tickets, 'queue' => $queue, 'counts' => $counts]);
     }
 
-    public function show(SupportTicket $ticket)
+    public function show(SupportTicket $ticket, SupportAccess $access)
     {
         $ticket->load(['user', 'site', 'environment', 'replies.user', 'assignedTo']);
 
-        return view('admin.support.show', ['ticket' => $ticket]);
+        return view('admin.support.show', [
+            'ticket' => $ticket,
+            'siteAccess' => $ticket->site instanceof Site ? $access->activeFor($ticket->site) : null,
+        ]);
     }
 
     public function reply(Request $request, SupportTicket $ticket)

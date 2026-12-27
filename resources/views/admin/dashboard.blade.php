@@ -224,7 +224,7 @@
                             <tr @class(['relative', 'hover:bg-subtle' => $action->site])>
                                 <td data-primary class="px-4 py-3">
                                     @if ($action->site)
-                                        <a href="{{ route('actions.show', [$action->site->slug, $action->id]) }}"
+                                        <a href="{{ route('admin.sites.show', $action->site) }}"
                                             class="font-medium text-fg after:absolute after:inset-0">{{ $action->site->name }}</a>
                                     @else
                                         <span class="font-medium text-fg">Deleted site</span>

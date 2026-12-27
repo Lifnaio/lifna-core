@@ -1,15 +1,13 @@
-<x-app-layout :title="$isAdmin ? 'All Sites' : 'Sites'">
+<x-app-layout title="Sites">
     @php
         $filtering = $filters['q'] !== '' || $filters['show'] !== 'all' || $filters['sort'] !== 'attention';
-        $subtitle = $isAdmin
-            ? 'System-wide Drupal sites and account ownership.'
-            : ($spaceName ? 'Every site in ' . $spaceName . '.' : 'Every site in your personal space.') .
+        $subtitle = ($spaceName ? 'Every site in ' . $spaceName . '.' : 'Every site in your personal space.') .
                 ($filters['sort'] === 'attention' ? ' Sites that need you are listed first.' : '');
     @endphp
     {{-- A first visit shows the two routes in the page itself, so the header stays bare. --}}
-    <x-page-header :title="$isAdmin ? 'All sites' : 'Sites'" :subtitle="$hasSites || $isAdmin ? $subtitle : null">
+    <x-page-header title="Sites" :subtitle="$hasSites ? $subtitle : null">
         <x-slot:actions>
-            @if ($hasSites || $isAdmin)
+            @if ($hasSites)
                 <x-button variant="secondary" :href="route('sites.migrate')" icon="lucide:arrow-right-left">Migrate a site</x-button>
                 <x-button :href="route('sites.create')" icon="lucide:plus">New site</x-button>
             @endif
@@ -23,7 +21,7 @@
                     $total .
                     ' ' .
                     str('site')->plural($total) .
-                    (!$isAdmin && $needYou > 0 ? ' · ' . $needYou . ' ' . ($needYou === 1 ? 'needs' : 'need') . ' you' : '');
+                    ($needYou > 0 ? ' · ' . $needYou . ' ' . ($needYou === 1 ? 'needs' : 'need') . ' you' : '');
             @endphp
             <p class="text-sm text-fg-muted" data-site-count>{{ $countLine }}</p>
             {{-- A short list needs no search; it appears once the cards no longer fit a screen, or while a search is applied. --}}
@@ -41,8 +39,7 @@
                     </x-lifna::select>
                     <label for="site-sort" class="sr-only">Sort by</label>
                     <x-lifna::select id="site-sort" name="sort" class="w-auto">
-                        @foreach (['attention' => $isAdmin ? 'Newest first' : 'Needs you first', 'name' => 'By name', 'newest' => 'Newest first'] as $value => $label)
-                            @continue($isAdmin && $value === 'newest')
+                        @foreach (['attention' => 'Needs you first', 'name' => 'By name', 'newest' => 'Newest first'] as $value => $label)
                             <option value="{{ $value }}" @selected($filters['sort'] === $value)>{{ $label }}</option>
                         @endforeach
                     </x-lifna::select>
@@ -62,10 +59,6 @@
                     <x-button variant="secondary" :href="route('sites.index')">Clear filters</x-button>
                 </x-slot:action>
             </x-empty-state>
-        </x-card>
-    @elseif ($sites->isEmpty() && $isAdmin)
-        <x-card>
-            <x-empty-state icon="lucide:globe" title="No sites on the system yet" description="Customer sites will appear here as they are created." />
         </x-card>
     @elseif ($sites->isEmpty())
         @php
@@ -100,86 +93,6 @@
                 </a>
             </div>
         </div>
-    @elseif ($isAdmin)
-        <x-card padding="p-0">
-            <div class="overflow-x-auto">
-                <table class="min-w-full divide-y divide-line">
-                    <thead class="bg-subtle">
-                        <tr>
-                            <th class="px-5 py-3 text-left text-xs text-fg-muted">Site</th>
-                            <th class="px-5 py-3 text-left text-xs text-fg-muted">User</th>
-                            <th class="px-5 py-3 text-left text-xs text-fg-muted">Agency</th>
-                            <th class="px-5 py-3 text-left text-xs text-fg-muted">Status</th>
-                            <th class="px-5 py-3 text-left text-xs text-fg-muted">Server</th>
-                            <th class="px-5 py-3 text-left text-xs text-fg-muted">Envs</th>
-                            <th class="px-5 py-3 text-left text-xs text-fg-muted">Visitors this month</th>
-                            <th class="px-5 py-3 text-left text-xs text-fg-muted">Updated</th>
-                            <th class="px-5 py-3 text-right text-xs text-fg-muted">Actions</th>
-                        </tr>
-                    </thead>
-                    <tbody class="divide-y divide-line">
-                        @foreach ($sites as $site)
-                            @php
-                                $statusTone = match ($site->status) {
-                                    'active' => 'success',
-                                    'provisioning' => 'info',
-                                    'failed', 'deleting' => 'danger',
-                                    'billing_required' => 'warning',
-                                    default => 'neutral',
-                                };
-                                $billingTone = match ($site->billing_status) {
-                                    'active' => 'success',
-                                    'past_due', 'grace_period' => 'warning',
-                                    'restricted', 'suspended', 'cancelled' => 'danger',
-                                    default => 'neutral',
-                                };
-                            @endphp
-                            <tr class="hover:bg-subtle">
-                                <td class="px-5 py-3">
-                                    <a href="{{ route('sites.show', $site->slug) }}"
-                                        class="text-sm font-semibold text-fg hover:text-accent-fg">{{ $site->name }}</a>
-                                    <p class="font-mono text-xs text-fg-muted">{{ parse_url($site->main_url, PHP_URL_HOST) ?: $site->slug }}</p>
-                                </td>
-                                <td class="px-5 py-3">
-                                    <p class="text-sm font-medium text-fg">{{ $site->user->name ?? 'No owner' }}</p>
-                                    <p class="text-xs text-fg-muted">{{ $site->user->email ?? '—' }}</p>
-                                </td>
-                                <td class="px-5 py-3 text-sm text-fg-muted">
-                                    {{ $site->agency->name ?? '—' }}
-                                </td>
-                                <td class="px-5 py-3">
-                                    <div class="flex flex-wrap gap-1.5">
-                                        <x-badge :tone="$statusTone">{{ str_replace('_', ' ', $site->status) }}</x-badge>
-                                        @unless ($site->isBillingExempt() || $site->isServerBilled())
-                                            <x-badge :tone="$billingTone">{{ str_replace('_', ' ', $site->billing_status) }}</x-badge>
-                                        @endunless
-                                    </div>
-                                </td>
-                                <td class="px-5 py-3">@include('sites._servers', ['showAll' => true])</td>
-                                <td class="px-5 py-3 font-mono text-sm text-fg-muted">{{ $site->environments_count }}</td>
-                                <td class="px-5 py-3 text-sm text-fg-muted">
-                                    @if (isset($traffic[$site->id]))
-                                        <span class="font-mono">{{ number_format($traffic[$site->id]['visitors']) }}</span>
-                                    @else
-                                        Not counted
-                                    @endif
-                                    @if ($site->currentUsage?->over_limit)
-                                        <x-badge class="ml-2" tone="danger">Over limit</x-badge>
-                                    @elseif ($site->currentUsage?->hasAnyWarning())
-                                        <x-badge class="ml-2" tone="warning">Warning</x-badge>
-                                    @endif
-                                </td>
-                                <td class="px-5 py-3 text-xs text-fg-muted">{{ $site->updated_at->diffForHumans() }}</td>
-                                <td class="px-5 py-3 text-right">
-                                    <x-button :href="route('sites.show', $site->slug)" size="sm" variant="secondary" icon="lucide:external-link">Open</x-button>
-                                </td>
-                            </tr>
-                        @endforeach
-                    </tbody>
-                </table>
-            </div>
-        </x-card>
-        <div class="mt-4">{{ $sites->links() }}</div>
     @else
         <div class="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
             @foreach ($sites as $site)

@@ -133,6 +133,7 @@ class BackupController extends Controller
     {
         $site = $this->getSiteForUser($slug);
         $this->authorize('deploy', $site);
+        abort_unless($backup->site_id === $site->id, 404);
 
         $validated = $request->validate([
             'target_environment_id' => ['required', 'exists:environments,id'],

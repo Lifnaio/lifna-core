@@ -246,6 +246,9 @@ class BackupService
 
     public function restoreBackup(Backup $backup, Environment $targetEnv, ?User $user = null): Action
     {
+        if ($backup->site_id !== $targetEnv->site_id) {
+            throw new \InvalidArgumentException('A backup can only be restored to the site it was taken from.');
+        }
         Log::info("Restoring backup {$backup->id} to environment {$targetEnv->name}");
 
         $action = app(ActionRecorder::class)

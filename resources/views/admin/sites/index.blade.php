@@ -73,7 +73,7 @@
                     @endphp
                     <tr class="relative align-top" data-admin-site="{{ $site->slug }}">
                         <td data-primary class="px-4 py-3 max-sm:!pr-14">
-                            <a href="{{ route('sites.show', $site->slug) }}"
+                            <a href="{{ route('admin.sites.show', $site) }}"
                                 class="font-medium text-fg hover:underline hover:underline-offset-4">{{ $site->name }}</a>
                             <span class="mt-0.5 block font-mono text-xs text-fg-muted [overflow-wrap:anywhere]">{{ $site->slug }}</span>
                             <span class="mt-1 flex flex-wrap gap-1">
@@ -153,7 +153,7 @@
                         </td>
                         <td data-actions class="px-4 py-3 sm:text-right max-sm:absolute max-sm:right-2 max-sm:top-2 max-sm:!w-auto">
                             <x-lifna::dropdown :id="'site-menu-' . $site->id" icon="lucide:ellipsis" :ariaLabel="'Actions for ' . $site->name" align="right" size="sm" variant="ghost">
-                                <x-lifna::dropdown-item :href="route('sites.show', $site->slug)" icon="lucide:eye">Open site</x-lifna::dropdown-item>
+                                <x-lifna::dropdown-item :href="route('admin.sites.show', $site)" icon="lucide:eye">View details</x-lifna::dropdown-item>
                                 <x-lifna::dropdown-separator />
                                 <x-lifna::dropdown-item :href="route('admin.sites.confirm-delete', $site)" icon="lucide:trash-2" :danger="true">Delete site…</x-lifna::dropdown-item>
                             </x-lifna::dropdown>

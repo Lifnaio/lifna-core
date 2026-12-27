@@ -86,6 +86,15 @@
                     @endif
                 </dl>
             </x-card>
+            @if ($ticket->site && $ticket->isOpen())
+                @can('manageSupportAccess', $ticket->site)
+                    <x-card>
+                        <h2 class="text-sm font-semibold text-fg">Support access</h2>
+                        <p class="mt-1 text-fg-muted">Lifna can't open {{ $ticket->site->name }} unless you allow it.</p>
+                        <p class="mt-2"><x-lifna::link :href="route('sites.support-access', $ticket->site->slug)">Manage support access</x-lifna::link></p>
+                    </x-card>
+                @endcan
+            @endif
         </aside>
     </div>
 </x-app-layout>
