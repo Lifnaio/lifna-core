@@ -9,6 +9,7 @@ use App\Models\Team;
 use App\Models\User;
 use App\Models\Workspace;
 use App\Services\Billing\PlanCatalogue;
+use App\Services\Billing\Workspaces\BillingDetails;
 use App\Services\Billing\Workspaces\SubscriptionGateway;
 use App\Services\Billing\Workspaces\WorkspaceBilling;
 use App\Services\BillingDealResolver;
@@ -118,8 +119,25 @@ class WorkspaceController extends Controller
             report($e);
             $invoices = null;
         }
+        $details = null;
+        $detailsFailed = false;
+        try {
+            $details = $canManage ? $gateway->billingDetails($workspace) : null;
+        } catch (\Throwable $e) {
+            report($e);
+            $detailsFailed = true;
+        }
+        if ($details instanceof BillingDetails) {
+            // Our copy misses a card changed at Stripe, and the other billing pages show it.
+            $workspace->update(['pm_type' => $details->paymentType, 'pm_last_four' => $details->cardLastFour]);
+        }
+        $cardFormKey = $details instanceof BillingDetails ? $gateway->cardFormKey() : null;
+        $request->attributes->set('csp_stripe_js', $cardFormKey !== null);
 
         return view('workspace.invoices', [
+            'details' => $details,
+            'detailsFailed' => $detailsFailed,
+            'cardFormKey' => $cardFormKey,
             'workspace' => $workspace,
             'canManage' => $canManage,
             'invoices' => $invoices,

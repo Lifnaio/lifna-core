@@ -232,7 +232,7 @@ class WorkspaceSubscriptions
                     $this->record($workspace, 'needs_attention', 'Has two running subscriptions in Stripe', null, "duplicate:{$state->id}");
                 }
             }
-            if ($state->cardLastFour !== null) {
+            if ($state->cardBrand !== null) {
                 $workspace->update(['pm_type' => $state->cardBrand, 'pm_last_four' => $state->cardLastFour]);
             }
 
