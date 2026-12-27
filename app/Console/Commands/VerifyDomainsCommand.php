@@ -54,6 +54,20 @@ class VerifyDomainsCommand extends Command
                 }
             });
 
+        // The primary domain is checked above, through the site. eachById, because a check changes the filtered column.
+        SiteDomain::with('site')
+            ->where('verified', false)
+            ->where('is_primary', false)
+            ->eachById(function (SiteDomain $domain) use ($verifier, &$checked, &$verified, &$traefikVerified): void {
+                $checked++;
+                $verifier->verifySiteDomain($domain);
+                if ($domain->verified) {
+                    $verified++;
+                    $traefikVerified = true;
+                    $this->line("  verified: {$domain->domain}");
+                }
+            });
+
         SiteDomain::with('site')
             ->where('verified', true)
             ->whereIn('ssl_status', ['none', 'pending', 'failed'])
