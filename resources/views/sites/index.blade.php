@@ -1,8 +1,9 @@
 <x-app-layout title="Sites">
     @php
         $filtering = $filters['q'] !== '' || $filters['show'] !== 'all' || $filters['sort'] !== 'attention';
-        $subtitle = ($spaceName ? 'Every site in ' . $spaceName . '.' : 'Every site in your personal space.') .
-                ($filters['sort'] === 'attention' ? ' Sites that need you are listed first.' : '');
+        $subtitle =
+            ($spaceName ? 'Every site in ' . $spaceName . '.' : 'Every site in your personal space.') .
+            ($filters['sort'] === 'attention' ? ' Sites that need you are listed first.' : '');
     @endphp
     {{-- A first visit shows the two routes in the page itself, so the header stays bare. --}}
     <x-page-header title="Sites" :subtitle="$hasSites ? $subtitle : null">
@@ -18,10 +19,7 @@
         <div class="mb-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
             @php
                 $countLine =
-                    $total .
-                    ' ' .
-                    str('site')->plural($total) .
-                    ($needYou > 0 ? ' · ' . $needYou . ' ' . ($needYou === 1 ? 'needs' : 'need') . ' you' : '');
+                    $total . ' ' . str('site')->plural($total) . ($needYou > 0 ? ' · ' . $needYou . ' ' . ($needYou === 1 ? 'needs' : 'need') . ' you' : '');
             @endphp
             <p class="text-sm text-fg-muted" data-site-count>{{ $countLine }}</p>
             {{-- A short list needs no search; it appears once the cards no longer fit a screen, or while a search is applied. --}}

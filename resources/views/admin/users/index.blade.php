@@ -121,8 +121,7 @@
                             @endif
                             @unless ($isSelf)
                                 @if ($user->isBlocked())
-                                    <form id="user-unblock-{{ $user->id }}" method="POST" action="{{ route('admin.users.unblock', $user) }}"
-                                        class="hidden">
+                                    <form id="user-unblock-{{ $user->id }}" method="POST" action="{{ route('admin.users.unblock', $user) }}" class="hidden">
                                         @csrf</form>
                                 @else
                                     <x-confirm-modal id="user-block-{{ $user->id }}" title="Block {{ $user->email }}?"

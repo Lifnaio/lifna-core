@@ -17,13 +17,15 @@
             @if ($ownAccess)
                 <p class="text-sm text-fg-muted">You're a member of this site, so you can open it as usual.</p>
             @elseif ($grant)
-                <p class="text-sm text-fg">The customer allows access until <strong class="font-medium">{{ $grant->expires_at->format('j M Y, H:i T') }}</strong>.</p>
+                <p class="text-sm text-fg">The customer allows access until <strong class="font-medium">{{ $grant->expires_at->format('j M Y, H:i T') }}</strong>.
+                </p>
                 @if ($grant->note)
                     <p class="mt-2 text-sm text-fg-muted">They wrote: {{ $grant->note }}</p>
                 @endif
                 <p class="mt-2 text-sm text-fg-muted">Everything you open or change is listed on the site for the customer to see.</p>
             @else
-                <p class="text-sm text-fg-muted">You can't open this site. If the customer has asked for help, ask them to allow it under Settings, Access, Support access,
+                <p class="text-sm text-fg-muted">You can't open this site. If the customer has asked for help, ask them to allow it under Settings, Access,
+                    Support access,
                     or send them this address:</p>
                 <p class="mt-2 font-mono text-xs text-fg [overflow-wrap:anywhere]">{{ route('sites.support-access', $site->slug) }}</p>
             @endif
@@ -38,7 +40,8 @@
                             <x-badge :tone="$env->status === 'failed' || $env->health_ok === false ? 'danger' : 'neutral'">{{ ucfirst(str_replace('_', ' ', $env->status)) }}</x-badge>
                         </p>
                         <p class="text-xs text-fg-muted">
-                            {{ $env->health_message ?: ($env->last_health_check_at ? 'Checked ' . $env->last_health_check_at->diffForHumans() : 'No health check yet') }}</p>
+                            {{ $env->health_message ?: ($env->last_health_check_at ? 'Checked ' . $env->last_health_check_at->diffForHumans() : 'No health check yet') }}
+                        </p>
                     </li>
                 @empty
                     <li class="text-fg-muted">No environments.</li>

@@ -18,7 +18,8 @@
 
             @if ($active)
                 <p class="text-sm text-fg">Lifna support can open this site until <strong class="font-medium">{{ $time($grant->expires_at) }}</strong>.</p>
-                <p class="mt-1 text-sm text-fg-muted">They can see and change what you can, including the database, files, logs and variables. They can't delete the
+                <p class="mt-1 text-sm text-fg-muted">They can see and change what you can, including the database, files, logs and variables. They can't delete
+                    the
                     site, move it to another team or extend their own access.</p>
                 @if ($canManage)
                     <form method="POST" action="{{ route('sites.support-access.destroy', $site->slug) }}" class="mt-4">
@@ -26,11 +27,13 @@
                         @method('DELETE')
                         <x-button type="submit" variant="secondary" icon="lucide:lock">End access now</x-button>
                     </form>
-                    <p class="mt-3 text-xs text-fg-muted">Ending access can't take back a file that was already downloaded, or sign someone out of your Drupal site if they
+                    <p class="mt-3 text-xs text-fg-muted">Ending access can't take back a file that was already downloaded, or sign someone out of your Drupal
+                        site if they
                         used an admin sign-in link.</p>
                 @endif
             @elseif ($canManage)
-                <p class="text-sm text-fg-muted">If you've asked for help, you can let Lifna support open this site for a while. They can then see and change what you can,
+                <p class="text-sm text-fg-muted">If you've asked for help, you can let Lifna support open this site for a while. They can then see and change
+                    what you can,
                     including the database, files, logs and variables. They can't delete the site or move it to another team.</p>
                 <form method="POST" action="{{ route('sites.support-access.store', $site->slug) }}" class="mt-4 max-w-lg space-y-4">
                     @csrf
@@ -90,7 +93,8 @@
                 </x-lifna::table>
                 <div class="mt-4">{{ $events->links() }}</div>
             @endif
-            <p class="mt-3 text-xs text-fg-muted">This lists what Lifna's administrators open and do through Lifna. Work on the servers themselves, such as repairs, is not listed.</p>
+            <p class="mt-3 text-xs text-fg-muted">This lists what Lifna's administrators open and do through Lifna. Work on the servers themselves, such as
+                repairs, is not listed.</p>
         </section>
 
         @if ($grants->isNotEmpty())
@@ -100,7 +104,8 @@
                     @foreach ($grants as $past)
                         <li class="px-4 py-3">
                             <p class="text-fg">{{ $time($past->created_at) }} to {{ $time($past->ended_at ?? $past->expires_at) }}</p>
-                            <p class="mt-0.5 text-xs text-fg-muted">Allowed by {{ $past->grantedBy?->name ?? 'a deleted account' }}{{ $past->ended_at ? ', ended early by ' . ($past->endedBy?->name ?? 'a deleted account') : '' }}
+                            <p class="mt-0.5 text-xs text-fg-muted">Allowed by
+                                {{ $past->grantedBy?->name ?? 'a deleted account' }}{{ $past->ended_at ? ', ended early by ' . ($past->endedBy?->name ?? 'a deleted account') : '' }}
                             </p>
                             @if ($past->note)
                                 <p class="mt-0.5 text-xs text-fg-muted">{{ $past->note }}</p>
