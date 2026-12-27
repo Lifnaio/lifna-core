@@ -139,6 +139,7 @@ class McpOAuthService
                 'code_hash' => null,
                 'code_challenge' => null,
                 'code_expires_at' => null,
+                'expires_at' => now()->addDays(config()->integer('lifna.mcp.grant_lifetime_days', 365)),
             ]);
 
             return $this->rotateTokens($grant);
@@ -164,7 +165,7 @@ class McpOAuthService
                 return null;
             }
 
-            if ($grant->revoked_at !== null || ! $grant->refresh_expires_at?->isFuture() || $grant->client?->client_id !== $clientId) {
+            if ($grant->revoked_at !== null || $grant->hasExpired() || ! $grant->refresh_expires_at?->isFuture() || $grant->client?->client_id !== $clientId) {
                 return null;
             }
 
@@ -180,7 +181,7 @@ class McpOAuthService
             ->where('access_token_hash', $this->hash($accessToken))
             ->first();
 
-        if (! $grant instanceof McpGrant || $grant->revoked_at !== null || ! $grant->access_expires_at?->isFuture()) {
+        if (! $grant instanceof McpGrant || $grant->revoked_at !== null || $grant->hasExpired() || ! $grant->access_expires_at?->isFuture()) {
             return null;
         }
 
@@ -223,17 +224,24 @@ class McpOAuthService
         $refresh = 'lmcr_' . Str::random(64);
         $ttlMinutes = max(5, config()->integer('lifna.mcp.access_token_ttl_minutes', 60));
 
+        $accessExpires = now()->addMinutes($ttlMinutes);
+        $refreshExpires = now()->addDays(max(1, config()->integer('lifna.mcp.refresh_token_ttl_days', 30)));
+        if ($grant->expires_at !== null) {
+            $accessExpires = $accessExpires->min($grant->expires_at);
+            $refreshExpires = $refreshExpires->min($grant->expires_at);
+        }
+
         $grant->forceFill([
             'access_token_hash' => $this->hash($access),
-            'access_expires_at' => now()->addMinutes($ttlMinutes),
+            'access_expires_at' => $accessExpires,
             'refresh_token_hash' => $this->hash($refresh),
-            'refresh_expires_at' => now()->addDays(max(1, config()->integer('lifna.mcp.refresh_token_ttl_days', 30))),
+            'refresh_expires_at' => $refreshExpires,
         ])->save();
 
         return [
             'access_token' => $access,
             'token_type' => 'Bearer',
-            'expires_in' => $ttlMinutes * 60,
+            'expires_in' => max(0, (int) round(now()->diffInSeconds($accessExpires))),
             'refresh_token' => $refresh,
             'scope' => implode(' ', $grant->scopes),
         ];

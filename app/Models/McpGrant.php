@@ -24,6 +24,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property string|null $refresh_token_hash
  * @property string|null $previous_refresh_token_hash
  * @property \Illuminate\Support\Carbon|null $refresh_expires_at
+ * @property \Illuminate\Support\Carbon|null $expires_at
+ * @property int|null $expiry_warned_days
  * @property \Illuminate\Support\Carbon|null $last_used_at
  * @property \Illuminate\Support\Carbon|null $revoked_at
  * @property-read User|null $user
@@ -59,6 +61,8 @@ class McpGrant extends Model
         'refresh_token_hash',
         'previous_refresh_token_hash',
         'refresh_expires_at',
+        'expires_at',
+        'expiry_warned_days',
         'last_used_at',
         'revoked_at',
     ];
@@ -81,6 +85,8 @@ class McpGrant extends Model
             'code_expires_at' => 'datetime',
             'access_expires_at' => 'datetime',
             'refresh_expires_at' => 'datetime',
+            'expires_at' => 'datetime',
+            'expiry_warned_days' => 'integer',
             'last_used_at' => 'datetime',
             'revoked_at' => 'datetime',
         ];
@@ -118,7 +124,13 @@ class McpGrant extends Model
     {
         return $query->whereNull('revoked_at')
             ->whereNull('code_hash')
-            ->where('refresh_expires_at', '>', now());
+            ->where('refresh_expires_at', '>', now())
+            ->where(fn (Builder $q) => $q->whereNull('expires_at')->orWhere('expires_at', '>', now()));
+    }
+
+    public function hasExpired(): bool
+    {
+        return $this->expires_at !== null && ! $this->expires_at->isFuture();
     }
 
     public function hasScope(string $scope): bool

@@ -14,6 +14,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Rule;
+use Illuminate\View\View;
 
 class AccountController extends Controller
 {
@@ -41,6 +42,17 @@ class AccountController extends Controller
         return view('account.index', [
             'user' => $user, 'cliTokens' => $cliTokens, 'mcpGrants' => $mcpGrants, 'tab' => $tab,
             'notifications' => $tab === 'notifications' ? app(NotificationPreferences::class)->page($request, $user) : null,
+        ]);
+    }
+
+    public function mcpGrantActivity(Request $request, McpGrant $grant): View
+    {
+        $user = $request->user();
+        abort_unless($user instanceof User && $grant->user_id === $user->id, 404);
+
+        return view('account.ai-connection', [
+            'grant' => $grant->load('client'),
+            'calls' => $grant->toolCalls()->with('site')->latest('id')->limit(200)->get(),
         ]);
     }
 

@@ -5,7 +5,6 @@ namespace App\Http\Controllers\Api\Pilot;
 use App\Models\Backup;
 use App\Models\Deployment;
 use App\Models\Environment;
-use App\Models\McpGrant;
 use App\Models\PilotTask;
 use App\Models\SecurityFinding;
 use App\Models\Site;
@@ -173,12 +172,6 @@ class SiteDataController extends PilotApiController
      */
     private function read(Request $request, callable $build): JsonResponse
     {
-        try {
-            $this->requireScope($request, McpGrant::SCOPE_READ);
-
-            return response()->json($build());
-        } catch (PilotApiException $e) {
-            return $this->error($e);
-        }
+        return $this->recordedRead($request, $build);
     }
 }

@@ -260,6 +260,7 @@ Route::middleware(['auth', 'not_blocked', 'password.safe', 'two_factor'])->group
     // AI assistants send people here to approve an MCP connection.
     Route::get('/oauth/authorize', [App\Http\Controllers\Mcp\McpOAuthController::class, 'show'])->name('mcp.oauth.authorize');
     Route::post('/oauth/authorize', [App\Http\Controllers\Mcp\McpOAuthController::class, 'decide'])->middleware('throttle:20,1')->name('mcp.oauth.authorize.decide');
+    Route::get('/account/ai-connections/{grant}', [AccountController::class, 'mcpGrantActivity'])->name('account.mcp-grants.show');
     Route::delete('/account/ai-connections/{grant}', [AccountController::class, 'revokeMcpGrant'])->name('account.mcp-grants.destroy');
 
     // `lifna login` sends people here to approve the CLI's device code.

@@ -8,6 +8,8 @@ A small, versioned REST API that lets [Lifna Pilot](https://github.com/Lifnaio/l
 - Read-only by default. Pilot never deploys, never changes environment variables, never runs Drush and never builds sites.
 - Fixes arrive as GitHub pull requests that the customer reviews and merges. Pilot's pull requests get a preview (below), on sites where the person allowed it.
 - Consent is per site: the person ticks which sites Pilot can see, and revokes it in Account → AI assistants.
+- A connection lasts 12 months at most (`LIFNA_MCP_GRANT_LIFETIME_DAYS`, capped at 365). Refreshing tokens never extends it. The customer gets an email 30 and 7 days before it ends and on the day it ends, and reconnects from Pilot to carry on.
+- Every call, reads included, is recorded in `mcp_tool_calls` against the connection (tool `pilot_api.<route>`, site, environment, outcome). Refused calls are recorded as `denied`. The customer sees this under Account → AI assistants → Activity.
 
 ## Buttons in Core
 

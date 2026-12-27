@@ -565,6 +565,8 @@ return [
         'enabled' => (bool) env('LIFNA_MCP_ENABLED', true),
         'access_token_ttl_minutes' => (int) env('LIFNA_MCP_ACCESS_TOKEN_TTL_MINUTES', 60),
         'refresh_token_ttl_days' => (int) env('LIFNA_MCP_REFRESH_TOKEN_TTL_DAYS', 30),
+        // A connection ends this many days after the customer approves it, however often it refreshes. Never more than a year.
+        'grant_lifetime_days' => min(365, max(1, (int) env('LIFNA_MCP_GRANT_LIFETIME_DAYS', 365))),
         'reads_per_minute' => (int) env('LIFNA_MCP_READS_PER_MINUTE', 60),
         'writes_per_minute' => (int) env('LIFNA_MCP_WRITES_PER_MINUTE', 10),
     ],

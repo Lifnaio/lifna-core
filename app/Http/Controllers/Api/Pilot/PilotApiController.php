@@ -7,6 +7,7 @@ use App\Models\Environment;
 use App\Models\McpGrant;
 use App\Models\Site;
 use App\Models\User;
+use App\Services\Mcp\McpCallLog;
 use App\Services\PilotApi\PilotApiException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -15,6 +16,41 @@ use Illuminate\Support\Facades\Gate;
 /** Shared lookups for the Pilot API: every site goes through the grant's sites and SitePolicy. */
 abstract class PilotApiController extends Controller
 {
+    private ?Site $touchedSite = null;
+
+    private ?Environment $touchedEnvironment = null;
+
+    /**
+     * Every Pilot read is recorded against the connection, so the customer can see what it looked at.
+     *
+     * @param  callable(): array<string, mixed>  $build
+     */
+    protected function recordedRead(Request $request, callable $build): JsonResponse
+    {
+        $tool = 'pilot_api.' . str((string) $request->route()?->getName())->after('api.pilot.')->toString();
+        $arguments = array_merge($request->route()?->parameters() ?? [], $request->query());
+        $log = new McpCallLog($this->grant($request), $tool, $arguments);
+
+        try {
+            $this->requireScope($request, McpGrant::SCOPE_READ);
+            $response = response()->json($build());
+            $this->finishLog($log, 'ok');
+
+            return $response;
+        } catch (PilotApiException $e) {
+            $this->finishLog($log, $e->status === 403 || $e->status === 404 ? 'denied' : 'error', $e->getMessage());
+
+            return $this->error($e);
+        }
+    }
+
+    private function finishLog(McpCallLog $log, string $outcome, ?string $message = null): void
+    {
+        $log->site = $this->touchedSite;
+        $log->environment = $this->touchedEnvironment;
+        $log->finish($outcome, $message);
+    }
+
     protected function grant(Request $request): McpGrant
     {
         $grant = $request->attributes->get('mcp_grant');
@@ -47,6 +83,8 @@ abstract class PilotApiController extends Controller
             throw new PilotApiException('not_found', 'No such site is available to this connection.', 404);
         }
 
+        $this->touchedSite = $site;
+
         return $site;
     }
 
@@ -56,6 +94,8 @@ abstract class PilotApiController extends Controller
         if (! $env instanceof Environment) {
             throw new PilotApiException('not_found', "Site {$site->slug} has no environment {$slug}.", 404);
         }
+
+        $this->touchedEnvironment = $env;
 
         return $env;
     }

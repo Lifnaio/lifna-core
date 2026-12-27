@@ -22,8 +22,7 @@ class PreviewController extends PilotApiController
 
     public function index(Request $request, string $site): JsonResponse
     {
-        try {
-            $this->requireScope($request, McpGrant::SCOPE_READ);
+        return $this->recordedRead($request, function () use ($request, $site): array {
             $model = $this->site($request, $site);
 
             $previews = PreviewRequest::with(['site', 'environment'])
@@ -34,21 +33,13 @@ class PreviewController extends PilotApiController
                 ->limit(25)
                 ->get();
 
-            return response()->json(['previews' => $previews->map(fn (PreviewRequest $p): array => $this->present->preview($p))->all()]);
-        } catch (PilotApiException $e) {
-            return $this->error($e);
-        }
+            return ['previews' => $previews->map(fn (PreviewRequest $p): array => $this->present->preview($p))->all()];
+        });
     }
 
     public function show(Request $request, string $preview): JsonResponse
     {
-        try {
-            $this->requireScope($request, McpGrant::SCOPE_READ);
-
-            return response()->json(['preview' => $this->present->preview($this->find($request, $preview, 'view'))]);
-        } catch (PilotApiException $e) {
-            return $this->error($e);
-        }
+        return $this->recordedRead($request, fn (): array => ['preview' => $this->present->preview($this->find($request, $preview, 'view'))]);
     }
 
     public function start(Request $request, string $preview): JsonResponse

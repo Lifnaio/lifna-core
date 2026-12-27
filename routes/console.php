@@ -99,6 +99,7 @@ Schedule::command('lifna:expire-billing-deals')->hourlyAt(5)->withoutOverlapping
 
 // Email site owners whose trial ends in 7 days, then again 1 day before
 Schedule::command('lifna:notify-trial-ending')->dailyAt('08:00')->withoutOverlapping(720);
+Schedule::command('lifna:notify-expiring-ai-connections')->dailyAt('08:15')->withoutOverlapping(60);
 
 // Re-check DNS on sites with pending custom domains every 30 minutes
 Schedule::command('lifna:verify-domains')->everyThirtyMinutes()->withoutOverlapping(60);
