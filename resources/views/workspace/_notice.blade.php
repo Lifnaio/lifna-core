@@ -20,8 +20,7 @@
         @if ($canManage)
             <x-slot:actions>
                 @if ($unpaid)
-                    <form method="POST" action="{{ route('workspace.subscription.portal') }}"><x-lifna::button size="sm">Pay or update
-                            card</x-lifna::button>@csrf</form>
+                    <x-lifna::button size="sm" :href="route('workspace.billing')">Pay or update card</x-lifna::button>
                 @else
                     <x-lifna::button size="sm" :href="route('workspace.subscription')">Choose a plan</x-lifna::button>
                 @endif
@@ -34,8 +33,7 @@
         @if ($canManage)
             <x-slot:actions>
                 @if ($unpaid)
-                    <form method="POST" action="{{ route('workspace.subscription.portal') }}"><x-lifna::button size="sm">Pay or update
-                            card</x-lifna::button>@csrf</form>
+                    <x-lifna::button size="sm" :href="route('workspace.billing')">Pay or update card</x-lifna::button>
                 @else
                     <x-lifna::button size="sm" :href="route('workspace.subscription')">Choose a plan</x-lifna::button>
                 @endif

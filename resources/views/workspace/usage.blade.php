@@ -6,6 +6,9 @@
     $serverSites = $summary['rows']->where('plan', 'server');
     $serverNames = $serverSites->map(fn($row) => $row['site']->server?->name)->filter()->unique()->values();
     $costParts = $summary['per_site_plans'] > 0 || $summary['plan_pence'] > 0 ? [$money($summary['plan_pence']) . ' per-site plans'] : [];
+    if ($subscriptionCost !== null) {
+        array_unshift($costParts, $money($subscriptionCost['pence']) . ' subscription');
+    }
     if ($summary['addons_pence'] > 0) {
         $costParts[] = $money($summary['addons_pence']) . ' add-ons';
     }
@@ -43,7 +46,7 @@
         <x-lifna::stats data-spend-stats :items="[
             [
                 'label' => 'Estimated this month',
-                'value' => $money($summary['total_pence'] + $serverPence),
+                'value' => $money($summary['total_pence'] + $serverPence + ($subscriptionCost['pence'] ?? 0)),
                 'hint' => $costParts === [] ? 'nothing billed by Lifna' : implode(' · ', $costParts),
             ],
             ['label' => 'Live sites', 'value' => $goneLive . ' of ' . $siteCount, 'hint' => implode(' · ', $siteParts)],

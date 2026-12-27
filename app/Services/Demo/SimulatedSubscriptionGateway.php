@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Demo;
 
+use App\Exceptions\WorkspaceBillingException;
 use App\Models\BillingDeal;
 use App\Models\User;
 use App\Models\Workspace;
@@ -11,12 +12,14 @@ use App\Models\WorkspaceSubscription;
 use App\Services\Billing\Plan;
 use App\Services\Billing\PlanCatalogue;
 use App\Services\Billing\StripeCoupons;
+use App\Services\Billing\Workspaces\BillingDetails;
 use App\Services\Billing\Workspaces\PlanChangePreview;
 use App\Services\Billing\Workspaces\StripeSubscriptionState;
 use App\Services\Billing\Workspaces\SubscriptionGateway;
 use App\Services\Billing\Workspaces\WorkspaceInvoice;
 use App\Services\BillingDealResolver;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\URL;
 
 /**
@@ -154,12 +157,62 @@ class SimulatedSubscriptionGateway implements SubscriptionGateway
                 totalPence: $net + $tax,
                 currency: $subscription->currency,
                 status: $open ? 'open' : 'paid',
-                url: null,
+                url: $open ? $this->portalUrl($workspace, '') : null,
                 description: "Lifna {$label}",
             );
         }
 
         return $invoices;
+    }
+
+    #[\Override]
+    public function billingDetails(Workspace $workspace): ?BillingDetails
+    {
+        if ($workspace->stripe_id === null) {
+            return null;
+        }
+        $saved = Cache::get("demo.billing-details.{$workspace->id}");
+        $field = fn (string $key, string $example = ''): string => is_string($value = data_get($saved, $key)) ? $value : $example;
+
+        return new BillingDetails(
+            name: $field('name', $workspace->name()),
+            email: $field('email', 'accounts@example.com'),
+            line1: $field('line1', '1 Example Street'),
+            line2: $field('line2'),
+            city: $field('city', 'London'),
+            state: $field('state'),
+            postalCode: $field('postalCode', 'N1 1AA'),
+            country: $field('country', 'GB'),
+            taxNumber: $field('taxNumber'),
+            paymentType: $workspace->pm_type,
+            cardLastFour: $workspace->pm_last_four,
+            cardExpires: $workspace->pm_last_four === null ? null : '12/2030',
+        );
+    }
+
+    #[\Override]
+    public function updateBillingDetails(Workspace $workspace, BillingDetails $details): void
+    {
+        Cache::put("demo.billing-details.{$workspace->id}", $details->invoiceFields(), now()->addDay());
+    }
+
+    /** Nobody should type a real card into a demo, so there is no form for one. */
+    #[\Override]
+    public function cardFormKey(): ?string
+    {
+        return null;
+    }
+
+    #[\Override]
+    public function startCardChange(Workspace $workspace): string
+    {
+        throw new WorkspaceBillingException('Cards can’t be changed on a demo.');
+    }
+
+    #[\Override]
+    public function finishCardChange(Workspace $workspace, string $setupId): bool
+    {
+        return false;
     }
 
     #[\Override]

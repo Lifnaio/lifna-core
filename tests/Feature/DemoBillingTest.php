@@ -67,3 +67,12 @@ test('paying an overdue invoice brings a workspace back', function (): void {
 
     expect(app(WorkspaceBilling::class)->state($workspace->fresh()))->toBe(State::Active);
 });
+
+test('billing details can be edited on a demo, and no real card is asked for', function (): void {
+    $workspace = demoWorkspace('Copperline Cycles');
+    $this->actingAs($this->person)->withSession(['current_team_id' => $workspace->team_id]);
+
+    $this->put(route('workspace.billing.details'), ['billing_name' => 'Copperline Ltd', 'billing_email' => 'pay@example.com', 'line1' => '2 Example Street', 'city' => 'Leeds', 'postal_code' => 'LS1 1AA', 'country' => 'GB'])
+        ->assertSessionHasNoErrors();
+    $this->get(route('workspace.billing'))->assertOk()->assertSee('Copperline Ltd')->assertSee('2 Example Street')->assertDontSee('data-card-form', false)->assertSee('/demo/portal/', false);
+});

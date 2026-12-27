@@ -9,8 +9,10 @@ use App\Models\Team;
 use App\Models\User;
 use App\Models\Workspace;
 use App\Services\Billing\PlanCatalogue;
+use App\Services\Billing\Workspaces\BillingDetails;
 use App\Services\Billing\Workspaces\SubscriptionGateway;
 use App\Services\Billing\Workspaces\WorkspaceBilling;
+use App\Services\Billing\Workspaces\WorkspaceOverview;
 use App\Services\BillingDealResolver;
 use App\Services\CurrentTeam;
 use App\Services\LivePlanSubscriptionService;
@@ -66,6 +68,7 @@ class WorkspaceController extends Controller
             'team' => $this->currentTeam->for($user),
             'summary' => $this->spend->summarise($sites),
             'serverCosts' => $this->spend->serverCosts($servers, $sites),
+            'subscriptionCost' => $state === WorkspaceBillingState::NotApplied ? null : app(WorkspaceOverview::class)->subscriptionThisMonth($workspace),
             'portalAvailable' => filled(config('cashier.secret')),
             'moveReady' => $workspace->moving_user_id !== null,
             'workspacePlan' => $state !== WorkspaceBillingState::NotApplied,
@@ -118,8 +121,25 @@ class WorkspaceController extends Controller
             report($e);
             $invoices = null;
         }
+        $details = null;
+        $detailsFailed = false;
+        try {
+            $details = $canManage ? $gateway->billingDetails($workspace) : null;
+        } catch (\Throwable $e) {
+            report($e);
+            $detailsFailed = true;
+        }
+        if ($details instanceof BillingDetails) {
+            // Our copy misses a card changed at Stripe, and the other billing pages show it.
+            $workspace->update(['pm_type' => $details->paymentType, 'pm_last_four' => $details->cardLastFour]);
+        }
+        $cardFormKey = $details instanceof BillingDetails ? $gateway->cardFormKey() : null;
+        $request->attributes->set('csp_stripe_js', $cardFormKey !== null);
 
         return view('workspace.invoices', [
+            'details' => $details,
+            'detailsFailed' => $detailsFailed,
+            'cardFormKey' => $cardFormKey,
             'workspace' => $workspace,
             'canManage' => $canManage,
             'invoices' => $invoices,

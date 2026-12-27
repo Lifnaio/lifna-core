@@ -373,7 +373,7 @@ test('bunny cdn sync passes the visitor hostname to the origin', function (): vo
         && $request['Triggers'][0]['PatternMatches'] === ['*://*/*']);
 });
 
-test('bunny cdn sync gives new edge rules order indexes no other rule on the pull zone uses', function (): void {
+test('bunny cdn sync lets bunny number new edge rules, so none can clash', function (): void {
     config([
         'lifna.bunny.enabled' => true,
         'lifna.bunny.api_key' => 'test-bunny-key',
@@ -398,11 +398,11 @@ test('bunny cdn sync gives new edge rules order indexes no other rule on the pul
     $sent = collect(Http::recorded())
         ->map(fn (array $pair) => $pair[0])
         ->filter(fn ($request): bool => $request->method() === 'POST' && str_ends_with((string) $request->url(), '/edgerules/addOrUpdate'))
-        ->mapWithKeys(fn ($request): array => [$request['Description'] => $request['OrderIndex']]);
+        ->mapWithKeys(fn ($request): array => [$request['Description'] => $request->data()['OrderIndex'] ?? null]);
 
     expect($sent->keys()->all())->toContain('Lifna forwarded host', 'Lifna Drupal HTML browser cache bypass')
-        ->and($sent->values()->unique()->count())->toBe($sent->count())
-        ->and($sent->values()->intersect([0, 2])->all())->toBe([]);
+        // Bunny gives a rule sent without an index the next free one; any number Lifna picks can clash.
+        ->and($sent->filter(fn ($index): bool => $index !== null)->all())->toBe([]);
 });
 
 test('bunny cdn sync keeps an existing edge rule at its order index', function (): void {
