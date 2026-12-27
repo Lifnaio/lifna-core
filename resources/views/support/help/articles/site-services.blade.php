@@ -20,9 +20,8 @@
     loses its cache, Meilisearch its search indexes and RabbitMQ any messages still waiting. None of them is included in backups or exports.</p>
 <p>On your own server services cost nothing extra. They use its memory: up to {{ str_replace('m', ' MB', config('lifna.meilisearch.memory')) }} for Meilisearch
     and
-    {{ str_replace('m', ' MB', config('lifna.rabbitmq.memory')) }} for RabbitMQ in every environment. On the earlier per-site plan, Meilisearch is
-    £{{ number_format(config('lifna.meilisearch.price_pence') / 100, 2) }} a month and RabbitMQ
-    £{{ number_format(config('lifna.rabbitmq.price_pence') / 100, 2) }}.</p>
+    {{ str_replace('m', ' MB', config('lifna.rabbitmq.memory')) }} for RabbitMQ in every environment. See <a href="{{ route('pricing') }}">pricing</a> for what
+    servers and plans cost.</p>
 
 <h2>Use Valkey</h2>
 <p>Valkey is an open-source fork of Redis, so Drupal's <a href="https://www.drupal.org/project/redis" target="_blank" rel="noopener">Redis module</a> works with

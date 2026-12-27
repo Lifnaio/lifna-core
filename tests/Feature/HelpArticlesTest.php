@@ -232,3 +232,9 @@ test('only the topic being read is open in the list of guides', function (): voi
     expect($open[0])->toHaveCount(1)
         ->and($open[0][0])->toContain('Build and deploy')->toContain('aria-current="page"');
 });
+
+test('the services guide leaves the old per-site prices out', function (): void {
+    $this->get(route('docs.guides.show', 'site-services'))->assertOk()
+        ->assertDontSee('£')
+        ->assertSee('href="' . route('pricing') . '"', false);
+});
