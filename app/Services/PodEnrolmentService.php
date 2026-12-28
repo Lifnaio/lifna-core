@@ -16,7 +16,10 @@ class PodEnrolmentService
 {
     public const PROTOCOL_VERSION = '1.0';
 
-    public function __construct(private readonly ServerUsageService $usage) {}
+    public function __construct(
+        private readonly ServerUsageService $usage,
+        private readonly ServiceUsageService $serviceUsage,
+    ) {}
 
     public function register(string $name, string $pool = 'shared', ?int $agencyId = null, string $provider = 'manual', ?int $userId = null, ?int $workspaceId = null): Server
     {
@@ -112,7 +115,7 @@ class PodEnrolmentService
     }
 
     /**
-     * @param  array{pod_version: string, capabilities: list<string>, capacity: array<string, int|float>, reboot_required?: bool, agent_upgrade?: array<string, mixed>|null}  $report
+     * @param  array{pod_version: string, capabilities: list<string>, capacity: array<string, int|float>, reboot_required?: bool, agent_upgrade?: array<string, mixed>|null, services?: array<mixed>}  $report
      */
     public function recordHeartbeat(Server $server, array $report): void
     {
@@ -126,6 +129,7 @@ class PodEnrolmentService
             'last_heartbeat_at' => now(),
         ]);
         $this->usage->record($server, $report['capacity']);
+        $this->serviceUsage->record($server, $report['services'] ?? []);
     }
 
     /** @return array{degraded: int, offline: int} */
