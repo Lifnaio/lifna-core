@@ -53,6 +53,14 @@ class PodPlacementService
         return config('lifna.pod.enabled') || ! LocalDocker::enabled();
     }
 
+    /** The domain a new site's own address lives under. The same choice as Site::siteDomain(), before the site exists. */
+    public function newSiteDomain(): string
+    {
+        $podDomain = config('lifna.pod.domain');
+
+        return $this->needsOwnServer() && is_string($podDomain) && $podDomain !== '' ? $podDomain : config()->string('lifna.domain');
+    }
+
     /** Whether the customer's dedicated server can take a new site of this type right now. */
     public function serverCanHost(Server $server, string $type): bool
     {

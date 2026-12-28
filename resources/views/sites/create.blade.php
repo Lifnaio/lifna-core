@@ -32,12 +32,11 @@
     $selectedServer = (int) old('server_id', $requestedServer?->id ?? ($recommendedServer?->id ?? 0));
     $openDefaults = $errors->hasAny(['php_version', 'git_default_branch', 'git_develop_branch']);
     $selectedServerName = $dedicatedServers->firstWhere('id', $selectedServer)?->name;
-    // The first part still missing something. The script below keeps it in step as the form is filled in.
-    $formStep = match (true) {
-        !$readyForDetails => 0,
-        $needsOwnServer && $selectedServerName === null => 1,
-        default => 2,
-    };
+    $siteDomain = $siteDomain ?? config('lifna.domain');
+    $serverPrices = $serverPrices ?? [];
+    $serverCost = fn($server): string => ($serverPrices[$server->id] ?? null)
+        ? '£' . number_format($serverPrices[$server->id] / 100, 2) . ' a month, shared by every site on it'
+        : ($server->provider === 'manual' ? 'billed by its provider' : '');
 @endphp
 
 <x-app-layout title="New site">
@@ -45,12 +44,6 @@
         :breadcrumbs="[['label' => 'Sites', 'url' => route('sites.index')], ['label' => 'New site']]" />
 
     <div class="max-w-3xl">
-        @foreach ([0, 1, 2] as $step)
-            <div data-form-step="{{ $step }}" @if ($formStep !== $step) hidden @endif>
-                @include('sites.partials.new-site-steps', ['current' => $step])
-            </div>
-        @endforeach
-
         @if ($changesPaused ?? null)
             <x-lifna::alert tone="danger" class="mb-6" title="New sites are paused" data-changes-paused>{{ $changesPaused }}
                 <x-slot:actions><x-lifna::button size="sm" :href="route('workspace.overview')">Go to billing</x-lifna::button></x-slot:actions>
@@ -61,7 +54,7 @@
 
             @if ($isFirstSite && (!$needsOwnServer || $dedicatedServers->isNotEmpty()))
                 <x-lifna::alert tone="info" title="Quick start picked for you">
-                    {{ 'We have selected Drupal CMS on a free .' . config('lifna.domain') . ' address. Give it a name and create it. You can add a custom domain later.' }}
+                    {{ 'We have selected Drupal CMS on a free .' . $siteDomain . ' address. Give it a name and create it. You can add a custom domain later.' }}
                 </x-lifna::alert>
             @endif
 
@@ -70,7 +63,7 @@
                     <legend class="sr-only">Starting point</legend>
                     <div class="grid gap-3 sm:grid-cols-2">
                         @foreach ($choices as $value => $choice)
-                            <div class="rounded-card border border-line p-3 has-[:checked]:border-fg" data-starter-option="{{ $value }}">
+                            <div class="rounded-card border border-line p-3 has-[:checked]:border-fg" data-starter-option="{{ $value }}" data-starter-label="{{ $choice['label'] }}">
                                 <x-lifna::radio name="starter" :value="$value" :id="'starter-' . $loop->index" :label="$choice['label']" :description="($loop->first ? 'Recommended. ' : '') . $choice['description']" :checked="$selectedStarter === $value" />
                             </div>
                         @endforeach
@@ -170,7 +163,7 @@
                         autocomplete="off" aria-describedby="name-address" :error="$errors->get('name') ?: $errors->get('slug')" />
                     <input id="slug" name="slug" type="hidden" value="{{ old('slug') }}" data-slug-target="slug">
                     <p id="name-address" class="mt-1.5 text-xs text-fg-muted">Your site will be at <span class="font-mono text-fg"
-                            data-summary-url>{{ (old('slug') ?: 'your-site') . '.' . config('lifna.domain') }}</span>. You can connect your own domain when you
+                            data-summary-url>{{ (old('slug') ?: 'your-site') . '.' . $siteDomain }}</span>. You can connect your own domain when you
                         are ready.</p>
                 </x-lifna::card>
 
@@ -178,10 +171,18 @@
                     ? 'What will be created and what it costs. The server is billed separately from the Lifna plan.'
                     : 'Nothing here needs a decision to get started.'" :level="2">
                     <dl class="divide-y divide-line text-sm">
+                        <div class="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1 py-2.5">
+                            <dt class="font-medium text-fg">Starting point</dt>
+                            <dd class="text-fg-muted" data-summary-starter>{{ $choices[$selectedStarter]['label'] }}</dd>
+                        </div>
                         @if ($needsOwnServer)
                             <div class="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1 py-2.5">
                                 <dt class="font-medium text-fg">Server</dt>
                                 <dd class="text-fg-muted sm:text-right" data-summary-hosting>{{ $selectedServerName ?? 'Choose one above' }}</dd>
+                            </div>
+                            <div class="flex hidden flex-wrap items-baseline justify-between gap-x-6 gap-y-1 py-2.5" data-summary-staging-row>
+                                <dt class="font-medium text-fg">Test and previews</dt>
+                                <dd class="text-fg-muted sm:text-right" data-summary-staging></dd>
                             </div>
                             <div class="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1 py-2.5" data-summary-plan>
                                 <dt class="font-medium text-fg">Lifna plan</dt>
@@ -236,12 +237,17 @@
                 </x-lifna::card>
             </div>
 
-            <p class="text-sm text-fg-muted" data-summary-next>
-                <span data-next-new class="{{ $selectedStarter === 'github' ? 'hidden' : '' }}">After it is created you finish setup in the Drupal installer,
-                    where you choose the admin account and any optional recipes.</span>
-                <span data-next-github class="{{ $selectedStarter === 'github' ? '' : 'hidden' }}">After cloning, install Drupal in the browser or import a
-                    database from your current host.</span>
-            </p>
+            <section aria-labelledby="next-h" data-summary-next class="{{ $readyForDetails ? '' : 'hidden' }}">
+                <h2 id="next-h" class="text-sm font-semibold text-fg">What happens next</h2>
+                <ol class="mt-2 list-decimal space-y-1 pl-5 text-sm text-fg-muted">
+                    <li>Lifna builds Production and Test, and shows the progress on the site’s page.</li>
+                    <li data-next-new class="{{ $selectedStarter === 'github' ? 'hidden' : '' }}">You finish setup in the Drupal installer, where you choose the
+                        admin account and any optional recipes.</li>
+                    <li data-next-github class="{{ $selectedStarter === 'github' ? '' : 'hidden' }}">You install Drupal in the browser, or import a database from
+                        your current host.</li>
+                    <li>You connect your own domain when you are ready. Nothing moves until you do.</li>
+                </ol>
+            </section>
 
             <div class="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-5">
                 <x-lifna::button variant="ghost" icon="lucide:arrow-left" :href="route('sites.index')">Back</x-lifna::button>
@@ -255,7 +261,7 @@
 
     <script>
         (function() {
-            const domain = @json(config('lifna.domain'));
+            const domain = @json($siteDomain);
             const slugifySiteName = s => s.toString().toLowerCase().trim()
                 .replace(/[^a-z0-9\s-]/g, '').replace(/\s+/g, '-').replace(/-+/g, '-').replace(/^-|-$/g, '').slice(0, 63);
             const name = document.getElementById('name');
@@ -283,13 +289,12 @@
                     'Choose one above';
             }
 
-            const needsServer = @json($needsOwnServer);
+            const staging = document.querySelector('select[name="staging_server_id"]');
 
-            // Which part of the form is next, so the steps above always say where you are.
-            function syncStep() {
-                const isGithub = document.querySelector('input[name="starter"]:checked')?.value === 'github';
-                const step = isGithub && !repo?.value ? 0 : (needsServer && !document.querySelector('input[name="server_id"]:checked') ? 1 : 2);
-                document.querySelectorAll('[data-form-step]').forEach(el => el.hidden = Number(el.dataset.formStep) !== step);
+            function syncStaging() {
+                const chosen = staging?.value ? staging.selectedOptions[0].dataset.summary : '';
+                document.querySelector('[data-summary-staging]')?.replaceChildren(chosen);
+                toggle(document.querySelector('[data-summary-staging-row]'), !chosen);
             }
 
             // A server may take starters but not git sites yet, so the choice of server follows the starting point.
@@ -314,7 +319,9 @@
                 document.querySelectorAll('[data-create-ready-only]').forEach(el => toggle(el, !readyForDetails));
                 toggle(document.querySelector('[data-next-new]'), isGithub);
                 toggle(document.querySelector('[data-next-github]'), !isGithub);
-                syncStep();
+                toggle(document.querySelector('[data-summary-next]'), !readyForDetails);
+                document.querySelector('[data-summary-starter]').textContent =
+                    document.querySelector('input[name="starter"]:checked')?.closest('[data-starter-option]')?.dataset.starterLabel || '';
             }
 
             // Ordering a server leaves this page, so keep what was typed and put it back on return.
@@ -344,10 +351,8 @@
             document.querySelectorAll('input[name="starter"]').forEach(r => r.addEventListener('change', syncStarterUI));
             [php, branch, developBranch].forEach(el => el?.addEventListener('input', syncSummary));
             php?.addEventListener('change', syncSummary);
-            document.querySelectorAll('input[name="server_id"]').forEach(r => r.addEventListener('change', () => {
-                syncServer();
-                syncStep();
-            }));
+            document.querySelectorAll('input[name="server_id"]').forEach(r => r.addEventListener('change', syncServer));
+            staging?.addEventListener('change', syncStaging);
             name?.addEventListener('input', () => {
                 slug.value = slugifySiteName(name.value);
                 syncSummary();
@@ -445,6 +450,7 @@
             syncStarterUI();
             syncSummary();
             syncServer();
+            syncStaging();
         })();
     </script>
 </x-app-layout>

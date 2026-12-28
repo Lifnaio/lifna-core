@@ -90,6 +90,57 @@
             @endif
         </div>
 
+        <section aria-labelledby="invoices-h" data-billing-invoices>
+            <div class="mb-3 flex flex-wrap items-baseline justify-between gap-2">
+                <h2 id="invoices-h" class="text-sm font-semibold text-fg">Invoices</h2>
+                <span class="text-xs text-fg-muted">Your last 12 invoices from Stripe.</span>
+            </div>
+            @if ($invoices === null)
+                <x-lifna::alert tone="warning">We could not load your invoices from Stripe just now. Refresh the page to try again.</x-lifna::alert>
+            @elseif (count($invoices) === 0)
+                <div class="rounded-card border border-line bg-surface">
+                    <x-lifna::empty-state icon="lucide:receipt" title="No invoices yet"
+                        description="Your first invoice arrives after Lifna first bills you for a server or a plan." />
+                </div>
+            @else
+                <x-lifna::table caption="Invoices">
+                    <thead class="border-b border-line text-left text-xs text-fg-muted">
+                        <tr>
+                            <th scope="col" class="px-4 py-2.5 font-medium">Invoice</th>
+                            <th scope="col" class="px-4 py-2.5 font-medium">Date</th>
+                            <th scope="col" class="px-4 py-2.5 font-medium">Status</th>
+                            <th scope="col" class="px-4 py-2.5 text-right font-medium">Amount</th>
+                            <th scope="col" class="px-4 py-2.5"><span class="sr-only">Open</span></th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-line">
+                        @foreach ($invoices as $invoice)
+                            @php
+                                $amount =
+                                    $invoice['currency'] === 'GBP'
+                                        ? $money($invoice['total_pence'])
+                                        : number_format($invoice['total_pence'] / 100, 2) . ' ' . $invoice['currency'];
+                            @endphp
+                            <tr class="max-sm:relative">
+                                <td data-primary class="px-4 py-3 font-mono text-xs max-sm:!pr-16">{{ $invoice['number'] }}</td>
+                                <td data-label="Date" class="px-4 py-3 text-fg-muted">{{ $invoice['date']->format('j M Y') }}</td>
+                                <td data-label="Status" class="px-4 py-3"><x-lifna::badge
+                                        :tone="$invoiceTone($invoice['status'])">{{ ucfirst($invoice['status']) }}</x-lifna::badge>
+                                </td>
+                                <td data-label="Amount" class="px-4 py-3 font-mono text-xs sm:text-right">{{ $amount }}</td>
+                                <td data-actions class="px-4 py-3 sm:text-right max-sm:absolute max-sm:right-2 max-sm:top-2 max-sm:!w-auto">
+                                    @if ($invoice['url'])
+                                        <x-lifna::link :href="$invoice['url']" :external="true">Open<span class="sr-only"> invoice
+                                                {{ $invoice['number'] }}</span></x-lifna::link>
+                                    @endif
+                                </td>
+                            </tr>
+                        @endforeach
+                    </tbody>
+                </x-lifna::table>
+            @endif
+        </section>
+
         <section aria-labelledby="plans-h" data-workspace-plans>
             <div class="mb-3 flex flex-wrap items-baseline justify-between gap-2">
                 <h2 id="plans-h" class="text-sm font-semibold text-fg">Workspace plans</h2>
@@ -157,57 +208,6 @@
                 </x-lifna::table>
             </div>
         @endif
-
-        <section aria-labelledby="invoices-h" data-billing-invoices>
-            <div class="mb-3 flex flex-wrap items-baseline justify-between gap-2">
-                <h2 id="invoices-h" class="text-sm font-semibold text-fg">Invoices</h2>
-                <span class="text-xs text-fg-muted">Your last 12 invoices from Stripe.</span>
-            </div>
-            @if ($invoices === null)
-                <x-lifna::alert tone="warning">We could not load your invoices from Stripe just now. Refresh the page to try again.</x-lifna::alert>
-            @elseif (count($invoices) === 0)
-                <div class="rounded-card border border-line bg-surface">
-                    <x-lifna::empty-state icon="lucide:receipt" title="No invoices yet"
-                        description="Your first invoice arrives after Lifna first bills you for a server or a plan." />
-                </div>
-            @else
-                <x-lifna::table caption="Invoices">
-                    <thead class="border-b border-line text-left text-xs text-fg-muted">
-                        <tr>
-                            <th scope="col" class="px-4 py-2.5 font-medium">Invoice</th>
-                            <th scope="col" class="px-4 py-2.5 font-medium">Date</th>
-                            <th scope="col" class="px-4 py-2.5 font-medium">Status</th>
-                            <th scope="col" class="px-4 py-2.5 text-right font-medium">Amount</th>
-                            <th scope="col" class="px-4 py-2.5"><span class="sr-only">Open</span></th>
-                        </tr>
-                    </thead>
-                    <tbody class="divide-y divide-line">
-                        @foreach ($invoices as $invoice)
-                            @php
-                                $amount =
-                                    $invoice['currency'] === 'GBP'
-                                        ? $money($invoice['total_pence'])
-                                        : number_format($invoice['total_pence'] / 100, 2) . ' ' . $invoice['currency'];
-                            @endphp
-                            <tr class="max-sm:relative">
-                                <td data-primary class="px-4 py-3 font-mono text-xs max-sm:!pr-16">{{ $invoice['number'] }}</td>
-                                <td data-label="Date" class="px-4 py-3 text-fg-muted">{{ $invoice['date']->format('j M Y') }}</td>
-                                <td data-label="Status" class="px-4 py-3"><x-lifna::badge
-                                        :tone="$invoiceTone($invoice['status'])">{{ ucfirst($invoice['status']) }}</x-lifna::badge>
-                                </td>
-                                <td data-label="Amount" class="px-4 py-3 font-mono text-xs sm:text-right">{{ $amount }}</td>
-                                <td data-actions class="px-4 py-3 sm:text-right max-sm:absolute max-sm:right-2 max-sm:top-2 max-sm:!w-auto">
-                                    @if ($invoice['url'])
-                                        <x-lifna::link :href="$invoice['url']" :external="true">Open<span class="sr-only"> invoice
-                                                {{ $invoice['number'] }}</span></x-lifna::link>
-                                    @endif
-                                </td>
-                            </tr>
-                        @endforeach
-                    </tbody>
-                </x-lifna::table>
-            @endif
-        </section>
 
         @include('workspace._spend_table', [
             'title' => 'Sites billed to you',

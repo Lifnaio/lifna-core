@@ -89,7 +89,10 @@
             'keep' => array_filter(['view' => $view === 'errors' ? null : $view, 'hours' => $hours === 24 ? null : $hours]),
         ])
 
-        <x-lifna::stats class="mb-6" :items="$stats" data-radar-stats />
+        {{-- Uptime has its own figures, so this strip would only say the same twice. --}}
+        @if ($view !== 'uptime')
+            <x-lifna::stats class="mb-6" :items="$stats" data-radar-stats />
+        @endif
 
         @if ($checkedAt && !$env->health_ok && $env->health_message)
             <x-lifna::alert tone="danger" title="Health check failing" :live="false" class="mb-6">{{ $env->health_message }}</x-lifna::alert>
@@ -123,15 +126,15 @@
                         ],
                         [
                             'label' => 'Availability',
-                            'value' => $uptimeKnown ? rtrim(rtrim(number_format($availability['availability'], 2), '0'), '.') . '%' : 'Unknown',
+                            'value' => $uptimeKnown ? rtrim(rtrim(number_format($availability['availability'], 2), '0'), '.') . '%' : 'Not measured',
                             'hint' => $rangeLabel,
                         ],
                         [
                             'label' => 'Downtime',
-                            'value' => $uptimeKnown ? ($uptimeDowntime === 0 ? 'None' : $duration($uptimeDowntime)) : '–',
+                            'value' => $uptimeKnown ? ($uptimeDowntime === 0 ? 'None' : $duration($uptimeDowntime)) : 'Not measured',
                             'hint' => $rangeLabel,
                         ],
-                        ['label' => 'Incidents', 'value' => (string) ($availability['incidents'] ?? '–'), 'hint' => $rangeLabel],
+                        ['label' => 'Incidents', 'value' => $uptimeKnown ? (string) $availability['incidents'] : 'Not measured', 'hint' => $rangeLabel],
                     ];
                 @endphp
                 <x-lifna::stats class="mb-4" :items="$uptimeStats" data-radar-uptime-status />
@@ -145,8 +148,8 @@
 
                 <h3 class="mt-6 mb-3 font-semibold text-fg">Recent incidents</h3>
                 @if ($uptimeIncidents->isEmpty())
-                    <x-lifna::empty-state :level="4" icon="lucide:circle-check" title="No incidents"
-                        description="The site has answered every check we counted." />
+                    <x-lifna::empty-state :level="4" :icon="$uptimeKnown ? 'lucide:circle-check' : 'lucide:circle-dashed'" :title="$uptimeKnown ? 'No incidents' : 'Nothing measured yet'" :description="$uptimeKnown ? 'The site has answered every check we counted.' : 'Incidents show here once uptime checks have run.'"
+                        class="rounded-card border border-line bg-surface" />
                 @else
                     <x-lifna::table caption="Recent uptime incidents on {{ $envLabel }}, newest first" data-radar-incidents>
                         <thead>
@@ -326,7 +329,7 @@
                 data-radar-range>
                 <input type="hidden" name="env" value="{{ $env->slug }}">
                 <input type="hidden" name="view" value="performance">
-                <p class="text-fg-muted">{{ $from->timezone($tz)->format('j M, H:00') }} to {{ now()->timezone($tz)->format('j M, H:i') }}</p>
+                <p class="text-fg-muted">{{ $from->timezone($tz)->format('j M, H:00') }} to {{ now()->timezone($tz)->format('j M, H:i T') }}</p>
                 <div class="flex items-end gap-2">
                     <div>
                         <x-lifna::label for="radar-hours">Time range</x-lifna::label>

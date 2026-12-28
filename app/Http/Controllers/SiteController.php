@@ -17,6 +17,7 @@ use App\Models\User;
 use App\Models\Workspace;
 use App\Rules\AvailableCustomDomain;
 use App\Rules\TypedName;
+use App\Services\Billing\ServerMonthlyPrice;
 use App\Services\Billing\Workspaces\WorkspaceBilling;
 use App\Services\BillingService;
 use App\Services\BunnyCdnService;
@@ -110,7 +111,7 @@ class SiteController extends Controller
         return is_string($value) && in_array($value, $allowed, true) ? $value : $allowed[0];
     }
 
-    public function create(Request $request, CurrentTeam $currentTeam): View
+    public function create(Request $request, CurrentTeam $currentTeam, ServerMonthlyPrice $prices): View
     {
         $user = $this->signedInUser($request);
         $workspace = $currentTeam->workspace($user);
@@ -143,7 +144,9 @@ class SiteController extends Controller
             'starters' => Site::starters(),
             'podsEnabled' => (bool) config('lifna.pod.enabled'),
             'needsOwnServer' => $this->placement->needsOwnServer(),
+            'siteDomain' => $this->placement->newSiteDomain(),
             'dedicatedServers' => $dedicatedServers,
+            'serverPrices' => $dedicatedServers->merge($stagingServers)->mapWithKeys(fn (Server $server): array => [$server->id => $prices->pence($server)])->all(),
             'hasPreviewServers' => $hasPreviewServers,
             'stagingServers' => $stagingServers,
             'githubReadyServerIds' => $dedicatedServers

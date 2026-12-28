@@ -4,7 +4,7 @@
         : 'Servers that run your sites, previews included. Sites on one of Lifna’s own servers are not listed here.'">
         @if ($podsEnabled && $canManage)
             <x-slot:actions>
-                <x-button :href="route('servers.create')" variant="secondary" icon="lucide:plus">Add a server</x-button>
+                <x-button :href="route('servers.create')" icon="lucide:plus">Add a server</x-button>
             </x-slot:actions>
         @endif
     </x-page-header>
