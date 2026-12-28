@@ -1,9 +1,7 @@
 <x-app-layout title="Sites">
     @php
-        $filtering = $filters['q'] !== '' || $filters['show'] !== 'all' || $filters['sort'] !== 'attention';
-        $subtitle =
-            ($spaceName ? 'Every site in ' . $spaceName . '.' : 'Every site in your personal space.') .
-            ($filters['sort'] === 'attention' ? ' Sites that need you are listed first.' : '');
+        $filtering = $filters['q'] !== '' || $filters['show'] !== 'all';
+        $subtitle = ($spaceName ? 'Every site in ' . $spaceName . '.' : 'Every site in your personal space.') . ' Sites that need you are listed first.';
     @endphp
     {{-- A first visit shows the two routes in the page itself, so the header stays bare. --}}
     <x-page-header title="Sites" :subtitle="$hasSites ? $subtitle : null">
@@ -16,35 +14,40 @@
     </x-page-header>
 
     @if ($hasSites)
-        <div class="mb-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
-            @php
-                $countLine =
-                    $total . ' ' . str('site')->plural($total) . ($needYou > 0 ? ' · ' . $needYou . ' ' . ($needYou === 1 ? 'needs' : 'need') . ' you' : '');
-            @endphp
-            <p class="text-sm text-fg-muted" data-site-count>{{ $countLine }}</p>
-            {{-- A short list needs no search; it appears once the cards no longer fit a screen, or while a search is applied. --}}
-            @if ($total > 6 || $filtering)
-                <form method="GET" action="{{ route('sites.index') }}" role="search" aria-label="Find a site" class="flex flex-wrap items-center gap-2"
+        {{-- A short list needs no search; it appears once the cards no longer fit a screen, or while a search is applied. --}}
+        @php
+            $searchable = $total > 6 || $filtering;
+            $countLine =
+                $matching . ' ' . str('site')->plural($matching) . ($needYou > 0 ? ' · ' . $needYou . ' ' . ($needYou === 1 ? 'needs' : 'need') . ' you' : '');
+        @endphp
+        <div class="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            @if ($searchable && ($needYou > 0 || $filters['show'] === 'attention'))
+                <nav aria-label="Which sites to show" class="inline-flex self-start rounded-control border border-line bg-subtle p-0.5" data-site-show>
+                    @foreach (['all' => ['All sites', $matching], 'attention' => ['Needs you', $needYou]] as $value => [$label, $count])
+                        <a href="{{ route('sites.index', array_filter(['q' => $filters['q'], 'show' => $value === 'all' ? null : $value], filled(...))) }}"
+                            @if ($filters['show'] === $value) aria-current="true" @endif @class([
+                                'rounded-control px-3 py-2 text-sm font-medium focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 sm:py-1',
+                                'bg-surface text-fg shadow-surface' => $filters['show'] === $value,
+                                'text-fg-muted hover:text-fg' => $filters['show'] !== $value,
+                            ])>{{ $label }} <span
+                                class="font-normal tabular-nums text-fg-muted">{{ $count }}</span></a>
+                    @endforeach
+                </nav>
+            @else
+                <p class="text-sm text-fg-muted" data-site-count>{{ $countLine }}</p>
+            @endif
+            @if ($searchable)
+                <form method="GET" action="{{ route('sites.index') }}" role="search" aria-label="Find a site" class="flex items-center gap-2"
                     data-site-filters>
+                    @if ($filters['show'] !== 'all')
+                        <input type="hidden" name="show" value="{{ $filters['show'] }}">
+                    @endif
+                    @if ($filters['q'] !== '')
+                        <x-lifna::button variant="ghost" size="sm" :href="route('sites.index', $filters['show'] === 'all' ? [] : ['show' => $filters['show']])">Clear</x-lifna::button>
+                    @endif
                     <label for="site-search" class="sr-only">Search sites</label>
                     <x-lifna::input id="site-search" type="search" name="q" :value="$filters['q']" placeholder="Search by name or domain" autocomplete="off"
-                        class="sm:w-60" />
-                    <label for="site-show" class="sr-only">Show</label>
-                    <x-lifna::select id="site-show" name="show" class="w-auto">
-                        @foreach (['all' => 'All sites', 'attention' => 'Needs you', 'shared' => 'Lifna’s servers', 'dedicated' => 'Your servers'] as $value => $label)
-                            <option value="{{ $value }}" @selected($filters['show'] === $value)>{{ $label }}</option>
-                        @endforeach
-                    </x-lifna::select>
-                    <label for="site-sort" class="sr-only">Sort by</label>
-                    <x-lifna::select id="site-sort" name="sort" class="w-auto">
-                        @foreach (['attention' => 'Needs you first', 'name' => 'By name', 'newest' => 'Newest first'] as $value => $label)
-                            <option value="{{ $value }}" @selected($filters['sort'] === $value)>{{ $label }}</option>
-                        @endforeach
-                    </x-lifna::select>
-                    <x-lifna::button variant="secondary" size="sm" type="submit">Apply</x-lifna::button>
-                    @if ($filtering)
-                        <x-lifna::button variant="ghost" size="sm" :href="route('sites.index')">Clear</x-lifna::button>
-                    @endif
+                        enterkeyhint="search" class="sm:!w-64" />
                 </form>
             @endif
         </div>

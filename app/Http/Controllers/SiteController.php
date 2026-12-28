@@ -67,8 +67,7 @@ class SiteController extends Controller
 
         $filters = [
             'q' => trim($request->string('q')->toString()),
-            'show' => in_array($request->query('show'), ['attention', 'shared', 'dedicated'], true) ? (string) $request->query('show') : 'all',
-            'sort' => in_array($request->query('sort'), ['name', 'newest'], true) ? (string) $request->query('sort') : 'attention',
+            'show' => $request->query('show') === 'attention' ? 'attention' : 'all',
         ];
         $hasSites = (clone $sites)->exists();
         $total = (clone $sites)->count();
@@ -79,24 +78,16 @@ class SiteController extends Controller
             $sites->where(fn ($query) => $query->where('name', 'like', $term)->orWhere('slug', 'like', $term)->orWhere('custom_domain', 'like', $term));
         }
 
-        if ($filters['show'] === 'shared') {
-            $sites->where(fn ($query) => $query->where('hosting', '!=', 'dedicated')->orWhereNull('hosting'));
-        } elseif ($filters['show'] === 'dedicated') {
-            $sites->where('hosting', 'dedicated');
-        }
-
-        if ($filters['sort'] === 'name') {
-            $sites->orderBy('name');
-        }
         $sites->latest();
 
-        [$page, $needYou] = $this->customerSites($request, $sites, $filters);
+        [$page, $matching, $needYou] = $this->customerSites($request, $sites, $filters);
 
         return view('sites.index', [
             'sites' => $page,
             'filters' => $filters,
             'hasSites' => $hasSites,
             'total' => $total,
+            'matching' => $matching,
             'needYou' => $needYou,
             'spaceName' => $team instanceof Team ? $team->name : null,
         ]);
@@ -104,11 +95,11 @@ class SiteController extends Controller
 
     /**
      * A workspace's sites, counted, filtered and ordered by what each card itself says needs a person, so the
-     * "N need you" line, the Needs you filter and the order always agree with the cards.
+     * number that need you, the Needs you filter and the order always agree with the cards.
      *
      * @param  Builder<Site>  $sites
-     * @param  array{q: string, show: string, sort: string}  $filters
-     * @return array{0: LengthAwarePaginator<int, Site>, 1: int}
+     * @param  array{q: string, show: string}  $filters
+     * @return array{0: LengthAwarePaginator<int, Site>, 1: int, 2: int}
      */
     private function customerSites(Request $request, Builder $sites, array $filters): array
     {
@@ -124,14 +115,13 @@ class SiteController extends Controller
 
             return ['site' => $site, 'rank' => $rank, 'index' => $index];
         });
+        $matching = $ranked->count();
         $needYou = $ranked->where('rank', '<', 2)->count();
 
         if ($filters['show'] === 'attention') {
             $ranked = $ranked->where('rank', '<', 2);
         }
-        if ($filters['sort'] === 'attention') {
-            $ranked = $ranked->sortBy([['rank', 'asc'], ['index', 'asc']]);
-        }
+        $ranked = $ranked->sortBy([['rank', 'asc'], ['index', 'asc']]);
 
         $perPage = 12;
         $current = max(1, $request->integer('page', 1));
@@ -149,7 +139,7 @@ class SiteController extends Controller
         // Icons are only read for the cards on this page.
         (new EloquentCollection($items->all()))->load('favicon');
 
-        return [$page, $needYou];
+        return [$page, $matching, $needYou];
     }
 
     public function create(Request $request, CurrentTeam $currentTeam): View
