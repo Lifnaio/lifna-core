@@ -387,9 +387,10 @@
             document.querySelectorAll('[data-live-action]').forEach(window.lifnaPollLiveAction);
 
             // Teams change with a POST, so their menu items submit a form instead of following a link.
+            // requestSubmit, not submit(): only it fires the submit event that page scripts listen for.
             document.addEventListener('click', event => {
                 const item = event.target.closest('[data-submit-form]');
-                if (item) document.getElementById(item.dataset.submitForm)?.submit();
+                if (item) document.getElementById(item.dataset.submitForm)?.requestSubmit();
             });
         })();
     </script>
