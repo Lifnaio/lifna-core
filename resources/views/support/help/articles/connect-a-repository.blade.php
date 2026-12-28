@@ -39,13 +39,13 @@
         href="{{ route('support.create') }}">ask support</a> if you need to change it.</p>
 
 <h2>Start a new site from a repository</h2>
-<p>Choose <strong>New site</strong>, then <strong>Import from GitHub</strong>. <a href="{{ route('support.help.show', 'create-a-site') }}">Create a site</a> has
+<p>Choose <strong>New site</strong>, then <strong>Import from GitHub</strong>. <a href="{{ route('docs.guides.show', 'create-a-site') }}">Create a site</a> has
     the steps.</p>
 
 <h2>What happens when you push</h2>
 <ul>
     <li>A push to a branch that an environment runs either deploys straight away or waits for a release, depending on that environment's
-        <strong>Releases</strong> setting. See <a href="{{ route('support.help.show', 'deployments') }}">Deploys</a>.
+        <strong>Releases</strong> setting. See <a href="{{ route('docs.guides.show', 'deployments') }}">Deploys</a>.
     </li>
     <li>A new branch doesn't start an environment by itself. Choose <strong>Activate</strong> beside it under <strong>Environments</strong>.</li>
     <li>When a preview's pull request is merged, Lifna removes the preview.</li>
@@ -68,7 +68,7 @@
 <ul>
     <li>GitLab can take about five minutes to copy a push, so a deploy starts a little later. <strong>Update now</strong> copies it sooner.</li>
     <li>Make changes in GitLab only. A commit made on GitHub can stop the mirror or be overwritten.</li>
-    <li>Lifna opens <a href="{{ route('support.help.show', 'security-updates') }}">security updates</a> as pull requests on GitHub, and can merge them there.
+    <li>Lifna opens <a href="{{ route('docs.guides.show', 'security-updates') }}">security updates</a> as pull requests on GitHub, and can merge them there.
         Turn
         automatic updates off for a mirrored site, and make those updates in GitLab.</li>
     <li>The token expires. Put a new one in GitLab before it does, or pushes stop arriving.</li>
@@ -80,6 +80,6 @@
 <ul>
     <li><strong>The repository isn't listed.</strong> Lifna's GitHub App isn't installed on it. Choose <strong>Install it on a repository</strong>.</li>
     <li><strong>Lifna refused to push the code.</strong> It found something that looks like a secret. Move it to an <a
-            href="{{ route('support.help.show', 'environment-variables') }}">environment variable</a>, and replace the key if it was ever shared.</li>
+            href="{{ route('docs.guides.show', 'environment-variables') }}">environment variable</a>, and replace the key if it was ever shared.</li>
     <li><strong>An environment's branch is missing.</strong> Create that branch on GitHub before you deploy the environment.</li>
 </ul>

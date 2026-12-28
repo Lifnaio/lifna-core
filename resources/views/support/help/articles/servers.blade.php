@@ -10,7 +10,7 @@
     <li>Check the monthly price in the summary, then choose <strong>Continue</strong>.</li>
 </ol>
 <p>The server is created at Hetzner and set up for Drupal. Some orders are confirmed by Lifna first. The price covers the server, its IP address, daily server
-    backups and tax. Your <a href="{{ route('support.help.show', 'billing') }}">plan</a> decides how many servers you can have.</p>
+    backups and tax. Your <a href="{{ route('docs.guides.show', 'billing') }}">plan</a> decides how many servers you can have.</p>
 
 <h2>See how a server is doing</h2>
 <p>Choose a server to open its page:</p>
@@ -18,13 +18,13 @@
     <li><strong>Is the server healthy?</strong> says whether it is online and names anything that needs attention.</li>
     <li><strong>Capacity</strong> shows memory, processor and disk use, with graphs over time.</li>
     <li><strong>Hetzner backups</strong> lists the daily copies of the whole server, kept for 7 days. They are separate from each site's own <a
-            href="{{ route('support.help.show', 'backups') }}">backups</a>, which are the ones you restore from.</li>
+            href="{{ route('docs.guides.show', 'backups') }}">backups</a>, which are the ones you restore from.</li>
     <li><strong>Tech stack</strong> lists the versions it runs, and <strong>What runs here</strong> lists its sites and environments.</li>
 </ul>
 
 <h2>When a server is getting full</h2>
 <ul>
-    <li><strong>Memory or processor:</strong> <a href="{{ route('support.help.show', 'resize-a-server') }}">move to a bigger size</a>, delete previews you have
+    <li><strong>Memory or processor:</strong> <a href="{{ route('docs.guides.show', 'resize-a-server') }}">move to a bigger size</a>, delete previews you have
         finished with, or put new sites on another server. Meilisearch and RabbitMQ use memory in every environment.</li>
     <li><strong>Disk:</strong> look for large uploaded files on each site's <strong>Usage</strong> page.</li>
 </ul>
@@ -46,5 +46,5 @@
 
 <h2>Delete a server</h2>
 <p>Deleting a server deletes every site, environment and database on it, and stops its billing. It can't be undone.
-    <a href="{{ route('support.help.show', 'exports-and-local-development') }}">Export</a> what you want to keep first.
+    <a href="{{ route('docs.guides.show', 'exports-and-local-development') }}">Export</a> what you want to keep first.
 </p>

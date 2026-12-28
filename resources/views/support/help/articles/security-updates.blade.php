@@ -24,7 +24,7 @@
 
 <h2>When it reaches the live site</h2>
 <p>With Production's <strong>Releases</strong> set to <strong>Manual</strong>, a merged update waits until someone releases it. With <strong>On every
-        push</strong>, a merge deploys it straight away. See <a href="{{ route('support.help.show', 'deployments') }}">Deploys</a>.</p>
+        push</strong>, a merge deploys it straight away. See <a href="{{ route('docs.guides.show', 'deployments') }}">Deploys</a>.</p>
 
 <h2>Follow a run</h2>
 <p>Open <strong>Security</strong> in the site sidebar. Each run shows its progress. From a run you can
@@ -35,7 +35,7 @@
 <h2>Major Drupal versions</h2>
 <p>Lifna keeps Drupal up to date within its major version, but never moves a site from Drupal 10 to 11 by itself, because modules and themes may need
     changes. When a site's version reaches end of life, a warning stays on its pages until it is upgraded. See
-    <a href="{{ route('support.help.show', 'upgrade-drupal') }}">Upgrade from Drupal 10 to Drupal 11</a>.
+    <a href="{{ route('docs.guides.show', 'upgrade-drupal') }}">Upgrade from Drupal 10 to Drupal 11</a>.
 </p>
 
 <h2>Turn it off</h2>
@@ -45,4 +45,4 @@
 
 <h2>Versions that are running out</h2>
 <p><strong>Supported versions</strong>, on the same page, shows when your PHP, Drupal, database and Node versions stop getting security fixes. Lifna warns you
-    about six months ahead. To move to a newer PHP, see <a href="{{ route('support.help.show', 'upgrade-php') }}">Upgrade PHP</a>.</p>
+    about six months ahead. To move to a newer PHP, see <a href="{{ route('docs.guides.show', 'upgrade-php') }}">Upgrade PHP</a>.</p>

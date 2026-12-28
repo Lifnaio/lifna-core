@@ -26,7 +26,7 @@ lifna files pull my-site.main      # download public files
 lifna git clone my-site            # clone the site's repository</code></pre>
 <p>Opening a shell or running a command needs permission to manage the site. Every session appears in the environment's activity log.</p>
 <p>Shells, Drush and downloads use the console, which isn't available on every server yet. If the tool says the console isn't available, use <a
-        href="{{ route('support.help.show', 'exports-and-local-development') }}">DDEV</a> to copy the database and files.</p>
+        href="{{ route('docs.guides.show', 'exports-and-local-development') }}">DDEV</a> to copy the database and files.</p>
 
 <h2>Scripts and CI</h2>
 <p>Set <code>LIFNA_TOKEN</code> to run without signing in interactively. The CLI exits with the remote command's exit code, so it works in scripts.</p>

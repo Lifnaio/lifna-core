@@ -31,6 +31,7 @@ class HelpArticleController extends Controller
         return view('support.help.show', [
             'slug' => $article,
             'article' => $found,
+            'body' => $this->articles->body($article),
             'categoryTitle' => $this->articles->categoryTitle($found['category']),
             'categories' => $this->articles->byCategory(),
             'previous' => $neighbours['previous'] ? [$neighbours['previous'], $this->articles->find($neighbours['previous'])] : null,

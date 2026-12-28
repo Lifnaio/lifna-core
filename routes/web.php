@@ -110,6 +110,11 @@ Route::get('/what-lifna-can-access', fn () => view('marketing.access'))->name('a
 Route::get('/docs', fn () => view('marketing.docs.index'))->name('docs.index');
 Route::get('/docs/php', fn () => view('marketing.docs.php'))->name('docs.php');
 Route::get('/docs/setting-up-a-site', fn () => view('marketing.docs.setting-up-a-site'))->name('docs.setting-up-a-site');
+Route::get('/docs/guides', [HelpArticleController::class, 'index'])->name('docs.guides.index');
+Route::get('/docs/guides/{article}', [HelpArticleController::class, 'show'])->where('article', '[a-z0-9-]+')->name('docs.guides.show');
+// The guides used to need a sign-in. Above the support routes, which would read "help" as a ticket.
+Route::permanentRedirect('/support/help', '/docs/guides');
+Route::permanentRedirect('/support/help/{article}', '/docs/guides/{article}')->where('article', '[a-z0-9-]+');
 Route::get('/.well-known/security.txt', function () {
     $email = config('lifna.legal.security_email');
 
@@ -469,8 +474,6 @@ Route::middleware(['auth', 'not_blocked', 'password.safe', 'two_factor', 'terms'
     // Support tickets
     Route::get('/support', [SupportTicketController::class, 'index'])->name('support.index');
     Route::get('/support/create', [SupportTicketController::class, 'create'])->name('support.create');
-    Route::get('/support/help', [HelpArticleController::class, 'index'])->name('support.help.index');
-    Route::get('/support/help/{article}', [HelpArticleController::class, 'show'])->where('article', '[a-z-]+')->name('support.help.show');
     Route::post('/support', [SupportTicketController::class, 'store'])->name('support.store');
     Route::get('/support/{ticket}', [SupportTicketController::class, 'show'])->name('support.show');
     Route::post('/support/{ticket}/reply', [SupportTicketController::class, 'reply'])->name('support.reply');

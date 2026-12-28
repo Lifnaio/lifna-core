@@ -14,7 +14,7 @@
 
 <h2>Work locally with DDEV</h2>
 <ol>
-    <li>Clone the site's repository and open it with DDEV. No repository? <a href="{{ route('support.help.show', 'connect-a-repository') }}">Connect one</a>
+    <li>Clone the site's repository and open it with DDEV. No repository? <a href="{{ route('docs.guides.show', 'connect-a-repository') }}">Connect one</a>
         first, and Lifna puts the site's code in it.</li>
     <li>In the project, run <code>ddev add-on get lifnaio/ddev-lifna</code>, then <code>ddev restart</code>.</li>
     <li>Create a <strong>DDEV access token</strong> on the Export page, choose what it can do, and run the <code>ddev lifna connect</code> command it shows.
@@ -29,4 +29,4 @@
     anything fails, it puts the backup back. If your connection drops, run the command again and it carries on where it stopped.</p>
 <p>Production is locked. The site's owner can allow uploads for an hour under <strong>Uploads to production</strong> on the Export page, for example when moving
     a site in.</p>
-<p>The <a href="{{ route('support.help.show', 'cli') }}">lifna command-line tool</a> can also pull a database or files without a full export.</p>
+<p>The <a href="{{ route('docs.guides.show', 'cli') }}">lifna command-line tool</a> can also pull a database or files without a full export.</p>

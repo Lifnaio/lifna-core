@@ -145,7 +145,7 @@ class SiteCardSummary
 
         $ended = $this->endOfLife->endedDrupalMajor($site);
         if ($ended !== null) {
-            $needs[] = ['key' => 'drupal-end-of-life', 'icon' => 'lucide:shield-x', 'text' => "Drupal {$ended['major']} reached end of life and gets no more security fixes." . ($ended['target'] !== null ? " Upgrade to Drupal {$ended['target']}." : ''), 'action' => 'How to upgrade', 'href' => route('support.help.show', 'upgrade-drupal')];
+            $needs[] = ['key' => 'drupal-end-of-life', 'icon' => 'lucide:shield-x', 'text' => "Drupal {$ended['major']} reached end of life and gets no more security fixes." . ($ended['target'] !== null ? " Upgrade to Drupal {$ended['target']}." : ''), 'action' => 'How to upgrade', 'href' => route('docs.guides.show', 'upgrade-drupal')];
         }
 
         if ($queued > 0) {

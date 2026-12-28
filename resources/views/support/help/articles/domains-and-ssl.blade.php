@@ -5,7 +5,7 @@
 
 <h2>Add a domain</h2>
 <ol>
-    <li>Open <strong>Domains</strong> in the site sidebar. On the earlier per-site plan, <a href="{{ route('support.help.show', 'billing') }}">activate Live</a>
+    <li>Open <strong>Domains</strong> in the site sidebar. On the earlier per-site plan, <a href="{{ route('docs.guides.show', 'billing') }}">activate Live</a>
         first if you're asked to.</li>
     <li>Choose <strong>Add domain</strong> and enter the domain, such as <code>www.example.com</code>. Add <code>example.com</code> too if you want both.</li>
     <li>If the page asks you to set up the address first, choose that and wait a few seconds.</li>
