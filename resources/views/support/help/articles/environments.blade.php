@@ -26,7 +26,8 @@
 </ol>
 
 <h2>Copy data between environments</h2>
-<p>On an environment's page, go to <strong>Copy data</strong>. Pick where to copy from and what to copy: code, database and files; only the database and files;
+<p>On an environment's page, open <strong>Copy data</strong> under <strong>Tools</strong>. Pick where to copy from and what to copy: code, database and files;
+    only the database and files;
     or only the code. It replaces what the environment has now. When you copy from Production into Test or a preview, Lifna removes personal data
     afterwards.</p>
 
