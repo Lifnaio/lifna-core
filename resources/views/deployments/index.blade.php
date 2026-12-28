@@ -16,7 +16,7 @@
     $running = $lastAttempt?->status === 'failed' ? $releaseEnv->deployments()->where('status', 'success')->latest()->first() : null;
 @endphp
 <x-app-layout title="Deployments" :currentSite="$site">
-    <x-page-header title="Deployments" subtitle="Every deploy of this site, newest first, with its log." :breadcrumbs="[
+    <x-page-header title="Deployments" subtitle="What was released, where and when, with the log of each deploy." :breadcrumbs="[
         ['label' => 'Sites', 'url' => route('sites.index')],
         ['label' => $site->name, 'url' => route('sites.show', $site->slug)],
         ['label' => 'Deployments'],
@@ -81,6 +81,7 @@
                     <th scope="col" class="px-4 py-2.5 font-medium">Status</th>
                     <th scope="col" class="px-4 py-2.5 font-medium">Environment</th>
                     <th scope="col" class="px-4 py-2.5 font-medium">Started by</th>
+                    <th scope="col" class="px-4 py-2.5 font-medium">Duration</th>
                     <th scope="col" class="px-4 py-2.5 font-medium">When</th>
                     <th scope="col" class="px-4 py-2.5 font-medium"><span class="sr-only">Log</span></th>
                 </tr>
@@ -111,7 +112,7 @@
                     <tr>
                         <td data-primary class="px-4 py-3">
                             <a href="{{ route('deployments.show', [$site->slug, $d->id]) }}"
-                                class="font-medium text-fg hover:underline hover:underline-offset-4">{{ $change }}</a>
+                                class="line-clamp-2 max-w-md break-words font-medium text-fg hover:underline hover:underline-offset-4">{{ $change }}</a>
                             <span class="mt-0.5 block font-mono text-xs text-fg-muted">{{ substr($d->commit_hash ?? '', 0, 7) ?: '#' . $d->id }}</span>
                         </td>
                         <td data-label="Status" class="px-4 py-3"><x-lifna::badge :tone="$tone" :pulse="$tone === 'info'">{{ $state }}</x-lifna::badge>
@@ -125,10 +126,9 @@
                         </td>
                         <td data-label="Environment" class="px-4 py-3">{{ $envName }}</td>
                         <td data-label="Started by" class="px-4 py-3 text-fg-muted">{{ $startedBy }}</td>
-                        <td data-label="When" class="px-4 py-3 text-fg-muted">{{ $d->created_at->diffForHumans() }}@if ($d->duration_formatted)
-                                · <span class="font-mono text-xs">{{ $d->duration_formatted }}</span>
-                            @endif
-                        </td>
+                        <td data-label="Duration" class="whitespace-nowrap px-4 py-3 font-mono text-xs text-fg-muted">{{ $d->duration_formatted ?: ($d->isInProgress() ? 'Running' : 'None') }}</td>
+                        <td data-label="When" class="whitespace-nowrap px-4 py-3 text-fg-muted"><time datetime="{{ $d->created_at->toIso8601String() }}"
+                                title="{{ $d->created_at->format('j M Y, H:i') }} UTC">{{ $d->created_at->diffForHumans() }}</time></td>
                         <td class="whitespace-nowrap px-4 py-3 sm:text-right">
                             @if ($ran)
                                 <x-lifna::button variant="secondary" size="sm" icon="lucide:scroll-text" :href="route('deployments.show', [$site->slug, $d->id])"

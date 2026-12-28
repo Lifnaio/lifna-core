@@ -36,9 +36,15 @@
         default => [
             'tone' => 'success',
             'title' => 'Sending as ' . $sendingAs,
-            'detail' => 'Email works now. To send from your own address, set up a sending domain in step 2.',
+            'detail' => 'Email works now. To send from your own address, add a sending domain below.',
         ],
     };
+    // Once mail is going out the way it was set up, the setup itself is folded away.
+    $emailSettled =
+        $site->email_sending_enabled &&
+        ($site->email_use_platform_relay ? $sendingDomains->every(fn($domain) => $domain->isVerified()) : filled($site->smtp_host)) &&
+        $errors->isEmpty() &&
+        $errors->sendingDomain->isEmpty();
     $previewAddress = $selectedSendingDomain ? $relayFromLocal . '@' . $selectedSendingDomain->domain : $site->relayFromAddress();
 @endphp
 <section id="email" aria-labelledby="email-h" class="scroll-mt-6">
@@ -66,6 +72,11 @@
             </div>
         </x-lifna::card>
 
+        <details class="group/email" data-email-setup @if (!$emailSettled) open @endif>
+        <summary @class(['cursor-pointer list-none items-center gap-1.5 text-sm font-medium text-fg hover:underline [&::-webkit-details-marker]:hidden', 'inline-flex' => $emailSettled, 'hidden' => !$emailSettled])>
+            <iconify-icon icon="lucide:chevron-right" class="text-fg-muted transition-transform group-open/email:rotate-90" aria-hidden="true"></iconify-icon>Change how email is sent
+        </summary>
+        <div @class(['space-y-4', 'mt-4' => $emailSettled])>
         <x-lifna::card title="1. Choose who delivers your email">
             <fieldset>
                 <legend class="sr-only">Who delivers your email</legend>
@@ -331,6 +342,8 @@
                 </div>
             </x-lifna::card>
         </div>
+        </div>
+        </details>
 
         <x-lifna::button type="submit">Save email settings</x-lifna::button>
     </form>

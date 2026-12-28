@@ -1069,7 +1069,7 @@ class SiteController extends Controller
         $site = $this->getSiteForUser($slug);
         $this->authorize('update', $site);
 
-        return redirect()->route('sites.settings', $site->slug);
+        return redirect()->route('sites.settings', [$site->slug, 'tab' => 'email']);
     }
 
     public function setAccessSettings(Request $request, string $slug)

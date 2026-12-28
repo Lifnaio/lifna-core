@@ -2,14 +2,15 @@
     $accessAllowedIps = $site->accessAllowedIps();
     $accessAllowedIpsText = old('access_allowed_ips', implode("\n", $accessAllowedIps));
     $accessRestricted = count($accessAllowedIps) > 0;
+    // The keys are in links and bookmarks, so they stay as they are when a section gets a better name.
     $settingsTabs = [
+        'plan' => 'General',
+        'build' => 'Deployment',
+        'services' => 'Runtime',
         'variables' => 'Variables and secrets',
         'workers' => 'Workers and jobs',
-        'build' => 'Build and deploy',
-        'services' => 'Services',
-        'email' => 'Email',
-        'access' => 'Access',
-        'plan' => 'Plan and details',
+        'email' => 'Integrations',
+        'access' => 'Access and security',
         'export' => 'Export and delete',
     ];
     // Older links point at a section by its anchor, so each anchor knows which tab holds it.
@@ -17,8 +18,8 @@
         'variables' => 'variables',
         'runtime' => 'services',
         'add-ons' => 'services',
-        'logs' => 'services',
-        'performance' => 'services',
+        'logs' => 'email',
+        'performance' => 'email',
         'build-commands' => 'build',
         'repository' => 'build',
         'workers' => 'workers',
@@ -34,7 +35,7 @@
         'export' => 'export',
         'delete' => 'export',
     ];
-    $activeTab = array_key_exists((string) request('tab'), $settingsTabs) ? (string) request('tab') : 'variables';
+    $activeTab = array_key_exists((string) request('tab'), $settingsTabs) ? (string) request('tab') : (request()->has('vars') ? 'variables' : 'plan');
 @endphp
 
 <x-app-layout :title="$site->name . ' settings'" :currentSite="$site">
@@ -64,9 +65,8 @@
                 @include('sites.partials.settings-workers')
             @endif
         </div>
-        <div data-settings-panel="services" @class(['space-y-4', 'hidden' => $activeTab !== 'services'])>
+        <div data-settings-panel="services" @class(['max-w-4xl space-y-4', 'hidden' => $activeTab !== 'services'])>
             @include('sites.partials.services-list')
-            @include('sites._monitoring_cards')
         </div>
         <div data-settings-panel="build" @class(['space-y-4', 'hidden' => $activeTab !== 'build'])>
             @if ($activeTab === 'build')
@@ -76,10 +76,13 @@
                 @include('sites.partials.settings-build')
             @endif
         </div>
-        <div data-settings-panel="email" @class(['hidden' => $activeTab !== 'email'])>
+        <div data-settings-panel="email" @class(['max-w-4xl space-y-8', 'hidden' => $activeTab !== 'email'])>
             @include('sites.partials.settings-email')
+            <div class="space-y-4">
+                @include('sites._monitoring_cards')
+            </div>
         </div>
-        <div data-settings-panel="access" @class(['space-y-4', 'hidden' => $activeTab !== 'access'])>
+        <div data-settings-panel="access" @class(['max-w-4xl space-y-4', 'hidden' => $activeTab !== 'access'])>
             <x-card :level="2" id="support-access" class="scroll-mt-6" title="Support access"
                 subtitle="Lifna can't open this site unless you allow it. You choose for how long and can see what they opened.">
                 <x-button variant="secondary" size="sm" icon="lucide:life-buoy" :href="route('sites.support-access', $site->slug)">Manage support access</x-button>
@@ -105,7 +108,7 @@
                 </form>
             </x-card>
             <x-card :level="2" id="access" class="scroll-mt-6" title="Access and search visibility"
-                subtitle="Control crawler indexing and restrict who can view tenant sites.">
+                subtitle="Keep the site out of search engines, or limit who can open it.">
                 <x-slot:actions>
                     <x-badge :tone="$accessRestricted ? 'warning' : 'neutral'" :icon="$accessRestricted ? 'lucide:lock' : 'lucide:globe'">
                         {{ $accessRestricted ? 'Restricted' : 'Public' }}</x-badge>
@@ -139,16 +142,7 @@
                 </form>
             </x-card>
         </div>
-        <div data-settings-panel="plan" @class(['space-y-4', 'hidden' => $activeTab !== 'plan'])>
-            <section id="plan" class="scroll-mt-6" aria-label="Plan">
-                @include('sites.partials.plan', [
-                    'site' => $site,
-                    'billingDeal' => app(\App\Services\BillingDealResolver::class)->effectiveFor($site),
-                ])
-            </section>
-            @if ($site->isDedicated())
-                @include('sites.partials.settings-staging-server')
-            @endif
+        <div data-settings-panel="plan" @class(['max-w-4xl space-y-4', 'hidden' => $activeTab !== 'plan'])>
             <x-card :level="2" id="site-details" class="scroll-mt-6" title="Site details"
                 subtitle="Change the display name shown in Lifna. The site URL stays the same.">
                 <form method="POST" action="{{ route('sites.name.update', $site->slug) }}" class="flex flex-col gap-3 sm:flex-row sm:items-end">
@@ -197,8 +191,17 @@
                     <p class="text-sm text-fg-muted">{{ $site->team?->name ?? 'Personal' }}</p>
                 @endcan
             </x-card>
+            <section id="plan" class="scroll-mt-6" aria-label="Plan">
+                @include('sites.partials.plan', [
+                    'site' => $site,
+                    'billingDeal' => app(\App\Services\BillingDealResolver::class)->effectiveFor($site),
+                ])
+            </section>
+            @if ($site->isDedicated())
+                @include('sites.partials.settings-staging-server')
+            @endif
         </div>
-        <div data-settings-panel="export" @class(['space-y-4', 'hidden' => $activeTab !== 'export'])>
+        <div data-settings-panel="export" @class(['max-w-4xl space-y-4', 'hidden' => $activeTab !== 'export'])>
             <x-lifna::card id="export" class="scroll-mt-6" title="Export a copy" :level="2"
                 subtitle="Download the database and files, for local development or to keep your own copy.">
                 <x-lifna::button variant="secondary" icon="lucide:download" :href="route('exports.create', $site->slug)">Export the site</x-lifna::button>
