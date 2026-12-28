@@ -1,10 +1,11 @@
 <x-app-layout title="Sites">
     @php
         $filtering = $filters['q'] !== '' || $filters['show'] !== 'all';
-        $subtitle = ($spaceName ? 'Every site in ' . $spaceName . '.' : 'Every site in your personal space.') . ' Sites that need you are listed first.';
+        $countLine =
+            $matching . ' ' . str('site')->plural($matching) . ($needYou > 0 ? ' · ' . $needYou . ' ' . ($needYou === 1 ? 'needs' : 'need') . ' attention' : '');
     @endphp
     {{-- A first visit shows the two routes in the page itself, so the header stays bare. --}}
-    <x-page-header title="Sites" :subtitle="$hasSites ? $subtitle : null">
+    <x-page-header title="Sites" :subtitle="$hasSites ? ($spaceName ? 'Every site in ' . $spaceName . '.' : 'Every site in your personal space.') : null">
         <x-slot:actions>
             @if ($hasSites)
                 <x-button variant="secondary" :href="route('sites.migrate')" icon="lucide:arrow-right-left">Migrate a site</x-button>
@@ -13,44 +14,25 @@
         </x-slot:actions>
     </x-page-header>
 
-    @if ($hasSites)
-        {{-- A short list needs no search; it appears once the cards no longer fit a screen, or while a search is applied. --}}
-        @php
-            $searchable = $total > 6 || $filtering;
-            $countLine =
-                $matching . ' ' . str('site')->plural($matching) . ($needYou > 0 ? ' · ' . $needYou . ' ' . ($needYou === 1 ? 'needs' : 'need') . ' you' : '');
-        @endphp
-        <div class="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            @if ($searchable && ($needYou > 0 || $filters['show'] === 'attention'))
-                <nav aria-label="Which sites to show" class="inline-flex self-start rounded-control border border-line bg-subtle p-0.5" data-site-show>
-                    @foreach (['all' => ['All sites', $matching], 'attention' => ['Needs you', $needYou]] as $value => [$label, $count])
-                        <a href="{{ route('sites.index', array_filter(['q' => $filters['q'], 'show' => $value === 'all' ? null : $value], filled(...))) }}"
-                            @if ($filters['show'] === $value) aria-current="true" @endif @class([
-                                'rounded-control px-3 py-2 text-sm font-medium focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 sm:py-1',
-                                'bg-surface text-fg shadow-surface' => $filters['show'] === $value,
-                                'text-fg-muted hover:text-fg' => $filters['show'] !== $value,
-                            ])>{{ $label }} <span
-                                class="font-normal tabular-nums text-fg-muted">{{ $count }}</span></a>
+    @if ($hasSites && ($total > 1 || $filtering))
+        <x-filter-bar :action="route('sites.index')" label="Find a site" live="#site-results" data-site-filters>
+            <x-filter-bar.search name="q" :value="$filters['q']" label="Search by name or domain" />
+            <x-filter-bar.select name="show" label="Status" :value="$filters['show']" :options="\App\Services\SiteList::SHOW" />
+            <x-filter-bar.select name="sort" label="Sort" :value="$filters['sort']" :options="\App\Services\SiteList::SORT" />
+            <x-slot:end>
+                <x-segmented label="Layout" data-site-view>
+                    @foreach (['list' => ['List', 'lucide:list'], 'grid' => ['Grid', 'lucide:layout-grid']] as $view => [$viewLabel, $viewIcon])
+                        <x-segmented.item :href="request()->fullUrlWithQuery(['view' => $view, 'page' => null])" :active="$filters['view'] === $view" :icon="$viewIcon"
+                            :label="$viewLabel" />
                     @endforeach
-                </nav>
-            @else
-                <p class="text-sm text-fg-muted" data-site-count>{{ $countLine }}</p>
-            @endif
-            @if ($searchable)
-                <form method="GET" action="{{ route('sites.index') }}" role="search" aria-label="Find a site" class="flex items-center gap-2"
-                    data-site-filters>
-                    @if ($filters['show'] !== 'all')
-                        <input type="hidden" name="show" value="{{ $filters['show'] }}">
-                    @endif
-                    @if ($filters['q'] !== '')
-                        <x-lifna::button variant="ghost" size="sm" :href="route('sites.index', $filters['show'] === 'all' ? [] : ['show' => $filters['show']])">Clear</x-lifna::button>
-                    @endif
-                    <label for="site-search" class="sr-only">Search sites</label>
-                    <x-lifna::input id="site-search" type="search" name="q" :value="$filters['q']" placeholder="Search by name or domain" autocomplete="off"
-                        enterkeyhint="search" class="sm:!w-64" />
-                </form>
-            @endif
-        </div>
+                </x-segmented>
+            </x-slot:end>
+        </x-filter-bar>
+    @endif
+
+    <div id="site-results">
+    @if ($hasSites)
+        <p class="mb-3 text-xs text-fg-muted" role="status" data-site-count>{{ $countLine }}</p>
     @endif
 
     @if ($sites->isEmpty() && $hasSites)
@@ -95,11 +77,16 @@
             </div>
         </div>
     @else
-        <div class="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
-            @foreach ($sites as $site)
-                @include('sites._site_card', ['site' => $site, 'level' => 2])
-            @endforeach
-        </div>
+        @if ($filters['view'] === 'list')
+            @include('sites._site_table', ['sites' => $sites, 'cards' => $cards])
+        @else
+            <div class="grid grid-cols-1 gap-4 md:grid-cols-2 2xl:grid-cols-3">
+                @foreach ($sites as $site)
+                    @include('sites._site_card', ['site' => $site, 'card' => $cards[$site->id], 'level' => 2])
+                @endforeach
+            </div>
+        @endif
         <div class="mt-4">{{ $sites->links() }}</div>
     @endif
+    </div>
 </x-app-layout>

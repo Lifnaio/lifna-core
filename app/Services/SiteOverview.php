@@ -25,8 +25,10 @@ class SiteOverview
     /** @return array{status: string, tone: string, title: string, environment: string, hash: ?string, by: string, when: ?string, duration: ?string, href: string}|null */
     public function latestDeployment(Site $site): ?array
     {
+        // Production only: a preview's deploy says nothing about what visitors get.
         $deployment = Deployment::query()
             ->where('site_id', $site->id)
+            ->whereIn('environment_id', Environment::query()->select('id')->where('site_id', $site->id)->where('type', 'production'))
             ->whereNotIn('status', ['queued'])
             ->with(['environment', 'triggeredBy'])
             ->latest('id')
@@ -83,9 +85,9 @@ class SiteOverview
     }
 
     /**
-     * Security updates that are tested and waiting for a person, most severe first.
+     * Security updates waiting for a person, most severe first: tested ones to review, and blocked ones Lifna had to stop.
      *
-     * @return array<int, array{title: string, severity: ?string, detail: string, review: string, preview: ?string}>
+     * @return array<int, array{heading: string, blocked: bool, title: string, severity: ?string, detail: string, review: string, preview: ?string}>
      */
     public function securityReviews(Site $site): array
     {
@@ -100,11 +102,15 @@ class SiteOverview
             ->map(function (PilotTask $task) use ($site): array {
                 $environment = $task->environment;
 
+                $blocked = $task->state === PilotTaskState::NeedsReview;
+
                 return [
+                    'heading' => $blocked ? 'Security update blocked' : 'Security update ready to review',
+                    'blocked' => $blocked,
                     'title' => $task->packageSummary(),
                     'severity' => $task->highestSeverity(),
-                    'detail' => $task->state === PilotTaskState::NeedsReview
-                        ? 'Needs a closer look before it can merge'
+                    'detail' => $blocked
+                        ? 'Lifna stopped and needs someone to look at it'
                         : 'Tested on its own copy of the site, checks passed',
                     'review' => route('security-updates.show', [$site->slug, $task->id]),
                     'preview' => $environment instanceof Environment && $environment->status === 'active'
@@ -237,15 +243,15 @@ class SiteOverview
      */
     public function environmentStats(Site $site, Environment $env): array
     {
-        $notLive = $this->notLiveEnvironments($site)[$env->id] ?? null;
-        [$status, $statusHint] = match (true) {
-            $env->status === 'active' && $notLive !== null => [
-                $notLive[1],
-                $notLive[1] === 'Setup not finished' ? 'Visitors see the Drupal installer' : 'Nothing of the site is served yet',
-            ],
+        [, $status] = $this->environmentState($env, $this->notLiveEnvironments($site));
+        $statusHint = match (true) {
+            $env->status !== 'active' => $env->health_message,
+            $status === 'Setup not finished' => 'Visitors see the Drupal installer',
+            ! in_array($status, ['Live', 'Running'], true) => 'Nothing of the site is served yet',
             // A passing check reads the same every time, so only a failing one is worth its own words.
-            $env->status === 'active' => ['Live', $env->health_ok === false && filled($env->health_message) ? $env->health_message : 'Health checks passing'],
-            default => [ucfirst((string) $env->status), $env->health_message],
+            $env->health_ok === false && filled($env->health_message) => $env->health_message,
+            $env->last_health_check_at === null => 'No health check yet',
+            default => 'Health checks passing',
         };
 
         // A push waiting for release has not deployed, so it only counts when nothing has.
@@ -272,7 +278,7 @@ class SiteOverview
 
         return [
             ['label' => 'Status', 'value' => $status, 'hint' => $statusHint, 'mono' => false],
-            ['label' => 'Branch', 'value' => (string) $env->branch, 'hint' => $env->isManualDeploy() ? 'Pushes wait for you' : 'Every push goes live', 'mono' => false],
+            ['label' => 'Branch', 'value' => (string) $env->branch, 'hint' => $env->isManualDeploy() ? 'Pushes wait for release' : 'Deploys on every push', 'mono' => false],
             ['label' => 'Last deploy', 'value' => $deploy, 'hint' => $deployHint, 'mono' => false],
             [
                 'label' => 'Last backup',
@@ -281,6 +287,27 @@ class SiteOverview
                 'mono' => false,
             ],
         ];
+    }
+
+    /**
+     * The one wording for an environment's state. Only Production is "Live": a test or preview copy that works is
+     * "Running", so nobody mistakes it for the public site.
+     *
+     * @param  array<int, array{0: string, 1: string}>  $notLive  From notLiveEnvironments().
+     * @return array{0: string, 1: string} A tone (success, warning, danger, running or neutral) and the words.
+     */
+    public function environmentState(Environment $environment, array $notLive = []): array
+    {
+        $state = match ($environment->status) {
+            'active' => $notLive[$environment->id] ?? ['success', $environment->isProduction() ? 'Live' : 'Running'],
+            'provisioning' => ['running', 'Being created'],
+            'deploying' => ['running', 'Deploying'],
+            'syncing' => ['running', 'Copying data'],
+            'failed' => ['danger', 'Failed'],
+            default => ['neutral', ucfirst(str_replace('_', ' ', (string) $environment->status))],
+        };
+
+        return $environment->isProduction() || $state[1] !== 'Not live yet' ? $state : [$state[0], 'Not deployed yet'];
     }
 
     public function environmentLabel(Environment $environment): string

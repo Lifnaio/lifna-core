@@ -70,9 +70,10 @@
 
     @php
         $envKind = match ($env->type) {
-            'production' => 'The live site. Changes here reach your visitors.',
-            'preview' => 'A temporary copy for one branch. Safe to change.',
-            default => 'A copy of the site that follows the ' . $env->branch . ' branch. Safe to change.',
+            'production' => 'The live site your visitors see.',
+            'preview' => 'A temporary copy for one branch.',
+            'update' => 'A temporary copy made to test a security update.',
+            default => 'A lasting copy that follows the ' . $env->branch . ' branch.',
         };
         $settingsLink = fn(string $tab) => route('sites.settings', [$site->slug, 'tab' => $tab, 'env' => $env->slug]);
         $lookCloser = array_filter([
@@ -85,9 +86,6 @@
                 ]
                 : null,
             ['url' => route('sites.backups', [$site->slug, 'env' => $env->slug]), 'icon' => 'lucide:archive', 'label' => 'Backups'],
-            $canEdit ? ['url' => $settingsLink('variables'), 'icon' => 'lucide:key-round', 'label' => 'Variables and secrets'] : null,
-            $canEdit ? ['url' => $settingsLink('workers'), 'icon' => 'lucide:cog', 'label' => 'Workers and jobs'] : null,
-            $canEdit ? ['url' => $settingsLink('build'), 'icon' => 'lucide:hammer', 'label' => 'Build and deploy'] : null,
             $site->git_repository_url
                 ? ['url' => $site->git_repository_url, 'icon' => 'lucide:github', 'brand' => 'github', 'label' => 'Repository on GitHub', 'external' => true]
                 : null,
@@ -109,7 +107,9 @@
         ];
         $kindOf = fn($other) => $kinds[$other->type] ?? ['Test', 'lucide:flask-conical', 'neutral'];
         [$kindLabel, $kindIcon, $kindTone] = $kindOf($env);
-        $envHost = parse_url((string) $env->url, PHP_URL_HOST) ?: $env->url;
+        // Visitors reach Production on its own domain, so that is the address to show and copy.
+        $envAddress = $env->isProduction() ? $site->default_domain_url : $env->url;
+        $envHost = parse_url((string) $envAddress, PHP_URL_HOST) ?: $envAddress;
         $liveConsole = $shellTokens->isConfigured();
         $consoleOpens = ['data-lifna-open' => 'console-dialog'];
         if ($liveConsole) {
@@ -125,6 +125,15 @@
         $hasCustomDomain = filled($env->custom_domain);
         $customDomainTarget = parse_url((string) $env->url, PHP_URL_HOST);
         $envStats = app(\App\Services\SiteOverview::class)->environmentStats($site, $env);
+        $tabs = ['overview' => 'Overview', 'console' => 'Console', 'data' => 'Data', 'settings' => 'Settings'];
+        if (!$canEdit) {
+            unset($tabs['console'], $tabs['data']);
+        }
+        $activeTab = array_key_exists((string) request('tab'), $tabs) ? (string) request('tab') : 'overview';
+        // The copy form is what a warning about copying is asking about.
+        if (filled($syncWarning) && $canEdit) {
+            $activeTab = 'data';
+        }
         $settingRow = 'flex flex-col gap-3 py-4 first:pt-0 last:pb-0 sm:flex-row sm:items-center sm:justify-between sm:gap-8';
     @endphp
 
@@ -151,7 +160,7 @@
             @if (filled($envHost))
                 <span class="inline-flex min-w-0 items-center gap-1">
                     <span class="break-all font-mono text-xs" data-environment-address>{{ $envHost }}</span>
-                    <button type="button" data-copy-command="{{ $env->url }}"
+                    <button type="button" data-copy-command="{{ $envAddress }}"
                         class="inline-flex shrink-0 rounded p-1 text-fg-muted hover:bg-subtle hover:text-fg focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent"
                         aria-label="Copy the address"><iconify-icon icon="lucide:copy"></iconify-icon></button>
                 </span>
@@ -167,7 +176,7 @@
             @can('deploy', $site)
                 <form method="POST" action="{{ route('deployments.deploy', [$site->slug, $env->slug]) }}" data-deploy-form data-primary-deploy-form>
                     @csrf
-                    <x-lifna::button type="submit" :icon="$hasActiveAction ? 'lucide:loader-2' : 'lucide:rocket'" :disabled="$hasActiveAction">{{ $primaryActionLabel }}</x-lifna::button>
+                    <x-lifna::button type="submit" :variant="$queued->isNotEmpty() ? 'secondary' : 'primary'" :icon="$hasActiveAction ? 'lucide:loader-2' : 'lucide:rocket'" :disabled="$hasActiveAction">{{ $primaryActionLabel }}</x-lifna::button>
                 </form>
             @endcan
             @if ($canEdit)
@@ -184,7 +193,15 @@
 
     @include('components.partials.auto-submit')
 
-    <x-lifna::stats class="mb-6" :items="$envStats" />
+    <x-lifna::tabs label="{{ $envTitle }} sections" class="mb-6" data-environment-tabs>
+        @foreach ($tabs as $tabKey => $tabLabel)
+            <x-lifna::tab :href="route('environments.show', array_filter([$site->slug, $env->slug, 'tab' => $tabKey === 'overview' ? null : $tabKey]))" :active="$activeTab === $tabKey" data-environment-tab="{{ $tabKey }}">{{ $tabLabel }}</x-lifna::tab>
+            @if ($tabKey === 'overview')
+                <x-lifna::tab :href="route('deployments.index', [$site->slug, 'env' => $env->slug])" :count="$queued->count() ?: null"
+                    countLabel="{{ $queued->count() }} waiting for release">Deployments</x-lifna::tab>
+            @endif
+        @endforeach
+    </x-lifna::tabs>
 
     @if ($showCurrentError)
         <x-lifna::alert tone="danger" title="Something needs fixing" :live="false" class="mb-6">
@@ -195,14 +212,17 @@
         </x-lifna::alert>
     @endif
 
-    <div class="grid gap-6 lg:grid-cols-[minmax(0,1fr)_18rem]">
-        <div class="min-w-0 space-y-8">
-            <div data-live-action-slot @if (!$hasActiveAction) hidden @endif>
-                @if ($hasActiveAction)
-                    <x-live-action-strip :action="$activeAction" :site="$site" />
-                @endif
-            </div>
+    <div data-live-action-slot class="mb-6" @if (!$hasActiveAction) hidden @endif>
+        @if ($hasActiveAction)
+            <x-live-action-strip :action="$activeAction" :site="$site" />
+        @endif
+    </div>
 
+    <div data-environment-panel="overview" @if ($activeTab !== 'overview') hidden @endif>
+    <x-lifna::stats class="mb-6" :items="$envStats" />
+
+    <div class="grid gap-6 lg:grid-cols-[minmax(0,1fr)_18rem]">
+        <div class="min-w-0 space-y-6">
             @if ($hasPendingEnv && $pendingEnvChangeCount > 0)
                 <x-lifna::alert tone="warning" :title="$pendingEnvChangeCount . ' variable ' . Str::plural('change', $pendingEnvChangeCount) . ' waiting for the next release'" :live="false">
                     {{ implode(', ', array_merge($envDiff['added'], $envDiff['changed'], $envDiff['removed'])) }}
@@ -233,85 +253,22 @@
                 </div>
             </section>
 
-            @if ($canEdit)
-                <section aria-labelledby="tools-h">
-                    <h2 id="tools-h" class="mb-3 text-sm font-semibold text-fg">Tools</h2>
-                    <div class="space-y-3" data-environment-tools>
-                        <div class="grid gap-3 sm:grid-cols-2">
-                            @include('environments.partials.tool-tile', [
-                                'id' => 'console',
-                                'icon' => 'lucide:terminal',
-                                'title' => 'Console',
-                                'summary' => 'Run Drush, Composer and more',
-                                'opens' => $consoleOpens,
-                            ])
-                            @include('environments.partials.tool-tile', [
-                                'id' => 'database',
-                                'icon' => 'lucide:database',
-                                'title' => 'Database console',
-                                'summary' => 'Run SQL on ' . ($env->isProduction() ? 'the live' : 'its own') . ' database',
-                                'opens' => ['data-lifna-open' => 'database-dialog'],
-                            ])
-                        </div>
-                        <x-lifna::disclosure id="copy-data" title="Copy data" summary="Bring in code, database or files from another environment"
-                            :open="filled($syncWarning)">
-                            <div class="p-4 sm:p-5">
-                                @if (filled($syncWarning))
-                                    <x-lifna::alert tone="warning" :live="false" class="mb-4">
-                                        {{ $syncWarning }}
-                                        <x-slot:actions>
-                                            <form method="POST" action="{{ route('environments.sync', [$site->slug, $env->slug]) }}">
-                                                @csrf
-                                                <input type="hidden" name="source" value="{{ $syncSource }}">
-                                                <input type="hidden" name="mode" value="{{ $syncMode }}">
-                                                <input type="hidden" name="confirmed" value="1">
-                                                <x-lifna::button size="sm" variant="warning" type="submit">I understand, copy it</x-lifna::button>
-                                            </form>
-                                        </x-slot:actions>
-                                    </x-lifna::alert>
-                                @endif
-                                <form method="POST" action="{{ route('environments.sync', [$site->slug, $env->slug]) }}" @class(['hidden' => filled($syncWarning), 'space-y-4'])>
-                                    @csrf
-                                    <div class="grid gap-4 sm:grid-cols-2">
-                                        <div>
-                                            <x-lifna::label for="sync-source">Copy from</x-lifna::label>
-                                            <x-lifna::select id="sync-source" name="source">
-                                                @foreach ($environments->where('id', '!=', $env->id) as $other)
-                                                    <option value="{{ $other->slug }}">{{ $other->label() }}</option>
-                                                @endforeach
-                                            </x-lifna::select>
-                                        </div>
-                                        <div>
-                                            <x-lifna::label for="sync-mode">What to copy</x-lifna::label>
-                                            <x-lifna::select id="sync-mode" name="mode">
-                                                <option value="full">Code, database and files</option>
-                                                <option value="data">Database and files only</option>
-                                                <option value="code">Code (Composer) only</option>
-                                            </x-lifna::select>
-                                        </div>
-                                    </div>
-                                    <p class="text-xs text-fg-muted">
-                                        @if ($env->isProduction())
-                                            Copying into Production can overwrite live code, the database or files. Check the source first.
-                                        @else
-                                            This replaces what {{ $env->label() }} has now. Lifna removes personal data after copying from Production.
-                                        @endif
-                                    </p>
-                                    <div class="flex justify-end">
-                                        <x-lifna::button type="submit" icon="lucide:copy"
-                                            :disabled="$hasActiveAction">{{ $hasActiveAction ? 'Working…' : 'Copy into ' . $env->label() }}</x-lifna::button>
-                                    </div>
-                                </form>
-                            </div>
-                        </x-lifna::disclosure>
-                    </div>
-                </section>
-            @endif
-
-            @include('environments.partials.show-settings')
         </div>
 
         @include('environments.partials.show-aside')
+    </div>
+    </div>
+
+    @if ($canEdit)
+        <div data-environment-panel="console" @if ($activeTab !== 'console') hidden @endif>
+            @include('environments.partials.show-console')
+        </div>
+        <div data-environment-panel="data" @if ($activeTab !== 'data') hidden @endif>
+            @include('environments.partials.show-data')
+        </div>
+    @endif
+    <div data-environment-panel="settings" @if ($activeTab !== 'settings') hidden @endif>
+        @include('environments.partials.show-settings')
     </div>
 
     <script>
@@ -422,28 +379,44 @@
                 }
             });
 
-            // The menu and links from other pages name a tool, which is either a popup or a folded section.
+            // Every section is on the page, so changing section needs no request and keeps an open console running.
+            const tabLinks = [...document.querySelectorAll('[data-environment-tab]')];
+            const showTab = (name, remember = true) => {
+                const link = tabLinks.find(item => item.dataset.environmentTab === name);
+                if (!link) return;
+                const on = ['border-fg', 'font-medium', 'text-fg'];
+                const off = ['border-transparent', 'text-fg-muted', 'hover:border-line-control', 'hover:text-fg'];
+                tabLinks.forEach(item => {
+                    const current = item === link;
+                    current ? item.setAttribute('aria-current', 'page') : item.removeAttribute('aria-current');
+                    on.forEach(name => item.classList.toggle(name, current));
+                    off.forEach(name => item.classList.toggle(name, !current));
+                });
+                document.querySelectorAll('[data-environment-panel]').forEach(panel => panel.hidden = panel.dataset.environmentPanel !== name);
+                if (remember && link.href !== window.location.href) window.history.pushState(null, '', link.href);
+            };
+            tabLinks.forEach(link => link.addEventListener('click', event => {
+                if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+                event.preventDefault();
+                showTab(link.dataset.environmentTab);
+            }));
+            window.addEventListener('popstate', () => showTab(new URLSearchParams(window.location.search).get('tab') || 'overview', false));
+
+            // Menus and links from other pages name a part of the page: show the section it is in, and open it if it is a popup.
             const openTool = hash => {
                 const tool = hash.length > 1 ? document.getElementById(hash.slice(1)) : null;
-                if (tool?.matches('[data-tool-popup]')) {
-                    // Without the hash, a reload doesn't bring a closed popup back and the same link works twice.
-                    window.history.replaceState(null, '', window.location.pathname + window.location.search);
-                    tool.click();
-                    return;
-                }
-                if (!(tool instanceof HTMLDetailsElement)) return;
-                tool.open = true;
+                const panel = tool?.closest('[data-environment-panel]');
+                if (!panel) return;
+                showTab(panel.dataset.environmentPanel, false);
+                // Without the hash, a reload doesn't bring a closed popup back and the same link works twice.
+                window.history.replaceState(null, '', tabLinks.find(item => item.dataset.environmentTab === panel.dataset.environmentPanel).href);
+                if (tool.matches('[data-tool-popup]')) return tool.click();
                 tool.scrollIntoView({
                     block: 'start'
                 });
             };
             openTool(window.location.hash);
             window.addEventListener('hashchange', () => openTool(window.location.hash));
-            document.addEventListener('click', event => {
-                const link = event.target.closest('a[href^="#"]');
-                // Following the same link twice changes no hash, so it needs opening here.
-                if (link && link.getAttribute('href') === window.location.hash) openTool(window.location.hash);
-            });
 
             document.querySelectorAll('[data-copy-command]').forEach(button => {
                 button.addEventListener('click', async () => {

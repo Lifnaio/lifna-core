@@ -33,18 +33,15 @@ use App\Services\LifnaManagedCron;
 use App\Services\PodPlacementService;
 use App\Services\RepositoryConnectionService;
 use App\Services\SiteBuildStepService;
-use App\Services\SiteCardSummary;
+use App\Services\SiteList;
 use App\Services\SiteCdnSetup;
 use App\Services\SiteProvisioningService;
 use App\Services\StagingServerService;
 use App\Services\WorkspaceBillingService;
 use Illuminate\Contracts\View\View;
-use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\Rule;
 use RuntimeException;
@@ -65,81 +62,52 @@ class SiteController extends Controller
             ->with(['currentUsage', 'environments.server', 'user', 'agency', 'server', 'primaryDomain'])
             ->withCount(['environments', 'queuedDeployments', 'openPilotTasks']);
 
-        $filters = [
-            'q' => trim($request->string('q')->toString()),
-            'show' => $request->query('show') === 'attention' ? 'attention' : 'all',
-        ];
+        $team = $currentTeam->for($user);
         $hasSites = (clone $sites)->exists();
         $total = (clone $sites)->count();
-        $team = $currentTeam->for($user);
+        $filters = [
+            'q' => trim($request->string('q')->toString()),
+            'show' => $this->oneOf($request->query('show'), array_keys(SiteList::SHOW)),
+            'sort' => $this->oneOf($request->query('sort'), array_keys(SiteList::SORT)),
+            'view' => $this->siteListView($request, $total),
+        ];
 
         if ($filters['q'] !== '') {
             $term = '%' . str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $filters['q']) . '%';
-            $sites->where(fn ($query) => $query->where('name', 'like', $term)->orWhere('slug', 'like', $term)->orWhere('custom_domain', 'like', $term));
+            $sites->where(fn ($query) => $query->where('name', 'like', $term)->orWhere('slug', 'like', $term)->orWhere('custom_domain', 'like', $term)
+                ->orWhereHas('domains', fn ($domains) => $domains->where('domain', 'like', $term)));
         }
 
-        $sites->latest();
-
-        [$page, $matching, $needYou] = $this->customerSites($request, $sites, $filters);
+        $list = app(SiteList::class)->page($sites->latest()->get(), $filters, max(1, $request->integer('page', 1)));
 
         return view('sites.index', [
-            'sites' => $page,
+            ...$list,
+            'sites' => $list['sites']->setPath($request->url())->appends($request->query()),
             'filters' => $filters,
             'hasSites' => $hasSites,
             'total' => $total,
-            'matching' => $matching,
-            'needYou' => $needYou,
             'spaceName' => $team instanceof Team ? $team->name : null,
         ]);
     }
 
-    /**
-     * A workspace's sites, counted, filtered and ordered by what each card itself says needs a person, so the
-     * number that need you, the Needs you filter and the order always agree with the cards.
-     *
-     * @param  Builder<Site>  $sites
-     * @param  array{q: string, show: string}  $filters
-     * @return array{0: LengthAwarePaginator<int, Site>, 1: int, 2: int}
-     */
-    private function customerSites(Request $request, Builder $sites, array $filters): array
+    /** Cards suit a few sites and rows suit many, so that decides the first view. Picking one is remembered. */
+    private function siteListView(Request $request, int $total): string
     {
-        $cards = app(SiteCardSummary::class);
-        $ranked = $sites->get()->values()->map(function (Site $site, int $index) use ($cards): array {
-            $needs = $cards->for($site)['needs'] ?? [];
-            $keys = collect(is_array($needs) ? $needs : [])->pluck('key');
-            $rank = match (true) {
-                $keys->intersect(['setup-failed', 'deploy-failed'])->isNotEmpty() => 0,
-                $keys->isNotEmpty() => 1,
-                default => 2,
-            };
+        $asked = $request->query('view');
+        if (in_array($asked, ['list', 'grid'], true)) {
+            $request->session()->put('sites.view', $asked);
 
-            return ['site' => $site, 'rank' => $rank, 'index' => $index];
-        });
-        $matching = $ranked->count();
-        $needYou = $ranked->where('rank', '<', 2)->count();
-
-        if ($filters['show'] === 'attention') {
-            $ranked = $ranked->where('rank', '<', 2);
+            return $asked;
         }
-        $ranked = $ranked->sortBy([['rank', 'asc'], ['index', 'asc']]);
+        $remembered = $request->session()->get('sites.view');
 
-        $perPage = 12;
-        $current = max(1, $request->integer('page', 1));
-        /** @var \Illuminate\Support\Collection<int, Site> $items */
-        $items = $ranked->pluck('site')->slice(($current - 1) * $perPage, $perPage)->values();
-        /** @var LengthAwarePaginator<int, Site> $page */
-        $page = new LengthAwarePaginator(
-            $items,
-            $ranked->count(),
-            $perPage,
-            $current,
-            ['path' => $request->url(), 'query' => $request->query()],
-        );
+        return in_array($remembered, ['list', 'grid'], true) ? $remembered : ($total > SiteList::GRID_UP_TO ? 'list' : 'grid');
+    }
 
-        // Icons are only read for the cards on this page.
-        (new EloquentCollection($items->all()))->load('favicon');
-
-        return [$page, $matching, $needYou];
+    /** @param  list<string>  $allowed  The first is what an unknown value falls back to. */
+    private function oneOf(mixed $value, array $allowed): string
+    {
+        return is_string($value) && in_array($value, $allowed, true) ? $value : $allowed[0];
     }
 
     public function create(Request $request, CurrentTeam $currentTeam): View

@@ -90,8 +90,10 @@ class AppNavigation
             ->sortByDesc(fn ($level): int => ['critical' => 4, 'high' => 3, 'medium' => 2, 'low' => 1][$level] ?? 0)
             ->first();
 
-        // The environment picked on one page carries to the other pages that have a picker.
-        $env = $this->request->query('env') ? ['env' => (string) $this->request->query('env')] : [];
+        // The environment picked on one page, or the one whose own page is open, carries to every section that works on
+        // one environment. Overview and Environments are about the whole site, so they let go of it.
+        $picked = $this->request->query('env') ?? $this->request->route('envSlug');
+        $env = is_string($picked) && $picked !== '' ? ['env' => $picked] : [];
 
         $items = [
             $this->item('overview', 'Overview', 'lucide:layout-dashboard', route('sites.show', $site->slug), ['sites.show']),
@@ -112,7 +114,7 @@ class AppNavigation
 
         $securityLabel = $securityTasks->count() . ' ' . str('security update')->plural($securityTasks->count()) . ' pending'
             . (in_array($severity, ['critical', 'high'], true) ? ', ' . $severity . ' severity' : '');
-        $items[] = $this->item('security', 'Security', 'lucide:shield-check', route('security-updates.index', $site->slug), ['security-updates.*'], $securityTasks->count(), $securityLabel);
+        $items[] = $this->item('security', 'Security', 'lucide:shield-check', route('security-updates.index', [$site->slug, ...$env]), ['security-updates.*'], $securityTasks->count(), $securityLabel);
 
         if (config('lifna.features.site_tasks')) {
             $items[] = $this->item('tasks', 'Tasks', 'lucide:list-checks', route('sites.tasks.index', $site->slug), ['sites.tasks.*']);
@@ -120,18 +122,18 @@ class AppNavigation
 
         if ($this->request->user()?->can('update', $site)) {
             $waitingDomains = $site->domains()->where('domain_status', '!=', 'verified')->count();
-            $items[] = $this->item('domains', 'Domains', 'lucide:link', route('sites.domains', $site->slug), ['sites.domains'], $waitingDomains, trans_choice(
+            $items[] = $this->item('domains', 'Domains', 'lucide:link', route('sites.domains', [$site->slug, ...$env]), ['sites.domains'], $waitingDomains, trans_choice(
                 '{1} :count domain is waiting for DNS|[2,*] :count domains are waiting for DNS',
                 $waitingDomains,
             ));
         }
 
-        $items[] = $this->item('usage', 'Usage', 'lucide:chart-column', route('sites.usage', $site->slug), ['sites.usage']);
+        $items[] = $this->item('usage', 'Usage', 'lucide:chart-column', route('sites.usage', [$site->slug, ...$env]), ['sites.usage']);
 
         // Settings needs the update permission, so people who may only look (viewers, clients) do not get a link that refuses them.
         if ($this->request->user()?->can('update', $site)) {
             // Export and delete live in Settings, so the export pages keep Settings marked.
-            $items[] = $this->item('settings', 'Settings', 'lucide:settings', route('sites.settings', $site->slug), ['sites.settings', 'sites.support-access', 'sites.email', 'sites.workers.*', 'sites.jobs.*', 'exports.*']);
+            $items[] = $this->item('settings', 'Settings', 'lucide:settings', route('sites.settings', [$site->slug, ...$env]), ['sites.settings', 'sites.support-access', 'sites.email', 'sites.workers.*', 'sites.jobs.*', 'exports.*']);
         }
 
         return $items;

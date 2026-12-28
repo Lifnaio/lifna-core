@@ -65,7 +65,8 @@ class SecurityUpdateController extends Controller
             'runtimes' => $runtimes,
             'summary' => [
                 'advisories' => $findings->count(),
-                'waiting' => $openTasks->filter(fn (PilotTask $task): bool => in_array($task->state, [PilotTaskState::ReadyForReview, PilotTaskState::NeedsReview], true))->count(),
+                'ready' => $openTasks->where('state', PilotTaskState::ReadyForReview)->count(),
+                'blocked' => $openTasks->where('state', PilotTaskState::NeedsReview)->count(),
                 'running' => $openTasks->filter(fn (PilotTask $task): bool => $task->isInProgress())->count(),
                 'audited' => $latestAudit?->completed_at,
             ],

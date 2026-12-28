@@ -48,7 +48,7 @@
         )
         ->values();
 @endphp
-<x-partials.environment-picker :environments="$settingsEnvironments" :env="$env" :keep="['tab' => 'workers']" />
+<x-partials.environment-picker :edits="true" :environments="$settingsEnvironments" :env="$env" :keep="['tab' => 'workers']" />
 
 @if ($problems->isNotEmpty())
     <x-lifna::alert tone="danger" :live="false" class="mb-6" data-workers-attention :title="$problems->count() === 1 ? $problems[0]['title'] : $problems->count() . ' need attention'">

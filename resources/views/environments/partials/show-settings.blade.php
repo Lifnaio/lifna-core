@@ -1,14 +1,13 @@
-<section id="settings" aria-labelledby="settings-h" class="scroll-mt-24" data-environment-settings>
+<section id="settings" aria-labelledby="settings-h" class="max-w-4xl scroll-mt-24" data-environment-settings>
     <h2 id="settings-h" class="text-sm font-semibold text-fg">Environment settings</h2>
-    @php $settingsIntro = 'Only for ' . $env->label() . ". Variables, workers and commands are in the site's Settings, with " . $env->label() . ' already picked.'; @endphp
-    <p class="mb-3 text-xs text-fg-muted">{{ $settingsIntro }}</p>
+    <p class="mb-3 text-xs text-fg-muted">These apply to {{ $env->label() }} only.</p>
     <x-lifna::card>
         <div class="divide-y divide-line">
             <div class="{{ $settingRow }}" data-setting="deploy-mode">
                 <div class="min-w-0 max-w-xl">
                     <h3 class="text-sm font-medium text-fg">Releases</h3>
                     <p class="text-xs text-fg-muted">
-                        {{ $isManualDeploy ? 'Pushes to ' . $env->branch . ' wait until someone releases them.' : 'Every push to ' . $env->branch . ' goes live straight away.' }}
+                        {{ $isManualDeploy ? 'Pushes to ' . $env->branch . ' wait until someone releases them.' : 'Every push to ' . $env->branch . ' is deployed straight away.' }}
                     </p>
                 </div>
                 <form method="POST" action="{{ route('deployments.deploy-mode', [$site->slug, $env->slug]) }}" class="flex shrink-0 gap-2">
@@ -106,28 +105,43 @@
                 </div>
             @endunless
 
-            @if (!$env->isProduction() && $canEdit)
-                <div class="{{ $settingRow }}">
-                    <div class="min-w-0 max-w-xl">
-                        <h3 class="text-sm font-medium text-fg">Remove personal data</h3>
-                        <p class="text-xs text-fg-muted">Scrubs emails, passwords and other personal data from {{ $env->label() }}'s database. This can't be
-                            undone.</p>
-                    </div>
-                    <x-lifna::button size="sm" variant="secondary" type="button" onclick="openConfirmModal('sanitize-env')">Remove personal
-                        data…</x-lifna::button>
-                </div>
-                <div class="{{ $settingRow }}">
-                    <div class="min-w-0 max-w-xl">
-                        <h3 class="text-sm font-medium text-fg">Delete {{ $env->label() }}</h3>
-                        <p class="text-xs text-fg-muted">Takes {{ $env->label() }} offline and removes it, with its database and files. Production is not
-                            affected.</p>
-                    </div>
-                    <x-lifna::button size="sm" variant="danger" type="button" onclick="openConfirmModal('delete-env')">Delete
-                        {{ $env->label() }}…</x-lifna::button>
-                </div>
-            @endif
         </div>
     </x-lifna::card>
+
+    @if ($canEdit)
+        @php
+            $siteSettings = [
+                ['variables', 'lucide:key-round', 'Variables and secrets', 'API keys and other values this environment runs with.'],
+                ['workers', 'lucide:cog', 'Workers and jobs', 'Background workers and scheduled commands.'],
+                ['build', 'lucide:hammer', 'Build and deploy', 'The commands that run on every deploy.'],
+            ];
+        @endphp
+        <h2 class="mb-3 mt-8 text-sm font-semibold text-fg">More settings for {{ $env->label() }}</h2>
+        <ul class="divide-y divide-line rounded-card border border-line bg-surface" data-environment-site-settings>
+            @foreach ($siteSettings as [$settingTab, $settingIcon, $settingLabel, $settingHint])
+                <li><a href="{{ $settingsLink($settingTab) }}"
+                        class="flex items-center gap-3 px-4 py-3 first:rounded-t-card last:rounded-b-card hover:bg-subtle focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent">
+                        <iconify-icon icon="{{ $settingIcon }}" class="text-fg-muted" aria-hidden="true"></iconify-icon>
+                        <span class="min-w-0 flex-1"><span class="block text-sm font-medium text-fg">{{ $settingLabel }}</span>
+                            <span class="block text-xs text-fg-muted">{{ $settingHint }}</span></span>
+                        <iconify-icon icon="lucide:chevron-right" class="text-fg-subtle" aria-hidden="true"></iconify-icon>
+                    </a></li>
+            @endforeach
+        </ul>
+    @endif
+
+    @if (!$env->isProduction() && $canEdit)
+        <h2 class="mb-3 mt-8 text-sm font-semibold text-fg">Danger zone</h2>
+        <div class="flex flex-col gap-3 rounded-card border border-danger/30 bg-surface p-4 sm:flex-row sm:items-center sm:justify-between sm:gap-8"
+            data-environment-danger>
+            <div class="min-w-0 max-w-xl">
+                <h3 class="text-sm font-medium text-fg">Delete {{ $env->label() }}</h3>
+                <p class="text-xs text-fg-muted">Takes {{ $env->label() }} offline and removes it, with its database and files. Production is not affected.</p>
+            </div>
+            <x-lifna::button size="sm" variant="danger" type="button" class="shrink-0" onclick="openConfirmModal('delete-env')">Delete
+                {{ $env->label() }}…</x-lifna::button>
+        </div>
+    @endif
 </section>
 
 @if ($canEdit)

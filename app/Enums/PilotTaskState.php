@@ -20,21 +20,26 @@ enum PilotTaskState: string
     case Resolved = 'resolved';
     case Superseded = 'superseded';
 
+    /** The one word for a run's state, used everywhere a run is listed. The run's own page names the exact step. */
     public function label(): string
     {
         return match ($this) {
-            self::Detected => 'Queued',
-            self::BranchCreated => 'Branch created',
-            self::UpdateApplied => 'Updating packages',
-            self::EnvironmentBuilding => 'Building preview',
-            self::Testing => 'Validating',
-            self::CiPending => 'Waiting for CI',
+            self::Detected => 'Discovered',
+            self::Planning, self::BranchCreated, self::UpdateApplied, self::EnvironmentBuilding => 'Preparing',
+            self::Testing, self::CiPending => 'Testing',
             self::ReadyForReview => 'Ready for review',
-            self::NeedsReview => 'Needs attention',
-            self::Failed => 'Retrying',
+            self::NeedsReview => 'Blocked',
+            self::Failed => 'Failed',
+            self::Cancelled => 'Cancelled',
             self::Resolved => 'Merged',
-            default => str($this->value)->headline()->toString(),
+            self::Superseded => 'Superseded',
         };
+    }
+
+    /** Nothing more happens until a person acts: the update is tested and waits for review, or Lifna stopped and can't go on. */
+    public function awaitsPerson(): bool
+    {
+        return in_array($this, [self::ReadyForReview, self::NeedsReview], true);
     }
 
     /** Badge tone for the x-badge component. */
@@ -57,7 +62,7 @@ enum PilotTaskState: string
     /** The run is still building, testing or repairing its preview, so the preview must not restart under it. */
     public function isWorking(): bool
     {
-        return ! $this->isClosed() && ! in_array($this, [self::ReadyForReview, self::NeedsReview], true);
+        return ! $this->isClosed() && ! $this->awaitsPerson();
     }
 
     public function canTransitionTo(self $next): bool

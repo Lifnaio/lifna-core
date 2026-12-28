@@ -41,6 +41,12 @@
     $usagePlanUrl = route('sites.usage', $site->slug);
     $openUrl = $prodEnv ? route('environments.open', [$site->slug, $prodEnv->slug]) : $site->default_domain_url;
     $hasNextSteps = $needsInstaller || ($prodEnv && $prodPendingDeploys->isNotEmpty()) || $securityReviews !== [] || $trialNeedsYou;
+    // What "Needs you" lists with its own button is not repeated as a note in the status list.
+    $listedBelow = array_filter(['Security' => $securityReviews !== [], 'Next deployment' => $prodPendingDeploys->isNotEmpty(), 'First deployment' => $prodPendingDeploys->isNotEmpty()]);
+    $statusItems = array_map(
+        fn(array $item): array => isset($listedBelow[$item['name']]) && $item['status'] === 'warning' ? \Illuminate\Support\Arr::except($item, 'note') : $item,
+        app(\App\Services\SiteStatusSummary::class)->for($site),
+    );
     $environmentRows = collect([$prodEnv, $devEnv])
         ->filter()
         ->merge($previews);
@@ -127,7 +133,7 @@
         </x-lifna::alert>
     @endif
 
-    <x-lifna::health-summary class="mb-6" title="Site status" :items="app(\App\Services\SiteStatusSummary::class)->for($site)" data-site-status />
+    <x-lifna::health-summary class="mb-6" title="Site status" :items="$statusItems" data-site-status />
 
     {{-- Live action strip: provisioning, deploys and syncs. "Deploy" drops its progress card into this slot. --}}
     <div data-live-action-slot @class(['mb-6' => $hasActiveAction])>
@@ -136,69 +142,9 @@
         @endif
     </div>
 
-    <div class="mb-6 grid gap-4 md:grid-cols-2">
-        <section aria-labelledby="latest-deploy-h" class="rounded-card border border-line bg-surface p-4" data-site-latest-deploy>
-            <div class="mb-3 flex items-center justify-between gap-3">
-                <h2 id="latest-deploy-h" class="text-sm font-semibold text-fg">Latest deployment</h2>
-                <x-lifna::link :href="route('deployments.index', $site->slug)" :subtle="true">All deployments</x-lifna::link>
-            </div>
-            @if ($latest)
-                <p class="flex flex-wrap items-center gap-2">
-                    <x-lifna::badge :tone="$latest['tone']">{{ $latest['status'] }}</x-lifna::badge>
-                    <a href="{{ $latest['href'] }}" class="font-medium text-fg hover:underline hover:underline-offset-4">{{ $latest['title'] }}</a>
-                </p>
-                <p class="mt-1 text-fg-muted">
-                    {{ $latest['environment'] }}@if ($latest['hash'])
-                        · <span class="font-mono text-xs">{{ $latest['hash'] }}</span>
-                        @endif · {{ $latest['by'] }} {{ $latest['when'] }}@if ($latest['duration'])
-                            · {{ $latest['duration'] }}
-                        @endif
-                </p>
-            @else
-                <p class="text-fg-muted">Nothing has been deployed yet. The first deploy runs when the site is created or when you push to its branch.</p>
-            @endif
-        </section>
-        <section aria-labelledby="perf-h" class="rounded-card border border-line bg-surface p-4" data-site-performance>
-            <div class="mb-3 flex items-center justify-between gap-3">
-                <h2 id="perf-h" class="text-sm font-semibold text-fg">Performance, last 24 hours</h2>
-                @if (app(\App\Services\RadarService::class)->enabled())
-                    <x-lifna::link :href="route('sites.radar', $site->slug)" :subtle="true">Monitoring</x-lifna::link>
-                @endif
-            </div>
-            @if ($notLive)
-                <p class="text-fg-muted" data-performance-waiting>
-                    {{ $card['health']['label'] === 'Setup not finished' ? 'Uptime and performance start once the Drupal installer is finished.' : 'Uptime and performance start once a deployment to Production succeeds.' }}
-                </p>
-            @elseif ($performance && $performance['requests'] > 0)
-                <dl class="grid grid-cols-3 gap-4">
-                    <div>
-                        <dt class="text-xs text-fg-muted">Requests</dt>
-                        <dd class="font-mono text-lg text-fg">{{ number_format($performance['requests']) }}</dd>
-                    </div>
-                    <div>
-                        <dt class="text-xs text-fg-muted">Median response</dt>
-                        <dd class="font-mono text-lg text-fg">{{ $performance['median_ms'] !== null ? number_format($performance['median_ms']) . ' ms' : '–' }}
-                        </dd>
-                    </div>
-                    <div>
-                        <dt class="text-xs text-fg-muted">Server errors</dt>
-                        <dd class="font-mono text-lg text-fg">{{ number_format($performance['server_errors']) }}</dd>
-                    </div>
-                </dl>
-            @elseif ($performance)
-                <p class="text-fg-muted">No visits recorded on Production in the last 24 hours. Figures appear about a minute after it serves its first pages.
-                </p>
-            @else
-                <p class="text-fg-muted">Performance tracking is not turned on for this installation.</p>
-            @endif
-        </section>
-    </div>
-
-    <div class="grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
-        <div class="min-w-0 space-y-6">
             @if ($hasNextSteps)
-                <section aria-labelledby="next-h" data-site-next-steps>
-                    <h2 id="next-h" class="mb-3 text-sm font-semibold text-fg">What to do next</h2>
+                <section aria-labelledby="next-h" class="mb-6" data-site-next-steps>
+                    <h2 id="next-h" class="mb-3 text-sm font-semibold text-fg">Needs you</h2>
                     <div class="divide-y divide-line rounded-card border border-line bg-surface">
                         @if ($needsInstaller)
                             <div class="flex flex-wrap items-center justify-between gap-3 p-4" data-site-installer>
@@ -255,7 +201,7 @@
                         @foreach ($securityReviews as $review)
                             <div class="flex flex-wrap items-center justify-between gap-3 p-4" data-site-security-review>
                                 <div class="min-w-0">
-                                    <p class="flex flex-wrap items-center gap-2 font-medium text-fg">Security update ready to review
+                                    <p class="flex flex-wrap items-center gap-2 font-medium text-fg">{{ $review['heading'] }}
                                         @if (in_array($review['severity'], ['critical', 'high'], true))
                                             <x-lifna::badge tone="danger">{{ ucfirst($review['severity']) }}</x-lifna::badge>
                                         @elseif ($review['severity'])
@@ -270,7 +216,7 @@
                                         <x-button variant="secondary" icon="lucide:external-link" :href="$review['preview']" target="_blank" rel="noopener">Open
                                             preview</x-button>
                                     @endif
-                                    <x-button variant="secondary" :href="$review['review']">Review</x-button>
+                                    <x-button variant="secondary" :href="$review['review']">{{ $review['blocked'] ? 'See why' : 'Review' }}</x-button>
                                 </div>
                             </div>
                         @endforeach
@@ -292,18 +238,30 @@
                 </section>
             @endif
 
-            <section aria-labelledby="recent-h" data-site-recent>
-                <div class="mb-3 flex items-center justify-between gap-3">
-                    <h2 id="recent-h" class="text-sm font-semibold text-fg">What changed recently</h2>
-                    <x-lifna::link :href="route('actions.index', $site->slug)" :subtle="true">All activity</x-lifna::link>
-                </div>
-                <div class="rounded-card border border-line bg-surface p-4">
-                    @include('components.partials.recent-timeline', ['recent' => $recent])
-                </div>
-            </section>
-        </div>
-
+    <div class="grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
         <div class="min-w-0 space-y-6">
+            <section aria-labelledby="latest-deploy-h" class="rounded-card border border-line bg-surface p-4" data-site-latest-deploy>
+                <div class="mb-3 flex items-center justify-between gap-3">
+                    <h2 id="latest-deploy-h" class="text-sm font-semibold text-fg">Latest production deployment</h2>
+                    <x-lifna::link :href="route('deployments.index', [$site->slug, 'env' => $prodEnv?->slug])" :subtle="true">All deployments</x-lifna::link>
+                </div>
+                @if ($latest)
+                    <p class="flex flex-wrap items-center gap-2">
+                        <x-lifna::badge :tone="$latest['tone']">{{ $latest['status'] }}</x-lifna::badge>
+                        <a href="{{ $latest['href'] }}" class="font-medium text-fg hover:underline hover:underline-offset-4">{{ $latest['title'] }}</a>
+                    </p>
+                    <p class="mt-1 text-fg-muted">
+                        @if ($latest['hash'])
+                            <span class="font-mono text-xs">{{ $latest['hash'] }}</span> ·
+                        @endif {{ $latest['by'] }} {{ $latest['when'] }}@if ($latest['duration'])
+                                · {{ $latest['duration'] }}
+                            @endif
+                    </p>
+                @else
+                    <p class="text-fg-muted">Nothing has been deployed to Production yet.</p>
+                @endif
+            </section>
+
             <section aria-labelledby="env-h" class="rounded-card border border-line bg-surface" data-site-environments>
                 <div class="flex items-center justify-between gap-3 border-b border-line px-4 py-3">
                     <h2 id="env-h" class="text-sm font-semibold text-fg">Environments</h2>
@@ -315,12 +273,7 @@
                     <ul class="divide-y divide-line">
                         @foreach ($environmentRows as $environment)
                             @php
-                                [$envTone, $envState] = match ($environment->status) {
-                                    'active' => $notLiveEnvs[$environment->id] ?? ['success', 'Live'],
-                                    'provisioning', 'deploying' => ['running', ucfirst($environment->status)],
-                                    'failed' => ['danger', 'Failed'],
-                                    default => ['neutral', ucfirst(str_replace('_', ' ', (string) $environment->status))],
-                                };
+                                [$envTone, $envState] = $overview->environmentState($environment, $notLiveEnvs);
                             @endphp
                             <li class="flex items-start justify-between gap-3 px-4 py-3">
                                 <span class="min-w-0">
@@ -338,6 +291,53 @@
                             </li>
                         @endforeach
                     </ul>
+                @endif
+            </section>
+
+            <section aria-labelledby="recent-h" data-site-recent>
+                <div class="mb-3 flex items-center justify-between gap-3">
+                    <h2 id="recent-h" class="text-sm font-semibold text-fg">What changed recently</h2>
+                    <x-lifna::link :href="route('actions.index', $site->slug)" :subtle="true">All activity</x-lifna::link>
+                </div>
+                <div class="rounded-card border border-line bg-surface p-4">
+                    @include('components.partials.recent-timeline', ['recent' => $recent])
+                </div>
+            </section>
+        </div>
+
+        <div class="min-w-0 space-y-6">
+            <section aria-labelledby="perf-h" class="rounded-card border border-line bg-surface p-4" data-site-performance>
+                <div class="mb-3 flex items-center justify-between gap-3">
+                    <h2 id="perf-h" class="text-sm font-semibold text-fg">Performance, last 24 hours</h2>
+                    @if (app(\App\Services\RadarService::class)->enabled())
+                        <x-lifna::link :href="route('sites.radar', $site->slug)" :subtle="true">Monitoring</x-lifna::link>
+                    @endif
+                </div>
+                @if ($notLive)
+                    <p class="text-fg-muted" data-performance-waiting>
+                        {{ $card['health']['label'] === 'Setup not finished' ? 'Uptime and performance start once the Drupal installer is finished.' : 'Uptime and performance start once a deployment to Production succeeds.' }}
+                    </p>
+                @elseif ($performance && $performance['requests'] > 0)
+                    <dl class="grid grid-cols-3 gap-4">
+                        <div>
+                            <dt class="text-xs text-fg-muted">Requests</dt>
+                            <dd class="font-mono text-lg text-fg">{{ number_format($performance['requests']) }}</dd>
+                        </div>
+                        <div>
+                            <dt class="text-xs text-fg-muted">Median response</dt>
+                            <dd class="font-mono text-lg text-fg">{{ $performance['median_ms'] !== null ? number_format($performance['median_ms']) . ' ms' : '–' }}
+                            </dd>
+                        </div>
+                        <div>
+                            <dt class="text-xs text-fg-muted">Server errors</dt>
+                            <dd class="font-mono text-lg text-fg">{{ number_format($performance['server_errors']) }}</dd>
+                        </div>
+                    </dl>
+                @elseif ($performance)
+                    <p class="text-fg-muted">No visits recorded on Production in the last 24 hours. Figures appear about a minute after it serves its first pages.
+                    </p>
+                @else
+                    <p class="text-fg-muted">Performance tracking is not turned on for this installation.</p>
                 @endif
             </section>
 

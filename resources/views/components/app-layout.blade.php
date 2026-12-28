@@ -200,7 +200,7 @@
             </x-lifna::app-sidebar>
         </x-slot:sidebar>
 
-        <div class="mx-auto min-w-0 max-w-6xl flex-1 px-4 pb-24 pt-6 md:px-8 md:pt-8">
+        <div class="mx-auto min-w-0 max-w-7xl flex-1 px-4 pb-24 pt-6 md:px-8 md:pt-8">
             @if ($supportGrant && !$onAdmin && !request()->routeIs('sites.support-access'))
                 @php
                     $isSupport = $user->isAdmin() && !$user->can('viewAsMember', $contextSite);

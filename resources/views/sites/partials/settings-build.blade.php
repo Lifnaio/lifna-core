@@ -67,7 +67,7 @@
         ],
     ];
 @endphp
-<x-partials.environment-picker :environments="$settingsEnvironments" :env="$env" :keep="['tab' => 'build']" />
+<x-partials.environment-picker :edits="true" :environments="$settingsEnvironments" :env="$env" :keep="['tab' => 'build']" />
 
 <p class="mb-5 max-w-3xl text-fg-muted">Every release runs these in order: build commands, then site-wide build steps, then deploy commands.
     @if ($source)

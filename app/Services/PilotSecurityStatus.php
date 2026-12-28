@@ -16,6 +16,22 @@ use Illuminate\Database\Eloquent\Collection;
 class PilotSecurityStatus
 {
     /**
+     * Open runs by what they need, so a stopped run is never counted as one that is ready.
+     *
+     * @return array{ready: int, blocked: int, working: int}
+     */
+    public function counts(Site $site): array
+    {
+        $states = $site->openPilotTasks()->pluck('state')->countBy(fn (PilotTaskState $state): string => match ($state) {
+            PilotTaskState::ReadyForReview => 'ready',
+            PilotTaskState::NeedsReview => 'blocked',
+            default => 'working',
+        });
+
+        return ['ready' => (int) $states->get('ready', 0), 'blocked' => (int) $states->get('blocked', 0), 'working' => (int) $states->get('working', 0)];
+    }
+
+    /**
      * @param  Collection<int, PilotTask>  $openTasks
      * @return array{key: string, tone: string, icon: string, title: string, detail: string, task: PilotTask|null}
      */
@@ -28,7 +44,7 @@ class PilotSecurityStatus
         }
 
         if (($task = $first(PilotTaskState::NeedsReview)) instanceof PilotTask) {
-            return $this->status('attention', 'danger', 'lucide:shield-alert', 'Needs your attention', "Lifna stopped run #{$task->id} ({$task->packageSummary()}) and needs someone to look at it.", $task);
+            return $this->status('attention', 'danger', 'lucide:shield-alert', 'An update is blocked', "Lifna stopped run #{$task->id} ({$task->packageSummary()}) and needs someone to look at it.", $task);
         }
 
         if (($task = $first(PilotTaskState::ReadyForReview)) instanceof PilotTask) {
