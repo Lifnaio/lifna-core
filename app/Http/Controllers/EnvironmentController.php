@@ -640,7 +640,12 @@ class EnvironmentController extends Controller
         $action = app(\App\Services\ActionRecorder::class)
             ->start('drupal_admin_login', $site, $env, $user, "Admin login link requested for {$env->name}");
 
-        $result = $this->provisioner->runDrushCommand($env, 'user:login --uid=1');
+        try {
+            $result = $this->provisioner->runDrushCommand($env, 'user:login --uid=1');
+        } catch (\Throwable $e) {
+            report($e);
+            $result = ['success' => false, 'output' => $e->getMessage()];
+        }
         if (! $result['success']) {
             $action->fail('drush user:login failed: ' . trim((string) $result['output']));
 
