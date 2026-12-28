@@ -44,7 +44,7 @@
         <x-lifna::stats :items="[
             ['label' => 'Status', 'mono' => false, 'value' => $covers ? 'On' : 'Off'],
             ['label' => 'Schedule', 'mono' => false, 'value' => 'Every 15 minutes', 'hint' => 'UTC'],
-            ['label' => 'Next run', 'value' => $covers ? $next->format('H:i') : '—', 'hint' => $covers ? 'UTC' : null],
+            ['label' => 'Next run', 'value' => $covers && $next ? $next->format('H:i') : '—', 'hint' => $covers ? ($next ? 'UTC' : 'When ' . $env->label() . ' is running') : null],
             [
                 'label' => 'Last run',
                 'mono' => false,
@@ -64,7 +64,7 @@
             'selectedId' => $selectedRow['id'] ?? null,
             'runUrl' => fn($id) => route('sites.jobs.lifna-cron', [$site->slug, 'env' => $env->slug, 'run' => $id]),
             'logSource' => 'drupal-cron-' . $env->slug,
-            'emptyText' => $covers ? 'The first run is due at ' . $next->format('H:i') . ' UTC.' : 'Nothing has run here yet.',
+            'emptyText' => $covers && $next ? 'The first run is due at ' . $next->format('H:i') . ' UTC.' : 'Nothing has run here yet.',
         ])
     </div>
 </x-app-layout>

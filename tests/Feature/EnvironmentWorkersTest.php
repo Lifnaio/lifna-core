@@ -6,10 +6,12 @@ use App\Models\Agency;
 use App\Models\AgencyMembership;
 use App\Models\Environment;
 use App\Models\EnvironmentWorker;
+use App\Models\Server;
 use App\Models\Site;
 use App\Models\User;
 use App\Services\DeploymentService;
 use App\Services\EnvironmentWorkerService;
+use App\Services\LifnaManagedCron;
 use App\Services\MockSiteProvisioningService;
 use App\Services\RealSiteProvisioningService;
 use App\Services\SiteProvisioningService;
@@ -150,6 +152,56 @@ test('Lifna\'s own cron shows as a row in the jobs list when Lifna runs it', fun
         ->assertDontSee('data-lifna-cron', false)
         ->assertSee('My cron')
         ->assertSee('Every 30 minutes');
+});
+
+test('Lifna\'s own cron shows for a site on a Pod, where the scheduler runs it too', function (): void {
+    [$user, $site, $env] = workersSite();
+    config(['lifna.docker.enabled' => false, 'lifna.pod.enabled' => true]);
+    $pod = Server::create(['name' => 'Pod One', 'slug' => 'pod-one', 'provider' => 'pod', 'status' => 'active']);
+    $env->update(['server_id' => $pod->id]);
+    $page = route('sites.settings', [$site->slug, 'tab' => 'workers', 'env' => $env->slug]);
+    Action::create(['site_id' => $site->id, 'environment_id' => $env->id, 'type' => 'cron', 'status' => 'success', 'message' => 'Cron ran.']);
+
+    $this->actingAs($user)->get($page)->assertOk()
+        ->assertSee('data-lifna-cron', false)
+        ->assertSee('Every 15 minutes')
+        ->assertDontSee('Drupal cron is not running');
+    $this->actingAs($user)->get(route('sites.jobs.lifna-cron', [$site->slug, 'env' => $env->slug]))->assertOk()
+        ->assertDontSee('Lifna is not running cron');
+    $this->actingAs($user)->get(route('sites.jobs.create', [$site->slug, 'env' => $env->slug, 'preset' => 'cron']))->assertOk()
+        ->assertSee('Lifna stops its own cron run');
+
+    EnvironmentWorker::factory()->for($env)->schedule('*/30 * * * *', 'drush cron')->create(['name' => 'My cron']);
+
+    $this->actingAs($user)->get($page)->assertOk()
+        ->assertDontSee('data-lifna-cron', false)
+        ->assertSee('own Drupal cron is off on Production');
+});
+
+test('Drupal cron is only claimed where the server can run it', function (): void {
+    [, , $env] = workersSite();
+    $cron = app(LifnaManagedCron::class);
+    $pod = Server::create(['name' => 'Pod One', 'slug' => 'pod-one', 'provider' => 'pod', 'status' => 'active']);
+
+    config(['lifna.docker.enabled' => false, 'lifna.pod.enabled' => true]);
+    expect($cron->covers($env))->toBeFalse();
+
+    $env->update(['server_id' => $pod->id]);
+    expect($cron->covers($env->fresh()))->toBeTrue();
+
+    config(['lifna.pod.enabled' => false]);
+    expect($cron->covers($env->fresh()))->toBeFalse();
+});
+
+test('Lifna\'s own cron gives no next run while production is not running', function (): void {
+    [$user, $site, $env] = workersSite();
+    config(['lifna.docker.enabled' => true]);
+    $env->update(['status' => 'failed']);
+
+    $this->actingAs($user)->get(route('sites.settings', [$site->slug, 'tab' => 'workers', 'env' => $env->slug]))->assertOk()
+        ->assertSee('When Production is running');
+    $this->actingAs($user)->get(route('sites.jobs.lifna-cron', [$site->slug, 'env' => $env->slug]))->assertOk()
+        ->assertSee('When Production is running');
 });
 
 test('the add worker form offers a Drupal queue worker or a custom process with advanced settings tucked away', function (): void {
