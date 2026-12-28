@@ -192,8 +192,9 @@ Route::middleware(['auth', 'not_blocked', 'password.safe', 'two_factor'])->group
 
 // Authenticated user routes
 Route::middleware(['auth', 'not_blocked', 'password.safe', 'two_factor', 'terms'])->group(function (): void {
-    Route::post('/account/two-factor/recovery-codes', [TwoFactorController::class, 'regenerateRecoveryCodes'])->middleware('throttle:6,1')->name('account.two-factor.recovery-codes.regenerate');
-    Route::delete('/account/two-factor', [TwoFactorController::class, 'destroy'])->middleware('throttle:6,1')->name('account.two-factor.destroy');
+    // The routes that check the current password share one limit, so guesses can't be spread over them.
+    Route::post('/account/two-factor/recovery-codes', [TwoFactorController::class, 'regenerateRecoveryCodes'])->middleware('throttle:6,1,account-password')->name('account.two-factor.recovery-codes.regenerate');
+    Route::delete('/account/two-factor', [TwoFactorController::class, 'destroy'])->middleware('throttle:6,1,account-password')->name('account.two-factor.destroy');
 
     // Dashboard
     Route::get('/dashboard', DashboardController::class)->name('dashboard');
@@ -285,8 +286,7 @@ Route::middleware(['auth', 'not_blocked', 'password.safe', 'two_factor', 'terms'
     // `lifna login` sends people here to approve the CLI's device code.
     Route::get('/cli/authorize', [App\Http\Controllers\CliAuthorizeController::class, 'show'])->name('cli.authorize');
     Route::post('/cli/authorize', [App\Http\Controllers\CliAuthorizeController::class, 'decide'])->middleware('throttle:20,1')->name('cli.authorize.decide');
-    // Push notifications and the count on the installed app's icon. Each limit has its own name, because unnamed ones share
-    // one counter per person and an open app would use up everybody else's.
+    // Push notifications and the count on the installed app's icon.
     Route::get('/account/notifications/state', [NotificationController::class, 'state'])->middleware('throttle:60,1,push-state')->name('notifications.state');
     Route::post('/account/notifications/device', [NotificationController::class, 'store'])->middleware('throttle:20,1,push-device')->name('notifications.device.store');
     Route::delete('/account/notifications/device', [NotificationController::class, 'destroy'])->name('notifications.device.destroy');
@@ -295,7 +295,7 @@ Route::middleware(['auth', 'not_blocked', 'password.safe', 'two_factor', 'terms'
     Route::delete('/account/notifications/devices/{device}', [NotificationController::class, 'remove'])->name('notifications.devices.remove');
     Route::patch('/account/profile', [AccountController::class, 'updateProfile'])->middleware('throttle:10,1,account-profile')->name('account.profile.update');
     Route::get('/account/email/confirm', [AccountController::class, 'confirmEmail'])->middleware('signed')->name('account.email.confirm');
-    Route::patch('/account/password', [AccountController::class, 'updatePassword'])->middleware('throttle:6,1')->name('account.password.update');
+    Route::patch('/account/password', [AccountController::class, 'updatePassword'])->middleware('throttle:6,1,account-password')->name('account.password.update');
     Route::post('/account/delete', [AccountController::class, 'requestDeletion'])->name('account.delete');
 
     // GitHub integration
