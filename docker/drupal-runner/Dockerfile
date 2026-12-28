@@ -58,6 +58,18 @@ RUN curl -fsSL --retry 5 --retry-all-errors --connect-timeout 15 --max-time 120 
     && php -r 'exit(extension_loaded("redis") && class_exists("Redis") ? 0 : 1);' \
     && rm -rf /tmp/phpredis.tar.gz /usr/src/phpredis
 
+# Drupal keeps small, hot caches (config, plugin discovery, parsed files) in APCu.
+RUN curl -fsSL --retry 5 --retry-all-errors --connect-timeout 15 --max-time 120 \
+        https://codeload.github.com/krakjoe/apcu/tar.gz/refs/tags/v5.1.28 \
+        -o /tmp/apcu.tar.gz \
+    && echo '0e60ba9d0fa4021c57a70c071f3d8f71de236275d084e560d5959fec4edd8c32  /tmp/apcu.tar.gz' | sha256sum -c - \
+    && mkdir -p /usr/src/apcu \
+    && tar -xzf /tmp/apcu.tar.gz -C /usr/src/apcu --strip-components=1 \
+    && docker-php-ext-install /usr/src/apcu \
+    && echo "apc.shm_size = 64M" > /usr/local/etc/php/conf.d/lifna-apcu.ini \
+    && php -r 'exit(extension_loaded("apcu") && ini_get("apc.shm_size") === "64M" ? 0 : 1);' \
+    && rm -rf /tmp/apcu.tar.gz /usr/src/apcu
+
 # sqlite3-to-mysql — proper SQLite → MySQL/MariaDB converter used by the
 # Lifna SQLite→MariaDB promotion flow. Handles type mapping, AUTO_INCREMENT,
 # collation, oversized indexes, BLOB encoding etc. that a sed/perl pipeline
@@ -124,6 +136,11 @@ RUN echo "memory_limit = 1024M" > /usr/local/etc/php/conf.d/lifna-memory.ini \
     && echo "max_input_time = 600" >> /usr/local/etc/php/conf.d/lifna-memory.ini \
     && echo "upload_max_filesize = 64M" >> /usr/local/etc/php/conf.d/lifna-memory.ini \
     && echo "post_max_size = 64M" >> /usr/local/etc/php/conf.d/lifna-memory.ini
+
+# Drupal's status report asks for output buffering under mod_php. The size is the smallest
+# PHP accepts as one (1 means unlimited): a buffer of PHP's usual 4096 holds back BigPipe's
+# small chunks, because BigPipe only calls flush(), which leaves PHP's own buffer alone.
+RUN echo "output_buffering = 2" > /usr/local/etc/php/conf.d/lifna-output.ini
 
 # Production-safe default: assertions compiled out. zend.assertions cannot be
 # raised from -1 at runtime, so the entrypoint re-enables them per container

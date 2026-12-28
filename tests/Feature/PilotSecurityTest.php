@@ -421,9 +421,9 @@ function fakeRepositoryProvider(array $checks = [], ?array $review = null, strin
     };
 }
 
-function fakePilotProvisioner(bool $environmentBuilds = true, string $configStatusOutput = '[]', bool $alreadyCommitted = false, ?array $audit = null, array $configSnapshotSequence = [], bool $updbSucceeds = true, string $updateStatusOutput = '[success] No database updates required.', ?array $show = null, array $auditSequence = [], array $showSequence = [], bool $majorUpdateSucceeds = true, array $composerJson = ['require' => []], string $dependsOutput = '', string $buildFailure = 'Build container failed.'): SiteProvisioningService
+function fakePilotProvisioner(bool $environmentBuilds = true, string $configStatusOutput = '[]', bool $alreadyCommitted = false, ?array $audit = null, array $configSnapshotSequence = [], bool $updbSucceeds = true, string $updateStatusOutput = '[success] No database updates required.', ?array $show = null, array $auditSequence = [], array $showSequence = [], bool $majorUpdateSucceeds = true, array $composerJson = ['require' => []], string $dependsOutput = '', string $buildFailure = 'Build container failed.', string $whyNotOutput = 'drupal/symfony_mailer 1.6.0 requires phpmailer/phpmailer (^6.9)'): SiteProvisioningService
 {
-    return new class($environmentBuilds, $configStatusOutput, $alreadyCommitted, $audit, $configSnapshotSequence, $updbSucceeds, $updateStatusOutput, $show, $auditSequence, $showSequence, $majorUpdateSucceeds, $composerJson, $dependsOutput, $buildFailure) extends App\Services\MockSiteProvisioningService
+    return new class($environmentBuilds, $configStatusOutput, $alreadyCommitted, $audit, $configSnapshotSequence, $updbSucceeds, $updateStatusOutput, $show, $auditSequence, $showSequence, $majorUpdateSucceeds, $composerJson, $dependsOutput, $buildFailure, $whyNotOutput) extends App\Services\MockSiteProvisioningService
     {
         public array $composerUpdates = [];
 
@@ -433,7 +433,7 @@ function fakePilotProvisioner(bool $environmentBuilds = true, string $configStat
 
         public array $buildCommands = [];
 
-        public function __construct(private readonly bool $environmentBuilds, private readonly string $configStatusOutput, private readonly bool $alreadyCommitted, private readonly ?array $audit, private array $configSnapshotSequence, private readonly bool $updbSucceeds, private readonly string $updateStatusOutput, private readonly ?array $show, private array $auditSequence, private array $showSequence, private readonly bool $majorUpdateSucceeds, private readonly array $composerJson, private readonly string $dependsOutput, private readonly string $buildFailure) {}
+        public function __construct(private readonly bool $environmentBuilds, private readonly string $configStatusOutput, private readonly bool $alreadyCommitted, private readonly ?array $audit, private array $configSnapshotSequence, private readonly bool $updbSucceeds, private readonly string $updateStatusOutput, private readonly ?array $show, private array $auditSequence, private array $showSequence, private readonly bool $majorUpdateSucceeds, private readonly array $composerJson, private readonly string $dependsOutput, private readonly string $buildFailure, private readonly string $whyNotOutput) {}
 
         public function runDrushCommand(Environment $env, string $command): array
         {
@@ -511,7 +511,7 @@ function fakePilotProvisioner(bool $environmentBuilds = true, string $configStat
             }
 
             if (str_starts_with($command, 'composer why-not')) {
-                return ['success' => true, 'output' => 'drupal/symfony_mailer 1.6.0 requires phpmailer/phpmailer (^6.9)', 'exit_code' => 0];
+                return ['success' => false, 'output' => $this->whyNotOutput, 'exit_code' => 1];
             }
 
             if (str_starts_with($command, 'vendor/bin/drush config:status')) {
@@ -1409,6 +1409,90 @@ test('advisories another run is handling, or that a normal update cannot fix, ar
     expect($task->refresh()->advisoryFindings()->pluck('package')->all())->toBe(['drupal/core'])
         ->and($provisioner->composerUpdates)->toBe($otherRun ? [['drupal/core', 'drupal/core-*']] : [['drupal/core', 'drupal/core-*'], ['drupal/webform']]);
 })->with(['handled by another run' => true, 'not fixed by a normal update' => false]);
+
+function blockedHtml5Task(Site $site): PilotTask
+{
+    $task = pilotSecurityTask($site);
+    $email = $task->finding;
+    $email->update(['package' => 'egulias/email-validator', 'advisory_id' => 'PKSA-q5t3-8g8c-p7t9', 'installed_version' => '4.0.4', 'affected_versions' => '<=4.0.5']);
+    $html5 = SecurityFinding::create(['site_id' => $site->id, 'security_audit_id' => $email->security_audit_id, 'package' => 'masterminds/html5', 'advisory_id' => 'PKSA-c9ft-2xk7-hwc7', 'installed_version' => '2.10.1', 'affected_versions' => '<=2.12.0', 'fixed_version' => '2.12.0', 'status' => 'actionable', 'detected_at' => now()]);
+    $task->update(['security_finding_id' => null, 'security_audit_id' => $email->security_audit_id]);
+    $task->findings()->sync([$email->id, $html5->id]);
+
+    return $task->refresh();
+}
+
+function html5Audit(): array
+{
+    return ['success' => true, 'output' => json_encode(['advisories' => ['masterminds/html5' => [['advisoryId' => 'PKSA-c9ft-2xk7-hwc7', 'affectedVersions' => '<=2.12.0']]]]), 'exit_code' => 1, 'error_output' => ''];
+}
+
+test('a package held back by another one moves to its own run so the other fixes still ship', function (): void {
+    Notification::fake();
+    Queue::fake([EnsureTenantCertificatesJob::class]);
+    $user = User::factory()->create();
+    $site = Site::factory()->create(['user_id' => $user->id]);
+    Environment::factory()->create(['site_id' => $site->id, 'type' => 'production', 'branch' => 'main']);
+    $task = blockedHtml5Task($site);
+    app()->instance(RepositoryProviderFactory::class, fakeProviderFactory(fakeRepositoryProvider()));
+    app()->instance(SiteProvisioningService::class, fakePilotProvisioner(
+        audit: html5Audit(),
+        show: ['versions' => ['2.12.0'], 'latest' => '2.13.1'],
+        composerJson: ['name' => 'acme/site', 'require' => ['drupal/core-recommended' => '^11.5']],
+        whyNotOutput: "drupal/core-recommended 11.5.1 requires masterminds/html5 (~2.12.0) \n",
+    ));
+
+    runPilotPreparation($task);
+
+    $separate = PilotTask::query()->where('site_id', $site->id)->whereKeyNot($task->id)->sole();
+    $html5 = SecurityFinding::query()->where('package', 'masterminds/html5')->sole();
+    expect($task->refresh()->state)->toBe(PilotTaskState::ReadyForReview)
+        ->and($task->advisoryFindings()->pluck('package')->all())->toBe(['egulias/email-validator'])
+        ->and($task->events()->where('type', 'advisories_separated')->value('message'))->toContain("Run #{$separate->id}")
+        ->and($separate->state)->toBe(PilotTaskState::NeedsReview)
+        ->and($separate->advisoryFindings()->pluck('package')->all())->toBe(['masterminds/html5'])
+        ->and($separate->needsReviewReason())->toContain('drupal/core-recommended 11.5.1 only allows ~2.12.0, but the newest release is 2.13.1')
+        ->and($html5->fixed_version)->toBeNull()
+        ->and(app(PilotSecurityService::class)->coveringTask($site, $html5)?->id)->toBe($separate->id);
+    Notification::assertSentTo($user, PilotSecurityNeedsReviewNotification::class, fn (PilotSecurityNeedsReviewNotification $notification): bool => $notification->task->is($separate));
+    Notification::assertSentTo($user, PilotSecurityReadyNotification::class, fn (PilotSecurityReadyNotification $notification): bool => $notification->task->is($task));
+
+    $this->actingAs($user)->get(route('security-updates.show', [$site->slug, $separate]))
+        ->assertOk()
+        ->assertSee('only allows ~2.12.0')
+        ->assertSee('Update not applied yet');
+
+    $rerun = app(PilotSecurityService::class)->rerun($separate, $user);
+    expect($rerun->findings()->pluck('package')->all())->toBe(['masterminds/html5']);
+});
+
+test('a run whose only package is blocked stops with the reason and starts no other run', function (string $latest, string $whyNot, string $expected): void {
+    Notification::fake();
+    Queue::fake([EnsureTenantCertificatesJob::class]);
+    $site = Site::factory()->create();
+    Environment::factory()->create(['site_id' => $site->id, 'type' => 'production', 'branch' => 'main']);
+    $task = blockedHtml5Task($site);
+    $task->findings()->sync(SecurityFinding::query()->where('package', 'masterminds/html5')->pluck('id')->all());
+    app()->instance(RepositoryProviderFactory::class, fakeProviderFactory(fakeRepositoryProvider()));
+    app()->instance(SiteProvisioningService::class, fakePilotProvisioner(
+        audit: html5Audit(),
+        show: ['versions' => ['2.12.0'], 'latest' => $latest],
+        composerJson: ['name' => 'acme/site', 'require' => []],
+        whyNotOutput: $whyNot,
+    ));
+
+    runPilotPreparation($task);
+
+    expect($task->refresh()->state)->toBe(PilotTaskState::NeedsReview)
+        ->and($task->needsReviewReason())->toContain($expected)
+        ->and(PilotTask::query()->where('site_id', $site->id)->count())->toBe(1)
+        ->and($task->pull_request_number)->toBeNull();
+})->with([
+    'its own composer.json' => ['2.13.1', 'acme/site dev-main requires masterminds/html5 (~2.12.0)', 'composer.json only allows ~2.12.0'],
+    'another package as well as composer.json' => ['2.13.1', "acme/site dev-main requires masterminds/html5 (~2.12.0)\nacme/theme 1.0.0 requires masterminds/html5 (^2.12.0 <2.13)", 'acme/theme 1.0.0 only allows ^2.12.0 <2.13'],
+    'no fixed release' => ['2.12.0', '', 'no fixed version to update to yet'],
+    'nothing Composer can name' => ['2.13.1', 'There is no installed package depending on it', 'A version constraint may be blocking'],
+]);
 
 test('pilot audit link migration rolls back and migrates again', function (): void {
     $migration = require database_path('migrations/2026_12_10_000000_allow_reruns_to_share_pilot_audit.php');

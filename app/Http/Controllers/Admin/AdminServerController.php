@@ -9,6 +9,7 @@ use App\Jobs\ReenrolPodOverSshJob;
 use App\Models\OperatorSshKey;
 use App\Models\Server;
 use App\Models\User;
+use App\Rules\TypedName;
 use App\Services\Infrastructure\PlatformSshKeyService;
 use App\Services\Infrastructure\PodHostService;
 use App\Services\Infrastructure\PodSshReenrolment;
@@ -238,8 +239,11 @@ class AdminServerController extends Controller
         return to_route('admin.servers')->with('success', "Creating {$server->name}. It installs the agent and joins Lifna by itself, usually within a few minutes.");
     }
 
-    public function destroy(Server $server, PodHostService $hosts): RedirectResponse
+    public function destroy(Request $request, Server $server, PodHostService $hosts): RedirectResponse
     {
+        if ($server->isDeletedWithProvider()) {
+            $request->validate(['confirm_name' => [new TypedName($server->name)]]);
+        }
         $wasOrder = $server->isAwaitingApproval();
         try {
             $hosts->destroy($server);

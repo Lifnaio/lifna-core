@@ -1,7 +1,7 @@
 <aside class="space-y-5" aria-label="More about {{ $env->label() }}">
     <x-lifna::card>
         <h2 class="text-sm font-semibold text-fg">Look closer</h2>
-        <ul class="mt-2 space-y-1 text-sm" data-look-closer>
+        <ul class="mt-2 space-y-0.5 text-sm" data-look-closer>
             @foreach ($lookCloser as $link)
                 <li><a href="{{ $link['url'] }}"
                         @if ($link['external'] ?? false) target="_blank" rel="noopener" aria-label="{{ $link['label'] }} (opens in a new tab)" @endif
@@ -14,18 +14,6 @@
                             @endif
                     </a></li>
             @endforeach
-        </ul>
-    </x-lifna::card>
-
-    <x-lifna::card>
-        <h2 class="text-sm font-semibold text-fg">Health</h2>
-        <ul class="mt-3 space-y-2 text-sm">
-            <li class="flex items-start gap-2"><x-lifna::status-dot :tone="$backupTone" :label="$backupMessage" /><span
-                    class="text-fg-muted">{{ $backupMessage }}</span></li>
-            <li class="flex items-start gap-2"><x-lifna::status-dot :tone="$failedDeployTone" :label="$failedDeployMessage" /><span
-                    class="text-fg-muted">{{ $failedDeployMessage }}</span></li>
-            <li class="flex items-start gap-2"><x-lifna::status-dot :tone="$securityUpdatesTone" :label="$securityUpdatesMessage" /><span
-                    class="text-fg-muted">{{ $securityUpdatesMessage }}</span></li>
         </ul>
     </x-lifna::card>
 
@@ -61,9 +49,9 @@
         $cliTarget = $site->slug . '.' . $env->slug;
         $connectionCommands = array_filter([
             'Clone the repository' => $site->git_repository_url ? 'git clone ' . $site->git_repository_url . '.git' : null,
-            'Open a shell' => $canEdit ? 'lifna shell ' . $cliTarget : null,
-            'Run Drush' => $canEdit ? 'lifna drush ' . $cliTarget . ' status' : null,
-            'Download the database' => $canEdit ? 'lifna db pull ' . $cliTarget : null,
+            'Open a shell' => $canEdit && $liveConsole ? 'lifna shell ' . $cliTarget : null,
+            'Run Drush' => $canEdit && $liveConsole ? 'lifna drush ' . $cliTarget . ' status' : null,
+            'Download the database' => $canEdit && $liveConsole ? 'lifna db pull ' . $cliTarget : null,
         ]);
     @endphp
     @if ($connectionCommands !== [])
@@ -93,7 +81,10 @@
                         </details>
                     @endif
                 @endforeach
-                @if ($canEdit)
+                @if ($canEdit && !$liveConsole)
+                    <p class="text-xs text-fg-muted"><x-lifna::link :href="route('docs.guides.show', 'exports-and-local-development')">Use DDEV</x-lifna::link> to copy the
+                        database and files to your computer.</p>
+                @elseif ($canEdit)
                     <p class="text-xs text-fg-muted">Needs the Lifna CLI: <code class="font-mono">brew install lifnaio/tap/lifna</code>, then <code
                             class="font-mono">lifna login</code>.
                         <x-lifna::link href="https://github.com/Lifnaio/lifna-cli#install" target="_blank" rel="noopener">Other ways to install</x-lifna::link>
@@ -105,8 +96,20 @@
 
     <x-lifna::card>
         <h2 class="text-sm font-semibold text-fg">Runtime</h2>
+        @php
+            $drupalVersion = $env->runtime_versions['drupal'] ?? null;
+            $runtime = array_filter([
+                'Drupal' => is_string($drupalVersion) ? $drupalVersion : null,
+                'PHP' => $currentPhp,
+                'Database' => 'MariaDB',
+                'Valkey' => $site->redis_enabled ? 'On' : null,
+                'Meilisearch' => $site->meilisearch_enabled ? 'On' : null,
+                'RabbitMQ' => $site->rabbitmq_enabled ? 'On' : null,
+                'Email' => 'Lifna relay',
+            ]);
+        @endphp
         <dl class="mt-3 grid grid-cols-2 gap-2 text-sm">
-            @foreach (['PHP' => $currentPhp, 'Database' => 'MariaDB', 'Valkey' => $site->redis_enabled ? 'On' : 'Off', 'Meilisearch' => $site->meilisearch_enabled ? 'On' : 'Off', 'RabbitMQ' => $site->rabbitmq_enabled ? 'On' : 'Off', 'Email' => 'Lifna relay'] as $label => $value)
+            @foreach ($runtime as $label => $value)
                 <div>
                     <dt class="text-xs text-fg-muted">{{ $label }}</dt>
                     <dd class="font-medium text-fg">{{ $value }}</dd>

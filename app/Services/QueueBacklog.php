@@ -27,6 +27,7 @@ class QueueBacklog
         'restart' => 'provisioning',
         'env_var_change' => 'provisioning',
         'move' => 'provisioning',
+        'console_command' => 'provisioning',
         'deploy' => 'deployments',
     ];
 

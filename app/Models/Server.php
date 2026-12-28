@@ -178,6 +178,12 @@ class Server extends Model
         return $this->ordered_at !== null && $this->provider_server_id === null && $this->status === 'pending';
     }
 
+    /** Whether removing it deletes the machine at its provider. Cancelling an order or disconnecting someone's own machine doesn't. */
+    public function isDeletedWithProvider(): bool
+    {
+        return $this->provider !== 'manual' && ! $this->isAwaitingApproval();
+    }
+
     public function isResizing(): bool
     {
         return $this->resizing_to !== null;

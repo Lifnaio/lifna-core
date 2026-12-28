@@ -13,10 +13,10 @@
                 </div>
                 <form method="POST" action="{{ route('deployments.deploy-mode', [$site->slug, $env->slug]) }}" class="flex shrink-0 gap-2">
                     @csrf
-                    <x-lifna::button size="sm" :variant="$isManualDeploy ? 'secondary' : 'primary'" type="submit" name="deploy_mode" value="auto"
-                        aria-pressed="{{ $isManualDeploy ? 'false' : 'true' }}" :disabled="$autoButtonDisabled">On every push</x-lifna::button>
-                    <x-lifna::button size="sm" :variant="$isManualDeploy ? 'primary' : 'secondary'" type="submit" name="deploy_mode" value="manual"
-                        aria-pressed="{{ $isManualDeploy ? 'true' : 'false' }}" :disabled="$manualButtonDisabled">Manual</x-lifna::button>
+                    <x-lifna::button size="sm" :icon="$isManualDeploy ? null : 'lucide:check'" variant="secondary" :type="$isManualDeploy ? 'submit' : 'button'" name="deploy_mode" value="auto"
+                        aria-pressed="{{ $isManualDeploy ? 'false' : 'true' }}" :disabled="!$canEdit">On every push</x-lifna::button>
+                    <x-lifna::button size="sm" :icon="$isManualDeploy ? 'lucide:check' : null" variant="secondary" :type="$isManualDeploy ? 'button' : 'submit'" name="deploy_mode" value="manual"
+                        aria-pressed="{{ $isManualDeploy ? 'true' : 'false' }}" :disabled="!$canEdit">Manual</x-lifna::button>
                 </form>
             </div>
 
@@ -55,9 +55,12 @@
                 </div>
                 <div class="flex shrink-0 flex-wrap gap-2" role="group" aria-label="PHP version">
                     @foreach ($phpVersions as $version)
-                        @php $isCurrentPhp = $version === $currentPhp; @endphp
-                        <x-lifna::button size="sm" :variant="$isCurrentPhp ? 'primary' : 'secondary'" type="button" aria-pressed="{{ $isCurrentPhp ? 'true' : 'false' }}"
-                            :disabled="$isCurrentPhp || !$canEdit" :onclick="$isCurrentPhp ? null : 'openConfirmModal(\'confirm-php-' . str_replace('.', '-', $version) . '\')'">PHP {{ $version }}</x-lifna::button>
+                        @php
+                            $isCurrentPhp = $version === $currentPhp;
+                            $phpLabel = 'PHP ' . $version;
+                        @endphp
+                        <x-lifna::button size="sm" :icon="$isCurrentPhp ? 'lucide:check' : null" variant="secondary" type="button"
+                            aria-pressed="{{ $isCurrentPhp ? 'true' : 'false' }}" :disabled="!$canEdit" :onclick="$isCurrentPhp ? null : 'openConfirmModal(\'confirm-php-' . str_replace('.', '-', $version) . '\')'">{{ $phpLabel }}</x-lifna::button>
                     @endforeach
                 </div>
             </div>
@@ -148,8 +151,11 @@
     @unless ($env->isProduction())
         <x-lifna::confirm-modal id="sanitize-env" :title="'Remove personal data from ' . $env->label() . '?'" :message="$sanitizeMessage" confirmLabel="Remove personal data" confirmTone="warning"
             :action="route('environments.sanitize', [$site->slug, $env->slug])" />
-        <x-lifna::confirm-modal id="delete-env" :title="'Delete ' . $env->label() . '?'" :message="$deleteMessage" :confirmLabel="'Delete ' . $env->label()" confirmTone="danger" :action="route('environments.destroy', [$site->slug, $env->slug])"
-            method="DELETE" />
+        <x-lifna::confirm-modal id="delete-env" :title="'Delete ' . $env->label() . '?'" :message="$deleteMessage" :confirmLabel="'Delete ' . $env->label()" confirmTone="danger" :action="route('environments.destroy', [$site->slug, $env->slug])" method="DELETE">
+            <x-slot:form>
+                <x-confirm-name id="delete-env-name" what="environment name" :name="$env->label()" />
+            </x-slot:form>
+        </x-lifna::confirm-modal>
         @if ($hasCustomDomain)
             <x-lifna::confirm-modal id="remove-env-domain" :title="'Remove ' . $env->custom_domain . '?'" :message="$env->label() . ' goes back to ' . $customDomainTarget . '.'" confirmLabel="Remove domain" confirmTone="danger"
                 :action="route('environments.domain.remove', [$site->slug, $env->slug])" method="DELETE" />

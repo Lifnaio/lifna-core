@@ -106,7 +106,7 @@ test('admin can delete a site from the system view', function (): void {
 
     $this->actingAs($admin)
         ->delete(route('admin.sites.destroy', $site), [
-            'confirm' => 'DELETE SITE',
+            'confirm_name' => 'Delete Site',
         ])
         ->assertSessionHasErrors('delete_environments');
 
@@ -114,7 +114,7 @@ test('admin can delete a site from the system view', function (): void {
 
     $this->actingAs($admin)
         ->delete(route('admin.sites.destroy', $site), [
-            'confirm' => 'DELETE SITE',
+            'confirm_name' => 'Delete Site',
             'delete_environments' => '1',
             'reason' => 'Duplicate test site.',
         ])

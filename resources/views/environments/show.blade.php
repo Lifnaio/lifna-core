@@ -3,6 +3,8 @@
     $activeAction = $env
         ->actions()
         ->whereIn('status', ['pending', 'running'])
+        // A console command reports in the Console section, and does not stop you deploying.
+        ->where('type', '!=', \App\Services\ConsoleCommandService::ACTION_TYPE)
         ->latest('id')
         ->first();
     $activeActionId = $activeAction?->id;
@@ -24,46 +26,15 @@
         6,
     );
 
-    $statusTone = match (true) {
-        $env->status === 'active' => 'success',
-        in_array($env->status, ['deploying', 'syncing', 'provisioning']) => 'info',
-        $env->status === 'failed' => 'danger',
-        default => 'neutral',
-    };
-
     $lastError = $env->actions()->where('status', 'failed')->latest('id')->first();
     $currentErrorMessage = $env->status === 'failed' ? ($env->health_message ?: ($lastError?->message ?: $lastError?->activity_title)) : null;
-    $healthMessage = $env->status !== 'failed' ? $env->health_message : null;
-    $lastBackup = $env->backups()->where('status', 'complete')->latest('id')->first();
-    $failedDeploysIn24h = $env->actions()->where('type', 'deploy')->where('status', 'failed')->where('created_at', '>=', now()->subDay())->count();
     $isManualDeploy = $env->isManualDeploy();
-    $deployModeTone = $isManualDeploy ? 'warning' : 'success';
-    $deployModeLabel = $isManualDeploy ? 'Manual' : 'Automatic';
-    $autoSecurityUpdatesEnabled = $site->pilot_security_updates_enabled ?? true;
-    $hasRecentBackup = $lastBackup && $lastBackup->created_at->gt(now()->subDay());
-    $backupTone = $hasRecentBackup ? 'success' : 'warning';
-    $backupMessage = $hasRecentBackup
-        ? 'Recent backup completed'
-        : 'No recent backup ' . ($lastBackup ? '(last ' . $lastBackup->created_at->diffForHumans() . ')' : '(never)');
-    $failedDeployTone = $failedDeploysIn24h === 0 ? 'success' : 'danger';
-    $failedDeployMessage =
-        $failedDeploysIn24h === 0 ? 'No failed deploys in 24h' : $failedDeploysIn24h . ' failed deploy' . ($failedDeploysIn24h === 1 ? '' : 's') . ' in 24h';
-    $securityUpdatesTone = $autoSecurityUpdatesEnabled ? 'success' : 'warning';
-    $securityUpdatesMessage = $autoSecurityUpdatesEnabled ? 'Auto security updates enabled' : 'Auto security updates disabled';
-    $showHealthMessage = filled($healthMessage);
     $showCurrentError = filled($currentErrorMessage);
     $showLastErrorLink = (bool) $lastError;
     $lastErrorUrl = $lastError ? route('actions.show', [$site->slug, $lastError->id]) : '#';
     $syncWarning = session('sync_warning');
     $syncSource = session('sync_source');
     $syncMode = session('sync_mode', 'full');
-    $syncSourceOptions = $site->environments
-        ->where('slug', '!=', $env->slug)
-        ->map(fn($otherEnv) => '<option value="' . e($otherEnv->slug) . '">' . e($otherEnv->name) . '</option>')
-        ->implode('');
-    $envCount = count($env->getEnvVarsDecrypted());
-    $lastCheckedAt = $env->last_health_check_at ?? $env->updated_at;
-
     $primaryActionLabel = match (true) {
         $env->status === 'deploying' => 'Deploying…',
         $env->status === 'syncing' => 'Syncing…',
@@ -77,7 +48,7 @@
     };
 @endphp
 
-<x-app-layout :title="$env->label() . ' · ' . $site->name" :currentSite="$site">
+<x-app-layout :title="$env->label() . ' · ' . $site->name" :currentSite="$site" :currentEnvironment="$env">
     @if ($isWorking && !$hasActiveAction)
         <script>
             window.lifnaAutoRefreshSeconds = 8;
@@ -122,52 +93,29 @@
                 : null,
         ]);
         $pickerLabels = ['production' => 'Production', 'development' => 'Test', 'preview' => 'Preview'];
-        // Named by what it is (as the mockups do): "Test", "Preview: pr-42", with its own name added when it says more.
-        $envTitle =
-            ($pickerLabels[$env->type] ?? ucfirst((string) $env->type)) .
-            ($env->isProduction() || in_array(strtolower((string) $env->name), ['develop', 'development', 'test', 'main'], true) ? '' : ': ' . $env->name);
+        $pickerName = fn($other) => ($pickerLabels[$other->type] ?? ucfirst((string) $other->type)) . ($other->isProduction() ? '' : ': ' . $other->name);
+        // The badge beside the address says what kind it is, so a preview is titled by its own name alone.
+        $envTitle = match (true) {
+            $env->type === 'preview' => $env->name,
+            $env->isProduction() || in_array(strtolower((string) $env->name), ['develop', 'development', 'test', 'main'], true) => $pickerLabels[$env->type] ??
+                ucfirst((string) $env->type),
+            default => $pickerName($env),
+        };
+        $pickerItems = $environments->contains('id', $env->id) ? $environments : $environments->concat([$env]);
+        $kinds = [
+            'production' => ['Live site', 'lucide:globe', 'neutral'],
+            'preview' => ['Preview', 'lucide:git-pull-request', 'info'],
+            'update' => ['Security update', 'lucide:shield-check', 'neutral'],
+        ];
+        $kindOf = fn($other) => $kinds[$other->type] ?? ['Test', 'lucide:flask-conical', 'neutral'];
+        [$kindLabel, $kindIcon, $kindTone] = $kindOf($env);
+        $envHost = parse_url((string) $env->url, PHP_URL_HOST) ?: $env->url;
+        $liveConsole = $shellTokens->isConfigured();
         $currentPhp = $env->phpVersion();
         $phpEndsSoon = in_array($currentPhp, config('lifna.legacy_php_versions', []), true);
         $hasCustomDomain = filled($env->custom_domain);
         $customDomainTarget = parse_url((string) $env->url, PHP_URL_HOST);
-        // Status and last deploy read the deployment records, so an environment that has never deployed
-        // successfully is not called live, and a failed deploy shows as the last one.
-        $notLiveState = app(\App\Services\SiteOverview::class)->notLiveEnvironments($site)[$env->id] ?? null;
-        $latestDeployment = $env->deployments()->latest('id')->first();
-        $statusStat = match (true) {
-            $env->status === 'active' && $notLiveState !== null => [
-                'label' => 'Status',
-                'value' => $notLiveState[1],
-                'hint' => $notLiveState[1] === 'Setup not finished' ? 'Visitors see the Drupal installer' : 'Nothing of the site is served yet',
-            ],
-            $env->status === 'active' => ['label' => 'Status', 'value' => 'Live', 'hint' => $healthMessage ?: 'Health checks passing'],
-            default => ['label' => 'Status', 'value' => ucfirst($env->status), 'hint' => $healthMessage],
-        };
-        $lastDeployStat = $latestDeployment
-            ? [
-                'label' => 'Last deploy',
-                'value' => match ($latestDeployment->status) {
-                    'success', 'deployed' => 'Succeeded',
-                    'failed' => 'Failed',
-                    'queued' => 'Waiting for release',
-                    'superseded' => 'Replaced',
-                    default => 'In progress',
-                },
-                'hint' => ($latestDeployment->finished_at ?? $latestDeployment->created_at)?->diffForHumans(),
-            ]
-            : ['label' => 'Last deploy', 'value' => 'None yet', 'hint' => null];
-        $envStats = [
-            $statusStat,
-            ['label' => 'Branch', 'value' => $env->branch, 'hint' => $env->source ? 'Copied from ' . $env->source->label() : null],
-            [
-                'label' => 'Releases',
-                'value' => $isManualDeploy ? 'Manual' : 'On push',
-                'hint' => $isManualDeploy ? 'Pushes wait for you' : 'Every push to ' . $env->branch,
-            ],
-            $lastDeployStat,
-        ];
-        $autoButtonDisabled = !$canEdit || !$isManualDeploy;
-        $manualButtonDisabled = !$canEdit || $isManualDeploy;
+        $envStats = app(\App\Services\SiteOverview::class)->environmentStats($site, $env);
         $settingRow = 'flex flex-col gap-3 py-4 first:pt-0 last:pb-0 sm:flex-row sm:items-center sm:justify-between sm:gap-8';
     @endphp
 
@@ -175,29 +123,48 @@
         ['label' => 'Sites', 'url' => route('sites.index')],
         ['label' => $site->name, 'url' => route('sites.show', $site->slug)],
         ['label' => 'Environments', 'url' => route('sites.environments', $site->slug)],
-        ['label' => $envTitle],
+        [
+            'label' => $envTitle,
+            'items' => $pickerItems
+                ->map(
+                    fn($other) => [
+                        'label' => $other->label(),
+                        'url' => route('environments.show', [$site->slug, $other->slug]),
+                        'meta' => $kindOf($other)[0] . ($other->branch === $other->label() ? '' : ' · ' . $other->branch),
+                        'active' => $other->id === $env->id,
+                    ],
+                )
+                ->all(),
+        ],
     ]">
+        <x-slot:meta>
+            <x-lifna::badge :tone="$kindTone" :icon="$kindIcon">{{ $kindLabel }}</x-lifna::badge>
+            @if (filled($envHost))
+                <span class="inline-flex min-w-0 items-center gap-1">
+                    <span class="break-all font-mono text-xs" data-environment-address>{{ $envHost }}</span>
+                    <button type="button" data-copy-command="{{ $env->url }}"
+                        class="inline-flex shrink-0 rounded p-1 text-fg-muted hover:bg-subtle hover:text-fg focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent"
+                        aria-label="Copy the address"><iconify-icon icon="lucide:copy"></iconify-icon></button>
+                </span>
+            @endif
+        </x-slot:meta>
         <x-slot:actions>
             @if ($env->server_path)
                 <x-lifna::button variant="secondary" icon="lucide:external-link" :href="route('environments.open', [$site->slug, $env->slug])" target="_blank" rel="noopener">Visit</x-lifna::button>
             @endif
+            @if ($canEdit && $env->server_path)
+                <x-lifna::button variant="secondary" type="submit" icon="lucide:log-in" form="admin-login-{{ $env->slug }}">Admin login</x-lifna::button>
+            @endif
             @can('deploy', $site)
                 <form method="POST" action="{{ route('deployments.deploy', [$site->slug, $env->slug]) }}" data-deploy-form data-primary-deploy-form>
                     @csrf
-                    <x-lifna::button type="submit" :icon="$hasActiveAction ? 'lucide:loader-2' : 'lucide:rocket'"
-                        :disabled="$hasActiveAction">{{ $primaryActionLabel === 'Deploy' ? 'Deploy ' . $env->branch : $primaryActionLabel }}</x-lifna::button>
+                    <x-lifna::button type="submit" :icon="$hasActiveAction ? 'lucide:loader-2' : 'lucide:rocket'" :disabled="$hasActiveAction">{{ $primaryActionLabel }}</x-lifna::button>
                 </form>
             @endcan
             @if ($canEdit)
                 <x-lifna::dropdown id="env-more" icon="lucide:ellipsis" :ariaLabel="'More actions for ' . $env->label()" align="right" variant="secondary">
-                    @if ($env->server_path)
-                        <x-lifna::dropdown-item icon="lucide:log-in" data-submit-form="admin-login-{{ $env->slug }}">Admin login</x-lifna::dropdown-item>
-                    @endif
-                    @if ($shellTokens->isConfigured())
-                        <x-lifna::dropdown-item icon="lucide:terminal" data-shell-open
-                            data-start-url="{{ route('environments.shell-start', [$site->slug, $env->slug]) }}" data-env-name="{{ $env->label() }}"
-                            data-is-prod="{{ $env->isProduction() ? '1' : '0' }}">Open console</x-lifna::dropdown-item>
-                    @endif
+                    <x-lifna::dropdown-item icon="lucide:terminal" href="#console">Open console</x-lifna::dropdown-item>
+                    <x-lifna::dropdown-item icon="lucide:database" href="#database">Query the database</x-lifna::dropdown-item>
                     <x-lifna::dropdown-item icon="lucide:copy" href="#copy-data">Copy data from…</x-lifna::dropdown-item>
                     <x-lifna::dropdown-item icon="lucide:clock" data-submit-form="run-cron-{{ $env->slug }}">Run cron now</x-lifna::dropdown-item>
                     <x-lifna::dropdown-item icon="lucide:eraser" data-submit-form="clear-cache-{{ $env->slug }}">Clear caches</x-lifna::dropdown-item>
@@ -206,29 +173,6 @@
         </x-slot:actions>
     </x-page-header>
 
-    <form method="GET" action="{{ route('sites.environments', $site->slug) }}"
-        class="mb-5 flex flex-wrap items-end gap-x-4 gap-y-2 rounded-card border border-line bg-surface p-3" data-environment-picker>
-        <div class="w-full sm:w-64">
-            <x-lifna::label for="environment-switch">Environment</x-lifna::label>
-            <x-lifna::select id="environment-switch" name="env" data-auto-submit>
-                @foreach ($environments as $other)
-                    <option value="{{ $other->slug }}" @selected($other->id === $env->id)>
-                        {{ ($pickerLabels[$other->type] ?? ucfirst($other->type)) . ($other->isProduction() ? '' : ': ' . $other->name) }}</option>
-                @endforeach
-            </x-lifna::select>
-        </div>
-        <x-lifna::button variant="secondary" type="submit" data-auto-submit-fallback>Show</x-lifna::button>
-        <p class="flex min-h-9 flex-1 flex-wrap items-center gap-2 text-fg-muted">
-            @if ($env->isProduction())
-                <x-lifna::badge icon="lucide:globe">Live site</x-lifna::badge>
-            @elseif ($env->type === 'preview')
-                <x-lifna::badge tone="info" icon="lucide:git-pull-request">Preview</x-lifna::badge>
-            @else
-                <x-lifna::badge icon="lucide:flask-conical">Test</x-lifna::badge>
-            @endif
-            <span class="break-all font-mono text-xs">{{ parse_url((string) $env->url, PHP_URL_HOST) ?: $env->url }}</span>
-        </p>
-    </form>
     @include('components.partials.auto-submit')
 
     <x-lifna::stats class="mb-6" :items="$envStats" />
@@ -281,65 +225,71 @@
             </section>
 
             @if ($canEdit)
-                <section id="database" aria-labelledby="database-h" class="scroll-mt-24">
-                    <h2 id="database-h" class="text-sm font-semibold text-fg">Database console</h2>
-                    <p class="mb-3 text-xs text-fg-muted">Runs SQL against {{ $env->label() }}'s own database. Every query is recorded in the activity log.</p>
-                    <x-lifna::card>
-                        @include('environments.partials.db-console-content', compact('site', 'env'))
-                    </x-lifna::card>
-                </section>
-
-                <section id="copy-data" aria-labelledby="copy-h" class="scroll-mt-24">
-                    <h2 id="copy-h" class="text-sm font-semibold text-fg">Copy data</h2>
-                    <p class="mb-3 text-xs text-fg-muted">Copy code, the database or files from another environment into {{ $env->label() }}.</p>
-                    <x-lifna::card>
-                        @if (filled($syncWarning))
-                            <x-lifna::alert tone="warning" :live="false" class="mb-4">
-                                {{ $syncWarning }}
-                                <x-slot:actions>
-                                    <form method="POST" action="{{ route('environments.sync', [$site->slug, $env->slug]) }}">
-                                        @csrf
-                                        <input type="hidden" name="source" value="{{ $syncSource }}">
-                                        <input type="hidden" name="mode" value="{{ $syncMode }}">
-                                        <input type="hidden" name="confirmed" value="1">
-                                        <x-lifna::button size="sm" variant="warning" type="submit">I understand, copy it</x-lifna::button>
-                                    </form>
-                                </x-slot:actions>
-                            </x-lifna::alert>
-                        @endif
-                        <form method="POST" action="{{ route('environments.sync', [$site->slug, $env->slug]) }}" @class(['hidden' => filled($syncWarning), 'space-y-4'])>
-                            @csrf
-                            <div class="grid gap-4 sm:grid-cols-2">
-                                <div>
-                                    <x-lifna::label for="sync-source">Copy from</x-lifna::label>
-                                    <x-lifna::select id="sync-source" name="source">
-                                        @foreach ($environments->where('id', '!=', $env->id) as $other)
-                                            <option value="{{ $other->slug }}">{{ $other->label() }}</option>
-                                        @endforeach
-                                    </x-lifna::select>
-                                </div>
-                                <div>
-                                    <x-lifna::label for="sync-mode">What to copy</x-lifna::label>
-                                    <x-lifna::select id="sync-mode" name="mode">
-                                        <option value="full">Code, database and files</option>
-                                        <option value="data">Database and files only</option>
-                                        <option value="code">Code (Composer) only</option>
-                                    </x-lifna::select>
-                                </div>
+                <section aria-labelledby="tools-h">
+                    <h2 id="tools-h" class="mb-3 text-sm font-semibold text-fg">Tools</h2>
+                    <div class="space-y-3" data-environment-tools>
+                        <x-lifna::disclosure id="console" title="Console" summary="Run Drush, Composer and other commands">
+                            <div class="p-4 sm:p-5">
+                                @include('environments.partials.console-content')
                             </div>
-                            <p class="text-xs text-fg-muted">
-                                @if ($env->isProduction())
-                                    Copying into Production can overwrite live code, the database or files. Check the source first.
-                                @else
-                                    Copying from Production may bring personal data into {{ $env->label() }}. Remove it afterwards under Environment settings.
+                        </x-lifna::disclosure>
+                        <x-lifna::disclosure id="database" title="Database console" :summary="'Run SQL on ' . ($env->isProduction() ? 'the live' : 'its own') . ' database'">
+                            <div class="p-4 sm:p-5">
+                                @include('environments.partials.db-console-content', compact('site', 'env'))
+                            </div>
+                        </x-lifna::disclosure>
+                        <x-lifna::disclosure id="copy-data" title="Copy data" summary="Bring in code, database or files from another environment"
+                            :open="filled($syncWarning)">
+                            <div class="p-4 sm:p-5">
+                                @if (filled($syncWarning))
+                                    <x-lifna::alert tone="warning" :live="false" class="mb-4">
+                                        {{ $syncWarning }}
+                                        <x-slot:actions>
+                                            <form method="POST" action="{{ route('environments.sync', [$site->slug, $env->slug]) }}">
+                                                @csrf
+                                                <input type="hidden" name="source" value="{{ $syncSource }}">
+                                                <input type="hidden" name="mode" value="{{ $syncMode }}">
+                                                <input type="hidden" name="confirmed" value="1">
+                                                <x-lifna::button size="sm" variant="warning" type="submit">I understand, copy it</x-lifna::button>
+                                            </form>
+                                        </x-slot:actions>
+                                    </x-lifna::alert>
                                 @endif
-                            </p>
-                            <div class="flex justify-end">
-                                <x-lifna::button type="submit" icon="lucide:copy"
-                                    :disabled="$hasActiveAction">{{ $hasActiveAction ? 'Working…' : 'Copy into ' . $env->label() }}</x-lifna::button>
+                                <form method="POST" action="{{ route('environments.sync', [$site->slug, $env->slug]) }}" @class(['hidden' => filled($syncWarning), 'space-y-4'])>
+                                    @csrf
+                                    <div class="grid gap-4 sm:grid-cols-2">
+                                        <div>
+                                            <x-lifna::label for="sync-source">Copy from</x-lifna::label>
+                                            <x-lifna::select id="sync-source" name="source">
+                                                @foreach ($environments->where('id', '!=', $env->id) as $other)
+                                                    <option value="{{ $other->slug }}">{{ $other->label() }}</option>
+                                                @endforeach
+                                            </x-lifna::select>
+                                        </div>
+                                        <div>
+                                            <x-lifna::label for="sync-mode">What to copy</x-lifna::label>
+                                            <x-lifna::select id="sync-mode" name="mode">
+                                                <option value="full">Code, database and files</option>
+                                                <option value="data">Database and files only</option>
+                                                <option value="code">Code (Composer) only</option>
+                                            </x-lifna::select>
+                                        </div>
+                                    </div>
+                                    <p class="text-xs text-fg-muted">
+                                        @if ($env->isProduction())
+                                            Copying into Production can overwrite live code, the database or files. Check the source first.
+                                        @else
+                                            This replaces what {{ $env->label() }} has now. Lifna removes personal data after copying from Production.
+                                        @endif
+                                    </p>
+                                    <div class="flex justify-end">
+                                        <x-lifna::button type="submit" icon="lucide:copy"
+                                            :disabled="$hasActiveAction">{{ $hasActiveAction ? 'Working…' : 'Copy into ' . $env->label() }}</x-lifna::button>
+                                    </div>
+                                </form>
                             </div>
-                        </form>
-                    </x-lifna::card>
+                        </x-lifna::disclosure>
+                    </div>
                 </section>
             @endif
 
@@ -457,18 +407,39 @@
                 }
             });
 
+            // The menu and older links point at tools that start folded, and a browser only opens those for a link to something inside.
+            const openTool = hash => {
+                const tool = hash.length > 1 ? document.getElementById(hash.slice(1)) : null;
+                if (!(tool instanceof HTMLDetailsElement)) return;
+                tool.open = true;
+                tool.scrollIntoView({
+                    block: 'start'
+                });
+                tool.querySelector('textarea, [data-shell-open]')?.focus({
+                    preventScroll: true
+                });
+            };
+            openTool(window.location.hash);
+            window.addEventListener('hashchange', () => openTool(window.location.hash));
+            document.addEventListener('click', event => {
+                const link = event.target.closest('a[href^="#"]');
+                // Following the same link twice changes no hash, so it needs opening here.
+                if (link && link.getAttribute('href') === window.location.hash) openTool(window.location.hash);
+            });
+
             document.querySelectorAll('[data-copy-command]').forEach(button => {
                 button.addEventListener('click', async () => {
+                    const label = button.getAttribute('aria-label') || 'Copy';
                     try {
                         await navigator.clipboard.writeText(button.dataset.copyCommand || '');
-                        button.setAttribute('aria-label', 'Command copied');
+                        button.setAttribute('aria-label', 'Copied');
                         button.innerHTML = '<iconify-icon icon="lucide:check" class="text-base"></iconify-icon>';
                         window.setTimeout(() => {
-                            button.setAttribute('aria-label', 'Copy command');
+                            button.setAttribute('aria-label', label);
                             button.innerHTML = '<iconify-icon icon="lucide:copy" class="text-base"></iconify-icon>';
                         }, 1500);
                     } catch (error) {
-                        window.alert('Could not copy the command.');
+                        window.alert('Could not copy it.');
                     }
                 });
             });
@@ -519,6 +490,6 @@
         });
     </script>
 
-    @includeWhen($canEdit && $shellTokens->isConfigured(), 'environments.partials.shell-modal')
+    @includeWhen($canEdit && $liveConsole, 'environments.partials.shell-modal')
     @include('sites.partials.auto-refresh')
 </x-app-layout>
