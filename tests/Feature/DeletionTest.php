@@ -70,7 +70,7 @@ test('deleting a site queues the teardown instead of waiting on its servers in t
     $user = User::factory()->create();
     $site = Site::factory()->create(['user_id' => $user->id, 'status' => 'failed']);
 
-    $this->actingAs($user)->delete(route('sites.destroy', $site->slug))
+    $this->actingAs($user)->delete(route('sites.destroy', $site->slug), ['confirm_name' => $site->name])
         ->assertRedirect(route('sites.index'))
         ->assertSessionHas('success', "Site '{$site->name}' is being deleted. It disappears from this list once its servers have removed it.");
 
