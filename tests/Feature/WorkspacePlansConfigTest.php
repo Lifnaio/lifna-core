@@ -112,7 +112,7 @@ test('one set of plan values drives the public page, the app and the Stripe cata
         ->assertDontSee('not confirmed');
     config()->set('lifna.docker.enabled', false);
     $this->get(route('sites.create'))->assertOk()->assertSee('Workspace plans start at £12.50 a month.');
-    $this->get(route('support.help.show', 'billing'))->assertOk()->assertDontSee('Prices are still being confirmed');
+    $this->get(route('docs.guides.show', 'billing'))->assertOk()->assertDontSee('Prices are still being confirmed');
 
     $catalogue = collect(app(BillingPlanCatalog::class)->items())->keyBy('key');
     expect($catalogue['plan_starter']['price_pence'])->toBe(1250)
@@ -145,6 +145,9 @@ test('creating plan prices leaves every other missing price alone', function ():
     config()->set('lifna.plans.tiers.starter.stripe_price_id', 'price_starter');
     config()->set('lifna.plans.tiers.professional.stripe_price_id', 'price_professional');
     config()->set('lifna.plans.tiers.agency.stripe_price_id', 'price_agency');
+    foreach (['starter', 'professional', 'agency'] as $key) {
+        config()->set("lifna.plans.tiers.{$key}.stripe_yearly_price_id", "price_{$key}_yearly");
+    }
     config()->set('lifna.live_plan_stripe_price_id');
     $this->mock(StripeClient::class);
 

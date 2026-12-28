@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Enums\WorkspaceBillingState;
+use App\Models\FeatureRequest;
 use App\Models\Server;
 use App\Models\Site;
 use App\Models\SupportTicket;
@@ -130,7 +131,7 @@ class AppNavigation
         // Settings needs the update permission, so people who may only look (viewers, clients) do not get a link that refuses them.
         if ($this->request->user()?->can('update', $site)) {
             // Export and delete live in Settings, so the export pages keep Settings marked.
-            $items[] = $this->item('settings', 'Settings', 'lucide:settings', route('sites.settings', $site->slug), ['sites.settings', 'sites.email', 'sites.workers.*', 'sites.jobs.*', 'exports.*']);
+            $items[] = $this->item('settings', 'Settings', 'lucide:settings', route('sites.settings', $site->slug), ['sites.settings', 'sites.support-access', 'sites.email', 'sites.workers.*', 'sites.jobs.*', 'exports.*']);
         }
 
         return $items;
@@ -267,6 +268,7 @@ class AppNavigation
 
         $serverOrders = Server::awaitingApproval()->count();
         $waiting = SupportTicket::whereIn('status', SupportTicket::QUEUES['lifna'])->count();
+        $requests = FeatureRequest::where('status', FeatureRequest::STATUS_NEW)->count();
 
         return [
             $this->item('admin', 'Overview', 'lucide:layout-dashboard', route('admin.dashboard'), ['admin.dashboard']),
@@ -275,6 +277,7 @@ class AppNavigation
             $this->item('admin-servers', 'Servers', 'lucide:server', route('admin.servers'), ['admin.servers*'], $serverOrders, $serverOrders . ' server ' . str('order')->plural($serverOrders) . ' to approve'),
             $this->item('admin-queue', 'Queue', 'lucide:list-ordered', route('admin.queue'), ['admin.queue']),
             $this->item('admin-support', 'Support', 'lucide:life-buoy', route('admin.support.index'), ['admin.support.*'], $waiting, $waiting . ' ' . str('conversation')->plural($waiting) . ' waiting for Lifna'),
+            $this->item('admin-feature-requests', 'Feature requests', 'lucide:lightbulb', route('admin.feature-requests.index'), ['admin.feature-requests.*'], $requests, $requests . ' feature ' . str('request')->plural($requests) . ' to review'),
             $this->item('admin-billing', 'Billing', 'lucide:banknote', route('admin.workspaces'), ['admin.workspaces*', 'admin.older-plans*', 'admin.revenue*', 'admin.billing-deals*', 'admin.discount-applications*']),
         ];
     }

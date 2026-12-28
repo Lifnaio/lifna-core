@@ -4,7 +4,7 @@ Always-loaded essentials. The full specialist agent is at `.claude/agents/lifna.
 
 ## Stack
 
-Laravel 11 · PHP 8.3 · MySQL 8 · Pest tests · Tailwind 3 (built by Vite) · Stripe/Cashier · Spatie Permission.
+Laravel 13 · PHP 8.3 · MySQL 8 · Pest tests · Tailwind 3 (built by Vite) · Stripe/Cashier · Spatie Permission.
 
 Lifna is a managed Drupal hosting platform. Tenant Drupal sites run as Docker containers on `lifna-net`, one per environment.
 

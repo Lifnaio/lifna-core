@@ -14,27 +14,26 @@
 <ol>
     <li>Open <strong>Settings</strong>, then <strong>Services</strong>.</li>
     <li>Choose <strong>Turn on</strong> or <strong>Turn off</strong> beside the service and confirm. Every environment restarts.</li>
-    <li>Add the Drupal module for the service, as shown below. For Valkey, add the module first.</li>
+    <li>Add the Drupal module for the service, as shown below. </li>
 </ol>
 <p>Each environment gets its own private copy of Meilisearch and RabbitMQ, so Test never touches Production's data. Turning a service off empties it: Valkey
     loses its cache, Meilisearch its search indexes and RabbitMQ any messages still waiting. None of them is included in backups or exports.</p>
-<p>On your own server services cost nothing extra. They use its memory: up to {{ str_replace('m', ' MB', config('lifna.meilisearch.memory')) }} for Meilisearch
+<p>On your own server services cost nothing extra. They use its memory: up to
+    {{ \Illuminate\Support\Number::fileSize(\App\Services\RealSiteProvisioningService::memoryBytes(config('lifna.meilisearch.memory'))) }} for Meilisearch
     and
-    {{ str_replace('m', ' MB', config('lifna.rabbitmq.memory')) }} for RabbitMQ in every environment. On the earlier per-site plan, Meilisearch is
-    £{{ number_format(config('lifna.meilisearch.price_pence') / 100, 2) }} a month and RabbitMQ
-    £{{ number_format(config('lifna.rabbitmq.price_pence') / 100, 2) }}.</p>
+    {{ \Illuminate\Support\Number::fileSize(\App\Services\RealSiteProvisioningService::memoryBytes(config('lifna.rabbitmq.memory'))) }} for RabbitMQ in every
+    environment. See <a href="{{ route('pricing') }}">pricing</a> for what servers and plans cost.</p>
 
 <h2>Use Valkey</h2>
 <p>Valkey is an open-source fork of Redis, so Drupal's <a href="https://www.drupal.org/project/redis" target="_blank" rel="noopener">Redis module</a> works with
-    it unchanged. Do it in this order, because Drupal needs the
-    module as soon as Valkey is on:</p>
+    it unchanged. Drupal uses Valkey once the module is in your code:</p>
 <ol>
     <li>Add and turn on the module in your local copy, export the configuration, then commit and deploy:
         <pre tabindex="0"><code>composer require drupal/redis
 drush en redis -y
 drush cex -y</code></pre>
     </li>
-    <li>Once it is deployed to every environment, turn Valkey on. Lifna adds the connection settings.</li>
+    <li>Turn Valkey on. Lifna adds the connection settings. An environment without the module keeps its cache in the database.</li>
 </ol>
 
 <h2>Use Meilisearch</h2>
@@ -66,11 +65,11 @@ drush cex -y</code></pre>
     </li>
     <li>Queues stay in the database until you move them. Follow the <a href="{{ route('docs.setting-up-a-site') }}#use-rabbitmq">setup guide</a> to move one or
         all of them.</li>
-    <li>Add a <a href="{{ route('support.help.show', 'workers') }}">worker or scheduled job</a> to work through the queue.</li>
+    <li>Add a <a href="{{ route('docs.guides.show', 'workers') }}">worker or scheduled job</a> to work through the queue.</li>
 </ol>
 <p>Your own code can read the connection from <code>RABBITMQ_URL</code>, or from <code>RABBITMQ_HOST</code>, <code>RABBITMQ_PORT</code>,
     <code>RABBITMQ_VHOST</code>, <code>RABBITMQ_USER</code> and <code>RABBITMQ_PASSWORD</code>.
 </p>
 
 <h2>PHP version</h2>
-<p>The PHP version is on the same page. See <a href="{{ route('support.help.show', 'upgrade-php') }}">Upgrade PHP</a> before you change it.</p>
+<p>The PHP version is on the same page. See <a href="{{ route('docs.guides.show', 'upgrade-php') }}">Upgrade PHP</a> before you change it.</p>

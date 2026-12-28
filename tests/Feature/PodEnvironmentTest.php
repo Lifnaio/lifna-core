@@ -970,3 +970,32 @@ test('rolling back a repository connection on a pod restores the checkout in the
         ->and($this->runner->calls[0]['operation'])->toBe('environment.exec')
         ->and($this->runner->calls[0]['params']['argv'][2])->toContain('mv .lifna-connect/git .git');
 });
+
+test('starting the installer over on a pod empties an unfinished install only', function (string $stdout, int $exit, bool $success, string $message): void {
+    $env = podHostedEnvironment(['db_driver' => 'mariadb'], ['db_name' => 'acme_main', 'db_user' => 'acme_main', 'drupal_installed_at' => null], ['environment.ensure@1', 'environment.exec@1']);
+    $this->runner->responses['environment.exec'] = ['success' => true, 'result' => ['exit_code' => $exit, 'stdout' => $stdout, 'stderr' => $exit === 0 ? '' : 'Could not read the database.']];
+
+    $result = app(SiteProvisioningService::class)->restartBrowserInstall($env);
+
+    expect($result['success'])->toBe($success)
+        ->and($result['message'])->toContain($message);
+})->with([
+    'unfinished' => ['lifna-emptied', 0, true, 'Emptied the'],
+    'installed' => ['lifna-installed', 0, false, 'already installed'],
+    'unreadable' => ['', 1, false, 'Could not read the database'],
+    'unclear answer' => ['', 0, false, 'no clear answer'],
+]);
+
+test('starting the installer over never touches a site already marked as installed', function (): void {
+    $env = podHostedEnvironment(['db_driver' => 'mariadb'], ['db_name' => 'acme_main', 'db_user' => 'acme_main', 'drupal_installed_at' => now()], ['environment.ensure@1', 'environment.exec@1']);
+
+    expect(app(SiteProvisioningService::class)->restartBrowserInstall($env)['success'])->toBeFalse()
+        ->and($this->runner->calls)->toBe([]);
+});
+
+test('starting the installer over on a pod with an old agent explains itself', function (): void {
+    $env = podHostedEnvironment(['db_driver' => 'mariadb'], ['db_name' => 'acme_main', 'db_user' => 'acme_main', 'drupal_installed_at' => null]);
+
+    expect(app(SiteProvisioningService::class)->restartBrowserInstall($env))->toMatchArray(['success' => false])
+        ->and($this->runner->calls)->toBe([]);
+});

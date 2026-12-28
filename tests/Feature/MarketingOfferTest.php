@@ -107,7 +107,7 @@ test('the public pages offer servers Lifna creates at Hetzner and no other way',
     $text = strip_tags((string) $this->get(route($route))->getContent());
 
     expect($text)->not->toMatch('/digital ?ocean|\bAWS\b|amazon web|google cloud|connect (a|an|your own) (\w+ )?server|server I already have|the provider, directly/i');
-})->with([...CLOUD_PAGES, 'docs.index', 'docs.setting-up-a-site', 'register', 'interest.create']);
+})->with([...CLOUD_PAGES, 'docs.index', 'docs.guides.index', 'docs.setting-up-a-site', 'register', 'interest.create']);
 
 test('an unknown capability is an error rather than a label', function (): void {
     expect(fn (): string => app(MarketingOffer::class)->status('unknown'))->toThrow(InvalidArgumentException::class);
@@ -153,6 +153,8 @@ test('the calculator suggests a server with its specs and today’s price', func
         ->assertSee('aria-label="More: Drupal websites"', false)->assertSee('aria-label="Fewer: Servers"', false)
         ->assertDontSee('data-input="provider"', false)->assertDontSee('data-input="billed"', false)->assertDontSee('data-input="cost"', false)
         ->assertSeeInOrder(['One server', 'Server 1', 'Production', Money::short($cost), '4 vCPU · 8 GB memory · 80 GB disk', Money::short(1500 + $cost)])
+        ->assertSeeInOrder(['Visits to each, a month', 'Up to 1,000,000', 'Files on each', 'Valkey', 'Meilisearch', 'RabbitMQ', 'Queue worker'])
+        ->assertSee('About 200 GB')->assertDontSee('data-billing', false)
         ->assertSee('Lifna creates each server and sets it up for Drupal')
         ->assertDontSee('ervers Lifna manages');
 
@@ -242,4 +244,4 @@ test('nothing public says Lifna manages the servers it sets up', function (strin
     $text = strip_tags((string) $this->get(route($route))->getContent());
 
     expect($text)->not->toMatch('/managed servers?\b|servers? Lifna manages|server management|management fee/i');
-})->with([...CLOUD_PAGES, 'docs.index', 'docs.setting-up-a-site', 'register', 'interest.create']);
+})->with([...CLOUD_PAGES, 'docs.index', 'docs.guides.index', 'docs.setting-up-a-site', 'register', 'interest.create']);

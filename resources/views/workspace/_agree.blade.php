@@ -1,6 +1,7 @@
 {{-- One agreement for every plan below: each plan's button submits this form to its own address. --}}
 <form id="choose-plan" method="POST" class="mb-4" data-agree-terms>
     @csrf
+    <input type="hidden" name="billing" value="{{ $billing->value }}">
     <label class="flex items-start gap-2.5 text-sm text-fg">
         <input type="checkbox" name="terms_accepted" value="1" required
             class="mt-0.5 h-4 w-4 flex-shrink-0 rounded-[4px] border-line-control bg-surface text-accent focus:ring-2 focus:ring-accent/25 focus:ring-offset-0">

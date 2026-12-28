@@ -84,13 +84,19 @@
                     @if ($ticket->site)
                         <div class="flex justify-between gap-2">
                             <dt class="text-fg-muted">Site</dt>
-                            <dd class="text-right"><x-lifna::link :href="route('sites.show', $ticket->site->slug)">{{ $ticket->site->name }}</x-lifna::link></dd>
+                            <dd class="text-right"><x-lifna::link :href="route('admin.sites.show', $ticket->site)">{{ $ticket->site->name }}</x-lifna::link></dd>
+                        </div>
+                    @endif
+                    @if ($ticket->site)
+                        <div class="flex justify-between gap-2" data-ticket-access>
+                            <dt class="text-fg-muted">Site access</dt>
+                            <dd class="text-right">{{ $siteAccess ? 'Allowed until ' . $siteAccess->expires_at->format('j M, H:i T') : 'Not allowed' }}</dd>
                         </div>
                     @endif
                     @if ($ticket->site && $ticket->environment)
                         <div class="flex justify-between gap-2">
                             <dt class="text-fg-muted">Environment</dt>
-                            <dd class="text-right"><x-lifna::link :href="route('environments.show', [$ticket->site->slug, $ticket->environment->slug])">{{ $ticket->environment->name }}</x-lifna::link></dd>
+                            <dd class="text-right">{{ $ticket->environment->name }}</dd>
                         </div>
                     @endif
                     @if ($ticket->assignedTo)

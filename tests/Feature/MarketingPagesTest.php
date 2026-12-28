@@ -135,7 +135,8 @@ test('the access page is honest about what administrators can open', function ()
     $this->get(route('access'))
         ->assertOk()
         ->assertSee('id="administrators"', false)
-        ->assertSee('This does not need your approval first.')
+        ->assertSee('until you give them access')
+        ->assertDontSee('This does not need your approval first.')
         ->assertSee('id="outside-the-dashboard"', false);
 
     $this->get(route('welcome'))->assertSee(route('access'), false);
@@ -158,13 +159,12 @@ test('security contact file is published', function (): void {
 test('public setup guide explains site and Git onboarding', function (): void {
     $this->get(route('docs.index'))
         ->assertOk()
-        ->assertSee('Lifna Developer Center')
-        ->assertSee('Supported runtimes')
-        ->assertSee('Run locally first')
-        ->assertSee('Git imports')
-        ->assertSee(route('docs.php'), false)
-        ->assertSee('Email delivery')
-        ->assertSee('Deploy with Git');
+        ->assertSee('Build and run Drupal sites on Lifna.')
+        ->assertSee('Start here')
+        ->assertSee('Guides by topic')
+        ->assertSee(route('docs.guides.show', 'create-a-site'), false)
+        ->assertSee(route('docs.setting-up-a-site'), false)
+        ->assertSee(route('docs.php'), false);
 
     $this->get(route('docs.setting-up-a-site'))
         ->assertOk()
@@ -183,7 +183,9 @@ test('public setup guide explains site and Git onboarding', function (): void {
         ->assertSee('Use the Lifna relay with Drupal')
         ->assertSee('Sending domain')
         ->assertSee('Verify records')
-        ->assertDontSee('Runtime is site-wide')
+        ->assertSee('its own PHP version')
+        ->assertDontSee('applies to every environment')
+        ->assertDontSee('lifna.ddev.site')
         ->assertSee('Symfony Mailer')
         ->assertSee('Webform PHP mailer')
         ->assertSee('Default PHP Mailer')
@@ -192,6 +194,29 @@ test('public setup guide explains site and Git onboarding', function (): void {
         ->assertSee('Launch checklist')
         ->assertSee('Go live');
 });
+
+test('docs share the navigation, footer and bundled icons of the marketing pages', function (string $route): void {
+    $this->get(route($route))
+        ->assertOk()
+        ->assertSee('aria-label="Lifna sites"', false)
+        ->assertSee('aria-label="All pages"', false)
+        ->assertSeeInOrder(['aria-label="Main"', 'aria-current="page"', 'Docs'], false)
+        ->assertDontSee('code.iconify.design', false)
+        ->assertSee('Create an account');
+
+    $this->actingAs(User::factory()->create())->get(route($route))->assertOk()
+        ->assertSee('Your sites')
+        ->assertDontSee('Create an account');
+})->with(['docs.index', 'docs.guides.index', 'docs.setting-up-a-site', 'docs.php']);
+
+test('a reference page lists its own sections and offers to copy its commands', function (string $route): void {
+    $content = (string) $this->get(route($route))->assertOk()->assertSee('data-lifna-copy="command-1"', false)->getContent();
+
+    preg_match('~<ul[^>]*data-contents.*?</ul>~s', $content, $contents);
+    preg_match_all('/href="#([^"]+)"/', $contents[0], $links);
+    preg_match_all('/<h2 id="([^"]+)">/', $content, $headings);
+    expect($links[1])->not->toBeEmpty()->toBe($headings[1]);
+})->with(['docs.setting-up-a-site', 'docs.php']);
 
 test('public php reference explains supported versions and runtime details', function (): void {
     $this->get(route('docs.php'))

@@ -6,9 +6,12 @@ use App\Enums\TeamRole;
 use App\Models\Site;
 use App\Models\TeamMembership;
 use App\Models\User;
+use App\Services\SupportAccess;
 
 class SitePolicy
 {
+    public function __construct(private readonly SupportAccess $support) {}
+
     public function viewAny(User $user): bool
     {
         return true;
@@ -16,14 +19,11 @@ class SitePolicy
 
     public function view(User $user, Site $site): bool
     {
-        if ($user->isAdmin()) {
-            return true;
-        }
-        if ($this->ownsPersonally($user, $site) || $this->teamRole($user, $site) instanceof TeamRole) {
+        if ($this->viewAsMember($user, $site)) {
             return true;
         }
 
-        return $site->agency_id && $user->agencies()->where('agencies.id', $site->agency_id)->exists();
+        return $this->support->permits($user, $site);
     }
 
     public function create(User $user): bool
@@ -33,16 +33,17 @@ class SitePolicy
 
     public function update(User $user, Site $site): bool
     {
-        if ($user->isAdmin() || $this->ownsPersonally($user, $site) || $this->teamRole($user, $site)?->canChangeSites()) {
+        if ($this->changesAsMember($user, $site)) {
             return true;
         }
 
-        return $this->hasAgencySiteManagerRole($user, $site);
+        return $this->support->permits($user, $site);
     }
 
+    /** Support access never covers this: it also guards moving a site to another team, which would outlast the access. */
     public function delete(User $user, Site $site): bool
     {
-        if ($user->isAdmin() || $this->ownsPersonally($user, $site) || $this->teamRole($user, $site)?->canDeleteSites()) {
+        if ($this->ownsPersonally($user, $site) || $this->teamRole($user, $site)?->canDeleteSites()) {
             return true;
         }
 
@@ -51,14 +52,32 @@ class SitePolicy
 
     public function deploy(User $user, Site $site): bool
     {
-        // Admins can always deploy (e.g. emergency rollback)
-        if ($user->isAdmin()) {
-            return true;
-        }
-        // Past-due → restricted/suspended/cancelled blocks deploys for everyone else
-        if ($site->deploysBlocked()) {
+        // An unpaid site can't be deployed, except by an administrator who may already use it (e.g. emergency rollback).
+        if ($site->deploysBlocked() && ! $user->isAdmin()) {
             return false;
         }
+
+        return $this->update($user, $site);
+    }
+
+    /** Access in the person's own right. Unlike view, asking this never counts as an administrator opening the site. */
+    public function viewAsMember(User $user, Site $site): bool
+    {
+        if ($this->ownsPersonally($user, $site) || $this->teamRole($user, $site) instanceof TeamRole) {
+            return true;
+        }
+
+        return $site->agency_id && $user->agencies()->where('agencies.id', $site->agency_id)->exists();
+    }
+
+    /** Only the customer's own people: an administrator must not be able to let themselves in. */
+    public function manageSupportAccess(User $user, Site $site): bool
+    {
+        return $this->changesAsMember($user, $site);
+    }
+
+    private function changesAsMember(User $user, Site $site): bool
+    {
         if ($this->ownsPersonally($user, $site) || $this->teamRole($user, $site)?->canChangeSites()) {
             return true;
         }

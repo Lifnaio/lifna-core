@@ -30,8 +30,10 @@
         $teams = $navigation->teams($user);
         $adminNav = $navigation->admin($user);
         $planPrompt = $navigation->planPrompt($user);
+        $supportGrant = $contextSite ? app(\App\Services\SupportAccess::class)->activeFor($contextSite) : null;
         $terms = app(\App\Services\Legal\TermsAcceptance::class);
         $termsPrompt = $terms->isOutstanding($user) && !request()->routeIs('terms.review') ? $terms->deadline() : null;
+        $endedDrupal = $contextSite ? app(\App\Services\EndOfLifeService::class)->endedDrupalMajor($contextSite) : null;
         $onAdmin = $adminNav !== [] && request()->routeIs('admin.*');
         $context = $navigation->context($contextSite, $workspaceNav, $onAdmin);
         $toggleLabel =
@@ -159,6 +161,9 @@
                             <x-lifna::dropdown-item :href="route('account.show', ['tab' => 'connected'])" icon="lucide:plug">Integrations</x-lifna::dropdown-item>
                             <x-lifna::dropdown-item :href="route('workspace.billing')" icon="lucide:credit-card">Billing</x-lifna::dropdown-item>
                             <x-lifna::dropdown-item :href="route('support.index')" icon="lucide:life-buoy">Help and support</x-lifna::dropdown-item>
+                            @if (app(\App\Services\Feedback\FeatureBacklog::class)->enabled())
+                                <x-lifna::dropdown-item :href="route('feature-requests.index')" icon="lucide:lightbulb">Feature requests</x-lifna::dropdown-item>
+                            @endif
                             @if (config('lifna.uptime.status_page_url'))
                                 <x-lifna::dropdown-item :href="config('lifna.uptime.status_page_url')" icon="lucide:radio-tower" target="_blank" rel="noopener">Lifna
                                     status</x-lifna::dropdown-item>
@@ -196,6 +201,16 @@
         </x-slot:sidebar>
 
         <div class="mx-auto min-w-0 max-w-6xl flex-1 px-4 pb-24 pt-6 md:px-8 md:pt-8">
+            @if ($supportGrant && !$onAdmin && !request()->routeIs('sites.support-access'))
+                @php
+                    $isSupport = $user->isAdmin() && !$user->can('viewAsMember', $contextSite);
+                    $supportUntil = $supportGrant->expires_at->format('j M, H:i T');
+                @endphp
+                <x-lifna::alert tone="warning" class="mb-6" data-support-banner>
+                    {{ $isSupport ? "You're helping on a customer's site until {$supportUntil}. They can see everything you open or change." : "Lifna support can open this site until {$supportUntil}." }}
+                    <x-lifna::link :href="route('sites.support-access', $contextSite->slug)">{{ $isSupport ? 'See the log' : 'Review or end access' }}</x-lifna::link>
+                </x-lifna::alert>
+            @endif
             {{-- v0.2 toasts are floating surfaces whose icon carries the tone, so they sit in the fixed corner region, not in the page flow. --}}
             @if (session()->hasAny(['success', 'error', 'warning', 'info']) || $errors->any())
                 <x-toast-region>
@@ -239,6 +254,21 @@
                     <p class="min-w-0 text-sm text-fg"><span class="font-medium">{{ $planPrompt }}</span> <span class="text-fg-muted max-sm:hidden">Your
                             sites keep running.</span></p>
                     <x-lifna::button size="sm" class="flex-shrink-0" :href="route('workspace.subscription')">Choose a plan</x-lifna::button>
+                </aside>
+            @endif
+
+            @if ($endedDrupal)
+                <aside aria-label="Drupal {{ $endedDrupal['major'] }} end of life" class="mb-6">
+                    <x-lifna::alert tone="danger" icon="lucide:shield-x" :live="false" :title="$endedDrupal['target']
+                        ? 'Upgrade this site to Drupal ' . $endedDrupal['target']
+                        : 'Drupal ' . $endedDrupal['major'] . ' has reached end of life'"
+                        data-drupal-end-of-life="{{ $endedDrupal['major'] }}">
+                        Production runs Drupal {{ $endedDrupal['version'] }}. Drupal {{ $endedDrupal['major'] }} reached end of life on
+                        {{ $endedDrupal['ended']->format('j F Y') }} and no longer gets security fixes.
+                        <x-slot:actions>
+                            <x-lifna::button size="sm" :href="route('docs.guides.show', 'upgrade-drupal')">How to upgrade</x-lifna::button>
+                        </x-slot:actions>
+                    </x-lifna::alert>
                 </aside>
             @endif
 
@@ -357,9 +387,10 @@
             document.querySelectorAll('[data-live-action]').forEach(window.lifnaPollLiveAction);
 
             // Teams change with a POST, so their menu items submit a form instead of following a link.
+            // requestSubmit, not submit(): only it fires the submit event that page scripts listen for.
             document.addEventListener('click', event => {
                 const item = event.target.closest('[data-submit-form]');
-                if (item) document.getElementById(item.dataset.submitForm)?.submit();
+                if (item) document.getElementById(item.dataset.submitForm)?.requestSubmit();
             });
         })();
     </script>

@@ -47,10 +47,8 @@ class GitHubWebhookController extends Controller
         $repository = strtolower((string) $payload['repository']['full_name']);
         $commitHash = isset($payload['after']) ? (string) $payload['after'] : null;
 
-        // Deleting a branch sends a push whose "after" is all zeros; there is nothing to deploy.
-        if ($request->boolean('deleted') || ($commitHash !== null && $commitHash !== '' && trim($commitHash, '0') === '')) {
-            return response()->json(['ok' => true, 'ignored' => true]);
-        }
+        // Deleting a branch sends a push whose "after" is all zeros.
+        $deleted = $request->boolean('deleted') || ($commitHash !== null && $commitHash !== '' && trim($commitHash, '0') === '');
         $commitMessage = isset($payload['head_commit']['message'])
             ? substr((string) $payload['head_commit']['message'], 0, 255)
             : null;
@@ -62,6 +60,15 @@ class GitHubWebhookController extends Controller
             ->where('status', 'active')
             ->get()
             ->filter(fn (Site $site): bool => $this->repositoryMatches($site, $repository));
+
+        foreach ($sites as $site) {
+            $previews->checkAfterPush($site, $branch, $deleted);
+        }
+
+        // There is nothing to deploy from a deleted branch.
+        if ($deleted) {
+            return response()->json(['ok' => true, 'ignored' => true]);
+        }
 
         foreach ($sites as $site) {
             if ($branch === ($site->git_default_branch ?: 'main') && $commitHash && preg_match('/^[a-f0-9]{40}$/i', $commitHash) && trim($commitHash, '0') !== '') {

@@ -16,10 +16,11 @@ use App\Models\User;
 use App\Services\Billing\PlanCatalogue;
 use App\Services\Billing\Workspaces\WorkspaceOverview;
 use App\Services\ControlPlaneBackupService;
+use Illuminate\Contracts\View\View;
 
 class AdminDashboardController extends Controller
 {
-    public function __invoke(PlanCatalogue $plans, WorkspaceOverview $workspaces, ControlPlaneBackupService $controlPlaneBackups)
+    public function __invoke(PlanCatalogue $plans, WorkspaceOverview $workspaces, ControlPlaneBackupService $controlPlaneBackups): View
     {
         $hostBacksUpDatabase = ! $controlPlaneBackups->takesOwnBackups();
         $activeSites = Site::where('billing_status', 'active')->count();

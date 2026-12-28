@@ -6,7 +6,7 @@ use Illuminate\Support\Facades\View;
 use Illuminate\Support\Str;
 
 /**
- * The help articles on the Support page. Each slug has a view at support/help/articles/{slug}.
+ * The guides at /docs/guides, open to everyone, and linked from the Support page. Each slug has a view at support/help/articles/{slug}.
  *
  * @phpstan-type Article array{title: string, summary: string, icon: string, category: string, keywords: string}
  */
@@ -195,12 +195,26 @@ class HelpArticles
             'category' => 'tools',
             'keywords' => 'security update audit composer npm pilot pull request merge end of life supported versions',
         ],
+        'upgrade-drupal' => [
+            'title' => 'Upgrade from Drupal 10 to Drupal 11',
+            'summary' => 'Drupal 10 no longer gets security fixes. How to check, test and release the upgrade.',
+            'icon' => 'lucide:circle-arrow-up',
+            'category' => 'build-and-deploy',
+            'keywords' => 'upgrade drupal 10 11 major version end of life eol upgrade status rector core unsupported',
+        ],
         'ai-assistants' => [
             'title' => 'Connect an AI assistant',
             'summary' => 'Let Claude or another assistant look after your sites, with only the access you choose.',
             'icon' => 'lucide:sparkles',
             'category' => 'tools',
             'keywords' => 'ai assistant mcp claude connector chatgpt',
+        ],
+        'feature-requests' => [
+            'title' => 'Feature requests and releases',
+            'summary' => 'See which release of Lifna you are on, vote for ideas and ask for new ones.',
+            'icon' => 'lucide:lightbulb',
+            'category' => 'tools',
+            'keywords' => 'feature request idea vote roadmap release version changelog suggestion feedback',
         ],
     ];
 
@@ -296,6 +310,37 @@ class HelpArticles
             'previous' => $index > 0 ? $slugs[$index - 1] : null,
             'next' => $slugs[$index + 1] ?? null,
         ];
+    }
+
+    /**
+     * The article's HTML with a link target on every section heading, plus the headings for the "On this page" list.
+     *
+     * @return array{html: string, headings: array<string, string>}
+     */
+    public function body(string $slug): array
+    {
+        $html = View::make('support.help.articles.' . $slug)->render();
+        $headings = [];
+        $html = (string) preg_replace_callback('~<h2(?: id="([^"]+)")?>(.*?)</h2>~s', function (array $match) use (&$headings): string {
+            $title = Str::squish(html_entity_decode(strip_tags($match[2]), ENT_QUOTES));
+            // The suffix keeps section ids clear of ids the app layout uses, such as "main".
+            $id = $match[1] !== '' ? $match[1] : Str::slug($title) . '-section';
+            $headings[$id] = $title;
+
+            return '<h2 id="' . e($id) . '">' . $match[2] . '</h2>';
+        }, $html);
+
+        return ['html' => $html, 'headings' => $headings];
+    }
+
+    /** Gives every command in a docs page its own copy button. */
+    public function withCopyButtons(string $html): string
+    {
+        $blocks = 0;
+
+        return (string) preg_replace_callback('~<pre[^>]*><code>(.*?)</code></pre>~s', function (array $match) use (&$blocks): string {
+            return View::make('support.help._command', ['id' => 'command-' . ++$blocks, 'code' => $match[1]])->render();
+        }, $html);
     }
 
     private function plainText(string $slug): string

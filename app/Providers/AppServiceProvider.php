@@ -22,6 +22,7 @@ use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
+use Laravel\Cashier\Cashier;
 use Lifnaio\LifnaUi\LifnaUiServiceProvider;
 
 class AppServiceProvider extends ServiceProvider
@@ -58,6 +59,10 @@ class AppServiceProvider extends ServiceProvider
 
         $this->app->bind(\App\Services\Infrastructure\SshRunner::class, \App\Services\Infrastructure\PhpseclibSshRunner::class);
 
+        // Cashier's own payment page follows a redirect address from its link, and Lifna never sends anyone there.
+        // The webhook it would also register is in bootstrap/app.php.
+        Cashier::ignoreRoutes();
+
         // Override Cashier's webhook controller so we can react to invoice events.
         $this->app->bind(
             \Laravel\Cashier\Http\Controllers\WebhookController::class,
@@ -73,12 +78,19 @@ class AppServiceProvider extends ServiceProvider
             \App\Services\Demo\DemoIsolation::apply();
         }
 
-        // Plain throttle:N,1 counts every route from one address together, so Pods sharing an address, or
-        // one Pod polling for jobs, used up the limit for check-ins and enrolment.
+        // Counted per Pod, because Pods can share an address.
         $podId = fn (Request $request): string => ($pod = $request->attributes->get('pod_server')) instanceof Server ? (string) $pod->id : (string) $request->ip();
         RateLimiter::for('pod-enrol', fn (Request $request): Limit => Limit::perMinute(10)->by((string) $request->ip()));
         RateLimiter::for('pod-heartbeat', fn (Request $request): Limit => Limit::perMinute(30)->by($podId($request)));
         RateLimiter::for('pod-jobs', fn (Request $request): Limit => Limit::perMinute(240)->by($podId($request)));
+        RateLimiter::for('feature-requests', fn (Request $request): Limit => Limit::perHour(10)->by((string) $request->user()?->id));
+
+        // Per account as well as per address, so spreading guesses over many addresses doesn't help.
+        RateLimiter::for('two-factor', function (Request $request): Limit {
+            $pending = app(\App\Services\InteractiveLogin::class)->pendingUser($request);
+
+            return Limit::perMinutes(15, 10)->by('two-factor:' . ($pending instanceof User ? 'user:' . $pending->id : (string) $request->ip()));
+        });
 
         Gate::define('admin', fn (User $user): bool => $user->hasRole('admin'));
 

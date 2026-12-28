@@ -5,7 +5,6 @@ namespace App\Console\Commands;
 use App\Jobs\DeletePreviewEnvironmentJob;
 use App\Models\Environment;
 use App\Models\Site;
-use App\Services\GitHubService;
 use App\Services\PreviewEnvironmentCleanupService;
 use Illuminate\Console\Command;
 
@@ -15,7 +14,7 @@ class CleanupMergedPreviewEnvironmentsCommand extends Command
 
     protected $description = 'Delete test environments whose pull request was merged or closed, catching any GitHub webhook that never arrived';
 
-    public function handle(GitHubService $github, PreviewEnvironmentCleanupService $cleanup): int
+    public function handle(PreviewEnvironmentCleanupService $cleanup): int
     {
         $dryRun = (bool) $this->option('dry-run');
         $queued = 0;
@@ -41,7 +40,7 @@ class CleanupMergedPreviewEnvironmentsCommand extends Command
             }
 
             try {
-                $closed = $cleanup->closedPullRequestFor($env, $github->pullRequestsForBranch($site, (string) $env->branch));
+                $closed = $cleanup->findClosedPullRequest($site, $env);
             } catch (\Throwable $e) {
                 $this->warn("{$site->slug}/{$env->slug}: {$e->getMessage()}");
 

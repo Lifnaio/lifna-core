@@ -6,19 +6,21 @@ use App\Models\McpGrant;
 use App\Models\PushDevice;
 use App\Models\User;
 use App\Services\DeletionService;
+use App\Services\EmailChangeService;
 use App\Services\Mcp\McpOAuthService;
 use App\Services\Notifications\NotificationPreferences;
 use App\Services\PasswordPolicy;
+use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
-use Illuminate\View\View;
 
 class AccountController extends Controller
 {
-    public function show(Request $request)
+    public function show(Request $request): View
     {
         $user = $request->user();
         $user->dataExportRequests ?? collect();
@@ -66,18 +68,40 @@ class AccountController extends Controller
         return back()->with('success', 'AI assistant disconnected.');
     }
 
-    public function updateProfile(Request $request)
+    public function updateProfile(Request $request, EmailChangeService $emailChange): RedirectResponse
     {
         $user = $request->user();
+        abort_unless($user instanceof User, 403);
+        $request->merge(['email' => Str::lower(trim($request->string('email')->toString()))]);
+        $changesEmail = $request->input('email') !== Str::lower($user->email);
 
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:255'],
             'email' => ['required', 'email', 'max:255', Rule::unique('users', 'email')->ignore($user->id)],
+            'current_password' => [Rule::requiredIf($changesEmail), 'nullable', Rule::when($changesEmail, ['current_password'])],
+        ], [
+            'current_password.required' => 'Enter your current password to change your email address.',
         ]);
 
-        $user->update($validated);
+        $user->update(['name' => $validated['name']]);
+
+        if ($changesEmail) {
+            $emailChange->request($user, $validated['email']);
+
+            return back()->with('success', "We sent a link to {$validated['email']}. Your email address changes when you open it.");
+        }
 
         return back()->with('success', 'Account details updated.');
+    }
+
+    public function confirmEmail(Request $request, EmailChangeService $emailChange): RedirectResponse
+    {
+        $user = $request->user();
+        abort_unless($user instanceof User && $request->integer('user') === $user->id, 403, 'Sign in to the account this link was made for, then open it again.');
+
+        return $emailChange->confirm($user, $request->string('email')->toString(), $request->string('from')->toString())
+            ? redirect()->route('account.show')->with('success', 'Email address changed.')
+            : redirect()->route('account.show')->with('error', 'That link no longer works. Change your email address again to get a new one.');
     }
 
     public function updatePassword(Request $request, PasswordPolicy $passwordPolicy)

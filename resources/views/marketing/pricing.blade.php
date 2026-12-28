@@ -10,6 +10,7 @@
 
     $launchMonths = $confirmed ? $catalogue->launchMonths() : 0;
     $launchAfter = $trialDays > 0 && $catalogue->trialNeedsCard() ? ' after the trial' : '';
+    $yearlySaving = $catalogue->yearlySaving();
     $tiers = array_map(
         fn(\App\Services\Billing\Plan $plan): array => [
             'key' => $plan->key,
@@ -20,6 +21,9 @@
                 \App\Services\Billing\Plan::PRICE_PENDING,
             'priced' => $plan->pricePublished,
             'then' => $plan->pricePublished && $plan->launchPence ? "for your first {$launchMonths} months{$launchAfter}, then {$plan->price()} a month" : null,
+            'yearly' => $plan->soldYearly()
+                ? 'Or ' . \App\Services\Billing\Money::short($plan->yearlyPence) . ' a year' . ($yearlySaving ? ": {$yearlySaving}" : '')
+                : null,
             'servers' => $plan->serversLabel(),
             'featured' => $plan->key === 'professional',
             'cta' => $confirmed ? [$cta, route('register', ['plan' => $plan->key])] : ['Register interest', route('interest.create')],
@@ -107,6 +111,17 @@
                 ],
             ]
             : [],
+        ...$catalogue->soldYearly()
+            ? [
+                [
+                    'Can I pay yearly?',
+                    'Yes. Pay for the Lifna plan once a year' .
+                    ($yearlySaving ? " and get {$yearlySaving}" : '') .
+                    '. Servers are still charged monthly, because their price follows Hetzner’s. You can move up a plan during the year and pay the difference. If you cancel, the plan runs to the end of the year you have paid for.' .
+                    ($launchMonths > 0 ? ' The launch price is for monthly payments only.' : ''),
+                ],
+            ]
+            : [],
         ['Are backups included?', 'Taking, checking and restoring them is. Long-term or extra storage with another company is billed by that company.'],
         [
             'Can I run Lifna myself instead?',
@@ -121,7 +136,7 @@
 
     $title = 'Lifna Cloud Pricing: One Subscription, Not One per Site';
     $description =
-        'Low-cost Drupal hosting on your own servers. One monthly Lifna subscription for the workspace, by number of servers, with no charge per website or visit.';
+        'Low-cost Drupal hosting on your own servers. One Lifna subscription for the workspace, by number of servers, with no charge per website or visit.';
     // An offer without a price is invalid, so search engines get none until the prices are final.
     $offers = $offer->structuredOffers();
 @endphp

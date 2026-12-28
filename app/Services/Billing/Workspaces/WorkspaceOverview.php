@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Billing\Workspaces;
 
+use App\Enums\BillingInterval;
 use App\Enums\WorkspaceBillingState;
 use App\Models\BillingDeal;
 use App\Models\Environment;
@@ -31,7 +32,7 @@ class WorkspaceOverview
     ) {}
 
     /**
-     * @return array{workspace: Workspace, state: WorkspaceBillingState, subscription: WorkspaceSubscription|null, plan: Plan|null, nextPlan: Plan|null, used: int, limit: int|null, sites: int, environments: int, pausesAt: Carbon|null, servers: list<array{server: Server, through_lifna: bool, invoiced: bool, pence: int|null, sites: int, environments: int, updates: int}>, lifnaServersPence: int, lifnaServers: int, subscriptionPence: int, listPence: int, launchOffPence: int, launchEndsAt: Carbon|null, deal: BillingDeal|null}
+     * @return array{workspace: Workspace, state: WorkspaceBillingState, subscription: WorkspaceSubscription|null, plan: Plan|null, nextPlan: Plan|null, used: int, limit: int|null, sites: int, environments: int, pausesAt: Carbon|null, servers: list<array{server: Server, through_lifna: bool, invoiced: bool, pence: int|null, sites: int, environments: int, updates: int}>, lifnaServersPence: int, lifnaServers: int, subscriptionPence: int, monthlyPence: int, interval: BillingInterval, listPence: int, launchOffPence: int, launchEndsAt: Carbon|null, deal: BillingDeal|null}
      */
     public function for(Workspace $workspace): array
     {
@@ -40,14 +41,16 @@ class WorkspaceOverview
         $billed = array_filter($servers, fn (array $row): bool => $row['invoiced']);
         $sites = $this->sites($workspace);
         $deal = $this->deals->forWorkspace($workspace);
+        $interval = $subscription->next_billing_interval ?? $subscription->billing_interval ?? BillingInterval::Month;
         $listPence = $subscription instanceof WorkspaceSubscription && $subscription->isPaid() && ! $subscription->hasEnded() && $subscription->cancels_at === null
-            ? ($this->plans->find($subscription->next_plan_key)->pricePence ?? $subscription->price_pence)
+            ? ($this->plans->find($subscription->next_plan_key)?->pence($interval) ?? $subscription->price_pence)
             : 0;
 
         $launchEndsAt = $subscription?->onLaunchPrice() === true ? $subscription->launch_ends_at : null;
         // A booked move down can start after the launch price has ended.
         $shown = $subscription?->next_plan_at !== null && $launchEndsAt?->lte($subscription->next_plan_at) ? null : $this->plans->find($subscription->next_plan_key ?? $subscription?->plan_key);
-        $launchOff = $launchEndsAt !== null && $listPence > 0 ? $shown?->launchOffPence() ?? 0 : 0;
+        $launchOff = $launchEndsAt !== null && $listPence > 0 ? $shown?->launchOffPence($interval) ?? 0 : 0;
+        $subscriptionPence = max(0, $listPence - ($deal?->discountPence($listPence, $interval) ?? 0) - $launchOff);
 
         return [
             'workspace' => $workspace,
@@ -63,7 +66,10 @@ class WorkspaceOverview
             'servers' => $servers,
             'lifnaServersPence' => array_sum(array_column($billed, 'pence')),
             'lifnaServers' => count($billed),
-            'subscriptionPence' => max(0, $listPence - ($deal?->discountPence($listPence) ?? 0) - $launchOff),
+            'subscriptionPence' => $subscriptionPence,
+            // For totals across customers, where a year has to be spread over its months.
+            'monthlyPence' => (int) round($subscriptionPence / $interval->months()),
+            'interval' => $interval,
             'launchOffPence' => $launchOff,
             'launchEndsAt' => $launchEndsAt,
             'listPence' => $listPence,
@@ -87,7 +93,7 @@ class WorkspaceOverview
         $onTrial = $subscription->onTrial();
         $chargedOn = ($onTrial ? $subscription->trial_ends_at : $subscription->current_period_ends_at)?->copy() ?? now();
         if (! $onTrial && $chargedOn->gt(now()->endOfMonth())) {
-            $chargedOn->subMonthNoOverflow();
+            $chargedOn = $subscription->billing_interval->before($chargedOn);
         }
         $renews = $subscription->isPaid() && ($subscription->cancels_at === null || $chargedOn->lt($subscription->cancels_at));
         $pence = $renews ? $this->priceOn($subscription, $chargedOn, $deal) : 0;
@@ -96,11 +102,13 @@ class WorkspaceOverview
 
         $note = null;
         if ($onTrial) {
-            $note = 'free trial until ' . $chargedOn->format('j M') . ($renews ? ', then ' . Money::full($pence) . ' a month' : '') . ($launch ? ' at the launch price' : '');
+            $note = 'free trial until ' . $chargedOn->format('j M') . ($renews ? ', then ' . Money::full($pence) . ' ' . $subscription->billing_interval->per() : '') . ($launch ? ' at the launch price' : '');
         } elseif ($subscription->cancels_at !== null) {
             $note = 'ends on ' . $subscription->cancels_at->format('j M');
         } elseif ($launch) {
             $note = 'the launch price';
+        } elseif ($subscription->billing_interval === BillingInterval::Year) {
+            $note = 'paid yearly, next on ' . ($subscription->current_period_ends_at?->format('j M Y') ?? 'your renewal date');
         }
 
         return [
@@ -114,10 +122,11 @@ class WorkspaceOverview
     {
         $moved = $subscription->next_plan_at?->lte($date) === true ? $this->plans->find($subscription->next_plan_key) : null;
         $plan = $moved ?? $this->plans->find($subscription->plan_key);
-        $listPence = $moved->pricePence ?? $subscription->price_pence;
-        $launchOff = $subscription->launch_ends_at?->gt($date) === true ? $plan?->launchOffPence() ?? 0 : 0;
+        $interval = $moved instanceof Plan ? $subscription->next_billing_interval ?? $subscription->billing_interval : $subscription->billing_interval;
+        $listPence = $moved?->pence($interval) ?? $subscription->price_pence;
+        $launchOff = $subscription->launch_ends_at?->gt($date) === true ? $plan?->launchOffPence($interval) ?? 0 : 0;
 
-        return max(0, $listPence - ($deal?->discountPence($listPence) ?? 0) - $launchOff);
+        return max(0, $listPence - ($deal?->discountPence($listPence, $interval) ?? 0) - $launchOff);
     }
 
     /**
@@ -137,7 +146,7 @@ class WorkspaceOverview
             if ($row['subscription']?->hasEnded() !== false) {
                 continue;
             }
-            $total['pence'] += $row['subscriptionPence'];
+            $total['pence'] += $row['monthlyPence'];
             $total[$row['state'] === WorkspaceBillingState::Trial ? 'trials' : 'plans']++;
         }
 

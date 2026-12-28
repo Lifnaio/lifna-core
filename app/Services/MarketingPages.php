@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Services\Demo\DemoMode;
+use App\Services\Support\HelpArticles;
 use Illuminate\Support\Facades\Route;
 
 /**
@@ -11,6 +12,8 @@ use Illuminate\Support\Facades\Route;
  */
 class MarketingPages
 {
+    public function __construct(private readonly HelpArticles $guides) {}
+
     /** @var array<string, array<int, array{0: string, 1: string}>> group => [[route name, label], ...] */
     private const array GROUPS = [
         'Drupal hosting' => [
@@ -37,9 +40,20 @@ class MarketingPages
         ],
         'Docs' => [
             ['docs.index', 'Developer docs'],
+            ['docs.guides.index', 'Guides'],
             ['docs.setting-up-a-site', 'Setting up a site'],
             ['docs.php', 'PHP versions'],
         ],
+    ];
+
+    private const array NAV = [
+        ['How it works', 'marketing.how-it-works'],
+        ['Servers', 'marketing.providers'],
+        ['Security', 'marketing.security'],
+        ['Agencies', 'marketing.agencies'],
+        ['Migrate', 'migrate'],
+        ['Pricing', 'pricing'],
+        ['Docs', 'docs.index'],
     ];
 
     private const array LEGAL = ['privacy', 'terms', 'dpa', 'cookies', 'subprocessors', 'access'];
@@ -68,6 +82,29 @@ class MarketingPages
     }
 
     /**
+     * The main navigation, with the current page marked.
+     *
+     * @return array<int, array{0: string, 1: string, 2: bool}>
+     */
+    public function nav(string $current): array
+    {
+        return array_map(fn (array $item): array => [$item[0], route($item[1]), $item[1] === $current], self::NAV);
+    }
+
+    /** @return array<int, array{0: string, 1: string}> */
+    public function footerLinks(): array
+    {
+        return [
+            ['Privacy', route('privacy')],
+            ['Terms', route('terms')],
+            ['DPA', route('dpa')],
+            ['Subprocessors', route('subprocessors')],
+            ['What Lifna can access', route('access')],
+            ['Pilot', 'https://pilot.lifna.io'],
+        ];
+    }
+
+    /**
      * Absolute URLs on the canonical host, whichever host the request came in on.
      *
      * @return array<int, string>
@@ -79,6 +116,7 @@ class MarketingPages
         return collect([...$names, ...self::LEGAL])
             ->filter(fn (string $name) => Route::has($name))
             ->map(fn (string $name): string => $this->canonical(route($name, [], false)))
+            ->merge(array_map(fn (string $slug): string => $this->canonical(route('docs.guides.show', $slug, false)), array_keys($this->guides->all())))
             ->unique()
             ->values()
             ->all();

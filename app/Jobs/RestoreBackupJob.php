@@ -36,6 +36,12 @@ class RestoreBackupJob implements ShouldQueue
         $action = $this->actionId ? Action::find($this->actionId) : null;
         $action?->update(['status' => 'running', 'started_at' => $action->started_at ?? now()]);
 
+        if ($this->backup->site_id !== $this->target->site_id) {
+            $action?->fail('A backup can only be restored to the site it was taken from.');
+
+            return;
+        }
+
         $dbArchive = null;
         $filesArchive = null;
         try {
@@ -47,10 +53,16 @@ class RestoreBackupJob implements ShouldQueue
             $backups->verifyBackupIntegrity($this->backup);
 
             $pods = app(PodBackupService::class);
+            // A test environment's own backup was scrubbed when its data first arrived, so a Pod only scrubs another environment's.
+            $scrub = ! $this->target->isProduction() && (! $pods->handles($this->target) || $this->backup->environment_id !== $this->target->id);
             if ($pods->handles($this->target)) {
+                // Personal data must not land where it can't be scrubbed, so prove SQL works before the restore.
+                if ($scrub && ! $provisioner->runSqlOnDrupalDb($this->target, 'SELECT 1;')['success']) {
+                    throw new \RuntimeException('Lifna could not reach the database of ' . $this->target->label() . ' to remove personal data afterwards, so nothing was restored.');
+                }
                 // The Pod fetches the sealed archives itself and checks them before it touches the site.
                 $action?->progress(40, 'Restoring database and files into ' . $this->target->name . ' on its Pod...');
-                $pods->restore($this->backup, $this->target);
+                $pods->restore($this->backup, $this->target, sanitisedAfter: $scrub);
             } else {
                 $dbArchive = $backups->materializeForRestore($this->backup, 'db');
                 $filesArchive = $backups->materializeForRestore($this->backup, 'files');
@@ -83,10 +95,17 @@ class RestoreBackupJob implements ShouldQueue
 
             // Auto-sanitize when restoring INTO a non-prod env. The backup may originate
             // from production, and sanitizer refuses prod targets anyway as a safety belt.
-            if (! $this->target->isProduction() && ! $pods->handles($this->target)) {
+            if ($scrub) {
                 $action?->progress(95, 'Sanitizing restored data (PII scrub)...');
                 $sanitize = app(\App\Services\DatabaseSanitizerService::class)->sanitize($this->target);
                 $action?->update(['log' => ($action->log ?? '') . "\n--- Sanitize ---\n" . $sanitize['output']]);
+                if ($sanitize['applied'] === 0 && $sanitize['skipped'] > 0) {
+                    $message = 'The backup was restored, but personal data could not be removed from it. Use Remove personal data on ' . $this->target->label() . ' before anyone opens it.';
+                    $this->target->update(['status' => 'active', 'health_message' => $message]);
+                    $action?->fail($message);
+
+                    return;
+                }
             }
 
             $this->target->update([

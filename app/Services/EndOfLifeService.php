@@ -135,6 +135,44 @@ class EndOfLifeService
         ];
     }
 
+    /**
+     * Set when production runs a Drupal major with no supported release left, so only a major upgrade
+     * brings security fixes back. An old minor of a supported major (11.3, say) is not reported here.
+     *
+     * @return array{major: int, version: string, ended: CarbonImmutable, target: int|null}|null
+     */
+    public function endedDrupalMajor(Site $site): ?array
+    {
+        $production = $site->relationLoaded('environments') ? $site->environments->firstWhere('type', 'production') : $site->productionEnvironment;
+        if (! $production instanceof Environment) {
+            return null;
+        }
+        $detected = $production->getAttribute('runtime_versions');
+        $version = is_array($detected) && filled($detected['drupal'] ?? null) ? $detected['drupal'] : $site->drupal_version;
+        if (! is_string($version) || preg_match('/^(\d+)(?:\.|$)/', $version, $matches) !== 1) {
+            return null;
+        }
+
+        $major = (int) $matches[1];
+        $ended = null;
+        $supported = [];
+        foreach ($this->catalog()['drupal'] ?? [] as $cycle => $dates) {
+            $cycleMajor = (int) strtok((string) $cycle, '.');
+            $eol = $dates['eol'] === null ? null : CarbonImmutable::parse($dates['eol'])->startOfDay();
+            if ($eol === null || $eol->gt(now())) {
+                $supported[] = $cycleMajor;
+            } elseif ($cycleMajor === $major && ($ended === null || $eol->gt($ended))) {
+                $ended = $eol;
+            }
+        }
+        if ($ended === null || in_array($major, $supported, true)) {
+            return null;
+        }
+        $newer = array_filter($supported, fn (int $candidate): bool => $candidate > $major);
+
+        return ['major' => $major, 'version' => $version, 'ended' => $ended, 'target' => $newer === [] ? null : min($newer)];
+    }
+
     /** @return array{0: string|null, 1: string|null} */
     public function parseDatabase(?string $version): array
     {

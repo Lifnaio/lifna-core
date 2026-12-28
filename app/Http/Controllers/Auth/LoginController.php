@@ -6,12 +6,13 @@ use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Services\CompromisedPasswordChecker;
 use App\Services\InteractiveLogin;
+use Illuminate\Contracts\View\View;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 
 class LoginController extends Controller
 {
-    public function showForm()
+    public function showForm(): View
     {
         return view('auth.login');
     }

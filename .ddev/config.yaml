@@ -125,6 +125,8 @@ web_environment:
   - LIFNA_SECURITY_EMAIL=security@lifna.test
   - LIFNA_SUPPORT_EMAIL=support@lifna.test
   - LIFNA_SUPPORT_NOTIFICATION_EMAIL=admin@lifna.test
+  - LIFNA_FEEDBACK_REPOSITORY=lifnaio/lifna-core
+  - LIFNA_FEEDBACK_LABEL=enhancement
   - LIFNA_OPENAI_API_KEY=
   - LIFNA_OPENAI_BASE_URL=https://api.openai.com/v1
   - LIFNA_CLIENT_TASK_AI_MODEL=gpt-5.6-terra
@@ -279,7 +281,7 @@ web_environment:
   - LIFNA_EOL_API_URL=https://endoflife.date/api/v1
   - LIFNA_EOL_WARNING_DAYS=180
   - LIFNA_MEILISEARCH_IMAGE=getmeili/meilisearch:v1.60.1
-  - LIFNA_MEILISEARCH_MEMORY=512m
+  - LIFNA_MEILISEARCH_MEMORY=1g
   - LIFNA_MEILISEARCH_MAX_INDEXING_MEMORY=256Mb
   - LIFNA_MEILISEARCH_PRICE=1000
   - LIFNA_MEILISEARCH_STRIPE_PRICE_ID=

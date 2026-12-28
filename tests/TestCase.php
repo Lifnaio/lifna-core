@@ -34,6 +34,19 @@ abstract class TestCase extends BaseTestCase
         }
     }
 
+    /** Switching user in a test is a new browser, not one browser whose password changed. */
+    #[\Override]
+    public function be(\Illuminate\Contracts\Auth\Authenticatable $user, $guard = null)
+    {
+        if ($this->app['auth']->id() !== $user->getAuthIdentifier()) {
+            $this->startSession();
+            $this->app['session']->forget('password_hash_web');
+            $this->app['session']->save();
+        }
+
+        return parent::be($user, $guard);
+    }
+
     protected function setUp(): void
     {
         parent::setUp();

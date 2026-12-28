@@ -6,7 +6,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Http;
 
-test('user can update their account email and name', function (): void {
+test('user can update their name without a password', function (): void {
     $user = User::factory()->create([
         'name' => 'Old Name',
         'email' => 'old@example.com',
@@ -15,7 +15,7 @@ test('user can update their account email and name', function (): void {
     $this->actingAs($user)
         ->patch(route('account.profile.update'), [
             'name' => 'New Name',
-            'email' => 'new@example.com',
+            'email' => 'old@example.com',
         ])
         ->assertRedirect()
         ->assertSessionHasNoErrors();
@@ -23,7 +23,7 @@ test('user can update their account email and name', function (): void {
     $user->refresh();
 
     expect($user->name)->toBe('New Name');
-    expect($user->email)->toBe('new@example.com');
+    expect($user->email)->toBe('old@example.com');
 });
 
 test('account password form shows a strength indicator', function (): void {

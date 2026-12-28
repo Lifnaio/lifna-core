@@ -18,6 +18,7 @@ use App\Services\Billing\ServerMonthlyPrice;
 use App\Services\BillingDealResolver;
 use App\Services\LivePlanSubscriptionService;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -124,6 +125,8 @@ class OlderPlanMove
         $agreed = $workspace instanceof Workspace && $workspace->billingEvents()->where('reference', $this->agreementReference($user))->exists();
         $moveIn = $servers->filter(fn (Server $server): bool => $server->workspace_id !== $workspace?->id);
 
+        $names = fn (Collection $models): string => Arr::join(array_filter($models->pluck('name')->all(), is_string(...)), ', ', ' and ');
+
         $steps = [
             ['key' => 'one_workspace', 'title' => 'Their sites are in one workspace', 'done' => $teams->count() === 1,
                 'detail' => $teams->count() === 1 && $workspace instanceof Workspace ? 'All in ' . $workspace->name() : "They are in {$teams->count()} workspaces, and each needs its own plan. Bring them together first"],
@@ -131,12 +134,12 @@ class OlderPlanMove
             ['key' => 'servers', 'title' => 'Every site runs on a server of theirs', 'done' => $homeless === 0 && $offline->isEmpty() && $servers->isNotEmpty(),
                 'detail' => match (true) {
                     $homeless > 0 => "{$homeless} " . str('site')->plural($homeless) . ' still on shared hosting. Domains, backups and history move with a site',
-                    $offline->isNotEmpty() => $offline->pluck('name')->join(', ', ' and ') . ' is not online',
+                    $offline->isNotEmpty() => $names($offline) . ' is not online',
                     $servers->isEmpty() => 'They have no server yet',
-                    default => $servers->pluck('name')->join(', ', ' and '),
+                    default => $names($servers),
                 }],
             ['key' => 'nothing_due', 'title' => 'Nothing is owed on the older plan', 'done' => $overdue->isEmpty(),
-                'detail' => $overdue->isEmpty() ? 'No payment is overdue' : 'Payment is overdue for ' . $overdue->pluck('name')->join(', ', ' and ')],
+                'detail' => $overdue->isEmpty() ? 'No payment is overdue' : 'Payment is overdue for ' . $names($overdue)],
             ['key' => 'paid_until', 'title' => 'The date the older plan is paid up to is known', 'done' => $known,
                 'detail' => $known ? ($startsAt instanceof Carbon ? 'Until ' . $startsAt->format('j M Y') . '. The new plan starts charging then, so no day is paid twice' : 'Nothing is paid in advance, so the new plan can start straight away') : 'Stripe could not be read. Try again before going further'],
             ['key' => 'plan', 'title' => 'A plan covers their servers', 'done' => $plan instanceof Plan, 'detail' => $plan instanceof Plan ? "{$plan->label}, {$plan->serversLabel()}" : 'Agree a larger allowance on their workspace first'],

@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Environment;
 use App\Models\Site;
 use App\Models\User;
+use App\Rules\AvailableCustomDomain;
 use App\Services\Demo\DemoMode;
 use App\Services\DrupalWatchdogLogParser;
 use App\Services\EnvFileParser;
@@ -18,6 +19,7 @@ use App\Services\PerformanceService;
 use App\Services\PreviewLifecycleService;
 use App\Services\SiteProvisioningService;
 use App\Services\SyncService;
+use Illuminate\Contracts\View\View;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -50,7 +52,7 @@ class EnvironmentController extends Controller
         return back()->with('success', "Sanitize queued for {$env->name}.");
     }
 
-    public function clearCache(Request $request, string $slug, string $envSlug, EnvironmentCacheService $cache)
+    public function clearCache(Request $request, string $slug, string $envSlug, EnvironmentCacheService $cache): RedirectResponse
     {
         $site = $this->getSiteForUser($slug);
         $this->authorize('update', $site);
@@ -542,7 +544,7 @@ class EnvironmentController extends Controller
         return back()->with('success', 'Discarded pending env var changes.');
     }
 
-    public function show(string $slug, string $envSlug)
+    public function show(string $slug, string $envSlug): View
     {
         $site = $this->getSiteForUser($slug);
         $env = Environment::query()->whereBelongsTo($site)->where('slug', $envSlug)->firstOrFail();
@@ -639,7 +641,12 @@ class EnvironmentController extends Controller
         $action = app(\App\Services\ActionRecorder::class)
             ->start('drupal_admin_login', $site, $env, $user, "Admin login link requested for {$env->name}");
 
-        $result = $this->provisioner->runDrushCommand($env, 'user:login --uid=1');
+        try {
+            $result = $this->provisioner->runDrushCommand($env, 'user:login --uid=1');
+        } catch (\Throwable $e) {
+            report($e);
+            $result = ['success' => false, 'output' => $e->getMessage()];
+        }
         if (! $result['success']) {
             $action->fail('drush user:login failed: ' . trim((string) $result['output']));
 
@@ -826,7 +833,7 @@ class EnvironmentController extends Controller
         }
 
         $validated = $request->validate([
-            'custom_domain' => ['required', 'string', 'max:253', 'regex:/^[a-z0-9]([a-z0-9\-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9\-]*[a-z0-9])?)+$/i'],
+            'custom_domain' => ['required', 'string', 'max:253', 'regex:/^[a-z0-9]([a-z0-9\-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9\-]*[a-z0-9])?)+$/i', new AvailableCustomDomain(environment: $env)],
         ]);
 
         $env->update([

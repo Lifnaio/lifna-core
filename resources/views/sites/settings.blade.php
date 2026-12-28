@@ -27,6 +27,7 @@
         'email' => 'email',
         'security-updates' => 'access',
         'access' => 'access',
+        'support-access' => 'access',
         'plan' => 'plan',
         'staging-server' => 'plan',
         'site-details' => 'plan',
@@ -115,6 +116,10 @@
             @include('sites.partials.settings-email')
         </div>
         <div data-settings-panel="access" @class(['space-y-4', 'hidden' => $activeTab !== 'access'])>
+            <x-card :level="2" id="support-access" class="scroll-mt-6" title="Support access"
+                subtitle="Lifna can't open this site unless you allow it. You choose for how long and can see what they opened.">
+                <x-button variant="secondary" size="sm" icon="lucide:life-buoy" :href="route('sites.support-access', $site->slug)">Manage support access</x-button>
+            </x-card>
             <x-card :level="2" id="security-updates" class="scroll-mt-6" title="Security updates"
                 subtitle="Automatically detect, prepare and test Drupal security updates.">
                 <x-slot:actions>

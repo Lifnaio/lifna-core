@@ -50,14 +50,13 @@ class DatabaseConsoleController extends Controller
         ]);
 
         $sql = trim((string) $validated['sql']);
-        $preview = strlen($sql) > 80 ? substr($sql, 0, 80) . '…' : $sql;
 
         $action = $this->recorder->start(
             'db_query',
             $site,
             $env,
             $request->user(),
-            "SQL: {$preview}",
+            'SQL query from the database console',
         );
         $action->update(['log' => "-- query --\n{$sql}\n"]);
 
@@ -72,14 +71,16 @@ class DatabaseConsoleController extends Controller
             $truncated = true;
         }
 
+        // The rows are the site's own data, often about people, so Lifna shows them once and keeps no copy.
         $action->update([
-            'log' => $action->fresh()->log . "\n-- output (" . ($truncated ? 'truncated' : 'full') . ", {$durationMs}ms) --\n{$output}\n",
+            'log' => $action->fresh()?->log . "\n-- " . strlen((string) ($result['output'] ?? '')) . " bytes returned in {$durationMs}ms, not stored --\n"
+                . ($result['success'] ? '' : substr(trim($output), 0, 500) . "\n"),
         ]);
 
         if ($result['success']) {
             $action->succeed("Query ran in {$durationMs}ms.");
         } else {
-            $action->fail('Query failed: ' . substr(trim($output), 0, 500));
+            $action->fail('Query failed.');
         }
 
         return response()->json([

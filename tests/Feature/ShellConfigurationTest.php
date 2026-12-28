@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 use Symfony\Component\Process\Process;
 
 test('shell URL defaults to the app WebSocket endpoint', function (): void {

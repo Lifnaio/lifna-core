@@ -6,6 +6,8 @@ use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Route;
+use Laravel\Cashier\Http\Controllers\WebhookController;
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 
 return Application::configure(basePath: dirname(__DIR__))
@@ -14,12 +16,19 @@ return Application::configure(basePath: dirname(__DIR__))
         api: __DIR__ . '/../routes/api.php',
         commands: __DIR__ . '/../routes/console.php',
         health: '/up',
+        then: function (): void {
+            Route::post(config()->string('cashier.path') . '/webhook', [WebhookController::class, 'handleWebhook'])->name('cashier.webhook');
+        },
     )
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->trustProxies(
             at: '*',
-            headers: Request::HEADER_X_FORWARDED_TRAEFIK,
+            // Without the prefix header: Lifna is never served under a path, and it would end up in every link.
+            headers: Request::HEADER_X_FORWARDED_TRAEFIK & ~Request::HEADER_X_FORWARDED_PREFIX,
         );
+
+        // Signs other browsers out when the password changes.
+        $middleware->authenticateSessions();
 
         $middleware->web(append: [
             App\Http\Middleware\SecureResponseHeaders::class,
@@ -27,6 +36,7 @@ return Application::configure(basePath: dirname(__DIR__))
         ]);
 
         $middleware->alias([
+            'throttle' => App\Http\Middleware\ThrottleRequests::class,
             'role' => Spatie\Permission\Middleware\RoleMiddleware::class,
             'permission' => Spatie\Permission\Middleware\PermissionMiddleware::class,
             'role_or_permission' => Spatie\Permission\Middleware\RoleOrPermissionMiddleware::class,
@@ -46,7 +56,7 @@ return Application::configure(basePath: dirname(__DIR__))
         ]);
         // The shell-broker webhook posts JSON from outside the browser session, so
         // CSRF is wrong for it — HMAC takes its place.
-        $middleware->validateCsrfTokens(except: [
+        $middleware->preventRequestForgery(except: [
             'webhooks/shell/event',
         ]);
     })

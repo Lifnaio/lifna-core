@@ -387,6 +387,46 @@ test('drupal admin login ajax reports when drush does not return a url', functio
         ]);
 });
 
+test('drupal admin login reports a server that cannot be reached', function (): void {
+    $user = User::factory()->create(['account_type' => 'customer']);
+    $site = Site::factory()->for($user)->create(['slug' => 'acme']);
+    $env = Environment::factory()->for($site)->create([
+        'slug' => 'develop',
+        'type' => 'develop',
+        'server_path' => 'runtime-develop-data',
+    ]);
+
+    app()->instance(SiteProvisioningService::class, new class extends MockSiteProvisioningService
+    {
+        public function runDrushCommand(Environment $env, string $command): array
+        {
+            throw new RuntimeException('The server is not connected.');
+        }
+    });
+
+    $this->actingAs($user)
+        ->postJson(route('environments.admin-login', [$site->slug, $env->slug]))
+        ->assertUnprocessable()
+        ->assertJson(['message' => 'Could not create a Drupal admin login link. Check the environment health and try again.']);
+
+    expect($site->actions()->where('type', 'drupal_admin_login')->first())
+        ->status->toBe('failed');
+});
+
+test('menu items submit their form so page scripts can handle it', function (): void {
+    $user = User::factory()->create(['account_type' => 'customer']);
+    $site = Site::factory()->for($user)->create(['slug' => 'acme']);
+    $env = Environment::factory()->for($site)->create(['slug' => 'develop', 'type' => 'develop', 'server_path' => 'runtime-develop-data']);
+
+    // submit() skips the submit event, so the browser followed the redirect to Drupal itself and form-action blocked it.
+    $this->actingAs($user)
+        ->get(route('environments.show', [$site->slug, $env->slug]))
+        ->assertOk()
+        ->assertSee('data-submit-form="admin-login-develop"', false)
+        ->assertSee('?.requestSubmit();', false)
+        ->assertDontSee('?.submit();', false);
+});
+
 test('drupal logs page groups matching watchdog errors in a table', function (): void {
     $user = User::factory()->create(['account_type' => 'customer']);
     $site = Site::factory()->for($user)->create(['slug' => 'jane']);

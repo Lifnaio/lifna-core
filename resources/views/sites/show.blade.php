@@ -391,10 +391,6 @@
                 @endif
             </x-lifna::card>
 
-            @if (($podHosting ?? null) !== null)
-                @include('sites._pod_hosting', ['podHosting' => $podHosting])
-            @endif
-
             {{-- Storage is measured lazily by UsageService; Refresh re-measures without a reload. --}}
             <x-lifna::card title="Storage" :level="2" data-storage-card data-refresh-url="{{ route('sites.storage.refresh', $site->slug) }}">
                 <x-slot:actions>

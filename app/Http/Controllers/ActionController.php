@@ -10,6 +10,7 @@ use App\Services\PodJobService;
 use App\Services\QueueBacklog;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
 use Symfony\Component\Process\Process;
 
 class ActionController extends Controller
@@ -34,11 +35,13 @@ class ActionController extends Controller
         ]);
     }
 
-    public function show(string $slug, Action $action)
+    public function show(string $slug, Action $action): View
     {
         $site = Site::where('slug', $slug)->firstOrFail();
         $this->authorize('view', $site);
         abort_unless($action->site_id === $site->id, 404);
+
+        $this->hideConsoleLog($site, $action);
 
         return view('actions.show', [
             'site' => $site,
@@ -53,6 +56,7 @@ class ActionController extends Controller
         abort_unless($action->site_id === $site->id, 404);
 
         $action->load('environment', 'user');
+        $this->hideConsoleLog($site, $action);
 
         return response()->json([
             'id' => $action->id,
@@ -85,6 +89,15 @@ class ActionController extends Controller
                     'site' => $site,
                 ])->render(),
         ]);
+    }
+
+    // The consoles need the right to change the site, so what was typed and printed in them does too.
+    private function hideConsoleLog(Site $site, Action $action): void
+    {
+        if (in_array($action->type, Action::CONSOLE_TYPES, true) && Gate::denies('update', $site)) {
+            $action->setAttribute('log', null);
+            $action->setAttribute('message', $action->type_label);
+        }
     }
 
     public function retry(\Illuminate\Http\Request $request, string $slug, Action $action)

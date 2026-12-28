@@ -21,7 +21,7 @@ use Illuminate\Support\Facades\Gate;
  */
 class SiteStatusSummary
 {
-    public function __construct(private readonly RadarService $radar) {}
+    public function __construct(private readonly RadarService $radar, private readonly EndOfLifeService $endOfLife) {}
 
     /** @return list<array<string, mixed>> */
     public function for(Site $site): array
@@ -169,6 +169,9 @@ class SiteStatusSummary
                 $site->securityFindings()->where('status', SecurityFinding::STATUS_AWAITING_DEPLOY)->exists() => $item + ['status' => 'warning', 'state' => 'Fixes waiting for a deploy',
                     'note' => 'Security fixes are on the default branch but not on production yet.',
                     'href' => route('security-updates.index', $site->slug)],
+                ($ended = $this->endOfLife->endedDrupalMajor($site)) !== null => $item + ['status' => 'danger', 'state' => 'Drupal ' . $ended['major'] . ' is end of life',
+                    'note' => 'Drupal ' . $ended['major'] . ' no longer gets security fixes.',
+                    'href' => route('docs.guides.show', 'upgrade-drupal')],
                 default => $item + ['status' => 'success', 'state' => 'No updates waiting',
                     'detail' => $audit->completed_at ? 'Scanned ' . Carbon::parse($audit->completed_at)->diffForHumans() : null],
             };

@@ -16,13 +16,13 @@
 </ol>
 <p>A new environment starts as a full copy of Production's code, database and files, on the same PHP version. Lifna removes personal data from the copy. A site
     can have up to 5 test and preview environments, and a branch can run in only one of them. Delete one to make room.</p>
-<p>A site needs a <a href="{{ route('support.help.show', 'connect-a-repository') }}">connected repository</a> before you can work with its branches.</p>
+<p>A site needs a <a href="{{ route('docs.guides.show', 'connect-a-repository') }}">connected repository</a> before you can work with its branches.</p>
 
 <h2>A simple way of working</h2>
 <ol>
     <li>Push your change to <code>develop</code> and check it on Test.</li>
     <li>Merge it into <code>main</code>.</li>
-    <li>Choose <strong>Release to Production</strong> when you are ready. See <a href="{{ route('support.help.show', 'deployments') }}">Deploys</a>.</li>
+    <li>Choose <strong>Release to Production</strong> when you are ready. See <a href="{{ route('docs.guides.show', 'deployments') }}">Deploys</a>.</li>
 </ol>
 
 <h2>Copy data between environments</h2>
@@ -35,7 +35,7 @@
 <ul>
     <li><strong>Releases</strong>: on every push, or manual.</li>
     <li><strong>Copied from</strong>: the environment it takes commands and variables from.</li>
-    <li><strong>PHP version</strong>: for this environment only. See <a href="{{ route('support.help.show', 'upgrade-php') }}">Upgrade PHP</a>.</li>
+    <li><strong>PHP version</strong>: for this environment only. See <a href="{{ route('docs.guides.show', 'upgrade-php') }}">Upgrade PHP</a>.</li>
     <li><strong>Custom domain</strong>: for test and preview environments.</li>
     <li><strong>Remove personal data</strong>: replaces email addresses and passwords, and clears sessions, logs, form submissions and contact messages.</li>
     <li><strong>Delete</strong>: removes the environment and its data. Production can't be deleted on its own.</li>

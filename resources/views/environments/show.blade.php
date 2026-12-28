@@ -436,9 +436,17 @@
             adminLoginForm?.addEventListener('submit', async event => {
                 event.preventDefault();
 
+                const failed = 'Could not create a Drupal admin login link. Check the environment health and try again.';
                 const targetTab = window.open('', '_blank');
+                const showInTab = text => {
+                    const paragraph = targetTab.document.createElement('p');
+                    paragraph.style.cssText = 'font-family: system-ui, sans-serif; padding: 2rem;';
+                    paragraph.textContent = text;
+                    targetTab.document.body.replaceChildren(paragraph);
+                };
                 if (targetTab) {
                     targetTab.opener = null;
+                    showInTab('Signing you in to Drupal…');
                 }
                 const token = document.querySelector('meta[name="csrf-token"]')?.content;
 
@@ -451,10 +459,11 @@
                             'X-CSRF-TOKEN': token,
                         },
                     });
-                    const payload = await response.json();
+                    // A gateway error page is HTML, so an unreadable body counts as a failure without its own message.
+                    const payload = await response.json().catch(() => ({}));
 
                     if (!response.ok || !payload.url) {
-                        throw new Error(payload.message || 'Could not create a Drupal admin login link.');
+                        throw new Error(payload.message || failed);
                     }
 
                     if (targetTab) {
@@ -463,12 +472,9 @@
                         window.location.href = payload.url;
                     }
                 } catch (error) {
-                    const message = error instanceof Error ? error.message : 'Could not create a Drupal admin login link.';
-                    if (targetTab) {
-                        const paragraph = targetTab.document.createElement('p');
-                        paragraph.style.cssText = 'font-family: system-ui, sans-serif; padding: 2rem;';
-                        paragraph.textContent = message;
-                        targetTab.document.body.replaceChildren(paragraph);
+                    const message = error instanceof Error && !(error instanceof TypeError) ? error.message : failed;
+                    if (targetTab && !targetTab.closed) {
+                        showInTab(message);
                     } else {
                         window.alert(message);
                     }
