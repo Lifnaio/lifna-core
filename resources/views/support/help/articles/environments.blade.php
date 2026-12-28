@@ -38,6 +38,6 @@
     <li><strong>PHP version</strong>: for this environment only. See <a href="{{ route('docs.guides.show', 'upgrade-php') }}">Upgrade PHP</a>.</li>
     <li><strong>Custom domain</strong>: for test and preview environments.</li>
     <li><strong>Remove personal data</strong>: replaces email addresses and passwords, and clears sessions, logs, form submissions and contact messages.</li>
-    <li><strong>Delete</strong>: removes the environment and its data. Production can't be deleted on its own.</li>
+    <li><strong>Delete</strong>: removes the environment and its data, once you type its name to confirm. Production can't be deleted on its own.</li>
 </ul>
 <p>Variables, workers, jobs and commands are in the site's <strong>Settings</strong>, where you pick the environment.</p>

@@ -357,6 +357,15 @@ test('runner enables compression and static asset browser caching', function ():
         ->toContain('ExpiresByType application/javascript "access plus 1 month"');
 });
 
+test('runner ships the PHP settings Drupal\'s status report asks for', function (): void {
+    $dockerfile = file_get_contents(base_path('docker/drupal-runner/Dockerfile'));
+
+    expect($dockerfile)
+        ->toContain('output_buffering = 2"')
+        ->toContain('docker-php-ext-install /usr/src/apcu')
+        ->toContain('apc.shm_size = 64M');
+});
+
 test('runner healthcheck does not depend on Drupal bootstrap', function (): void {
     $dockerfile = file_get_contents(base_path('docker/drupal-runner/Dockerfile'));
     $entrypoint = file_get_contents(base_path('docker/drupal-runner/entrypoint.sh'));

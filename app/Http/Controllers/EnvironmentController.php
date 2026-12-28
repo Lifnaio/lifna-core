@@ -6,6 +6,7 @@ use App\Models\Environment;
 use App\Models\Site;
 use App\Models\User;
 use App\Rules\AvailableCustomDomain;
+use App\Rules\TypedName;
 use App\Services\Demo\DemoMode;
 use App\Services\DrupalWatchdogLogParser;
 use App\Services\EnvFileParser;
@@ -640,7 +641,12 @@ class EnvironmentController extends Controller
         $action = app(\App\Services\ActionRecorder::class)
             ->start('drupal_admin_login', $site, $env, $user, "Admin login link requested for {$env->name}");
 
-        $result = $this->provisioner->runDrushCommand($env, 'user:login --uid=1');
+        try {
+            $result = $this->provisioner->runDrushCommand($env, 'user:login --uid=1');
+        } catch (\Throwable $e) {
+            report($e);
+            $result = ['success' => false, 'output' => $e->getMessage()];
+        }
         if (! $result['success']) {
             $action->fail('drush user:login failed: ' . trim((string) $result['output']));
 
@@ -866,7 +872,7 @@ class EnvironmentController extends Controller
         return back()->with('success', "Removed custom domain from {$env->name}.");
     }
 
-    public function destroy(string $slug, string $envSlug)
+    public function destroy(Request $request, string $slug, string $envSlug)
     {
         $site = $this->getSiteForUser($slug);
         $this->authorize('update', $site);
@@ -878,6 +884,8 @@ class EnvironmentController extends Controller
         if ($env->isProduction()) {
             return back()->withErrors(['error' => 'Cannot delete the production environment.']);
         }
+
+        $request->validate(['confirm_name' => [new TypedName($env->label())]]);
 
         $this->environmentService->deleteEnvironment($env);
 

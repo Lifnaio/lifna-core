@@ -79,6 +79,10 @@ class SiteSettingsGenerator
     'collation' => 'utf8mb4_general_ci',
     'namespace' => 'Drupal\\\\mysql\\\\Driver\\\\Database\\\\mysql',
     'autoload'  => 'core/modules/mysql/src/Driver/Database/mysql/',
+    // Drupal's recommended level; it avoids deadlocks on busy cache tables.
+    'init_commands' => [
+        'isolation_level' => 'SET SESSION TRANSACTION ISOLATION LEVEL READ COMMITTED',
+    ],
 ];
 
 
@@ -120,6 +124,9 @@ if (! isset(\$settings['hash_salt']) || trim((string) \$settings['hash_salt']) =
 if (empty(\$settings['config_sync_directory'])) {
     \$settings['config_sync_directory'] = '../config/sync';
 }
+// Deploys change code under a running web server, and APCu would keep serving the old
+// location of a class that moved. Drupal's other APCu caches notice changes themselves.
+\$settings['class_loader_auto_detect'] ??= false;
 \$settings['reverse_proxy'] = true;
 \$settings['reverse_proxy_addresses'] = [\$_SERVER['REMOTE_ADDR'] ?? '127.0.0.1'];
 \$settings['reverse_proxy_trusted_headers'] = 30;

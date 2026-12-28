@@ -216,7 +216,7 @@ test('a section keeps the link target its guide gives it', function (): void {
 
 test('every command in a guide has its own copy button', function (): void {
     $source = view('support.help.articles.upgrade-php')->render();
-    $html = app(HelpArticles::class)->body('upgrade-php')['html'];
+    $html = app(HelpArticles::class)->withCopyButtons($source);
 
     preg_match_all('/data-lifna-copy="([^"]+)"/', $html, $buttons);
     expect($buttons[1])->toHaveCount(substr_count($source, '<pre'))
