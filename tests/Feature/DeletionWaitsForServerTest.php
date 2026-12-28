@@ -145,7 +145,7 @@ test('a waiting deletion is tried once an hour, and asking again reuses it', fun
     Queue::assertPushedOn('deletions', ProcessDeletionJob::class);
     Queue::assertCount(1);
 
-    $this->actingAs($site->user)->delete(route('sites.destroy', $site->slug))->assertRedirect(route('sites.index'));
+    $this->actingAs($site->user)->delete(route('sites.destroy', $site->slug), ['confirm_name' => $site->name])->assertRedirect(route('sites.index'));
     expect(DeletionRequest::count())->toBe(1)->and($request->fresh()->isWaiting())->toBeTrue();
     Queue::assertCount(2);
 });

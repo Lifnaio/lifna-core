@@ -176,11 +176,13 @@ test('pods cannot be added while the pod protocol is off', function (): void {
 test('removing a pod that still hosts sites is refused, an empty one is deleted at hetzner', function (): void {
     $busy = Server::factory()->create(['provider' => 'hetzner', 'provider_server_id' => '1']);
     Environment::factory()->for(Site::factory())->create(['server_id' => $busy->id]);
-    $this->actingAs($this->admin)->delete(route('admin.servers.destroy', $busy))->assertSessionHasErrors('server');
+    $this->actingAs($this->admin)->delete(route('admin.servers.destroy', $busy), ['confirm_name' => $busy->name])->assertSessionHasErrors('server');
     expect($busy->fresh()->isRevoked())->toBeFalse();
 
     $empty = Server::factory()->create(['provider' => 'hetzner', 'provider_server_id' => '2']);
-    $this->actingAs($this->admin)->delete(route('admin.servers.destroy', $empty))->assertSessionHas('success');
+    $this->actingAs($this->admin)->delete(route('admin.servers.destroy', $empty))->assertSessionHasErrors('confirm_name');
+    expect($empty->fresh()->isRevoked())->toBeFalse();
+    $this->actingAs($this->admin)->delete(route('admin.servers.destroy', $empty), ['confirm_name' => $empty->name])->assertSessionHas('success');
     expect($empty->fresh()->isRevoked())->toBeTrue();
     Http::assertSent(fn (Request $request): bool => $request->method() === 'DELETE' && str_ends_with($request->url(), '/servers/2'));
 });

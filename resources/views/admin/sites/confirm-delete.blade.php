@@ -58,13 +58,7 @@
                     @enderror
                 @endif
 
-                <div>
-                    <label for="confirm" class="text-sm font-medium text-fg">Type DELETE SITE</label>
-                    <x-lifna::input id="confirm" name="confirm" type="text" value="{{ old('confirm') }}" required class="mt-1" />
-                    @error('confirm')
-                        <p class="mt-1 text-sm text-danger-fg">{{ $message }}</p>
-                    @enderror
-                </div>
+                <x-confirm-name what="site name" :name="$site->name" />
 
                 <div class="flex flex-wrap justify-end gap-2">
                     <x-button :href="route('admin.sites')" variant="ghost" icon="lucide:x">Cancel</x-button>

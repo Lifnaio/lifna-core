@@ -209,7 +209,11 @@
                     this site</x-lifna::button>
                 <x-confirm-modal :id="'delete-site-' . $site->slug" :title="'Delete ' . $site->name . '?'"
                     message="This immediately removes the containers, volumes and database. This cannot be undone." confirmLabel="Delete this site"
-                    :action="route('sites.destroy', $site->slug)" method="DELETE" />
+                    :action="route('sites.destroy', $site->slug)" method="DELETE">
+                    <x-slot:form>
+                        <x-confirm-name id="delete-site-name" what="site name" :name="$site->name" />
+                    </x-slot:form>
+                </x-confirm-modal>
             </x-lifna::card>
         </div>
     </div>

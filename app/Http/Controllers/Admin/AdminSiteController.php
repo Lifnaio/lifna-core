@@ -7,6 +7,7 @@ use App\Models\Agency;
 use App\Models\Environment;
 use App\Models\Site;
 use App\Models\UsageRecord;
+use App\Rules\TypedName;
 use App\Services\DeletionService;
 use App\Services\EnvironmentMoveService;
 use App\Services\SupportAccess;
@@ -89,7 +90,7 @@ class AdminSiteController extends Controller
     public function destroy(Request $request, Site $site, DeletionService $deletionService): RedirectResponse
     {
         $rules = [
-            'confirm' => ['required', 'in:DELETE SITE'],
+            'confirm_name' => [new TypedName($site->name)],
             'reason' => ['nullable', 'string', 'max:1000'],
         ];
 

@@ -148,8 +148,11 @@
     @unless ($env->isProduction())
         <x-lifna::confirm-modal id="sanitize-env" :title="'Remove personal data from ' . $env->label() . '?'" :message="$sanitizeMessage" confirmLabel="Remove personal data" confirmTone="warning"
             :action="route('environments.sanitize', [$site->slug, $env->slug])" />
-        <x-lifna::confirm-modal id="delete-env" :title="'Delete ' . $env->label() . '?'" :message="$deleteMessage" :confirmLabel="'Delete ' . $env->label()" confirmTone="danger" :action="route('environments.destroy', [$site->slug, $env->slug])"
-            method="DELETE" />
+        <x-lifna::confirm-modal id="delete-env" :title="'Delete ' . $env->label() . '?'" :message="$deleteMessage" :confirmLabel="'Delete ' . $env->label()" confirmTone="danger" :action="route('environments.destroy', [$site->slug, $env->slug])" method="DELETE">
+            <x-slot:form>
+                <x-confirm-name id="delete-env-name" what="environment name" :name="$env->label()" />
+            </x-slot:form>
+        </x-lifna::confirm-modal>
         @if ($hasCustomDomain)
             <x-lifna::confirm-modal id="remove-env-domain" :title="'Remove ' . $env->custom_domain . '?'" :message="$env->label() . ' goes back to ' . $customDomainTarget . '.'" confirmLabel="Remove domain" confirmTone="danger"
                 :action="route('environments.domain.remove', [$site->slug, $env->slug])" method="DELETE" />

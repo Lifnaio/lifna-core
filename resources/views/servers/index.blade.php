@@ -144,7 +144,13 @@
                                     @endif
                                 </x-lifna::dropdown>
                                 <x-confirm-modal id="disconnect-server-{{ $server->id }}" title="{{ $verb }}: {{ $server->name }}?"
-                                    :message="$confirmMessage" :confirmLabel="$verb" method="DELETE" :action="route('servers.destroy', $server)" />
+                                    :message="$confirmMessage" :confirmLabel="$verb" method="DELETE" :action="route('servers.destroy', $server)">
+                                    @if ($server->isDeletedWithProvider())
+                                        <x-slot:form>
+                                            <x-confirm-name :id="'delete-server-name-' . $server->id" what="server name" :name="$server->name" />
+                                        </x-slot:form>
+                                    @endif
+                                </x-confirm-modal>
                             </td>
                         </tr>
                     @endforeach

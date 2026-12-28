@@ -1,4 +1,6 @@
 // One shared dialog asks before any form marked data-confirm is sent, so nothing uses the browser's own pop-up.
+import './confirm-name';
+
 function ask({ title, message, label }) {
     const dialog = document.getElementById('ask-first');
     if (!dialog) {

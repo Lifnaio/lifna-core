@@ -16,6 +16,7 @@ use App\Models\Team;
 use App\Models\User;
 use App\Models\Workspace;
 use App\Rules\AvailableCustomDomain;
+use App\Rules\TypedName;
 use App\Services\Billing\Workspaces\WorkspaceBilling;
 use App\Services\BillingService;
 use App\Services\BunnyCdnService;
@@ -875,6 +876,7 @@ class SiteController extends Controller
     {
         $site = $this->getSiteForUser($slug);
         $this->authorize('delete', $site);
+        $request->validate(['confirm_name' => [new TypedName($site->name)]]);
 
         $deletionService = app(\App\Services\DeletionService::class);
         $deletionRequest = $deletionService->requestSiteDeletion($request->user(), $site, $request->input('reason'));

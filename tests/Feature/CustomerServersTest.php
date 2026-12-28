@@ -5,6 +5,7 @@ use App\Models\Environment;
 use App\Models\Server;
 use App\Models\Site;
 use App\Models\User;
+use App\Services\Infrastructure\PodHostService;
 use App\Services\PodJobService;
 use App\Services\PodPlacementService;
 
@@ -82,6 +83,25 @@ test('customers can only disconnect their own empty servers', function (): void 
     $mine = Server::factory()->create(['user_id' => $this->user->id, 'provider' => 'manual']);
     $this->actingAs($this->user)->delete(route('servers.destroy', $mine))->assertSessionHas('success');
     expect($mine->fresh()->isRevoked())->toBeTrue();
+});
+
+test('a server at a provider is only deleted once its name is typed', function (): void {
+    $hosts = $this->spy(PodHostService::class);
+    $server = Server::factory()->create(['name' => 'acme-01', 'user_id' => $this->user->id, 'provider' => 'hetzner', 'provider_server_id' => '7', 'status' => 'active']);
+    $this->actingAs($this->user)->get(route('servers.index'))->assertOk()->assertSee('data-confirm-name="acme-01"', false);
+
+    $this->delete(route('servers.destroy', $server))->assertSessionHasErrors('confirm_name');
+    $this->delete(route('servers.destroy', $server), ['confirm_name' => 'acme-02'])->assertSessionHasErrors('confirm_name');
+    $hosts->shouldNotHaveReceived('destroy');
+
+    $this->delete(route('servers.destroy', $server), ['confirm_name' => 'acme-01'])->assertSessionHas('success');
+    $hosts->shouldHaveReceived('destroy')->once();
+});
+
+test('disconnecting your own machine does not ask for its name', function (): void {
+    Server::factory()->create(['name' => 'office-box', 'user_id' => $this->user->id, 'provider' => 'manual', 'status' => 'active']);
+
+    $this->actingAs($this->user)->get(route('servers.index'))->assertOk()->assertSee('office-box')->assertDontSee('data-confirm-name', false);
 });
 
 test('the page is closed while pods are off', function (): void {
