@@ -90,7 +90,7 @@ drush cr</code></pre>
             <h3 class="text-sm font-semibold text-fg-muted">PHP extensions</h3>
             <p class="mt-3 text-sm leading-6 text-fg-muted">
                 <code>pdo_mysql</code>, <code>mysqli</code>, <code>zip</code>, <code>bcmath</code>, <code>gd</code>, <code>intl</code>,
-                <code>mbstring</code>, <code>opcache</code>, and <code>xml</code>.
+                <code>mbstring</code>, <code>opcache</code>, <code>apcu</code>, and <code>xml</code>.
             </p>
         </div>
         <div class="rounded-card border border-line bg-surface p-5">
@@ -112,6 +112,7 @@ drush cr</code></pre>
         <li><code>max_input_time</code>: <code>600</code> seconds</li>
         <li><code>upload_max_filesize</code>: <code>64M</code></li>
         <li><code>post_max_size</code>: <code>64M</code></li>
+        <li><code>apc.shm_size</code>: <code>64M</code></li>
     </ul>
     <p>
         Apache runs with clean URL support through <code>rewrite</code>, response header support through <code>headers</code>, and proxy IP
@@ -124,7 +125,7 @@ drush cr</code></pre>
     </p>
     <p>
         The PHP runtime includes MySQL/MariaDB drivers for managed tenant databases, so Drupal can use Lifna's database sidecar without custom
-        PHP extension changes.
+        PHP extension changes. Connections use the <code>READ COMMITTED</code> isolation level that Drupal recommends.
     </p>
 
     <h2 id="upgrade-checklist">Upgrade checklist</h2>
