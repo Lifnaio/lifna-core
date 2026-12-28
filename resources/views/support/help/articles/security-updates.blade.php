@@ -31,6 +31,8 @@
     <strong>Review pull request</strong>, <strong>Open preview</strong>, <strong>Rerun</strong> it or <strong>Cancel run</strong>. A run marked <strong>Needs
         attention</strong> hit a problem it couldn't solve, such as a Composer conflict; its log says what happened.
 </p>
+<p>If one package can't reach its fixed version, usually because another package doesn't allow it yet, Lifna carries on with the other updates and moves that
+    package to a run of its own. That run names the package in the way.</p>
 
 <h2>Major Drupal versions</h2>
 <p>Lifna keeps Drupal up to date within its major version, but never moves a site from Drupal 10 to 11 by itself, because modules and themes may need
