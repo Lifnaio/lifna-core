@@ -78,8 +78,7 @@ class AppServiceProvider extends ServiceProvider
             \App\Services\Demo\DemoIsolation::apply();
         }
 
-        // Plain throttle:N,1 counts every route from one address together, so Pods sharing an address, or
-        // one Pod polling for jobs, used up the limit for check-ins and enrolment.
+        // Counted per Pod, because Pods can share an address.
         $podId = fn (Request $request): string => ($pod = $request->attributes->get('pod_server')) instanceof Server ? (string) $pod->id : (string) $request->ip();
         RateLimiter::for('pod-enrol', fn (Request $request): Limit => Limit::perMinute(10)->by((string) $request->ip()));
         RateLimiter::for('pod-heartbeat', fn (Request $request): Limit => Limit::perMinute(30)->by($podId($request)));

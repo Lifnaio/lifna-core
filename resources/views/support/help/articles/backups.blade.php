@@ -23,5 +23,5 @@
 <p>Restoring replaces the environment's current database and files with the backup's. Anything added since is lost, though Lifna takes a backup of the current
     state first so you can go back.</p>
 <p>To look inside a Production backup safely, choose <strong>Restore to Test</strong> from the same menu. It replaces what is on Test, and Lifna removes
-    personal data afterwards. To put today's Production data on Test, use <a href="{{ route('support.help.show', 'environments') }}">Copy data</a>.
+    personal data afterwards. To put today's Production data on Test, use <a href="{{ route('docs.guides.show', 'environments') }}">Copy data</a>.
 </p>

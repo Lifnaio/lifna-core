@@ -171,7 +171,7 @@ class SiteStatusSummary
                     'href' => route('security-updates.index', $site->slug)],
                 ($ended = $this->endOfLife->endedDrupalMajor($site)) !== null => $item + ['status' => 'danger', 'state' => 'Drupal ' . $ended['major'] . ' is end of life',
                     'note' => 'Drupal ' . $ended['major'] . ' no longer gets security fixes.',
-                    'href' => route('support.help.show', 'upgrade-drupal')],
+                    'href' => route('docs.guides.show', 'upgrade-drupal')],
                 default => $item + ['status' => 'success', 'state' => 'No updates waiting',
                     'detail' => $audit->completed_at ? 'Scanned ' . Carbon::parse($audit->completed_at)->diffForHumans() : null],
             };

@@ -66,7 +66,7 @@
                 @foreach ($suggestedSlugs as $slug)
                     @php($types = collect($suggestions)->filter(fn($slugs) => in_array($slug, $slugs, true))->keys())
                     <li data-suggested-for="{{ $types->implode(' ') }}" @unless ($types->contains($selectedType)) hidden @endunless>
-                        <a href="{{ route('support.help.show', $slug) }}" target="_blank"
+                        <a href="{{ route('docs.guides.show', $slug) }}" target="_blank"
                             class="block rounded-card border border-line bg-surface p-3 hover:border-line-strong">
                             <span class="font-medium text-fg">{{ $articles[$slug]['title'] }}</span>
                             <span class="mt-0.5 block text-xs text-fg-muted">{{ $articles[$slug]['summary'] }}</span>

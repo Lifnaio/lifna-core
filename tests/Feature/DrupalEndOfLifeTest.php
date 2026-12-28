@@ -175,7 +175,7 @@ test('every site page carries the warning until production is upgraded', functio
             ->assertSee('data-drupal-end-of-life="10"', false)
             ->assertSee('Upgrade this site to Drupal 11')
             ->assertSee('11 December 2026')
-            ->assertSee(route('support.help.show', 'upgrade-drupal'), false);
+            ->assertSee(route('docs.guides.show', 'upgrade-drupal'), false);
     }
 
     $site->productionEnvironment->update(['runtime_versions' => ['drupal' => '11.5.1']]);

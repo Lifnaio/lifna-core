@@ -6,7 +6,7 @@
 <h2>Before you start</h2>
 <ul>
     <li>Update to the latest Drupal 10.6 release. You need at least Drupal 10.3.</li>
-    <li>Use PHP 8.3 or later. See <a href="{{ route('support.help.show', 'upgrade-php') }}">Upgrade PHP</a>.</li>
+    <li>Use PHP 8.3 or later. See <a href="{{ route('docs.guides.show', 'upgrade-php') }}">Upgrade PHP</a>.</li>
     <li>Install the <a href="https://www.drupal.org/project/upgrade_status" target="_blank" rel="noopener">Upgrade Status</a> module on a local or test copy. It
         lists
         the modules, themes and custom code that are not ready for Drupal 11.</li>
@@ -16,7 +16,7 @@
 
 <h2>Upgrade on a branch</h2>
 <ol>
-    <li>Create a branch, for example <code>drupal-11</code>, and <a href="{{ route('support.help.show', 'exports-and-local-development') }}">pull the site into
+    <li>Create a branch, for example <code>drupal-11</code>, and <a href="{{ route('docs.guides.show', 'exports-and-local-development') }}">pull the site into
             DDEV</a> to work on it locally.</li>
     <li>Ask Composer for Drupal 11:
         <pre tabindex="0"><code>composer require 'drupal/core-recommended:^11' 'drupal/core-composer-scaffold:^11' 'drupal/core-project-message:^11' --no-update

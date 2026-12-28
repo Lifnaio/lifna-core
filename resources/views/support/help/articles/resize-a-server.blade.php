@@ -17,4 +17,4 @@
     size
     it may reach and the hour it may happen, in UTC. Lifna emails you when it does. It never moves a server back down by itself.</p>
 <p>A bigger size costs more from the day it changes. A slow page isn't always a small server: check <strong>Performance</strong> under <a
-        href="{{ route('support.help.show', 'monitoring') }}">Monitoring</a> first.</p>
+        href="{{ route('docs.guides.show', 'monitoring') }}">Monitoring</a> first.</p>

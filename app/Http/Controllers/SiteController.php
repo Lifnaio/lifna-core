@@ -40,6 +40,7 @@ use App\Services\StagingServerService;
 use App\Services\WorkspaceBillingService;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -144,6 +145,9 @@ class SiteController extends Controller
             $current,
             ['path' => $request->url(), 'query' => $request->query()],
         );
+
+        // Icons are only read for the cards on this page.
+        (new EloquentCollection($items->all()))->load('favicon');
 
         return [$page, $needYou];
     }

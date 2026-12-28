@@ -70,6 +70,7 @@ class PodController extends Controller
             'capacity' => $validated['capacity'],
             'reboot_required' => (bool) ($validated['reboot_required'] ?? false),
             'agent_upgrade' => $validated['agent_upgrade'] ?? null,
+            'services' => $validated['services'] ?? [],
         ]);
 
         $this->upgrades->checkFromHeartbeat($server->fresh() ?? $server);
@@ -103,6 +104,8 @@ class PodController extends Controller
             'agent_upgrade.status' => ['required_with:agent_upgrade', 'string', 'in:succeeded,failed,rolled_back'],
             'agent_upgrade.error' => ['nullable', 'string', 'max:2000'],
             'agent_upgrade.finished_at' => ['required_with:agent_upgrade', 'integer', 'min:0'],
+            // Only in one heartbeat every five minutes. Rows are checked one by one in ServiceUsageService.
+            'services' => ['sometimes', 'nullable', 'array'],
         ];
     }
 }

@@ -78,7 +78,7 @@
         "meilisearch": {
             "label": "Meilisearch",
             "description": "Site search",
-            "memory_mb": 512,
+            "memory_mb": 576,
             "per_copy": true
         },
         "rabbitmq": {

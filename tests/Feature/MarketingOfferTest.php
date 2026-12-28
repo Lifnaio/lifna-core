@@ -107,7 +107,7 @@ test('the public pages offer servers Lifna creates at Hetzner and no other way',
     $text = strip_tags((string) $this->get(route($route))->getContent());
 
     expect($text)->not->toMatch('/digital ?ocean|\bAWS\b|amazon web|google cloud|connect (a|an|your own) (\w+ )?server|server I already have|the provider, directly/i');
-})->with([...CLOUD_PAGES, 'docs.index', 'docs.setting-up-a-site', 'register', 'interest.create']);
+})->with([...CLOUD_PAGES, 'docs.index', 'docs.guides.index', 'docs.setting-up-a-site', 'register', 'interest.create']);
 
 test('an unknown capability is an error rather than a label', function (): void {
     expect(fn (): string => app(MarketingOffer::class)->status('unknown'))->toThrow(InvalidArgumentException::class);
@@ -244,4 +244,4 @@ test('nothing public says Lifna manages the servers it sets up', function (strin
     $text = strip_tags((string) $this->get(route($route))->getContent());
 
     expect($text)->not->toMatch('/managed servers?\b|servers? Lifna manages|server management|management fee/i');
-})->with([...CLOUD_PAGES, 'docs.index', 'docs.setting-up-a-site', 'register', 'interest.create']);
+})->with([...CLOUD_PAGES, 'docs.index', 'docs.guides.index', 'docs.setting-up-a-site', 'register', 'interest.create']);
