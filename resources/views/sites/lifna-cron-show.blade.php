@@ -44,7 +44,11 @@
         <x-lifna::stats :items="[
             ['label' => 'Status', 'mono' => false, 'value' => $covers ? 'On' : 'Off'],
             ['label' => 'Schedule', 'mono' => false, 'value' => 'Every 15 minutes', 'hint' => 'UTC'],
-            ['label' => 'Next run', 'value' => $covers && $next ? $next->format('H:i') : '—', 'hint' => $covers ? ($next ? 'UTC' : 'When ' . $env->label() . ' is running') : null],
+            [
+                'label' => 'Next run',
+                'value' => $covers && $next ? $next->format('H:i') : '—',
+                'hint' => $covers ? ($next ? 'UTC' : 'When ' . $env->label() . ' is running') : null,
+            ],
             [
                 'label' => 'Last run',
                 'mono' => false,

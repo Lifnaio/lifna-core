@@ -189,7 +189,8 @@
                                 Drupal cron job.</span>
                         </td>
                         <td data-label="When" class="px-4 py-3">Every 15 minutes</td>
-                        <td data-label="Next run" class="whitespace-nowrap px-4 py-3 text-fg-muted">{{ $lifnaCron['next'] ? $lifnaCron['next']->format('H:i') . ' UTC' : 'When ' . $env->label() . ' is running' }}</td>
+                        <td data-label="Next run" class="whitespace-nowrap px-4 py-3 text-fg-muted">
+                            {{ $lifnaCron['next'] ? $lifnaCron['next']->format('H:i') . ' UTC' : 'When ' . $env->label() . ' is running' }}</td>
                         <td data-label="Last run" class="whitespace-nowrap px-4 py-3">
                             @if (in_array($last?->status, ['running', 'pending'], true))
                                 <span class="text-fg-muted">Running now</span>
