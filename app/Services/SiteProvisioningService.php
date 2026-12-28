@@ -219,10 +219,14 @@ abstract class SiteProvisioningService
      * Streams several components, each to its own consumer. 'component' names the one that failed, when that is known.
      *
      * @param  array<string, callable(string): mixed>  $consumers  by component
+     * @param  ?list<array{name: string, sql: string}>  $scrubRules  removes personal data from the database first; only Pods can
      * @return array{success: bool, output: string, exit_code: int, component?: string}
      */
-    public function streamExportComponents(Environment $env, array $consumers): array
+    public function streamExportComponents(Environment $env, array $consumers, ?array $scrubRules = null): array
     {
+        if ($scrubRules !== null) {
+            throw new \RuntimeException('Personal data can only be removed from exports of sites on Pods.');
+        }
         foreach ($consumers as $type => $consumer) {
             $result = $this->streamExportComponent($env, $type, $consumer);
             if (! $result['success']) {

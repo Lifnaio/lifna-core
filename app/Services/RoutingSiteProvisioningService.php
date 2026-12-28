@@ -304,9 +304,9 @@ class RoutingSiteProvisioningService extends SiteProvisioningService
     }
 
     #[\Override]
-    public function streamExportComponents(Environment $env, array $consumers): array
+    public function streamExportComponents(Environment $env, array $consumers, ?array $scrubRules = null): array
     {
-        return $this->resolver->for($env)->streamExportComponents($env, $consumers);
+        return $this->resolver->for($env)->streamExportComponents($env, $consumers, $scrubRules);
     }
 
     /** @return array<mixed> */

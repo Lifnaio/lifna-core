@@ -12,8 +12,9 @@
     <li>Confirm you understand the export may contain personal data, and choose <strong>Prepare export</strong>.</li>
 </ol>
 <p>Lifna emails you when the export is ready. Exports are encrypted, kept for 7 days and only downloadable by you. Download links last ten minutes, so reopen
-    the page for a fresh link. Private files, secrets and settings files are never included. Exports keep the personal data in the database, so use
-    <code>ddev pull lifna</code> when you want a copy of production without it.
+    the page for a fresh link. Private files, secrets and settings files are never included. The <strong>Complete site</strong>
+    and <strong>Database</strong> exports keep the personal data in the database. A <strong>Local dev kit</strong> of production has it removed, the same as
+    <code>ddev pull lifna</code>.
 </p>
 
 <h2>Work locally with DDEV</h2>

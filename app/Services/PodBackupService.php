@@ -110,8 +110,11 @@ class PodBackupService
         return $this->handles($env) && $this->blockerFor($env, self::COPY_CAPABILITY) === null;
     }
 
-    /** @param  list<string>  $kinds  db, files and code; anything but the usual pair needs COPY_CAPABILITY */
-    public function backup(Backup $backup, Site $site, Environment $env, array $kinds = self::RESTORE_POINT): void
+    /**
+     * @param  list<string>  $kinds  db, files and code; anything but the usual pair needs COPY_CAPABILITY
+     * @param  ?list<array{name: string, sql: string}>  $scrubRules  removes personal data from the copy, which also needs it
+     */
+    public function backup(Backup $backup, Site $site, Environment $env, array $kinds = self::RESTORE_POINT, ?array $scrubRules = null): void
     {
         if (($blocker = $this->blockerFor($env)) !== null) {
             throw new RuntimeException($blocker);
@@ -132,9 +135,13 @@ class PodBackupService
             'key' => base64_encode($this->cryptor->podArchiveKey($backup->id)),
             'key_id' => $backup->id,
             'uploads' => array_map(fn (string $path): array => $this->urls->upload($disk, $path), $paths),
-        ], $env, self::JOB_TIMEOUT_SECONDS, idempotent: false, operationVersion: $kinds === self::RESTORE_POINT ? 1 : 2);
+            ...($scrubRules === null ? [] : ['scrub' => ['rules' => $scrubRules]]),
+        ], $env, self::JOB_TIMEOUT_SECONDS, idempotent: false, operationVersion: $kinds === self::RESTORE_POINT && $scrubRules === null ? 1 : 2);
         if (! $run['success']) {
             throw new RuntimeException($this->explainFailure($this->serverOf($env), (string) $run['error']));
+        }
+        if ($scrubRules !== null && ! is_array($run['result']['scrub'] ?? null)) {
+            throw new RuntimeException('The Pod did not confirm that personal data was removed.');
         }
 
         $checksums = [];

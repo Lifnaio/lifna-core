@@ -102,7 +102,7 @@ test('queued exports do not run after the requester loses access', function (): 
     $environment = Environment::factory()->for($site)->create();
     $provisioner = Mockery::mock(SiteProvisioningService::class);
     $provisioner->shouldNotReceive('streamExportComponent');
-    $service = new DataExportService($provisioner);
+    $service = app()->makeWith(DataExportService::class, ['provisioner' => $provisioner]);
     $export = $service->createExport($user, $site, $environment, 'site_db');
     $site->update(['user_id' => User::factory()->create()->id]);
 
@@ -194,7 +194,7 @@ test('failed full site export removes temporary database files', function (): vo
     $provisioner->shouldReceive('streamExportComponent')->once()->withArgs(fn ($env, $type): bool => $type === 'files')->andReturn(['success' => false, 'output' => 'failed']);
 
     Queue::fake();
-    $service = new DataExportService($provisioner);
+    $service = app()->makeWith(DataExportService::class, ['provisioner' => $provisioner]);
     $export = $service->createExport($user, $site, $environment, 'full_site');
     $service->runExport($export);
     $export->refresh();
@@ -464,7 +464,7 @@ test('a failed export records why, and the export page and status check show it'
     $provisioner->shouldReceive('streamExportComponent')->once()->andReturn(['success' => false, 'output' => 'mysqldump: Got error 2013: Lost connection']);
 
     try {
-        $service = new DataExportService($provisioner);
+        $service = app()->makeWith(DataExportService::class, ['provisioner' => $provisioner]);
         $export = $service->createExport($user, $site, $environment, 'site_db');
         $service->runExport($export);
         $export->refresh();
@@ -499,7 +499,7 @@ test('a failed export hides error details Lifna did not write', function (): voi
     $provisioner->shouldReceive('streamExportComponent')->once()->andThrow(new PDOException('SQLSTATE[HY000] secret-db-host.internal'));
 
     try {
-        $service = new DataExportService($provisioner);
+        $service = app()->makeWith(DataExportService::class, ['provisioner' => $provisioner]);
         $export = $service->createExport($user, $site, $environment, 'site_db');
         $service->runExport($export);
 

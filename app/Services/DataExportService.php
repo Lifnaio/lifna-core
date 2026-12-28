@@ -20,7 +20,17 @@ use Symfony\Component\Yaml\Yaml;
 
 class DataExportService
 {
-    public function __construct(private readonly SiteProvisioningService $provisioner) {}
+    public function __construct(
+        private readonly SiteProvisioningService $provisioner,
+        private readonly DataTransferService $transfers,
+        private readonly DatabaseSanitizerService $sanitizer,
+    ) {}
+
+    /** A dev kit is for a developer's computer, so it follows the same rule as `ddev pull lifna`. */
+    private function scrubs(string $type, Environment $env): bool
+    {
+        return $type === 'local_dev_kit' && $this->transfers->handles($env) && $this->transfers->scrubs($env);
+    }
 
     public function createExport(User $user, Site $site, Environment $env, string $type, bool $queue = true): DataExportRequest
     {
@@ -81,7 +91,8 @@ class DataExportService
             return;
         }
 
-        app(ActionRecorder::class)->start('audit', $site, $env, $user, 'Data export completed')->succeed('Export ready.');
+        app(ActionRecorder::class)->start('audit', $site, $env, $user, 'Data export completed')
+            ->succeed($this->scrubs($request->type, $env) ? 'Export ready, with personal data removed.' : 'Export ready.');
         // A DDEV or CLI pull downloads the export in the same request, so there is nothing to come back for.
         if (! $notify) {
             return;
@@ -239,6 +250,7 @@ class DataExportService
 
     private function writeEncryptedBundle(DataExportRequest $request, Site $site, Environment $env, string $basePath, string $key, EncryptedExportWriter $writer): void
     {
+        $scrubbed = $this->scrubs($request->type, $env);
         $parts = [];
         $outputs = [];
         try {
@@ -264,7 +276,7 @@ class DataExportService
                 };
             }
             // Asked for together, so a Pod can cut all of it from one copy of the site.
-            $result = $this->provisioner->streamExportComponents($env, $consumers);
+            $result = $this->provisioner->streamExportComponents($env, $consumers, $scrubbed ? $this->sanitizer->resolveRules($env) : null);
             if (! $result['success']) {
                 throw $this->componentFailure($result['component'] ?? 'site', $result);
             }
@@ -279,7 +291,7 @@ class DataExportService
                 $metadata = [
                     '.lifna/environment.json' => $this->generateLifnaManifest($site, $env, 'database.sql.gz'),
                     '.ddev/config.yaml' => $this->generateDdevConfig($site, $env),
-                    'README.md' => $this->generateLocalDevReadme($site, $env, 'database.sql.gz'),
+                    'README.md' => $this->generateLocalDevReadme($site, $env, 'database.sql.gz', $scrubbed),
                     'CLAUDE.md' => $this->generateAgentContext($site, $env),
                     'AGENTS.md' => $this->generateAgentContext($site, $env),
                     'lifna-local-setup.sh' => $this->generateLocalSetupScript($site, 'database.sql.gz'),
@@ -426,9 +438,12 @@ echo "Local copy ready: \$(ddev describe -j | sed -n 's/.*"primary_url":"\\([^"]
 SH;
     }
 
-    private function generateLocalDevReadme(Site $site, Environment $env, string $dbFile): string
+    private function generateLocalDevReadme(Site $site, Environment $env, string $dbFile, bool $scrubbed): string
     {
         $dbDriver = 'MariaDB';
+        $personalData = $scrubbed
+            ? 'Lifna removed account emails and passwords, sessions, logs, Webform submissions and contact messages from this database. Sign in with `ddev drush uli`. Other fields and uploaded files can still hold personal data, so keep this archive private,'
+            : 'This archive can contain personal data. Keep it private,';
         $repo = $this->safeGitRemote($site->git_remote_url) ?: 'Not connected to an external Git remote';
 
         return <<<MD
@@ -469,7 +484,7 @@ Code remains Git-first. These commands do not deploy local code.
 
 Git remote: `{$repo}`
 
-This archive can contain personal data. Keep it private, do not commit the export files, and delete it when you no longer need the local copy.
+{$personalData} do not commit the export files, and delete it when you no longer need the local copy.
 MD;
     }
 

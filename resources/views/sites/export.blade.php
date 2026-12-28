@@ -15,7 +15,9 @@
             'label' => 'Local dev kit',
             'icon' => 'lucide:laptop',
             'format' => '.tar.gz',
-            'description' => 'The complete site as a DDEV project, with a script that sets it up.',
+            'description' =>
+                'The complete site as a DDEV project, with a script that sets it up.' .
+                ($liveEnvironment ? ' Common personal data is removed from copies of Production.' : ''),
         ],
         'site_db' => [
             'label' => 'Database',
@@ -117,7 +119,7 @@
                         <div data-gdpr-notice>
                             <x-lifna::checkbox id="gdpr_acknowledged" name="gdpr_acknowledged" value="1" required
                                 label="I’ll look after any personal data in this export"
-                                description="Exports are full copies. They can hold user accounts, form submissions and orders, so you need a lawful reason to download them." />
+                                description="Exports can hold user accounts, form submissions and orders, so you need a lawful reason to download them." />
                             @error('gdpr_acknowledged')
                                 <p class="mt-1 text-sm text-danger-fg" role="alert">{{ $message }}</p>
                             @enderror
@@ -209,9 +211,10 @@
                 </p>
             </x-lifna::card>
             @if ($liveEnvironment)
-                <x-lifna::card title="Need a copy without personal data?" :level="2">
-                    <p class="text-fg-muted">Exports keep every account and submission in the database. <x-lifna::link :href="$tabLink('ddev')">Pull Production with
-                            DDEV</x-lifna::link> and Lifna removes personal data first.</p>
+                <x-lifna::card title="Need a copy with less personal data?" :level="2">
+                    <p class="text-fg-muted">Choose <strong class="font-medium text-fg">Local dev kit</strong> or <x-lifna::link :href="$tabLink('ddev')">pull
+                            Production with DDEV</x-lifna::link> to have account emails, passwords and form submissions removed first. Other fields, such as
+                        orders, stay. Complete site and Database keep everything.</p>
                 </x-lifna::card>
             @endif
         </aside>

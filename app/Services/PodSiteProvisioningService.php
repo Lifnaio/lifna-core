@@ -637,7 +637,7 @@ class PodSiteProvisioningService extends SiteProvisioningService
     }
 
     #[\Override]
-    public function streamExportComponents(Environment $env, array $consumers): array
+    public function streamExportComponents(Environment $env, array $consumers, ?array $scrubRules = null): array
     {
         $pods = app(PodBackupService::class);
         if (($blocker = $pods->blockerFor($env)) !== null) {
@@ -653,14 +653,14 @@ class PodSiteProvisioningService extends SiteProvisioningService
             };
         }
         $chosen = $pods->canCopyParts($env);
-        if (isset($kinds['code']) && ! $chosen) {
+        if ((isset($kinds['code']) || $scrubRules !== null) && ! $chosen) {
             throw new ServerExecutionUnavailableException(self::CODE_EXPORT_NEEDS_UPDATE);
         }
 
         // A Pod can't stream a dump back to Core, so the export is cut from one fresh backup the
         // Pod seals and uploads, and that backup is thrown away once the export has it.
         $backups = app(BackupService::class);
-        $snapshot = $backups->createExportSnapshot($this->siteOf($env), $env, $chosen ? array_values($kinds) : PodBackupService::RESTORE_POINT);
+        $snapshot = $backups->createExportSnapshot($this->siteOf($env), $env, $chosen ? array_values($kinds) : PodBackupService::RESTORE_POINT, $scrubRules);
         try {
             if ($snapshot->status !== 'complete') {
                 return ['success' => false, 'output' => 'The backup this export is cut from failed: ' . trim((string) $snapshot->notes), 'exit_code' => 1];

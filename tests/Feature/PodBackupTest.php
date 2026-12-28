@@ -15,6 +15,7 @@ use App\Models\User;
 use App\Services\BackupArchiveCryptor;
 use App\Services\BackupService;
 use App\Services\BackupTransferUrls;
+use App\Services\DatabaseSanitizerService;
 use App\Services\DataExportService;
 use App\Services\EncryptedExportStream;
 use App\Services\MockSiteProvisioningService;
@@ -101,6 +102,8 @@ beforeEach(function (): void {
 
         public int $sizeSkew = 0;
 
+        public bool $confirmScrub = true;
+
         /** @var array{exit_code: int, stdout: string, stderr: string} */
         public array $sql = ['exit_code' => 0, 'stdout' => '', 'stderr' => ''];
 
@@ -133,6 +136,10 @@ beforeEach(function (): void {
                 expect(base64_decode((string) $params['key']))->toBe(app(BackupArchiveCryptor::class)->podArchiveKey($params['key_id']));
                 Storage::disk('s3')->put(ltrim((string) parse_url((string) $upload['url'], PHP_URL_PATH), '/'), $sealed);
                 $result[$kind] = ['bytes' => strlen($sealed) + $this->sizeSkew, 'sha256' => hash('sha256', $sealed)];
+            }
+
+            if (isset($params['scrub']) && $this->confirmScrub) {
+                $result['scrub'] = ['applied' => array_column($params['scrub']['rules'], 'name'), 'skipped' => []];
             }
 
             return $result;
@@ -582,4 +589,44 @@ test('a code export copies nothing but the code', function (): void {
     expect($result['success'])->toBeTrue()
         ->and(array_keys($this->pod->calls[0]['params']['uploads']))->toBe(['code'])
         ->and(bin2hex(substr($received, 0, 2)))->toBe('1f8b');
+});
+
+test('a dev kit of production has personal data removed and other exports keep it', function (string $type, string $envType, bool $scrubbed): void {
+    Notification::fake();
+    $exportsPath = storage_path('framework/testing/pod-export-' . Str::random(8));
+    config()->set('lifna.exports_path', $exportsPath);
+    $env = podSiteEnvironment([PodBackupService::BACKUP_CAPABILITY, PodBackupService::COPY_CAPABILITY]);
+    $env->update(['type' => $envType]);
+
+    try {
+        $export = app(DataExportService::class)->createExport($env->site->user, $env->site, $env, $type, queue: false);
+
+        expect($export->status)->toBe('ready')
+            ->and($this->pod->calls[0]['version'])->toBe(2)
+            ->and($this->pod->calls[0]['params']['scrub']['rules'] ?? null)
+            ->toBe($scrubbed ? app(DatabaseSanitizerService::class)->resolveRules($env) : null);
+    } finally {
+        File::deleteDirectory($exportsPath);
+    }
+})->with([
+    'dev kit of production' => ['local_dev_kit', 'production', true],
+    'dev kit of a test environment' => ['local_dev_kit', 'staging', false],
+    'complete site of production' => ['full_site', 'production', false],
+]);
+
+test('a dev kit fails when the Pod does not confirm that personal data was removed', function (): void {
+    $exportsPath = storage_path('framework/testing/pod-export-' . Str::random(8));
+    config()->set('lifna.exports_path', $exportsPath);
+    $this->pod->confirmScrub = false;
+    $env = podSiteEnvironment([PodBackupService::BACKUP_CAPABILITY, PodBackupService::COPY_CAPABILITY]);
+
+    try {
+        $export = app(DataExportService::class)->createExport($env->site->user, $env->site, $env, 'local_dev_kit', queue: false);
+
+        expect($export->status)->toBe('failed')
+            ->and($export->failure_reason)->toContain('did not confirm that personal data was removed')
+            ->and($export->file_size)->toBeNull();
+    } finally {
+        File::deleteDirectory($exportsPath);
+    }
 });
