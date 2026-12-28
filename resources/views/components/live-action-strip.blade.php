@@ -41,21 +41,23 @@
                 'pending' => 'Setting up ' . $site->name . ' is queued',
                 default => 'Setting up ' . $site->name,
             }
-            : ($action->type === 'restart'
-                ? match ($action->status) {
-                    'success' => 'Restarted ' . $environmentName,
-                    'failed' => 'Restarting ' . $environmentName . ' failed',
-                    'cancelled' => 'Restarting ' . $environmentName . ' cancelled',
-                    'pending' => 'Restarting ' . $environmentName . ' is queued',
-                    default => 'Restarting ' . $environmentName,
-                }
-                : match ($action->status) {
-                    'success' => 'Deployed to ' . $environmentName,
-                    'failed' => 'Deployment to ' . $environmentName . ' failed',
-                    'cancelled' => 'Deployment to ' . $environmentName . ' cancelled',
-                    'pending' => 'Deployment to ' . $environmentName . ' queued',
-                    default => $action->type === 'sync' ? 'Syncing ' . $environmentName : 'Deploying to ' . $environmentName,
-                });
+            : ($action->type === 'console_command'
+                ? 'Running a command on ' . $environmentName
+                : ($action->type === 'restart'
+                    ? match ($action->status) {
+                        'success' => 'Restarted ' . $environmentName,
+                        'failed' => 'Restarting ' . $environmentName . ' failed',
+                        'cancelled' => 'Restarting ' . $environmentName . ' cancelled',
+                        'pending' => 'Restarting ' . $environmentName . ' is queued',
+                        default => 'Restarting ' . $environmentName,
+                    }
+                    : match ($action->status) {
+                        'success' => 'Deployed to ' . $environmentName,
+                        'failed' => 'Deployment to ' . $environmentName . ' failed',
+                        'cancelled' => 'Deployment to ' . $environmentName . ' cancelled',
+                        'pending' => 'Deployment to ' . $environmentName . ' queued',
+                        default => $action->type === 'sync' ? 'Syncing ' . $environmentName : 'Deploying to ' . $environmentName,
+                    }));
 @endphp
 <x-lifna::card data-live-action data-poll-url="{{ route('actions.json', [$site->slug, $action->id]) }}" data-action-id="{{ $action->id }}" tabindex="-1">
     <div class="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">

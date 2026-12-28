@@ -217,13 +217,19 @@ class SyncService
             $action->update(['log' => ($action->log ?? '') . "\n--- Sanitize ---\n" . $sanitize['output']]);
         }
 
+        $copied = match ($mode) {
+            'data' => 'the database and files',
+            'code' => 'the code',
+            default => 'code, database and files',
+        };
+        $summary = "Copied {$copied} from {$source->label()}.";
         $target->update([
             'status' => 'active',
             'health_ok' => true,
-            'health_message' => "Sync ({$mode}) complete from {$source->name}.",
+            'health_message' => $summary,
         ]);
 
-        $action->succeed("Sync ({$mode}) complete from {$source->name}.");
+        $action->succeed($summary);
 
         Log::info("Sync complete: {$source->slug} → {$target->slug}");
     }

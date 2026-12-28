@@ -1,4 +1,4 @@
-@props(['title' => 'Dashboard', 'currentSite' => null, 'topChrome' => null])
+@props(['title' => 'Dashboard', 'currentSite' => null, 'currentEnvironment' => null, 'topChrome' => null])
 <!DOCTYPE html>
 <html lang="{{ str_replace('_', '-', app()->getLocale()) }}" class="h-full">
 
@@ -258,13 +258,19 @@
             @endif
 
             @if ($endedDrupal)
+                @php $onCopy = $currentEnvironment && !$currentEnvironment->isProduction() && $endedDrupal['target']; @endphp
                 <aside aria-label="Drupal {{ $endedDrupal['major'] }} end of life" class="mb-6">
-                    <x-lifna::alert tone="danger" icon="lucide:shield-x" :live="false" :title="$endedDrupal['target']
-                        ? 'Upgrade this site to Drupal ' . $endedDrupal['target']
-                        : 'Drupal ' . $endedDrupal['major'] . ' has reached end of life'"
+                    <x-lifna::alert tone="danger" icon="lucide:shield-x" :live="false" :title="match (true) {
+                        (bool) $onCopy => 'Production still needs upgrading to Drupal ' . $endedDrupal['target'],
+                        (bool) $endedDrupal['target'] => 'Upgrade this site to Drupal ' . $endedDrupal['target'],
+                        default => 'Drupal ' . $endedDrupal['major'] . ' has reached end of life',
+                    }"
                         data-drupal-end-of-life="{{ $endedDrupal['major'] }}">
                         Production runs Drupal {{ $endedDrupal['version'] }}. Drupal {{ $endedDrupal['major'] }} reached end of life on
                         {{ $endedDrupal['ended']->format('j F Y') }} and no longer gets security fixes.
+                        @if ($onCopy)
+                            Test the upgrade on a copy like this one, then release it to Production.
+                        @endif
                         <x-slot:actions>
                             <x-lifna::button size="sm" :href="route('docs.guides.show', 'upgrade-drupal')">How to upgrade</x-lifna::button>
                         </x-slot:actions>

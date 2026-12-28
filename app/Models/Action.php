@@ -8,7 +8,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class Action extends Model
 {
-    public const array CONSOLE_TYPES = ['shell', 'db_query'];
+    public const array CONSOLE_TYPES = ['shell', 'console_command', 'db_query'];
 
     protected $fillable = [
         'site_id', 'environment_id', 'user_id',
@@ -221,6 +221,7 @@ class Action extends Model
             'provision' => 'Provision',
             'sanitize' => 'Sanitize DB',
             'shell' => 'Console session',
+            'console_command' => 'Console command',
             'drupal_admin_login' => 'Drupal admin login',
             'db_query' => 'DB query',
             'restart' => 'Restart container',
@@ -293,7 +294,7 @@ class Action extends Model
             'workers_change' => 'lucide:cog',
             'provision' => 'lucide:server-cog',
             'sanitize' => 'lucide:database',
-            'shell' => 'lucide:terminal',
+            'shell', 'console_command' => 'lucide:terminal',
             'drupal_admin_login' => 'lucide:log-in',
             'db_query' => 'lucide:database-zap',
             'restart' => 'lucide:rotate-cw',
@@ -323,7 +324,7 @@ class Action extends Model
             'sync', 'data_push', 'data_pull', 'promote', 'code_push' => 'blue',
             'cache_clear', 'cron' => 'amber',
             'backup', 'restore' => 'slate',
-            'env_var_change', 'commands_change', 'workers_change', 'shell', 'drupal_admin_login' => 'violet',
+            'env_var_change', 'commands_change', 'workers_change', 'shell', 'console_command', 'drupal_admin_login' => 'violet',
             'db_query', 'sanitize', 'installer_reset' => 'cyan',
             'cdn' => 'orange',
             'ssl' => 'emerald',
@@ -391,16 +392,17 @@ class Action extends Model
 
         $verbs = [
             'deploy' => 'Deploy',
-            'sync' => 'Sync',
+            'sync' => 'Copy',
             'cache_clear' => 'Cache rebuild',
             'backup' => 'Backup',
             'restore' => 'Restore',
             'env_var_change' => 'Env var change',
             'commands_change' => 'Build and deploy commands update',
             'workers_change' => 'Workers update',
-            'provision' => 'Provision',
-            'sanitize' => 'Sanitize',
+            'provision' => 'Setup',
+            'sanitize' => 'Personal data removal',
             'shell' => 'Console session',
+            'console_command' => 'Console command',
             'drupal_admin_login' => 'Drupal admin login',
             'db_query' => 'DB query',
             'restart' => 'Container restart',

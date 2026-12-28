@@ -95,11 +95,12 @@ test('console start explains when the console is not set up on this install', fu
         ->and(Action::where('type', 'shell')->count())->toBe(0);
 });
 
-test('the console is left out of the menu when it is not set up on this install', function (): void {
+test('the live console is not offered when it is not set up on this install', function (): void {
     config()->set('lifna.shell.webhook_secret');
 
     $this->actingAs($this->user)
         ->get(route('environments.show', [$this->site->slug, $this->env->slug]))
         ->assertOk()
-        ->assertDontSee('Open console');
+        ->assertDontSee('data-shell-open data', false)
+        ->assertDontSee('id="shell-modal"', false);
 });
