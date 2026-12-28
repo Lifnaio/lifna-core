@@ -60,7 +60,7 @@ class DeploymentController extends Controller
         ]);
     }
 
-    public function show(string $slug, Deployment $deployment)
+    public function show(string $slug, Deployment $deployment): View
     {
         $site = $this->getSiteForUser($slug);
         abort_unless($deployment->site_id === $site->id, 404);

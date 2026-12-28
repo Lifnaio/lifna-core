@@ -35,7 +35,7 @@ class ActionController extends Controller
         ]);
     }
 
-    public function show(string $slug, Action $action)
+    public function show(string $slug, Action $action): View
     {
         $site = Site::where('slug', $slug)->firstOrFail();
         $this->authorize('view', $site);

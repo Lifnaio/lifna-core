@@ -4,11 +4,12 @@ namespace App\Http\Controllers\Agency;
 
 use App\Http\Controllers\Controller;
 use App\Services\ClientTaskAiService;
+use Illuminate\Contracts\View\View;
 use Illuminate\Http\Request;
 
 class AgencyDashboardController extends Controller
 {
-    public function __invoke(Request $request, ClientTaskAiService $clientTaskAi)
+    public function __invoke(Request $request, ClientTaskAiService $clientTaskAi): View
     {
         $user = $request->user();
         $agency = $user->ownedAgency()->first() ?? $user->agencies()->firstOrFail();

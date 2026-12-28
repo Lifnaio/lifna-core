@@ -10,6 +10,7 @@ use App\Services\EmailChangeService;
 use App\Services\Mcp\McpOAuthService;
 use App\Services\Notifications\NotificationPreferences;
 use App\Services\PasswordPolicy;
+use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -19,7 +20,7 @@ use Illuminate\Validation\Rule;
 
 class AccountController extends Controller
 {
-    public function show(Request $request)
+    public function show(Request $request): View
     {
         $user = $request->user();
         $user->dataExportRequests ?? collect();

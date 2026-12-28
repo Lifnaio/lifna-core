@@ -12,7 +12,7 @@ Create the environment from the `main` branch of `lifnaio/lifna-core`.
 
 | Setting | Value |
 | --- | --- |
-| PHP | 8.4 (Laravel 11 supports up to 8.4; newer versions need a Laravel upgrade first) |
+| PHP | 8.4 (Laravel 13 supports 8.3 to 8.6, but Lifna is only tested on 8.4) |
 | Node | 20 or newer |
 | Build command | `bash scripts/laravel-cloud-build.sh` |
 | Deploy command | `php artisan migrate --force` |

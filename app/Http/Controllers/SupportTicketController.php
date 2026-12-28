@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\SupportTicket;
 use App\Notifications\SupportTicketCreatedNotification;
 use App\Services\Support\HelpArticles;
+use Illuminate\Contracts\View\View;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Notification;
 
@@ -12,14 +13,14 @@ class SupportTicketController extends Controller
 {
     public function __construct(private readonly HelpArticles $articles) {}
 
-    public function index(Request $request)
+    public function index(Request $request): View
     {
         $tickets = $request->user()->supportTickets()->with(['site:id,name', 'latestReply.user:id,name'])->latest()->paginate(15);
 
         return view('support.index', ['tickets' => $tickets, 'categories' => $this->articles->byCategory()]);
     }
 
-    public function create(Request $request)
+    public function create(Request $request): View
     {
         $siteId = $request->query('site_id');
         $envId = $request->query('environment_id');
@@ -70,7 +71,7 @@ class SupportTicketController extends Controller
             ->with('success', "Ticket {$ticket->reference} created.");
     }
 
-    public function show(Request $request, SupportTicket $ticket)
+    public function show(Request $request, SupportTicket $ticket): View
     {
         $this->authorize('view', $ticket);
         $ticket->load(['replies.user', 'site', 'environment', 'user']);

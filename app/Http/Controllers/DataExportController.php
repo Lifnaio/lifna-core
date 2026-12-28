@@ -9,13 +9,14 @@ use App\Models\Site;
 use App\Services\DataExportService;
 use App\Services\DataTransferService;
 use App\Services\PodBackupService;
+use Illuminate\Contracts\View\View;
 use Illuminate\Http\Request;
 
 class DataExportController extends Controller
 {
     public function __construct(private readonly DataExportService $exportService) {}
 
-    public function create(Request $request, string $slug)
+    public function create(Request $request, string $slug): View
     {
         $site = Site::where('slug', $slug)->firstOrFail();
         $this->authorize('update', $site);
