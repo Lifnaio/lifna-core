@@ -3,7 +3,7 @@
     $activeAction = $env
         ->actions()
         ->whereIn('status', ['pending', 'running'])
-        // A console command reports in the Console section, and does not stop you deploying.
+        // A console command reports in the Console popup, and does not stop you deploying.
         ->where('type', '!=', \App\Services\ConsoleCommandService::ACTION_TYPE)
         ->latest('id')
         ->first();
@@ -111,6 +111,15 @@
         [$kindLabel, $kindIcon, $kindTone] = $kindOf($env);
         $envHost = parse_url((string) $env->url, PHP_URL_HOST) ?: $env->url;
         $liveConsole = $shellTokens->isConfigured();
+        $consoleOpens = ['data-lifna-open' => 'console-dialog'];
+        if ($liveConsole) {
+            $consoleOpens = [
+                'data-shell-open' => 'true',
+                'data-start-url' => route('environments.shell-start', [$site->slug, $env->slug]),
+                'data-env-name' => $env->label(),
+                'data-is-prod' => $env->isProduction() ? '1' : '0',
+            ];
+        }
         $currentPhp = $env->phpVersion();
         $phpEndsSoon = in_array($currentPhp, config('lifna.legacy_php_versions', []), true);
         $hasCustomDomain = filled($env->custom_domain);
@@ -228,16 +237,22 @@
                 <section aria-labelledby="tools-h">
                     <h2 id="tools-h" class="mb-3 text-sm font-semibold text-fg">Tools</h2>
                     <div class="space-y-3" data-environment-tools>
-                        <x-lifna::disclosure id="console" title="Console" summary="Run Drush, Composer and other commands">
-                            <div class="p-4 sm:p-5">
-                                @include('environments.partials.console-content')
-                            </div>
-                        </x-lifna::disclosure>
-                        <x-lifna::disclosure id="database" title="Database console" :summary="'Run SQL on ' . ($env->isProduction() ? 'the live' : 'its own') . ' database'">
-                            <div class="p-4 sm:p-5">
-                                @include('environments.partials.db-console-content', compact('site', 'env'))
-                            </div>
-                        </x-lifna::disclosure>
+                        <div class="grid gap-3 sm:grid-cols-2">
+                            @include('environments.partials.tool-tile', [
+                                'id' => 'console',
+                                'icon' => 'lucide:terminal',
+                                'title' => 'Console',
+                                'summary' => 'Run Drush, Composer and more',
+                                'opens' => $consoleOpens,
+                            ])
+                            @include('environments.partials.tool-tile', [
+                                'id' => 'database',
+                                'icon' => 'lucide:database',
+                                'title' => 'Database console',
+                                'summary' => 'Run SQL on ' . ($env->isProduction() ? 'the live' : 'its own') . ' database',
+                                'opens' => ['data-lifna-open' => 'database-dialog'],
+                            ])
+                        </div>
                         <x-lifna::disclosure id="copy-data" title="Copy data" summary="Bring in code, database or files from another environment"
                             :open="filled($syncWarning)">
                             <div class="p-4 sm:p-5">
@@ -407,16 +422,19 @@
                 }
             });
 
-            // The menu and older links point at tools that start folded, and a browser only opens those for a link to something inside.
+            // The menu and links from other pages name a tool, which is either a popup or a folded section.
             const openTool = hash => {
                 const tool = hash.length > 1 ? document.getElementById(hash.slice(1)) : null;
+                if (tool?.matches('[data-tool-popup]')) {
+                    // Without the hash, a reload doesn't bring a closed popup back and the same link works twice.
+                    window.history.replaceState(null, '', window.location.pathname + window.location.search);
+                    tool.click();
+                    return;
+                }
                 if (!(tool instanceof HTMLDetailsElement)) return;
                 tool.open = true;
                 tool.scrollIntoView({
                     block: 'start'
-                });
-                tool.querySelector('textarea, [data-shell-open]')?.focus({
-                    preventScroll: true
                 });
             };
             openTool(window.location.hash);
@@ -491,5 +509,7 @@
     </script>
 
     @includeWhen($canEdit && $liveConsole, 'environments.partials.shell-modal')
+    @includeWhen($canEdit && !$liveConsole, 'environments.partials.console-dialog')
+    @includeWhen($canEdit, 'environments.partials.db-console-dialog')
     @include('sites.partials.auto-refresh')
 </x-app-layout>
