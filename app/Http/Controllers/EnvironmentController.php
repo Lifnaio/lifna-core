@@ -18,6 +18,7 @@ use App\Services\EnvVariableOverview;
 use App\Services\PerformanceService;
 use App\Services\SiteProvisioningService;
 use App\Services\SyncService;
+use Illuminate\Contracts\View\View;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -50,7 +51,7 @@ class EnvironmentController extends Controller
         return back()->with('success', "Sanitize queued for {$env->name}.");
     }
 
-    public function clearCache(Request $request, string $slug, string $envSlug, EnvironmentCacheService $cache)
+    public function clearCache(Request $request, string $slug, string $envSlug, EnvironmentCacheService $cache): RedirectResponse
     {
         $site = $this->getSiteForUser($slug);
         $this->authorize('update', $site);
@@ -542,7 +543,7 @@ class EnvironmentController extends Controller
         return back()->with('success', 'Discarded pending env var changes.');
     }
 
-    public function show(string $slug, string $envSlug)
+    public function show(string $slug, string $envSlug): View
     {
         $site = $this->getSiteForUser($slug);
         $env = Environment::query()->whereBelongsTo($site)->where('slug', $envSlug)->firstOrFail();

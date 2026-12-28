@@ -266,7 +266,7 @@
                         Production runs Drupal {{ $endedDrupal['version'] }}. Drupal {{ $endedDrupal['major'] }} reached end of life on
                         {{ $endedDrupal['ended']->format('j F Y') }} and no longer gets security fixes.
                         <x-slot:actions>
-                            <x-lifna::button size="sm" :href="route('support.help.show', 'upgrade-drupal')">How to upgrade</x-lifna::button>
+                            <x-lifna::button size="sm" :href="route('docs.guides.show', 'upgrade-drupal')">How to upgrade</x-lifna::button>
                         </x-slot:actions>
                     </x-lifna::alert>
                 </aside>

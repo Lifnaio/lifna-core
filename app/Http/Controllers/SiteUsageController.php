@@ -8,6 +8,7 @@ use App\Models\Server;
 use App\Models\Site;
 use App\Models\User;
 use App\Services\BillingService;
+use App\Services\ServiceUsageService;
 use App\Services\SiteAddonService;
 use App\Services\SiteUsageReport;
 use App\Services\UsageService;
@@ -21,6 +22,7 @@ class SiteUsageController extends Controller
         private readonly SiteAddonService $addons,
         private readonly BillingService $billing,
         private readonly UsageService $usage,
+        private readonly ServiceUsageService $services,
     ) {}
 
     public function show(Request $request, string $slug): View
@@ -51,6 +53,8 @@ class SiteUsageController extends Controller
         return view('sites.usage', [
             'site' => $site,
             'report' => $report,
+            'services' => $this->services->report($site, $serviceRange = ServiceUsageService::range($request->input('services'))),
+            'serviceRange' => $serviceRange,
             // Only a server the person's team owns has a capacity page they can open.
             'capacityServer' => $server instanceof Server && $user instanceof User && $server->isOwnedBy($user) ? $server : null,
             'legacyAddons' => $legacyAddons,

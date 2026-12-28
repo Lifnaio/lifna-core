@@ -5,11 +5,12 @@ namespace App\Http\Controllers;
 use App\Models\Action;
 use App\Models\SupportTicket;
 use App\Services\CurrentTeam;
+use Illuminate\Contracts\View\View;
 use Illuminate\Http\Request;
 
 class DashboardController extends Controller
 {
-    public function __invoke(Request $request, CurrentTeam $currentTeam)
+    public function __invoke(Request $request, CurrentTeam $currentTeam): View
     {
         $user = $this->signedInUser($request);
         $sites = $currentTeam->sites($user)

@@ -5,12 +5,13 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\InterestRegistration;
 use App\Models\User;
+use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 
 class AdminInterestRegistrationController extends Controller
 {
-    public function index(Request $request)
+    public function index(Request $request): View
     {
         $showSpam = $request->boolean('spam');
 

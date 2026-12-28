@@ -1,6 +1,6 @@
 # Lifna — Simple Drupal Hosting Platform
 
-A Laravel 11 SaaS MVP for hosting small Drupal CMS sites with automatic security updates, branch preview environments, and agency reseller billing.
+A Laravel 13 SaaS MVP for hosting small Drupal CMS sites with automatic security updates, branch preview environments, and agency reseller billing.
 
 **EU-hosted · GDPR-aware · Drupal-first**
 
@@ -10,7 +10,7 @@ To run Lifna on your own servers, see [docs/SELF-HOSTING.md](docs/SELF-HOSTING.m
 
 ## Tech Stack
 
-- **PHP 8.3+** / **Laravel 11**
+- **PHP 8.3+** / **Laravel 13**
 - **MySQL / MariaDB** (SQLite supported for testing)
 - **Redis** (optional — database driver by default)
 - **Stripe / Laravel Cashier** for payments

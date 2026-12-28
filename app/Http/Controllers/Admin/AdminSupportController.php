@@ -7,11 +7,12 @@ use App\Models\AgencyDiscountApplication;
 use App\Models\Site;
 use App\Models\SupportTicket;
 use App\Services\SupportAccess;
+use Illuminate\Contracts\View\View;
 use Illuminate\Http\Request;
 
 class AdminSupportController extends Controller
 {
-    public function index(Request $request)
+    public function index(Request $request): View
     {
         $queue = $request->string('queue')->toString();
         $queue = array_key_exists($queue, SupportTicket::QUEUES) || $queue === 'all' ? $queue : 'lifna';
@@ -27,7 +28,7 @@ class AdminSupportController extends Controller
         return view('admin.support.index', ['tickets' => $tickets, 'queue' => $queue, 'counts' => $counts]);
     }
 
-    public function show(SupportTicket $ticket, SupportAccess $access)
+    public function show(SupportTicket $ticket, SupportAccess $access): View
     {
         $ticket->load(['user', 'site', 'environment', 'replies.user', 'assignedTo']);
 
@@ -55,7 +56,7 @@ class AdminSupportController extends Controller
         return back()->with('success', 'Reply sent.');
     }
 
-    public function discountApplications()
+    public function discountApplications(): View
     {
         $applications = AgencyDiscountApplication::with(['agency.owner', 'submittedBy'])
             ->where('status', 'pending')

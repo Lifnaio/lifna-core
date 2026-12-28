@@ -1113,7 +1113,7 @@ class PreparePilotSecurityUpdateJob implements ShouldBeUnique, ShouldQueue
         }
 
         $packages = collect($extra)->pluck('package')->unique()->values()->all();
-        $update = $provisioner->runComposerUpdate($environment, collect($packages)->flatMap(fn (string $package): array => $this->updatePackages($package))->unique()->values()->all());
+        $update = $provisioner->runComposerUpdate($environment, collect(array_filter($packages, is_string(...)))->flatMap(fn (string $package): array => $this->updatePackages($package))->unique()->values()->all());
         $recheck = ($update['success'] ?? false) ? $this->auditReport($provisioner, $environment) : null;
         if ($recheck === null) {
             return $findings;

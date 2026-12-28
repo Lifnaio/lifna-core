@@ -318,7 +318,8 @@ return [
     // Meilisearch upgrade can need a dump/import of the index, so bumps are deliberate.
     'meilisearch' => [
         'image' => env('LIFNA_MEILISEARCH_IMAGE', 'getmeili/meilisearch:v1.60.1'),
-        'memory' => env('LIFNA_MEILISEARCH_MEMORY', '512m'),
+        // At 512m it was killed while indexing 5,000 pages; at 1g it indexed 50,000, peaking at 940 MB.
+        'memory' => env('LIFNA_MEILISEARCH_MEMORY', '1g'),
         'max_indexing_memory' => env('LIFNA_MEILISEARCH_MAX_INDEXING_MEMORY', '256Mb'),
         // Paid add-on, one flat monthly price per site. Only sites on a paid plan can turn it on.
         'price_pence' => (int) env('LIFNA_MEILISEARCH_PRICE', 1000),

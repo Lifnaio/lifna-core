@@ -40,6 +40,7 @@ use App\Services\StagingServerService;
 use App\Services\WorkspaceBillingService;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -56,7 +57,7 @@ class SiteController extends Controller
         private readonly PodPlacementService $placement,
     ) {}
 
-    public function index(Request $request, CurrentTeam $currentTeam)
+    public function index(Request $request, CurrentTeam $currentTeam): View
     {
         $user = $this->signedInUser($request);
 
@@ -145,10 +146,13 @@ class SiteController extends Controller
             ['path' => $request->url(), 'query' => $request->query()],
         );
 
+        // Icons are only read for the cards on this page.
+        (new EloquentCollection($items->all()))->load('favicon');
+
         return [$page, $needYou];
     }
 
-    public function create(Request $request, CurrentTeam $currentTeam)
+    public function create(Request $request, CurrentTeam $currentTeam): View
     {
         $user = $this->signedInUser($request);
         $workspace = $currentTeam->workspace($user);
@@ -346,7 +350,7 @@ class SiteController extends Controller
             ->with('success', 'Site is being provisioned. This usually takes 1-2 minutes.');
     }
 
-    public function show(string $slug)
+    public function show(string $slug): View
     {
         $site = $this->getSiteForUser($slug);
 
@@ -434,7 +438,7 @@ class SiteController extends Controller
         return $branches;
     }
 
-    public function settings(string $slug, EnvVariableOverview $overview, EnvVariableBulkEditor $editor, LifnaManagedCron $cron, EnvironmentWorkerService $workers, RepositoryConnectionService $connections, StagingServerService $staging)
+    public function settings(string $slug, EnvVariableOverview $overview, EnvVariableBulkEditor $editor, LifnaManagedCron $cron, EnvironmentWorkerService $workers, RepositoryConnectionService $connections, StagingServerService $staging): View
     {
         $site = $this->getSiteForUser($slug);
         $this->authorize('update', $site);

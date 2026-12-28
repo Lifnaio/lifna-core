@@ -103,15 +103,15 @@ class RadarService
     {
         $from = CarbonImmutable::now()->startOfHour()->subHours($hours - 1);
         $bucket = DB::connection()->getDriverName() === 'sqlite'
-            ? "strftime('%Y-%m-%d %H:00:00', created_at)"
-            : "DATE_FORMAT(created_at, '%Y-%m-%d %H:00:00')";
+            ? "strftime('%Y-%m-%d %H:00:00', error_events.created_at)"
+            : "DATE_FORMAT(error_events.created_at, '%Y-%m-%d %H:00:00')";
 
         $counts = config()->boolean('lifna.error_tracking.enabled')
             ? DB::table('error_events')
                 ->join('error_issues', 'error_issues.id', '=', 'error_events.error_issue_id')
                 ->where('error_issues.environment_id', $env->id)
                 ->where('error_events.created_at', '>=', $from)
-                ->selectRaw(str_replace('created_at', 'error_events.created_at', $bucket) . ' as hour, count(*) as total')
+                ->selectRaw($bucket . ' as hour, count(*) as total')
                 ->groupBy('hour')
                 ->pluck('total', 'hour')
             : collect();
