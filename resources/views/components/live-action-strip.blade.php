@@ -41,7 +41,7 @@
                 'pending' => 'Setting up ' . $site->name . ' is queued',
                 default => 'Setting up ' . $site->name,
             }
-            : ($action->type === 'restart'
+            : (in_array($action->type, ['restart', 'env_var_change'], true)
                 ? match ($action->status) {
                     'success' => 'Restarted ' . $environmentName,
                     'failed' => 'Restarting ' . $environmentName . ' failed',
