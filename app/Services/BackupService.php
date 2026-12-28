@@ -55,9 +55,10 @@ class BackupService
         return $this->createBackup($site, $env, 'pre_sync', verify: $verify);
     }
 
-    public function createExportSnapshot(Site $site, Environment $env): Backup
+    /** @param  list<string>  $kinds */
+    public function createExportSnapshot(Site $site, Environment $env, array $kinds = PodBackupService::RESTORE_POINT): Backup
     {
-        return $this->createBackup($site, $env, 'export');
+        return $this->runBackup($this->createBackupRecord($site, $env, 'export', null, 'running'), kinds: $kinds);
     }
 
     private function createBackup(Site $site, Environment $env, string $type, ?User $user = null, bool $verify = true): Backup
@@ -67,7 +68,8 @@ class BackupService
         return $this->runBackup($backup, verify: $verify);
     }
 
-    public function runBackup(Backup $backup, ?Action $action = null, bool $verify = true): Backup
+    /** @param  list<string>  $kinds */
+    public function runBackup(Backup $backup, ?Action $action = null, bool $verify = true, array $kinds = PodBackupService::RESTORE_POINT): Backup
     {
         $backup->loadMissing(['site.user', 'environment']);
         $site = $backup->site;
@@ -80,7 +82,7 @@ class BackupService
         $action?->progress(10, "Creating {$backup->type} backup for {$env->name}...");
 
         try {
-            app(OperationHeartbeat::class)->during($backup, fn () => $this->performBackup($backup, $site, $env, $verify));
+            app(OperationHeartbeat::class)->during($backup, fn () => $this->performBackup($backup, $site, $env, $verify, $kinds));
             $action?->succeed("Backup #{$backup->id} completed.");
         } catch (\Throwable $e) {
             $backup->update([
@@ -130,16 +132,20 @@ class BackupService
         return $backup;
     }
 
-    private function performBackup(Backup $backup, Site $site, Environment $env, bool $verify = true): void
+    /** @param  list<string>  $kinds */
+    private function performBackup(Backup $backup, Site $site, Environment $env, bool $verify, array $kinds): void
     {
         $pods = app(PodBackupService::class);
         if ($pods->handles($env)) {
-            $pods->backup($backup, $site, $env);
+            $pods->backup($backup, $site, $env, $kinds);
             // Proves the archives in storage decrypt and unpack before anyone relies on them.
             if ($verify) {
-                $this->verifyBackupIntegrity($backup->refresh());
+                $this->verifyBackupIntegrity($backup->refresh(), $kinds);
             }
-            $site->update(['last_backup_at' => now()]);
+            // An export's copy is thrown away once it has been read, so it doesn't count as a backup.
+            if ($backup->type !== 'export') {
+                $site->update(['last_backup_at' => now()]);
+            }
 
             return;
         }
@@ -537,10 +543,11 @@ class BackupService
         return trim("{$prefix}/{$site}/{$environment}/{$backup->id}/{$kind}/{$filename}", '/');
     }
 
-    public function verifyBackupIntegrity(Backup $backup): void
+    /** @param  list<string>  $kinds */
+    public function verifyBackupIntegrity(Backup $backup, array $kinds = PodBackupService::RESTORE_POINT): void
     {
         $checksums = [];
-        foreach (['db', 'files'] as $kind) {
+        foreach ($kinds as $kind) {
             $inspector = new BackupArchiveInspector;
             $checksums[] = $this->streamArchive($backup, $kind, $inspector->push(...));
             if (! ($kind === 'db' ? $inspector->isGzip() : $inspector->isGzippedTar())) {
@@ -562,7 +569,11 @@ class BackupService
      */
     public function streamArchive(Backup $backup, string $kind, callable $consumer): string
     {
-        $path = $kind === 'db' ? $backup->db_path : $backup->files_path;
+        $path = match ($kind) {
+            'db' => $backup->db_path,
+            'files' => $backup->files_path,
+            default => null,
+        };
         if (is_string($path) && is_file($path)) {
             $input = fopen($path, 'rb');
         } else {

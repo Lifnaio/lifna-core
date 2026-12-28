@@ -1,24 +1,30 @@
-<p>Export a copy of a site to keep, to move it, or to work on it locally with DDEV. In the site's <strong>Settings</strong>, open <strong>Export and
-        delete</strong> and choose <strong>Export the site</strong>.</p>
+<p>Export a copy of a site to keep, to move it, or to work on it locally with DDEV. Open the site and choose
+    <strong>Export</strong> in the sidebar.
+</p>
 
 <h2>Export a site</h2>
 <ol>
     <li>Choose the environment to export.</li>
-    <li>Choose what to include: a <strong>Lifna local dev kit</strong>, the <strong>Complete site</strong>, the <strong>Database only</strong>, <strong>Public
-            files only</strong>, or the <strong>Source code</strong>. On servers, only the database and the public files can be exported for now. Get the code
-        from your GitHub repository.</li>
+    <li>Choose what to include: the <strong>Complete site</strong>, a <strong>Local dev kit</strong> that runs the site in DDEV, the
+        <strong>Database</strong>, the <strong>Public files</strong> or the <strong>Code</strong>. An option marked <strong>Waiting for a server
+            update</strong> becomes available once Lifna has updated the server the site runs on.
+    </li>
     <li>Confirm you understand the export may contain personal data, and choose <strong>Prepare export</strong>.</li>
 </ol>
 <p>Lifna emails you when the export is ready. Exports are encrypted, kept for 7 days and only downloadable by you. Download links last ten minutes, so reopen
-    the page for a fresh link. Private files, secrets and settings files are never included.</p>
+    the page for a fresh link. Private files, secrets and settings files are never included. Exports keep the personal data in the database, so use
+    <code>ddev pull lifna</code> when you want a copy of production without it.
+</p>
 
 <h2>Work locally with DDEV</h2>
 <ol>
     <li>Clone the site's repository and open it with DDEV. No repository? <a href="{{ route('docs.guides.show', 'connect-a-repository') }}">Connect one</a>
         first, and Lifna puts the site's code in it.</li>
     <li>In the project, run <code>ddev add-on get lifnaio/ddev-lifna</code>, then <code>ddev restart</code>.</li>
-    <li>Create a <strong>DDEV access token</strong> on the Export page, choose what it can do, and run the <code>ddev lifna connect</code> command it shows.
-        The token is shown once and lasts 90 days.</li>
+    <li>Create a <strong>DDEV access token</strong> on the Export page, under <strong>Work locally with DDEV</strong>, choose what it can do, and run the
+        <code>ddev lifna connect</code> command it shows.
+        The token is shown once and lasts 90 days.
+    </li>
     <li>Run <code>ddev pull lifna</code> whenever you want a fresh database and files.</li>
 </ol>
 <p>A database pulled from production has personal data removed before it leaves Lifna: email addresses, passwords, sessions, logs and form submissions.
@@ -27,6 +33,6 @@
 <h2>Send a database and files to Lifna</h2>
 <p>Run <code>ddev push lifna</code> with a token that is allowed to push. Lifna takes a backup, checks the upload, imports it and checks that Drupal starts. If
     anything fails, it puts the backup back. If your connection drops, run the command again and it carries on where it stopped.</p>
-<p>Production is locked. The site's owner can allow uploads for an hour under <strong>Uploads to production</strong> on the Export page, for example when moving
+<p>Production is locked. The site's owner can allow uploads for an hour under <strong>Uploads to production</strong> in the same place, for example when moving
     a site in.</p>
 <p>The <a href="{{ route('docs.guides.show', 'cli') }}">lifna command-line tool</a> can also pull a database or files without a full export.</p>

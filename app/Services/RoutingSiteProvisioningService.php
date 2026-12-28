@@ -303,6 +303,12 @@ class RoutingSiteProvisioningService extends SiteProvisioningService
         return $this->resolver->for($env)->streamExportComponent($env, $type, $consumer);
     }
 
+    #[\Override]
+    public function streamExportComponents(Environment $env, array $consumers): array
+    {
+        return $this->resolver->for($env)->streamExportComponents($env, $consumers);
+    }
+
     /** @return array<mixed> */
     public function listBranches(Environment $env): array
     {

@@ -185,7 +185,7 @@ test('failed full site export removes temporary database files', function (): vo
     $environment = Environment::factory()->for($site)->create();
     $exportsPath = storage_path('framework/testing/exports-' . Str::random(8));
     config()->set('lifna.exports_path', $exportsPath);
-    $provisioner = Mockery::mock(SiteProvisioningService::class);
+    $provisioner = Mockery::mock(SiteProvisioningService::class)->makePartial();
     $provisioner->shouldReceive('streamExportComponent')->once()->withArgs(function ($env, $type, $write): bool {
         $write('sensitive database fixture');
 
@@ -316,7 +316,8 @@ test('site owner can request a local dev kit from the export form', function ():
         $this->actingAs($user)
             ->get(route('exports.create', $site->slug))
             ->assertOk()
-            ->assertSee('Lifna local dev kit');
+            ->assertSee('Local dev kit')
+            ->assertDontSee('Waiting for a server update');
 
         $this->actingAs($user)
             ->post(route('exports.store', $site->slug), [
@@ -368,6 +369,37 @@ test('export page can preselect an environment from environment page links', fun
         ->assertSee('Prepare export');
 
     expect(substr_count((string) $response->getContent(), 'value="' . $develop->id . '" selected'))->toBe(2);
+});
+
+test('the export page opens on the DDEV tab when asked, and links there from the uploads message', function (): void {
+    $user = User::factory()->create();
+    $site = Site::factory()->for($user)->create(['slug' => 'demo']);
+    Environment::factory()->for($site)->create(['status' => 'active']);
+    $hidden = fn (string $url): array => array_map(
+        fn (string $panel): bool => preg_match('/data-export-panel="' . $panel . '"\s+class="[^"]*\bhidden\b/', (string) $this->actingAs($user)->get($url)->assertOk()->getContent()) === 1,
+        ['download', 'ddev'],
+    );
+
+    expect($hidden(route('exports.create', 'demo')))->toBe([false, true])
+        ->and($hidden(route('exports.create', ['demo', 'tab' => 'ddev'])))->toBe([true, false]);
+});
+
+test('people who can only look at a site get no Export link', function (): void {
+    $viewer = User::factory()->create();
+    $team = App\Models\Team::factory()->create();
+    $team->members()->attach($viewer, ['role' => App\Enums\TeamRole::Viewer]);
+    $site = Site::factory()->create(['team_id' => $team->id]);
+
+    $this->actingAs($viewer)->get(route('sites.show', $site->slug))->assertOk()
+        ->assertDontSee(route('exports.create', $site->slug));
+});
+
+test('a dev kit matches the environment it was made from', function (): void {
+    $site = Site::factory()->create(['php_version' => '8.3', 'drupal_version' => '10.4.0', 'db_driver' => 'mariadb']);
+    $env = Environment::factory()->for($site)->create(['php_version' => '8.4', 'runtime_versions' => ['drupal' => '11.2.3']]);
+    $config = (new ReflectionMethod(DataExportService::class, 'generateDdevConfig'))->invoke(app(DataExportService::class), $site, $env);
+
+    expect($config)->toContain('type: drupal11')->toContain("php_version: '8.4'");
 });
 
 test('export requests describe their size, type and status for display', function (): void {

@@ -215,6 +215,24 @@ abstract class SiteProvisioningService
     /** @return array{success: bool, output: string, exit_code: int} */
     abstract public function streamExportComponent(Environment $env, string $type, callable $consumer): array;
 
+    /**
+     * Streams several components, each to its own consumer. 'component' names the one that failed, when that is known.
+     *
+     * @param  array<string, callable(string): mixed>  $consumers  by component
+     * @return array{success: bool, output: string, exit_code: int, component?: string}
+     */
+    public function streamExportComponents(Environment $env, array $consumers): array
+    {
+        foreach ($consumers as $type => $consumer) {
+            $result = $this->streamExportComponent($env, $type, $consumer);
+            if (! $result['success']) {
+                return [...$result, 'component' => $type];
+            }
+        }
+
+        return ['success' => true, 'output' => '', 'exit_code' => 0];
+    }
+
     /** List remote git branches available in the env's repo. Returns array of branch names. */
     abstract public function listBranches(Environment $env): array;
 

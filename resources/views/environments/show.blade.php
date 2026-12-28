@@ -85,6 +85,9 @@
                 ]
                 : null,
             ['url' => route('sites.backups', [$site->slug, 'env' => $env->slug]), 'icon' => 'lucide:archive', 'label' => 'Backups'],
+            $canEdit
+                ? ['url' => route('exports.create', [$site->slug, 'environment' => $env->slug]), 'icon' => 'lucide:download', 'label' => 'Export a copy']
+                : null,
             $canEdit ? ['url' => $settingsLink('variables'), 'icon' => 'lucide:key-round', 'label' => 'Variables and secrets'] : null,
             $canEdit ? ['url' => $settingsLink('workers'), 'icon' => 'lucide:cog', 'label' => 'Workers and jobs'] : null,
             $canEdit ? ['url' => $settingsLink('build'), 'icon' => 'lucide:hammer', 'label' => 'Build and deploy'] : null,

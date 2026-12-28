@@ -46,6 +46,8 @@ class PodSiteProvisioningService extends SiteProvisioningService
 
     private const int ENSURE_WAIT_SECONDS = 900;
 
+    public const string CODE_EXPORT_NEEDS_UPDATE = 'The server this environment runs on needs an update before Lifna can export its code. Servers update themselves, so try again later.';
+
     public const string ENSURE = 'environment.ensure@1';
 
     public const string GIT_FETCH = 'git.fetch@1';
@@ -631,24 +633,41 @@ class PodSiteProvisioningService extends SiteProvisioningService
 
     public function streamExportComponent(Environment $env, string $type, callable $consumer): array
     {
-        $kind = match ($type) {
-            'database' => 'db',
-            'files' => 'files',
-            default => throw $this->unavailable('Exporting code'),
-        };
-        if (($blocker = app(PodBackupService::class)->blockerFor($env)) !== null) {
+        return $this->streamExportComponents($env, [$type => $consumer]);
+    }
+
+    #[\Override]
+    public function streamExportComponents(Environment $env, array $consumers): array
+    {
+        $pods = app(PodBackupService::class);
+        if (($blocker = $pods->blockerFor($env)) !== null) {
             throw new ServerExecutionUnavailableException("Exports on Pods are cut from a fresh backup, and backups can't run: {$blocker}");
         }
+        $kinds = [];
+        foreach (array_keys($consumers) as $type) {
+            $kinds[$type] = match ($type) {
+                'database' => 'db',
+                'files' => 'files',
+                'code' => 'code',
+                default => throw new \RuntimeException('Unsupported export component.'),
+            };
+        }
+        $chosen = $pods->canCopyParts($env);
+        if (isset($kinds['code']) && ! $chosen) {
+            throw new ServerExecutionUnavailableException(self::CODE_EXPORT_NEEDS_UPDATE);
+        }
 
-        // A Pod can't stream a dump back to Core, so the export is cut from a fresh backup the
+        // A Pod can't stream a dump back to Core, so the export is cut from one fresh backup the
         // Pod seals and uploads, and that backup is thrown away once the export has it.
         $backups = app(BackupService::class);
-        $snapshot = $backups->createExportSnapshot($this->siteOf($env), $env);
+        $snapshot = $backups->createExportSnapshot($this->siteOf($env), $env, $chosen ? array_values($kinds) : PodBackupService::RESTORE_POINT);
         try {
             if ($snapshot->status !== 'complete') {
                 return ['success' => false, 'output' => 'The backup this export is cut from failed: ' . trim((string) $snapshot->notes), 'exit_code' => 1];
             }
-            $backups->streamArchive($snapshot, $kind, $consumer);
+            foreach ($consumers as $type => $consumer) {
+                $backups->streamArchive($snapshot, $kinds[$type], $consumer);
+            }
         } finally {
             $backups->discardBackup($snapshot);
         }
@@ -982,7 +1001,7 @@ class PodSiteProvisioningService extends SiteProvisioningService
         if ($hours <= 0 || ! $env->isProduction()) {
             return null;
         }
-        $recent = Backup::where('environment_id', $env->id)->where('status', 'complete')->where('created_at', '>=', now()->subHours($hours))->exists();
+        $recent = Backup::where('environment_id', $env->id)->where('status', 'complete')->where('type', '!=', 'export')->where('created_at', '>=', now()->subHours($hours))->exists();
 
         return $recent ? null : "Production needs a completed backup from the last {$hours} hours before its runner is replaced. Take one, then retry.";
     }

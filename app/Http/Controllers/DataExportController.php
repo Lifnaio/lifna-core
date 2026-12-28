@@ -9,6 +9,7 @@ use App\Models\Site;
 use App\Services\DataExportService;
 use App\Services\DataTransferService;
 use App\Services\PodBackupService;
+use App\Services\PodSiteProvisioningService;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\Request;
 
@@ -37,7 +38,7 @@ class DataExportController extends Controller
                 ->first();
         }
 
-        $selectedEnvironment ??= $site->environments()->where('status', 'active')->first();
+        $selectedEnvironment ??= $site->environments()->where('status', 'active')->orderByRaw("type = 'production' desc")->first();
 
         $exports = DataExportRequest::where('site_id', $site->id)
             ->where('user_id', auth()->id())
@@ -54,7 +55,7 @@ class DataExportController extends Controller
                 ->with(['user', 'environment'])
                 ->latest()->get(),
             'liveEnvironment' => Environment::where('site_id', $site->id)->where('type', 'production')->get()->first(fn (Environment $env): bool => app(DataTransferService::class)->handles($env)),
-            'codeExportsUnavailable' => $selectedEnvironment instanceof Environment && app(PodBackupService::class)->handles($selectedEnvironment),
+            'codeExportsUnavailable' => $selectedEnvironment instanceof Environment && $this->waitsForServerUpdate($selectedEnvironment),
         ]);
     }
 
@@ -73,8 +74,8 @@ class DataExportController extends Controller
         if ($validated['type'] === 'local_dev_kit' && ! $site->usesMariadb()) {
             return back()->withErrors(['type' => 'The local development kit requires a MariaDB site.'])->withInput();
         }
-        if ($env instanceof Environment && $validated['type'] !== 'site_db' && $validated['type'] !== 'site_files' && app(PodBackupService::class)->handles($env)) {
-            return back()->withErrors(['type' => 'Environments on Pods can export the database or uploaded files for now. Code exports are coming later.'])->withInput();
+        if ($env instanceof Environment && ! in_array($validated['type'], ['site_db', 'site_files'], true) && $this->waitsForServerUpdate($env)) {
+            return back()->withErrors(['type' => PodSiteProvisioningService::CODE_EXPORT_NEEDS_UPDATE])->withInput();
         }
         $export = $this->exportService->createExport($request->user(), $site, $env, $validated['type']);
 
@@ -129,6 +130,14 @@ class DataExportController extends Controller
         }
 
         return $this->exportService->getDownloadResponse($export);
+    }
+
+    /** Code can only be exported from a Pod whose agent can copy it out. */
+    private function waitsForServerUpdate(Environment $env): bool
+    {
+        $pods = app(PodBackupService::class);
+
+        return $pods->handles($env) && ! $pods->canCopyParts($env);
     }
 
     private function authorizeExport(DataExportRequest $export): void

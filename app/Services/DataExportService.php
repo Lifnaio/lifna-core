@@ -240,31 +240,38 @@ class DataExportService
     private function writeEncryptedBundle(DataExportRequest $request, Site $site, Environment $env, string $basePath, string $key, EncryptedExportWriter $writer): void
     {
         $parts = [];
+        $outputs = [];
         try {
             $databaseName = $site->usesMariadb() ? 'database.sql.gz' : 'database.sqlite.gz';
-            foreach (['database' => $databaseName, 'files' => 'files.tar.gz', 'code' => 'code.tar.gz'] as $type => $name) {
+            $names = ['database' => $databaseName, 'files' => 'files.tar.gz', 'code' => 'code.tar.gz'];
+            $writers = [];
+            $sizes = [];
+            $consumers = [];
+            foreach (array_keys($names) as $type) {
                 $path = $basePath . '/export-' . $request->id . '-' . $type . '-' . bin2hex(random_bytes(16)) . '.part';
-                $parts[] = $path;
+                $parts[$type] = $path;
                 $output = fopen($path, 'x+b');
                 if ($output === false) {
                     throw new \RuntimeException('Unable to prepare export.');
                 }
+                $outputs[$type] = $output;
                 chmod($path, 0600);
-                try {
-                    $partWriter = new EncryptedExportWriter($output, $key);
-                    $size = 0;
-                    $result = $this->provisioner->streamExportComponent($env, $type, function (string $chunk) use ($partWriter, &$size): void {
-                        $size += strlen($chunk);
-                        $partWriter->push($chunk);
-                    });
-                    if (! $result['success']) {
-                        throw $this->componentFailure($type, $result);
-                    }
-                    $partWriter->finish();
-                } finally {
-                    fclose($output);
-                }
-                $entries[$name] = ['path' => $path, 'size' => $size];
+                $writers[$type] = new EncryptedExportWriter($output, $key);
+                $sizes[$type] = 0;
+                $consumers[$type] = function (string $chunk) use ($type, $writers, &$sizes): void {
+                    $sizes[$type] += strlen($chunk);
+                    $writers[$type]->push($chunk);
+                };
+            }
+            // Asked for together, so a Pod can cut all of it from one copy of the site.
+            $result = $this->provisioner->streamExportComponents($env, $consumers);
+            if (! $result['success']) {
+                throw $this->componentFailure($result['component'] ?? 'site', $result);
+            }
+            foreach ($names as $type => $name) {
+                $writers[$type]->finish();
+                fclose($outputs[$type]);
+                $entries[$name] = ['path' => $parts[$type], 'size' => $sizes[$type]];
             }
             $request->update(['stage' => 'packaging']);
             $tar = new ExportTarStream($writer);
@@ -292,11 +299,16 @@ class DataExportService
                     } finally {
                         fclose($input);
                     }
+                    // Queue workers have small disks, and the archive now holds this part too.
+                    File::delete($entry['path']);
                 });
             }
             $tar->finish();
         } finally {
-            File::delete($parts);
+            foreach (array_filter($outputs, is_resource(...)) as $output) {
+                fclose($output);
+            }
+            File::delete(array_values($parts));
         }
     }
 
@@ -304,9 +316,9 @@ class DataExportService
     {
         $config = [
             'name' => $this->ddevProjectName($site),
-            'type' => $this->ddevProjectType($site),
+            'type' => $this->ddevProjectType($site, $env),
             'docroot' => 'web',
-            'php_version' => (string) ($site->php_version ?: config('lifna.default_php_version', '8.4')),
+            'php_version' => $env->phpVersion(),
             'webserver_type' => 'nginx-fpm',
             'xdebug_enabled' => false,
             'additional_hostnames' => [],
@@ -350,8 +362,8 @@ class DataExportService
             ],
             'runtime' => [
                 'docroot' => 'web',
-                'php_version' => (string) ($site->php_version ?: config('lifna.default_php_version', '8.4')),
-                'drupal_version' => $site->drupal_version,
+                'php_version' => $env->phpVersion(),
+                'drupal_version' => $this->drupalVersion($site, $env),
                 'drupal_package' => $site->drupal_package,
             ],
             'database' => [
@@ -444,7 +456,7 @@ Lifna is the source of truth for the environment; DDEV is the local runner gener
 
 ## Lifna DDEV commands
 
-Create a DDEV access token on the site's Export page in Lifna, run the `ddev lifna connect` command it shows, and then:
+Create a DDEV access token on the site's Export page in Lifna (under Work locally with DDEV), run the `ddev lifna connect` command it shows, and then:
 
 - `ddev pull lifna` pulls the Lifna environment database and user files into DDEV.
 - `ddev push lifna` pushes local database and user files back to the linked Lifna environment.
@@ -464,7 +476,7 @@ MD;
     private function generateAgentContext(Site $site, Environment $env): string
     {
         $repo = $this->safeGitRemote($site->git_remote_url) ?: 'No external Git remote is connected in Lifna.';
-        $phpVersion = $site->php_version ?: config('lifna.default_php_version', '8.4');
+        $phpVersion = $env->phpVersion();
 
         return <<<MD
 # {$site->name} - Lifna local Drupal development
@@ -507,9 +519,17 @@ MD;
         return $name !== '' ? $name : 'lifna-site';
     }
 
-    private function ddevProjectType(Site $site): string
+    private function ddevProjectType(Site $site, Environment $env): string
     {
-        return str_starts_with((string) $site->drupal_version, '11') ? 'drupal11' : 'drupal10';
+        return str_starts_with((string) $this->drupalVersion($site, $env), '11') ? 'drupal11' : 'drupal10';
+    }
+
+    /** What the environment last reported, since a site can be upgraded after Lifna created it. */
+    private function drupalVersion(Site $site, Environment $env): ?string
+    {
+        $reported = $env->runtime_versions['drupal'] ?? null;
+
+        return is_string($reported) && $reported !== '' ? $reported : $site->drupal_version;
     }
 
     private function shellQuote(string $value): string
