@@ -1,5 +1,5 @@
-<x-docs-shell :title="$query !== '' ? 'Search the guides' : 'Guides'" description="Step-by-step guides to each part of Lifna, from creating a site to going live.">
-    <div class="mx-auto max-w-7xl px-5 py-10 sm:px-6 lg:px-8">
+<x-marketing.docs :title="$query !== '' ? 'Search the guides' : 'Guides'" description="Step-by-step guides to each part of Lifna, from creating a site to going live.">
+    <div class="mx-auto max-w-6xl px-6 py-10">
         <x-page-header :title="$query !== '' ? 'Search the guides' : 'Guides'" subtitle="Step-by-step help with each part of Lifna." :breadcrumbs="[['label' => 'Docs', 'url' => route('docs.index')], ['label' => 'Guides']]" />
 
         <div class="max-w-2xl">
@@ -35,4 +35,4 @@
             @include('support.help._categories')
         </section>
     </div>
-</x-docs-shell>
+</x-marketing.docs>
