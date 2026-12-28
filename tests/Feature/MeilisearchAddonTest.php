@@ -122,8 +122,9 @@ test('a new meilisearch sidecar is private, memory-limited and keeps its index o
     @unlink($log);
 });
 
-test('a meilisearch sidecar on the configured image is only started', function (): void {
+test('a meilisearch sidecar on the configured image keeps running and takes the current memory limit', function (): void {
     [$bin, $log] = fakeMeilisearchDocker('getmeili/meilisearch:v1.60.1');
+    config(['lifna.meilisearch.memory' => '1g']);
     $site = Site::factory()->create(['slug' => 'demo', 'meilisearch_enabled' => true]);
     $env = Environment::factory()->for($site)->create(['slug' => 'main']);
 
@@ -131,6 +132,7 @@ test('a meilisearch sidecar on the configured image is only started', function (
     $calls = file_get_contents($log);
 
     expect($calls)->toContain('start lifna-demo-main-meilisearch')
+        ->and($calls)->toContain('update --memory 1g --memory-swap 1g lifna-demo-main-meilisearch')
         ->and($calls)->not->toContain('run -d');
 
     @unlink($bin);

@@ -89,6 +89,9 @@ Schedule::command('lifna:send-heartbeats')->everyMinute()->onOneServer();
 Schedule::command('lifna:check-uptime')->everyMinute()->withoutOverlapping(5)->onOneServer()
     ->when(static fn (): bool => config()->boolean('lifna.uptime.enabled'));
 
+// Icons for the sites list, soon after a site goes live, is deployed or changes address, and otherwise once a day.
+Schedule::command('lifna:refresh-favicons')->everyTenMinutes()->withoutOverlapping(30)->onOneServer()->when($servesSites);
+
 // Customers' own scheduled jobs (Workers page); each run is queued so a slow one never delays the rest
 Schedule::command('lifna:run-environment-schedules')->everyMinute()->withoutOverlapping(30);
 
