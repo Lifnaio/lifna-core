@@ -37,6 +37,8 @@ class SupportAccess
         'environments.issues.show' => 'Error details',
         'environments.db-console' => 'Database console',
         'environments.db-console.run' => 'Database query',
+        'environments.console-run' => 'Console command',
+        'environments.console-result' => 'Console command output',
         'environments.shell-start' => 'Console session',
         'environments.admin-login' => 'Drupal admin sign-in link',
         'sites.backups' => 'Backups',

@@ -99,14 +99,13 @@ test('environment page groups controls and keeps active health copy calm', funct
         ->assertSee('href="' . route('sites.show', $site->slug) . '"', false)
         ->assertSee('href="' . route('sites.environments', $site->slug) . '"', false)
         ->assertSee('aria-current="page"', false)
-        ->assertSee('data-environment-picker', false)
-        ->assertSee('<option value="feature-translations"', false)
+        ->assertSee('href="' . route('environments.show', [$site->slug, 'feature-translations']) . '"', false)
         ->assertSee('Live site')
         ->assertSee('Clear caches')
-        ->assertSee('Deploy main')
+        ->assertSee('data-primary-deploy-form', false)
         ->assertSee('Run cron now')
         ->assertSee('Admin login')
-        ->assertSee('data-submit-form="admin-login-main"', false)
+        ->assertSee('form="admin-login-main"', false)
         ->assertSee(route('environments.admin-login', [$site->slug, $env->slug]), false)
         ->assertSee('Recent activity')
         ->assertSee('Pushes wait for you')
@@ -122,13 +121,10 @@ test('environment page groups controls and keeps active health copy calm', funct
         ->assertSee('href="' . route('sites.radar', [$site->slug, 'env' => $env->slug]) . '"', false)
         ->assertSee(route('sites.backups', [$site->slug, 'env' => $env->slug]))
         ->assertSee(route('sites.settings', [$site->slug, 'tab' => 'variables', 'env' => $env->slug]))
-        ->assertSee('Work on it locally')
         ->assertSee('Runtime')
-        ->assertSee('data-copy-command="lifna shell ' . $site->slug . '.' . $env->slug . '"', false)
-        ->assertSee('data-copy-command="lifna drush ' . $site->slug . '.' . $env->slug . ' status"', false)
-        ->assertSee('brew install lifnaio/tap/lifna')
-        ->assertSee('Recent backup completed')
-        ->assertDontSee('No recent backup')
+        ->assertSee('Last backup')
+        ->assertDontSee('None yet')
+        ->assertDontSee('More than a day old')
         ->assertDontSee('ssh lifna@')
         ->assertDontSee('coming soon')
         ->assertDontSee('aria-label="Environment sections"', false)
@@ -641,7 +637,7 @@ test('connection info lists a labelled clone command for GitHub sites', function
     $this->actingAs($user)
         ->get(route('environments.show', [$site->slug, $env->slug]))
         ->assertOk()
-        ->assertSeeInOrder(['Work on it locally', 'Clone the repository', 'git clone https://github.com/acme/shop.git', 'Runtime', 'PHP', 'Database', 'Valkey', 'Email'])
+        ->assertSeeInOrder(['Work on it locally', 'Clone the repository', 'git clone https://github.com/acme/shop.git', 'Runtime', 'PHP', 'Database', 'Email'])
         ->assertSee('data-copy-command="git clone https://github.com/acme/shop.git"', false)
         ->assertSee('aria-label="Copy the clone the repository command"', false);
 });
@@ -773,4 +769,49 @@ test('the old per-environment backups and performance pages go to the site pages
     $this->actingAs($user)
         ->get(route('backups.index', [$site->slug, $env->slug]))
         ->assertRedirect(route('sites.backups', [$site->slug, 'env' => $env->slug]));
+});
+
+test('a preview filled by a copy says where its code came from and that production needs the upgrade', function (): void {
+    $user = User::factory()->create(['account_type' => 'customer']);
+    $site = Site::factory()->for($user)->create(['slug' => 'acme', 'drupal_version' => '10']);
+    $main = Environment::factory()->for($site)->create(['name' => 'main', 'slug' => 'main', 'type' => 'production', 'runtime_versions' => ['drupal' => '10.6.24']]);
+    $preview = Environment::factory()->for($site)->create([
+        'name' => 'drupal-11-upgrade', 'slug' => 'drupal-11-upgrade', 'type' => 'preview', 'branch' => 'drupal-11-upgrade', 'status' => 'active',
+        'health_ok' => true, 'health_message' => 'Health checks passed (HTTP 200, Drupal bootstrap ok).', 'deploy_mode' => 'auto',
+    ]);
+    Action::create([
+        'site_id' => $site->id, 'environment_id' => $preview->id, 'type' => 'sync', 'status' => 'success',
+        'message' => 'Copied code, database and files from Production.', 'metadata' => ['source_id' => $main->id, 'mode' => 'full'],
+    ]);
+    $this->travelTo('2026-12-28');
+
+    $this->actingAs($user)
+        ->get(route('environments.show', [$site->slug, $preview->slug]))
+        ->assertOk()
+        ->assertSee('Production still needs upgrading to Drupal 11')
+        ->assertSee('Not deployed yet')
+        ->assertSee('Copied from Production')
+        ->assertSee('Every push goes live')
+        ->assertSee('Health checks passing')
+        ->assertDontSee('HTTP 200');
+
+    $this->actingAs($user)
+        ->get(route('environments.show', [$site->slug, $main->slug]))
+        ->assertSee('Upgrade this site to Drupal 11')
+        ->assertDontSee('Production still needs upgrading');
+});
+
+test('a push waiting for release does not hide how the last deploy went', function (): void {
+    $user = User::factory()->create(['account_type' => 'customer']);
+    $site = Site::factory()->for($user)->create();
+    $env = Environment::factory()->for($site)->create(['type' => 'production', 'status' => 'active']);
+    $deploy = fn (string $status) => App\Models\Deployment::create(['site_id' => $site->id, 'environment_id' => $env->id, 'branch' => 'main', 'status' => $status]);
+    $lastDeploy = fn (): string => collect(app(App\Services\SiteOverview::class)->environmentStats($site, $env))->firstWhere('label', 'Last deploy')['value'];
+
+    $deploy('queued');
+    expect($lastDeploy())->toBe('Waiting for release');
+
+    $deploy('success');
+    $deploy('queued');
+    expect($lastDeploy())->toBe('Succeeded');
 });

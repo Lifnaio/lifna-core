@@ -52,7 +52,7 @@ class CreateEnvironmentJob implements ShouldQueue
             }
 
             if ($this->autoSyncFromProduction && $site->productionEnvironment && $site->productionEnvironment->id !== $env->id) {
-                $action?->succeed('Container ready — handing off to sync job.');
+                $action?->succeed('Environment created. Copying the site into it next.');
                 $env->update(['status' => 'syncing', 'health_message' => 'Initial clone from production queued...']);
                 SyncEnvironmentJob::dispatch($site->productionEnvironment, $env, $site->user_id, 'full')->onQueue('default');
             } else {

@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Enums\PilotTaskState;
 use App\Models\Action;
+use App\Models\Backup;
 use App\Models\Deployment;
 use App\Models\Environment;
 use App\Models\PilotTask;
@@ -11,6 +12,7 @@ use App\Models\Site;
 use App\Models\User;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Carbon;
 
 /**
  * The parts of a site's overview below "Site status": the latest deployment, the last day's performance,
@@ -225,6 +227,60 @@ class SiteOverview
         }
 
         return $states;
+    }
+
+    /**
+     * The facts at the top of an environment's page. They read the deployment records, so an environment that has
+     * never deployed successfully is not called live, and one filled by a copy says where its code came from.
+     *
+     * @return list<array{label: string, value: string, hint: string|null, mono: false}>
+     */
+    public function environmentStats(Site $site, Environment $env): array
+    {
+        $notLive = $this->notLiveEnvironments($site)[$env->id] ?? null;
+        [$status, $statusHint] = match (true) {
+            $env->status === 'active' && $notLive !== null => [
+                $notLive[1],
+                $notLive[1] === 'Setup not finished' ? 'Visitors see the Drupal installer' : 'Nothing of the site is served yet',
+            ],
+            // A passing check reads the same every time, so only a failing one is worth its own words.
+            $env->status === 'active' => ['Live', $env->health_ok === false && filled($env->health_message) ? $env->health_message : 'Health checks passing'],
+            default => [ucfirst((string) $env->status), $env->health_message],
+        };
+
+        // A push waiting for release has not deployed, so it only counts when nothing has.
+        $deployments = Deployment::query()->where('environment_id', $env->id)->latest('id');
+        $deployment = (clone $deployments)->where('status', '!=', 'queued')->first() ?? $deployments->first();
+        $copy = $deployment instanceof Deployment ? null : $env->actions()->where('type', 'sync')->where('status', 'success')->latest('id')->first();
+        $copiedFrom = $copy instanceof Action ? Environment::query()->withTrashed()->whereKey($copy->metadata['source_id'] ?? $env->source_environment_id)->first() : null;
+        [$deploy, $deployHint] = match (true) {
+            $deployment instanceof Deployment => [
+                match ($deployment->status) {
+                    'success', 'deployed' => 'Succeeded',
+                    'failed' => 'Failed',
+                    'queued' => 'Waiting for release',
+                    'superseded' => 'Replaced',
+                    default => 'In progress',
+                },
+                Carbon::make($deployment->finished_at ?? $deployment->created_at)?->diffForHumans(),
+            ],
+            $copy instanceof Action => ['Not deployed yet', 'Copied from ' . ($copiedFrom?->label() ?? 'another environment') . ' ' . $copy->created_at?->diffForHumans()],
+            default => ['Not deployed yet', null],
+        };
+
+        $backup = Backup::query()->where('environment_id', $env->id)->where('status', 'complete')->latest('id')->first();
+
+        return [
+            ['label' => 'Status', 'value' => $status, 'hint' => $statusHint, 'mono' => false],
+            ['label' => 'Branch', 'value' => (string) $env->branch, 'hint' => $env->isManualDeploy() ? 'Pushes wait for you' : 'Every push goes live', 'mono' => false],
+            ['label' => 'Last deploy', 'value' => $deploy, 'hint' => $deployHint, 'mono' => false],
+            [
+                'label' => 'Last backup',
+                'value' => $backup?->created_at?->diffForHumans() ?? 'None yet',
+                'hint' => $backup?->created_at?->lte(now()->subDay()) ? 'More than a day old' : null,
+                'mono' => false,
+            ],
+        ];
     }
 
     public function environmentLabel(Environment $environment): string

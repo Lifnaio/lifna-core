@@ -1,5 +1,5 @@
 @if ($queued->isNotEmpty())
-    <x-card tone="accent" padding="p-5 sm:px-6">
+    <x-card tone="accent" padding="p-5 sm:px-6" class="mb-3">
         <div class="flex flex-wrap items-start gap-4 sm:flex-nowrap sm:items-center">
             <div class="w-10 h-10 rounded-full bg-accent-soft flex items-center justify-center flex-shrink-0">
                 <iconify-icon icon="lucide:rocket" class="text-accent-fg text-xl"></iconify-icon>

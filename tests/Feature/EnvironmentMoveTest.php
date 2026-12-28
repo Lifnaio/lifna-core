@@ -518,7 +518,7 @@ test('a staging copy moves to its own server, takes data from the live one there
 
     expect($this->runner->on('pod-a'))->toContain('environment.backup')->not->toContain('environment.restore')
         ->and($this->runner->on('pod-b'))->toContain('environment.restore')
-        ->and($staging->fresh()->health_message)->toBe('Sync (data) complete from Production.');
+        ->and($staging->fresh()->health_message)->toBe('Copied the database and files from Production.');
 });
 
 test('a pooled site can move onto a server that became its owner\'s', function (): void {
