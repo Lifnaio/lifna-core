@@ -518,7 +518,7 @@ test('real provisioner requires github token only before first clone', function 
 test('runner supports current Drupal commerce platform requirements', function (): void {
     $dockerfile = file_get_contents(base_path('docker/drupal-runner/Dockerfile'));
     $build = file_get_contents(base_path('docker/drupal-runner/build.sh'));
-    $workflow = file_get_contents(base_path('.github/workflows/deploy-production.yml'));
+    $workflow = file_get_contents(base_path('.github/workflows/ci.yml'));
 
     expect($dockerfile)
         ->toContain('ARG PHP_VERSION=8.4')

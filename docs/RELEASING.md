@@ -1,41 +1,61 @@
 # Releasing Lifna Cloud
 
-Merging to `main` and releasing are separate steps. A release is a version tag with notes, and only the maintainer can put one live.
+Merging to `main` does not change cloud.lifna.io. Publishing a GitHub Release does, and only the release manager, GitHub user `c-archer`, can publish and approve one. People who host Lifna themselves can use the releases, but not the deploy part of this page.
 
-## Release a version
+Lifna Pilot is released the same way.
 
-1. Check that CI has passed on `main`.
-2. Open **Releases › Draft a new release**. Create a tag such as `v1.2.0` on `main`, press **Generate release notes**, tidy them up and publish.
-3. CI runs on the tagged commit. The **Deploy to Lifna Cloud** job then waits for approval.
-4. Open the run, press **Review deployments** and approve `lifna-cloud`. The job asks the host to build and deploy exactly that commit. The job only starts the deploy, so watch it finish in the hosting dashboard.
+## Make a release
 
-A pre-release runs CI but never deploys.
+1. Open [Draft a new release](https://github.com/lifnaio/lifna-core/releases/new), signed in as `c-archer`. Any other account is refused, including your own second one.
+2. Type a new tag, such as `v1.2.0`, with `main` as the target.
+3. Press **Generate release notes**. They list every pull request merged since the last release. Say at the top if people who host Lifna themselves must do anything, such as set a new environment variable or upgrade their Pods first.
+4. Press **Publish release**. The **Deploy** workflow checks that the tag is on `main` and that CI passed there for that commit. It doesn't run the tests again. If CI is still running, wait for it and re-run the workflow.
+5. Open the run under Actions, press **Review deployments** and approve `production`. Laravel Cloud then builds that exact commit. The workflow only reports that Laravel Cloud accepted it, so watch the build there.
 
-Use the middle number for new features (`v1.2.0`), the last for fixes only (`v1.2.1`) and the first when people who host Lifna themselves must do something before upgrading (`v2.0.0`). Say what they must do at the top of the notes, including a newer Pod agent if the release needs one.
+A release marked as a pre-release is not deployed.
 
-## Urgent fixes
+### What a release doesn't cover
 
-Merge the fix to `main` and release it as the next patch version. The host only deploys commits that are on `main`, so the release also carries anything else merged since the last one.
+- **Drupal runner images.** A change to `docker/drupal-runner/` is published when it merges to `main`, and the nightly rollout moves customers' sites onto it. Merging one is releasing it.
+- **The Pod agent.** It has its own releases in [lifna-pod](https://github.com/lifnaio/lifna-pod/blob/main/docs/releasing.md), and servers upgrade to them by themselves.
 
-## Go back to an earlier version
+### Version numbers
 
-Run **CI and deploy production** from the Actions tab with **Use workflow from** set to the earlier tag, then approve it. The hosting dashboard can also roll back to the deployment before the current one, which is faster because nothing is rebuilt.
+`vMAJOR.MINOR.PATCH`, starting at `v1.0.0`. Raise PATCH for fixes, MINOR for features, and MAJOR when people who host Lifna themselves must change something by hand.
 
-Neither undoes database migrations. Check what the newer release migrated before going back.
+### Urgent fixes
 
-## One-time setup
+Merge the fix to `main` and release it as the next PATCH version. Laravel Cloud only deploys commits on `main`, so the release also carries anything else merged since the last one.
 
-Do these in order. Until the last step, merging to `main` keeps deploying as it does today.
+## Redeploy or roll back
 
-1. In the hosting dashboard, open the production environment's **Settings › Deployments**, turn on **Deploy hook** and copy its URL.
-2. On GitHub, open **Settings › Environments**, create `lifna-cloud`, and set:
-   - **Required reviewers**: the maintainer only. Leave **Prevent self-review** off, or the maintainer can't approve their own release.
-   - **Allow administrators to bypass configured protection rules**: off.
-   - **Deployment branches and tags**: selected tags, `v*`.
-   - An environment secret `LIFNA_CLOUD_DEPLOY_HOOK` with the URL from step 1. Don't add it as a repository secret, where every workflow could read it.
-3. Under **Settings › Rules › Rulesets**, add a tag ruleset for `v*` that restricts creations, updates and deletions, with only **Repository admin** allowed to bypass it.
-4. Add a branch ruleset for the default branch: require a pull request, require the checks `Test application`, `Build Drupal runner` and `Verify shell broker Docker access`, block force pushes and restrict deletions.
-5. Publish a release and approve it. Check that the host deploys the tagged commit.
-6. Turn off **Push to deploy** in the hosting dashboard. From here only an approved release goes live.
+Under **Actions › Deploy › Run workflow**, choose the release's tag instead of `main`, run it and approve it. An older tag puts the older code back. It does not undo database migrations, so check that the older code works with the current tables first.
 
-Anyone with access to the hosting dashboard who may create deployments can still deploy from there, so keep that to the maintainer too.
+Use this after changing an environment variable as well. The **Deploy** button in Laravel Cloud deploys the latest commit on `main`, released or not.
+
+## Settings this relies on
+
+The workflow can't enforce these by itself. Set them once, in this order. Until **Push to deploy** is turned off at the end, merging to `main` keeps deploying.
+
+### GitHub
+
+1. **Settings › Environments**, `production` (create it if it isn't there):
+   - Required reviewers: `c-archer` only. Leave **Prevent self-review** off, because the same person publishes and approves.
+   - Untick **Allow administrators to bypass configured protection rules**.
+   - Deployment branches and tags: **Selected branches and tags**, with one *tag* rule, `v*`.
+   - Environment secret `LARAVEL_CLOUD_DEPLOY_HOOK`: turn **Deploy hook** on under **Settings › Deployments** in Laravel Cloud and copy its URL. Never add it as a repository or organisation secret, where any workflow could read it.
+2. **Settings › Rules › Rulesets › New ruleset › Import a ruleset**, once for each file in `.github/rulesets/`:
+   - `main.json`: changes to `main` need a pull request and passing checks, with no exceptions, and nobody can force-push or delete it.
+   - `release-tags.json`: only `c-archer` can create, move or delete `v*` tags.
+
+   GitHub does not read these files by itself. After changing one, import it again and delete the old ruleset.
+3. **Settings › General › Releases**: turn on release immutability, so a published release and its tag can't be changed.
+4. **Settings › Actions › General › Workflow permissions**: read repository contents only, and don't let Actions approve pull requests.
+5. **Settings › Collaborators and teams**, and the organisation's owners: an admin can change every setting above. Keep `c-archer` as the only admin, and give other people and any account used by coding agents Write at most.
+
+### Laravel Cloud
+
+1. Publish and approve a first release, and check that Laravel Cloud deploys it.
+2. On the production environment, **Settings › Deployments**: turn **Push to deploy** off. Anyone with the deploy hook's URL can deploy any commit on `main`; refresh it there if it leaks.
+3. **Settings › Access**: Admins, Managers and Developers can all deploy from the dashboard, whatever GitHub says. Nobody else should have one of those roles.
+4. Remove API tokens that aren't in use, since a token may be able to deploy too.

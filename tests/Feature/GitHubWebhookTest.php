@@ -8,26 +8,6 @@ use App\Models\Site;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Queue;
 
-function githubWebhookPayload(string $branch = 'feature-translations', string $repository = 'acme/settle-railway', string $sha = 'abc123'): array
-{
-    return [
-        'ref' => "refs/heads/{$branch}",
-        'after' => $sha,
-        'repository' => ['full_name' => $repository],
-        'head_commit' => ['message' => 'feat: update translations'],
-    ];
-}
-
-function githubWebhookHeaders(array $payload, ?string $secret = 'test-github-secret'): array
-{
-    $body = json_encode($payload);
-
-    return [
-        'X-GitHub-Event' => 'push',
-        'X-Hub-Signature-256' => 'sha256=' . hash_hmac('sha256', (string) $body, (string) $secret),
-    ];
-}
-
 test('github push to manual environment creates a queued deployment', function (): void {
     config()->set('lifna.github.webhook_secret', 'test-github-secret');
     $site = Site::factory()->create([

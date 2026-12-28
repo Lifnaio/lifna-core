@@ -1,5 +1,6 @@
 <?php
 
+use Illuminate\Support\Facades\Process;
 use Symfony\Component\Yaml\Yaml;
 
 function releaseWorkflow(string $file): array
@@ -7,30 +8,71 @@ function releaseWorkflow(string $file): array
     return Yaml::parseFile(base_path(".github/workflows/{$file}"));
 }
 
-test('Lifna Cloud deploys only from a published release or a release tag, after CI and approval', function (): void {
-    $job = releaseWorkflow('deploy-production.yml')['jobs']['deploy-cloud'];
+/** Runs a named step of the deploy checks the way GitHub does, and returns its exit code. */
+function runReleaseStep(string $name, array $env): int
+{
+    $step = collect(releaseWorkflow('deploy.yml')['jobs']['check']['steps'])->firstWhere('name', $name);
 
-    expect($job['environment']['name'])->toBe('lifna-cloud')
-        ->and($job['needs'])->toBe(['test', 'build-runner', 'build-shell-broker'])
-        ->and($job['if'])
-        ->toContain("github.repository == 'lifnaio/lifna-core'")
-        ->toContain("github.event_name == 'release' && ! github.event.release.prerelease")
-        ->toContain("github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/tags/')")
-        ->not->toContain("'push'");
+    return Process::env($env)->run(['bash', '-e', '-c', $step['run']])->exitCode();
+}
+
+test('only a published release or a hand-started run deploys', function (): void {
+    expect(file_get_contents(base_path('.github/workflows/deploy.yml')))
+        ->toContain("on:\n  release:\n    types: [published]\n  workflow_dispatch:\n\n");
 });
 
-test('only the approved job can read the deploy hook', function (): void {
-    foreach (glob(base_path('.github/workflows/*.yml')) as $path) {
-        foreach (releaseWorkflow(basename($path))['jobs'] as $name => $job) {
-            if ($name !== 'deploy-cloud') {
-                expect(json_encode($job))->not->toContain('LIFNA_CLOUD_DEPLOY_HOOK');
-            }
-        }
-    }
+test('the deploy waits for the release checks and the production environment', function (): void {
+    $jobs = releaseWorkflow('deploy.yml')['jobs'];
+
+    expect($jobs['deploy']['needs'])->toBe('check')
+        ->and($jobs['deploy']['environment']['name'])->toBe('production')
+        ->and($jobs['check']['if'])->toBe("github.repository == 'Lifnaio/lifna-core' && !github.event.release.prerelease");
 });
 
-test('no workflow deploys over SSH', function (): void {
-    foreach (glob(base_path('.github/workflows/*.yml')) as $path) {
-        expect(file_get_contents($path))->not->toContain('PRODUCTION_SSH');
+test('only the deploy job reads the deploy hook, and no workflow deploys over SSH', function (): void {
+    $everywhere = implode("\n", array_map(file_get_contents(...), glob(base_path('.github/workflows/*.yml'))));
+
+    expect(substr_count($everywhere, 'secrets.LARAVEL_CLOUD_DEPLOY_HOOK'))->toBe(1)
+        ->and(json_encode(releaseWorkflow('deploy.yml')['jobs']['deploy']))->toContain('secrets.LARAVEL_CLOUD_DEPLOY_HOOK')
+        ->and($everywhere)->not->toContain('PRODUCTION_SSH');
+});
+
+test('only the release manager can start a deploy', function (string $actors, int $exitCode): void {
+    expect(runReleaseStep('Only the release manager deploys', ['ACTORS' => $actors]))->toBe($exitCode);
+})->with([
+    'the release manager' => ['c-archer c-archer', 0],
+    'someone else' => ['mallory mallory', 1],
+    'someone else re-running their run' => ['c-archer mallory', 1],
+]);
+
+test('only version tags can be deployed', function (string $ref, int $exitCode): void {
+    expect(runReleaseStep('Only version tags are deployed', ['REF' => $ref]))->toBe($exitCode);
+})->with([
+    ['refs/tags/v1.2.3', 0],
+    ['refs/heads/main', 1],
+    ['refs/heads/v1.2.3', 1],
+    ['refs/tags/v1.2', 1],
+    ['refs/tags/v1.2.3-beta', 1],
+]);
+
+test('the checks the main branch rule requires are jobs CI always runs', function (): void {
+    $rules = collect(json_decode((string) file_get_contents(base_path('.github/rulesets/main.json')), true)['rules']);
+    $required = array_column($rules->firstWhere('type', 'required_status_checks')['parameters']['required_status_checks'], 'context');
+    $jobs = releaseWorkflow('ci.yml')['jobs'];
+
+    expect(array_column($jobs, 'name'))->toContain(...$required)
+        ->and($jobs['test']['if'])->toBe('always()')
+        ->and($jobs['test']['needs'])->toBe(['standards', 'tests']);
+});
+
+test('every test file runs in exactly one part of the suite', function (): void {
+    $parts = releaseWorkflow('ci.yml')['jobs']['tests']['strategy']['matrix']['part'];
+    $files = [];
+    foreach ($parts as $part) {
+        $output = Process::run([base_path('scripts/ci/test-files.sh'), (string) $part, (string) count($parts)])->throw()->output();
+        array_push($files, ...explode("\n", trim($output)));
     }
+
+    expect($files)->toHaveCount(count(array_unique($files)))
+        ->toContain('tests/Feature/ReleaseWorkflowTest.php', 'tests/Unit/SmokeTest.php');
 });

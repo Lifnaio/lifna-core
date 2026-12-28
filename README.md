@@ -531,11 +531,11 @@ Work happens on a branch and reaches `main` by pull request. CI runs on every
 pull request and again on `main`. Lifna Cloud is released from a GitHub Release
 that the maintainer approves: see [docs/RELEASING.md](docs/RELEASING.md).
 
-CI runs through `.github/workflows/deploy-production.yml`.
-The workflow installs PHP dependencies, builds frontend assets, runs Pint,
-Rector, Larastan/PHPStan, ESLint, Blade formatting checks, and the Pest suite
-with a 20% minimum coverage threshold. It uploads the coverage artifact and
-builds the Drupal runner image.
+CI is `.github/workflows/ci.yml`. It checks the coding standards (Pint, Rector,
+Larastan/PHPStan, ESLint and Blade formatting), runs the Pest suite in four
+parts with a 20% minimum coverage threshold, and builds the Drupal runner image
+and the shell broker. A helper used by more than one test file belongs in
+`tests/Support/helpers.php`, because the parts run separately.
 
 ---
 
