@@ -10,7 +10,7 @@ export default defineConfig({
         }),
         // Only the marketing entry imports the subset; the app still loads icons from its layout for now.
         lucideSubset({
-            scan: ['resources/views/marketing', 'resources/views/components/marketing', 'node_modules/@lifnaio/ui/resources/views'],
+            scan: ['resources/views/marketing', 'resources/views/components/marketing', 'resources/views/support/help', 'app/Services/Support', 'node_modules/@lifnaio/ui/resources/views'],
         }),
     ],
 });

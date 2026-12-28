@@ -313,8 +313,7 @@ class HelpArticles
     }
 
     /**
-     * The article's HTML with a link target on every section heading and a copy button on every command,
-     * plus the headings for the "On this page" list.
+     * The article's HTML with a link target on every section heading, plus the headings for the "On this page" list.
      *
      * @return array{html: string, headings: array<string, string>}
      */
@@ -331,12 +330,17 @@ class HelpArticles
             return '<h2 id="' . e($id) . '">' . $match[2] . '</h2>';
         }, $html);
 
+        return ['html' => $html, 'headings' => $headings];
+    }
+
+    /** Gives every command in a docs page its own copy button. */
+    public function withCopyButtons(string $html): string
+    {
         $blocks = 0;
-        $html = (string) preg_replace_callback('~<pre tabindex="0"><code>(.*?)</code></pre>~s', function (array $match) use (&$blocks): string {
+
+        return (string) preg_replace_callback('~<pre[^>]*><code>(.*?)</code></pre>~s', function (array $match) use (&$blocks): string {
             return View::make('support.help._command', ['id' => 'command-' . ++$blocks, 'code' => $match[1]])->render();
         }, $html);
-
-        return ['html' => $html, 'headings' => $headings];
     }
 
     private function plainText(string $slug): string
