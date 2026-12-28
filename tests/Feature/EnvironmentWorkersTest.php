@@ -11,9 +11,13 @@ use App\Models\Site;
 use App\Models\User;
 use App\Services\DeploymentService;
 use App\Services\EnvironmentWorkerService;
+use App\Services\ExecutionTargetResolver;
 use App\Services\LifnaManagedCron;
 use App\Services\MockSiteProvisioningService;
+use App\Services\PodPlacementService;
+use App\Services\PodSiteProvisioningService;
 use App\Services\RealSiteProvisioningService;
+use App\Services\RoutingSiteProvisioningService;
 use App\Services\SiteProvisioningService;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\File;
@@ -176,6 +180,28 @@ test('Lifna\'s own cron shows for a site on a Pod, where the scheduler runs it t
     $this->actingAs($user)->get($page)->assertOk()
         ->assertDontSee('data-lifna-cron', false)
         ->assertSee('own Drupal cron is off on Production');
+});
+
+test('the Workers pages and Run now still answer while the Pod is offline', function (): void {
+    [$user, $site, $env] = workersSite();
+    config(['lifna.docker.enabled' => false, 'lifna.pod.enabled' => true]);
+    $pod = Server::create(['name' => 'Pod One', 'slug' => 'pod-one', 'provider' => 'pod', 'status' => 'offline']);
+    $env->update(['server_id' => $pod->id]);
+    $worker = EnvironmentWorker::factory()->for($env)->create(['name' => 'Mail queue']);
+    $local = new RealSiteProvisioningService;
+    app()->instance(SiteProvisioningService::class, new RoutingSiteProvisioningService(
+        $local, new ExecutionTargetResolver($local), app(PodSiteProvisioningService::class), app(PodPlacementService::class),
+    ));
+    $page = route('sites.settings', [$site->slug, 'tab' => 'workers', 'env' => $env->slug]);
+
+    $this->actingAs($user)->get($page)->assertOk()
+        ->assertSee('This server does not run workers yet')
+        ->assertSee('Mail queue');
+    $this->actingAs($user)->get(route('sites.workers.show', [$site->slug, $worker->id]))->assertOk();
+
+    $this->actingAs($user)->from($page)->post(route('environments.run-cron', [$site->slug, $env->slug]))
+        ->assertRedirect($page)->assertSessionHasErrors('error');
+    expect(Action::where('type', 'cron')->sole()->status)->toBe('failed');
 });
 
 test('Drupal cron is only claimed where the server can run it', function (): void {

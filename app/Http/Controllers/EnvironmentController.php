@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Exceptions\ServerExecutionUnavailableException;
 use App\Models\Environment;
 use App\Models\Site;
 use App\Models\User;
@@ -79,15 +80,21 @@ class EnvironmentController extends Controller
         $action = app(\App\Services\ActionRecorder::class)
             ->start('cron', $site, $env, $request->user(), "Run Drupal cron on {$env->name}");
 
-        if ($this->provisioner->browserInstallPending($env)) {
-            $message = "Drupal is not installed yet. Complete the browser installer at {$env->url} before running cron.";
-            $action->appendLog($message);
-            $action->fail($message);
+        try {
+            if ($this->provisioner->browserInstallPending($env)) {
+                $message = "Drupal is not installed yet. Complete the browser installer at {$env->url} before running cron.";
+                $action->appendLog($message);
+                $action->fail($message);
 
-            return back()->withErrors(['error' => $message]);
+                return back()->withErrors(['error' => $message]);
+            }
+
+            $result = $this->provisioner->runDrushCommand($env, 'cron');
+        } catch (ServerExecutionUnavailableException $e) {
+            $action->fail("Cron could not run: {$e->getMessage()}");
+
+            return back()->withErrors(['error' => "Cron could not run because {$env->label()}'s server is not available. Try again when it is back."]);
         }
-
-        $result = $this->provisioner->runDrushCommand($env, 'cron');
         $action->update(['log' => ($action->log ?? '') . trim((string) $result['output']) . "\n"]);
 
         if ($result['success']) {
