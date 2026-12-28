@@ -402,9 +402,9 @@ class EnvironmentController extends Controller
             return back()->with('error', "Lifna couldn't start the restart, so {$env->name} keeps its current variables. Try again in a minute.{$note}");
         }
 
-        return back()->with('success', $action === null
-            ? "{$label}. {$env->name} gets them when it is set up.{$note}"
-            : "{$label}. {$env->name} is restarting to use the new values, which can take a few minutes.{$note}");
+        return back()->with('success', $action instanceof \App\Models\Action
+            ? "{$label}. {$env->name} is restarting to use the new values, which can take a few minutes.{$note}"
+            : "{$label}. {$env->name} gets them when it is set up.{$note}");
     }
 
     /**
