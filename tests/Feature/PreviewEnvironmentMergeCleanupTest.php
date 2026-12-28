@@ -1,6 +1,7 @@
 <?php
 
 use App\Jobs\DeletePreviewEnvironmentJob;
+use App\Jobs\RemoveMergedPreviewsJob;
 use App\Models\Action;
 use App\Models\Environment;
 use App\Models\Site;
@@ -253,4 +254,71 @@ test('an existing push-only repository webhook gains pull request events', funct
     Illuminate\Support\Facades\Http::assertSent(fn ($request): bool => $request->method() === 'PATCH'
         && $request->url() === 'https://api.github.com/repos/acme/settle-railway/hooks/55'
         && $request['add_events'] === ['pull_request']);
+});
+
+function pushToSiteRepository(string $branch, array $overrides = []): Illuminate\Testing\TestResponse
+{
+    $payload = array_replace([
+        'ref' => 'refs/heads/' . $branch,
+        'after' => str_repeat('a', 40),
+        'repository' => ['full_name' => 'acme/settle-railway'],
+    ], $overrides);
+
+    return test()->postJson(route('api.github.webhook'), $payload, [
+        ...pullRequestWebhookHeaders($payload),
+        'X-GitHub-Event' => 'push',
+    ]);
+}
+
+test('a push to the default branch checks for previews whose pull request was merged', function (): void {
+    Queue::fake();
+    $site = previewSite();
+    previewEnvironment($site);
+
+    pushToSiteRepository($site->git_default_branch ?: 'main')->assertOk();
+
+    Queue::assertPushedOn('provisioning', RemoveMergedPreviewsJob::class, fn (RemoveMergedPreviewsJob $job): bool => $job->siteId === $site->id);
+});
+
+test('deleting a branch checks for merged previews and deploys nothing', function (): void {
+    Queue::fake();
+    previewEnvironment(previewSite());
+
+    pushToSiteRepository('feature-search', ['after' => str_repeat('0', 40), 'deleted' => true])
+        ->assertOk()
+        ->assertJson(['ignored' => true]);
+
+    Queue::assertPushed(RemoveMergedPreviewsJob::class, 1);
+    Queue::assertNotPushed(App\Jobs\DeployEnvironmentJob::class);
+});
+
+test('a push to a feature branch or a site without previews checks nothing', function (): void {
+    Queue::fake();
+    $site = previewSite();
+
+    pushToSiteRepository($site->git_default_branch ?: 'main')->assertOk();
+    previewEnvironment($site);
+    pushToSiteRepository('feature-search')->assertOk();
+
+    Queue::assertNotPushed(RemoveMergedPreviewsJob::class);
+});
+
+test('the check after a push deletes only previews whose pull request was merged', function (): void {
+    Queue::fake();
+    $site = previewSite();
+    $merged = previewEnvironment($site, 'feature-merged', ['created_at' => now()->subDay()]);
+    previewEnvironment($site, 'feature-open', ['created_at' => now()->subDay()]);
+    $otherSite = previewSite();
+    previewEnvironment($otherSite, 'feature-merged', ['created_at' => now()->subDay()]);
+
+    $github = Mockery::mock(GitHubService::class);
+    $github->shouldReceive('pullRequestsForBranch')->twice()->andReturnUsing(fn (Site $site, string $branch): array => $branch === 'feature-merged'
+        ? [['number' => 7, 'state' => 'closed', 'merged_at' => now()->toIso8601String()]]
+        : [['number' => 8, 'state' => 'open', 'merged_at' => null]]);
+    app()->instance(GitHubService::class, $github);
+
+    (new RemoveMergedPreviewsJob($site->id))->handle(app(PreviewEnvironmentCleanupService::class));
+
+    Queue::assertPushed(DeletePreviewEnvironmentJob::class, 1);
+    Queue::assertPushed(DeletePreviewEnvironmentJob::class, fn (DeletePreviewEnvironmentJob $job): bool => $job->environmentId === $merged->id && $job->pullRequestNumber === 7);
 });

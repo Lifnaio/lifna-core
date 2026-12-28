@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Jobs\DeletePreviewEnvironmentJob;
+use App\Jobs\RemoveMergedPreviewsJob;
 use App\Models\Environment;
 use App\Models\Site;
 use Illuminate\Support\Carbon;
@@ -17,6 +18,7 @@ class PreviewEnvironmentCleanupService
     public function __construct(
         private readonly EnvironmentService $environments,
         private readonly ActionRecorder $recorder,
+        private readonly GitHubService $github,
     ) {}
 
     /**
@@ -53,6 +55,40 @@ class PreviewEnvironmentCleanupService
         }
 
         return $queued;
+    }
+
+    /**
+     * GitHub sends a merge as a push to the base branch, and often a branch deletion, as well as a pull
+     * request event. Checking on those too means a preview still goes promptly if that event never comes.
+     */
+    public function checkAfterPush(Site $site, string $branch, bool $deleted): void
+    {
+        if (! $deleted && ! $this->isLongLivedBranch($site, $branch)) {
+            return;
+        }
+        if ($this->removablePreviews($site)->isEmpty()) {
+            return;
+        }
+
+        // GitHub can send the push a moment before it reports the pull request as merged.
+        RemoveMergedPreviewsJob::dispatch($site->id)->onQueue('provisioning')->delay(now()->addSeconds(30));
+    }
+
+    /** @return Collection<int, Environment> */
+    public function removablePreviews(Site $site): Collection
+    {
+        return Environment::query()
+            ->where('site_id', $site->id)
+            ->where('type', 'preview')
+            ->where('status', '!=', 'deleting')
+            ->whereNotNull('branch')
+            ->whereNotIn('branch', $this->longLivedBranches($site))
+            ->get();
+    }
+
+    public function findMergedPullRequest(Site $site, Environment $env): ?int
+    {
+        return $this->mergedPullRequestFor($env, $this->github->pullRequestsForBranch($site, (string) $env->branch));
     }
 
     /**
