@@ -288,12 +288,13 @@
         ->merge(
             collect($siteNav)->map(fn($item) => ['label' => $item['label'], 'href' => $item['href'], 'group' => $contextSite?->name, 'icon' => $item['icon']]),
         )
+        ->merge($contextSite ? $navigation->siteShortcuts($contextSite) : [])
         ->merge(
             collect($siteList)->map(
                 fn($site) => ['label' => $site['name'], 'href' => $site['href'], 'group' => 'Sites', 'icon' => 'lucide:globe', 'hint' => $site['host']],
             ),
         )
-        ->all()" placeholder="Search sites and pages" />
+        ->all()" placeholder="Search sites, environments and settings" />
 
     <script>
         (function() {

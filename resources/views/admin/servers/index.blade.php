@@ -94,15 +94,15 @@
                 @else
                     <div class="relative overflow-x-auto" tabindex="0" role="region" aria-label="{{ $heading }}">
                         <table class="min-w-full divide-y divide-line">
-                            <thead class="bg-subtle">
+                            <thead>
                                 <tr>
-                                    <th class="px-5 py-2 text-left text-xs font-semibold text-fg-muted uppercase tracking-wider">Pod</th>
-                                    <th class="px-5 py-2 text-left text-xs font-semibold text-fg-muted uppercase tracking-wider">
+                                    <th scope="col" class="px-5 py-2 text-left text-xs font-medium text-fg-muted">Pod</th>
+                                    <th scope="col" class="px-5 py-2 text-left text-xs font-medium text-fg-muted">
                                         {{ $isShared ? 'Role' : 'Customer' }}</th>
-                                    <th class="px-5 py-2 text-left text-xs font-semibold text-fg-muted uppercase tracking-wider">Status</th>
-                                    <th class="px-5 py-2 text-left text-xs font-semibold text-fg-muted uppercase tracking-wider">Load</th>
-                                    <th class="px-5 py-2 text-left text-xs font-semibold text-fg-muted uppercase tracking-wider">Environments</th>
-                                    <th class="px-5 py-2"><span class="sr-only">Actions</span></th>
+                                    <th scope="col" class="px-5 py-2 text-left text-xs font-medium text-fg-muted">Status</th>
+                                    <th scope="col" class="px-5 py-2 text-left text-xs font-medium text-fg-muted">Load</th>
+                                    <th scope="col" class="px-5 py-2 text-left text-xs font-medium text-fg-muted">Environments</th>
+                                    <th scope="col" class="px-5 py-2"><span class="sr-only">Actions</span></th>
                                 </tr>
                             </thead>
                             <tbody class="divide-y divide-line">

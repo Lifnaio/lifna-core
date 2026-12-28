@@ -24,6 +24,18 @@ class AppNavigation
 {
     private const array SITE_ROUTES = ['sites.*', 'environments.*', 'deployments.*', 'actions.*', 'backups.*', 'security-updates.*', 'exports.*'];
 
+    /** The keys are in links and bookmarks, so they stay as they are when a section gets a better name. */
+    public const array SETTINGS_SECTIONS = [
+        'plan' => 'General',
+        'build' => 'Deployment',
+        'services' => 'Runtime',
+        'variables' => 'Variables and secrets',
+        'workers' => 'Workers and jobs',
+        'email' => 'Integrations',
+        'access' => 'Access and security',
+        'export' => 'Export and delete',
+    ];
+
     public function __construct(
         private readonly CurrentTeam $currentTeam,
         private readonly RadarService $radar,
@@ -31,12 +43,13 @@ class AppNavigation
         private readonly WorkspaceBilling $billing,
         private readonly PlanCatalogue $plans,
         private readonly BillingDealResolver $deals,
+        private readonly SiteOverview $overview,
     ) {}
 
     /** Shown on every page until the open workspace has a plan, to whoever can choose one. The pages that list the plans don't need it. */
     public function planPrompt(User $user): ?string
     {
-        if (! $this->plans->checkoutOpen() || $this->request->routeIs('workspace.setup', 'workspace.subscription', 'workspace.subscription.*', 'workspace.overview')) {
+        if (! $this->plans->checkoutOpen() || $this->request->routeIs('admin.*', 'workspace.setup', 'workspace.subscription', 'workspace.subscription.*', 'workspace.overview')) {
             return null;
         }
         $workspace = $this->currentTeam->workspace($user);
@@ -77,6 +90,29 @@ class AppNavigation
         }
 
         return $items;
+    }
+
+    /**
+     * Places inside a site that the sidebar doesn't list, for "Search or jump to": its environments and settings sections.
+     *
+     * @return list<array{label: string, href: string, icon: string, group: string}>
+     */
+    public function siteShortcuts(Site $site): array
+    {
+        $shortcuts = $site->environments()->where('type', '!=', 'update')->orderBy('created_at')->get(['id', 'name', 'slug', 'type', 'branch'])
+            ->map(fn (Environment $environment): array => [
+                'label' => $this->overview->environmentLabel($environment),
+                'href' => route('environments.show', [$site->slug, $environment->slug]),
+                'icon' => 'lucide:git-branch',
+                'group' => 'Environments',
+            ])->all();
+        if ($this->request->user()?->can('update', $site)) {
+            foreach (self::SETTINGS_SECTIONS as $tab => $label) {
+                $shortcuts[] = ['label' => $label, 'href' => route('sites.settings', [$site->slug, 'tab' => $tab]), 'icon' => 'lucide:settings', 'group' => 'Settings'];
+            }
+        }
+
+        return array_values($shortcuts);
     }
 
     /** @return list<array<string, mixed>> */

@@ -2,17 +2,7 @@
     $accessAllowedIps = $site->accessAllowedIps();
     $accessAllowedIpsText = old('access_allowed_ips', implode("\n", $accessAllowedIps));
     $accessRestricted = count($accessAllowedIps) > 0;
-    // The keys are in links and bookmarks, so they stay as they are when a section gets a better name.
-    $settingsTabs = [
-        'plan' => 'General',
-        'build' => 'Deployment',
-        'services' => 'Runtime',
-        'variables' => 'Variables and secrets',
-        'workers' => 'Workers and jobs',
-        'email' => 'Integrations',
-        'access' => 'Access and security',
-        'export' => 'Export and delete',
-    ];
+    $settingsTabs = \App\Services\AppNavigation::SETTINGS_SECTIONS;
     // Older links point at a section by its anchor, so each anchor knows which tab holds it.
     $sectionTabs = [
         'variables' => 'variables',

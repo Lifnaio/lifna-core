@@ -6,12 +6,13 @@ use App\Models\Action;
 use App\Models\Environment;
 use App\Models\Site;
 use App\Services\CurrentTeam;
+use App\Services\SiteOverview;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\Request;
 
 class SearchController extends Controller
 {
-    public function __invoke(Request $request, CurrentTeam $currentTeam): View
+    public function __invoke(Request $request, CurrentTeam $currentTeam, SiteOverview $siteOverview): View
     {
         $query = trim((string) $request->query('q', ''));
         $user = $request->user();
@@ -73,6 +74,8 @@ class SearchController extends Controller
             'sites' => $sites,
             'environments' => $environments,
             'actions' => $actions,
+            'siteOverview' => $siteOverview,
+            'notLive' => $environments->pluck('site')->unique('id')->mapWithKeys(fn (Site $site): array => [$site->id => $siteOverview->notLiveEnvironments($site)])->all(),
         ]);
     }
 }
