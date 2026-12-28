@@ -544,7 +544,11 @@ SH;
         $name = $this->meilisearchContainerNameFor($env);
         $image = config()->string('lifna.meilisearch.image');
         $check = $this->runProcess([LocalDocker::binary(), 'inspect', '--format', '{{ index .Config.Labels "lifna.meilisearch_image" }}', $name], timeout: 5);
+        $memory = config()->string('lifna.meilisearch.memory');
         if ($check['success'] && trim($check['output']) === $image) {
+            // A changed limit reaches a running search engine without a restart. One that can't change keeps the old limit.
+            $this->runProcess([LocalDocker::binary(), 'update', '--memory', $memory, '--memory-swap', $memory, $name], timeout: 30);
+
             return $this->runProcess([LocalDocker::binary(), 'start', $name], timeout: 30);
         }
         if ($check['success']) {
@@ -558,7 +562,7 @@ SH;
             LocalDocker::binary(), 'run', '-d',
             '--name', $name, '--restart', 'unless-stopped', '--network', $this->siteNetwork($site),
             '--security-opt', 'no-new-privileges',
-            '--memory', config()->string('lifna.meilisearch.memory'),
+            '--memory', $memory, '--memory-swap', $memory,
             '--label', "lifna.site={$site->slug}", '--label', "lifna.site_id={$site->id}",
             '--label', "lifna.environment={$env->slug}", '--label', "lifna.environment_id={$env->id}",
             '--label', 'lifna.role=meilisearch', '--label', "lifna.meilisearch_image={$image}",

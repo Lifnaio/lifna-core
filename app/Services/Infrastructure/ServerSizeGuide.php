@@ -40,13 +40,13 @@ class ServerSizeGuide
     public const array FILES_GB = [2, 10, 25, 50];
 
     /**
-     * What each service adds for a site, in MB. Meilisearch counts in full because indexing reached its limit in tests.
-     * Valkey measured 5 MB empty and 100 MB with 5,000 cached pages; RabbitMQ 105 MB idle, a worker 60 MB idle. One Valkey
+     * What each service adds for a site, in MB. Meilisearch settled at 570 MB with 25,000 pages
+     * or more; indexing briefly takes up to its 1 GB limit, which the room kept for deploys covers. Valkey measured 5 MB empty and 100 MB with 5,000 cached pages; RabbitMQ 105 MB idle, a worker 60 MB idle. One Valkey
      * serves all of a site's environments on a server, and the others run once for each.
      */
     public const array SERVICES = [
         'valkey' => ['label' => 'Valkey', 'description' => 'Faster cache', 'memory_mb' => 128, 'per_copy' => false],
-        'meilisearch' => ['label' => 'Meilisearch', 'description' => 'Site search', 'memory_mb' => 512, 'per_copy' => true],
+        'meilisearch' => ['label' => 'Meilisearch', 'description' => 'Site search', 'memory_mb' => 576, 'per_copy' => true],
         'rabbitmq' => ['label' => 'RabbitMQ', 'description' => 'Message queue', 'memory_mb' => 256, 'per_copy' => true],
         'worker' => ['label' => 'Queue worker', 'description' => 'Background jobs', 'memory_mb' => 128, 'per_copy' => true],
     ];

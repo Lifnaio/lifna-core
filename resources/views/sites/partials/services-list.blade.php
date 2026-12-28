@@ -27,7 +27,9 @@
             'name' => 'Meilisearch',
             'price' => $meilisearchPrice,
             'description' =>
-                'Fast, typo-tolerant site search. Each environment gets its own private search engine (' . config('lifna.meilisearch.memory') . ' memory).',
+                'Fast, typo-tolerant site search. Each environment gets its own private search engine (' .
+                \Illuminate\Support\Number::fileSize(\App\Services\RealSiteProvisioningService::memoryBytes(config('lifna.meilisearch.memory'))) .
+                ' of memory at most).',
             'docs' => [route('docs.setting-up-a-site') . '#use-meilisearch', 'Meilisearch Drupal module'],
             'vars' => ['MEILISEARCH_URL', 'MEILISEARCH_API_KEY'],
             'loses' => 'Turning it off deletes the search indexes.',
