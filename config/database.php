@@ -76,6 +76,8 @@ return [
             'password' => env('REDIS_PASSWORD'),
             'port' => env('REDIS_PORT', '6379'),
             'database' => env('REDIS_DB', '0'),
+            // Without a limit, a cache that doesn't answer holds a page for minutes until Cloudflare gives up on it.
+            'timeout' => (float) env('REDIS_TIMEOUT', 5),
             ...$redisRetryOptions,
         ],
         'cache' => [
@@ -85,6 +87,7 @@ return [
             'password' => env('REDIS_PASSWORD'),
             'port' => env('REDIS_PORT', '6379'),
             'database' => env('REDIS_CACHE_DB', '1'),
+            'timeout' => (float) env('REDIS_TIMEOUT', 5),
             ...$redisRetryOptions,
         ],
     ],

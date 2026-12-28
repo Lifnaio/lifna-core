@@ -90,6 +90,7 @@ Start from `.env.production.example`, then change the values below. Laravel Clou
 | `REDIS_QUEUE_RETRY_AFTER` | `1860` | Must be longer than the worker's `--timeout=1800`. |
 | `REDIS_CLIENT` | `phpredis` | Reconnects on the next command after Valkey restarts or wakes from scale-to-zero, and retries with backoff (`REDIS_MAX_RETRIES`, `REDIS_BACKOFF_*`) on phpredis 6+. Predis reports each drop as an exception. |
 | `APP_MAINTENANCE_DRIVER` | `cache` | Keeps `php artisan down` consistent across replicas. |
+| `REDIS_TIMEOUT` | `5` (default) | Seconds to wait for Valkey to accept a connection, so a cache that doesn't answer fails quickly instead of holding pages until Cloudflare gives up. Raise it if waking from scale-to-zero takes longer. |
 | `APP_MAINTENANCE_STORE` | `redis` | |
 | `FILESYSTEM_DISK` | `s3` | |
 | `LIFNA_RELEASES_DISK` | `s3` | Uses the Cloud bucket. Leave `LIFNA_RELEASES_S3_*` unset. |
