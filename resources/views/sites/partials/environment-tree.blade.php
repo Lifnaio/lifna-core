@@ -12,7 +12,12 @@
     $groups = collect([
         ['key' => 'lasting', 'title' => null, 'hint' => null, 'rows' => collect([$prodEnv, $devEnv])->filter()],
         ['key' => 'previews', 'title' => 'Previews', 'hint' => 'Temporary copies, one for each branch.', 'rows' => $previews],
-        ['key' => 'updates', 'title' => 'Security updates', 'hint' => 'Made and removed by Lifna while it tests an update. They do not use a test slot.', 'rows' => $pilotUpdateEnvs],
+        [
+            'key' => 'updates',
+            'title' => 'Security updates',
+            'hint' => 'Made and removed by Lifna while it tests an update. They do not use a test slot.',
+            'rows' => $pilotUpdateEnvs,
+        ],
     ])->filter(fn(array $group): bool => $group['rows']->isNotEmpty());
     $canAddEnv = $site->canAddTestEnvironment();
     $canDeploy = auth()->user()?->can('deploy', $site) ?? false;
@@ -50,77 +55,85 @@
             </tr>
         </thead>
         @foreach ($groups as $group)
-        <tbody class="divide-y divide-line border-b border-line last:border-b-0" data-environment-group="{{ $group['key'] }}">
-            @if ($group['title'])
-                <tr class="bg-subtle/60">
-                    <th scope="rowgroup" colspan="5" class="px-4 py-2 text-left text-xs font-normal text-fg-muted max-sm:block max-sm:p-0">
-                        <span class="font-medium text-fg">{{ $group['title'] }}</span> · {{ $group['hint'] }}</th>
-                </tr>
-            @endif
-            @foreach ($group['rows'] as $env)
-                @php
-                    // The group already says it is a preview, so the row leads with its own name.
-                    $label = in_array($env->type, ['preview', 'update'], true) ? $env->name : $overview->environmentLabel($env);
-                    [$tone, $state] = $overview->environmentState($env, $notLiveEnvs);
-                    $host = $env->isProduction() ? $site->default_domain_url : $env->url;
-                    $note = !$env->isProduction() && $env->type !== 'update' && $env->source !== null ? 'Copied from ' . $overview->environmentLabel($env->source) : null;
-                @endphp
-                <tr class="max-sm:relative" data-environment-row="{{ $env->slug }}">
-                    <td data-primary class="px-4 py-3 max-sm:!pr-10">
-                        <a href="{{ route('environments.show', [$site->slug, $env->slug]) }}"
-                            class="inline-flex max-w-full items-center gap-2 font-medium text-fg hover:underline hover:underline-offset-4">
-                            <iconify-icon icon="{{ $icons[$env->type] ?? 'lucide:box' }}" class="text-fg-muted"
-                                aria-hidden="true"></iconify-icon><span class="min-w-0 break-words">{{ $label }}</span>
-                        </a>
-                        @if ($host)
-                            <span class="mt-0.5 block max-w-[22rem] truncate font-mono text-xs text-fg-muted" title="{{ $host }}">{{ preg_replace('#^https?://#', '', $host) }}</span>
-                        @endif
-                        @if ($note)
-                            <span class="mt-0.5 block text-xs text-fg-muted">{{ $note }}</span>
-                        @endif
-                    </td>
-                    <td data-label="Status" class="px-4 py-3">
-                        <span class="flex flex-wrap items-center gap-1.5">
-                            <span class="inline-flex items-center gap-1.5 whitespace-nowrap text-fg"><x-lifna::status-dot :tone="$tone" :label="$state" />{{ $state }}</span>
-                            @if ($env->pendingDeployments->isNotEmpty())
-                                <x-lifna::badge data-env-deploy-ready>Deploy waiting</x-lifna::badge>
+            <tbody class="divide-y divide-line border-b border-line last:border-b-0" data-environment-group="{{ $group['key'] }}">
+                @if ($group['title'])
+                    <tr class="bg-subtle/60">
+                        <th scope="rowgroup" colspan="5" class="px-4 py-2 text-left text-xs font-normal text-fg-muted max-sm:block max-sm:p-0">
+                            <span class="font-medium text-fg">{{ $group['title'] }}</span> · {{ $group['hint'] }}
+                        </th>
+                    </tr>
+                @endif
+                @foreach ($group['rows'] as $env)
+                    @php
+                        // The group already says it is a preview, so the row leads with its own name.
+                        $label = in_array($env->type, ['preview', 'update'], true) ? $env->name : $overview->environmentLabel($env);
+                        [$tone, $state] = $overview->environmentState($env, $notLiveEnvs);
+                        $host = $env->isProduction() ? $site->default_domain_url : $env->url;
+                        $note =
+                            !$env->isProduction() && $env->type !== 'update' && $env->source !== null
+                                ? 'Copied from ' . $overview->environmentLabel($env->source)
+                                : null;
+                    @endphp
+                    <tr class="max-sm:relative" data-environment-row="{{ $env->slug }}">
+                        <td data-primary class="px-4 py-3 max-sm:!pr-10">
+                            <a href="{{ route('environments.show', [$site->slug, $env->slug]) }}"
+                                class="inline-flex max-w-full items-center gap-2 font-medium text-fg hover:underline hover:underline-offset-4">
+                                <iconify-icon icon="{{ $icons[$env->type] ?? 'lucide:box' }}" class="text-fg-muted" aria-hidden="true"></iconify-icon><span
+                                    class="min-w-0 break-words">{{ $label }}</span>
+                            </a>
+                            @if ($host)
+                                <span class="mt-0.5 block max-w-[22rem] truncate font-mono text-xs text-fg-muted"
+                                    title="{{ $host }}">{{ preg_replace('#^https?://#', '', $host) }}</span>
                             @endif
-                        </span>
-                    </td>
-                    <td data-label="Branch" class="px-4 py-3">
-                        <span class="min-w-0">
-                            <span class="block max-w-[14rem] truncate font-mono text-xs text-fg" title="{{ $env->branch }}">{{ $env->branch }}</span>
-                            <span class="block text-xs text-fg-muted">{{ $env->isManualDeploy() ? 'Deploys when released' : 'Deploys on every push' }}</span>
-                        </span>
-                    </td>
-                    <td data-label="Last deploy" class="whitespace-nowrap px-4 py-3 text-fg-muted">{{ $env->last_deploy_at?->diffForHumans() ?? 'Not yet' }}
-                    </td>
-                    <td data-actions class="px-4 py-3 text-right max-sm:absolute max-sm:right-2 max-sm:top-2 max-sm:!w-auto">
-                        <x-lifna::dropdown id="env-actions-{{ $env->slug }}" icon="lucide:ellipsis" ariaLabel="Actions for {{ $label }}"
-                            align="right" size="sm" variant="ghost">
-                            @if ($env->status === 'active')
-                                <x-lifna::dropdown-item :href="route('environments.open', [$site->slug, $env->slug])" icon="lucide:external-link" target="_blank"
-                                    rel="noopener">Visit</x-lifna::dropdown-item>
+                            @if ($note)
+                                <span class="mt-0.5 block text-xs text-fg-muted">{{ $note }}</span>
                             @endif
+                        </td>
+                        <td data-label="Status" class="px-4 py-3">
+                            <span class="flex flex-wrap items-center gap-1.5">
+                                <span class="inline-flex items-center gap-1.5 whitespace-nowrap text-fg"><x-lifna::status-dot :tone="$tone"
+                                        :label="$state" />{{ $state }}</span>
+                                @if ($env->pendingDeployments->isNotEmpty())
+                                    <x-lifna::badge data-env-deploy-ready>Deploy waiting</x-lifna::badge>
+                                @endif
+                            </span>
+                        </td>
+                        <td data-label="Branch" class="px-4 py-3">
+                            <span class="min-w-0">
+                                <span class="block max-w-[14rem] truncate font-mono text-xs text-fg" title="{{ $env->branch }}">{{ $env->branch }}</span>
+                                <span
+                                    class="block text-xs text-fg-muted">{{ $env->isManualDeploy() ? 'Deploys when released' : 'Deploys on every push' }}</span>
+                            </span>
+                        </td>
+                        <td data-label="Last deploy" class="whitespace-nowrap px-4 py-3 text-fg-muted">
+                            {{ $env->last_deploy_at?->diffForHumans() ?? 'Not yet' }}
+                        </td>
+                        <td data-actions class="px-4 py-3 text-right max-sm:absolute max-sm:right-2 max-sm:top-2 max-sm:!w-auto">
+                            <x-lifna::dropdown id="env-actions-{{ $env->slug }}" icon="lucide:ellipsis" ariaLabel="Actions for {{ $label }}"
+                                align="right" size="sm" variant="ghost">
+                                @if ($env->status === 'active')
+                                    <x-lifna::dropdown-item :href="route('environments.open', [$site->slug, $env->slug])" icon="lucide:external-link" target="_blank"
+                                        rel="noopener">Visit</x-lifna::dropdown-item>
+                                @endif
+                                @if ($canDeploy && $env->type !== 'update')
+                                    <x-lifna::dropdown-item data-submits="deploy-{{ $env->slug }}" icon="lucide:rocket">Deploy</x-lifna::dropdown-item>
+                                @endif
+                                @can('update', $site)
+                                    <x-lifna::dropdown-item :href="route('environments.show', [$site->slug, $env->slug]) . '#copy-data'" icon="lucide:copy">Copy data from…</x-lifna::dropdown-item>
+                                @endcan
+                                <x-lifna::dropdown-item :href="route('environments.show', [$site->slug, $env->slug])" icon="lucide:layout-dashboard">Open environment</x-lifna::dropdown-item>
+                                @can('update', $site)
+                                    <x-lifna::dropdown-item :href="route('environments.show', [$site->slug, $env->slug]) . '#settings'" icon="lucide:settings">Environment settings</x-lifna::dropdown-item>
+                                @endcan
+                            </x-lifna::dropdown>
                             @if ($canDeploy && $env->type !== 'update')
-                                <x-lifna::dropdown-item data-submits="deploy-{{ $env->slug }}" icon="lucide:rocket">Deploy</x-lifna::dropdown-item>
+                                <form id="deploy-{{ $env->slug }}" method="POST" action="{{ route('deployments.deploy', [$site->slug, $env->slug]) }}"
+                                    data-deploy-form hidden>@csrf</form>
                             @endif
-                            @can('update', $site)
-                                <x-lifna::dropdown-item :href="route('environments.show', [$site->slug, $env->slug]) . '#copy-data'" icon="lucide:copy">Copy data from…</x-lifna::dropdown-item>
-                            @endcan
-                            <x-lifna::dropdown-item :href="route('environments.show', [$site->slug, $env->slug])" icon="lucide:layout-dashboard">Open environment</x-lifna::dropdown-item>
-                            @can('update', $site)
-                                <x-lifna::dropdown-item :href="route('environments.show', [$site->slug, $env->slug]) . '#settings'" icon="lucide:settings">Environment settings</x-lifna::dropdown-item>
-                            @endcan
-                        </x-lifna::dropdown>
-                        @if ($canDeploy && $env->type !== 'update')
-                            <form id="deploy-{{ $env->slug }}" method="POST" action="{{ route('deployments.deploy', [$site->slug, $env->slug]) }}"
-                                data-deploy-form hidden>@csrf</form>
-                        @endif
-                    </td>
-                </tr>
-            @endforeach
-        </tbody>
+                        </td>
+                    </tr>
+                @endforeach
+            </tbody>
         @endforeach
     </x-lifna::table>
     @once
@@ -154,7 +167,8 @@
                 <li class="flex items-center justify-between gap-4 px-4 py-2.5" data-branch-row="{{ $branch }}"
                     @if ($loop->index >= $branchesShown) data-branch-extra @endif>
                     <span class="flex min-w-0 items-center gap-2">
-                        <iconify-icon icon="{{ $asTest ? 'lucide:flask-conical' : 'lucide:git-branch' }}" class="text-fg-muted" aria-hidden="true"></iconify-icon>
+                        <iconify-icon icon="{{ $asTest ? 'lucide:flask-conical' : 'lucide:git-branch' }}" class="text-fg-muted"
+                            aria-hidden="true"></iconify-icon>
                         <span class="truncate font-mono text-xs text-fg" title="{{ $branch }}">{{ $branch }}</span>
                     </span>
                     <form method="POST" class="shrink-0"
@@ -169,32 +183,32 @@
                 </li>
             @endforeach
         </ul>
-    @if ($canUpdate && $openBranches->count() > $branchesShown)
-        <x-lifna::button size="sm" variant="secondary" type="button" class="mt-3 hidden" data-branch-more aria-expanded="false"
-            data-more="{{ 'Show all ' . $openBranches->count() . ' branches' }}"
-            data-less="Show fewer branches">{{ 'Show all ' . $openBranches->count() . ' branches' }}</x-lifna::button>
-        <script @if (\Illuminate\Support\Facades\Vite::cspNonce()) nonce="{{ \Illuminate\Support\Facades\Vite::cspNonce() }}" @endif>
-            // Without scripts every branch stays in view.
-            document.addEventListener('DOMContentLoaded', () => {
-                const button = document.querySelector('[data-branch-more]');
-                const show = open => {
-                    document.querySelectorAll('[data-branch-extra]').forEach(row => row.hidden = !open);
-                    button.setAttribute('aria-expanded', String(open));
-                    button.textContent = open ? button.dataset.less : button.dataset.more;
-                };
-                button.classList.remove('hidden');
-                button.addEventListener('click', () => show(button.getAttribute('aria-expanded') !== 'true'));
-                show(false);
-            });
-        </script>
-    @endif
+        @if ($canUpdate && $openBranches->count() > $branchesShown)
+            <x-lifna::button size="sm" variant="secondary" type="button" class="mt-3 hidden" data-branch-more aria-expanded="false"
+                data-more="{{ 'Show all ' . $openBranches->count() . ' branches' }}"
+                data-less="Show fewer branches">{{ 'Show all ' . $openBranches->count() . ' branches' }}</x-lifna::button>
+            <script @if (\Illuminate\Support\Facades\Vite::cspNonce()) nonce="{{ \Illuminate\Support\Facades\Vite::cspNonce() }}" @endif>
+                // Without scripts every branch stays in view.
+                document.addEventListener('DOMContentLoaded', () => {
+                    const button = document.querySelector('[data-branch-more]');
+                    const show = open => {
+                        document.querySelectorAll('[data-branch-extra]').forEach(row => row.hidden = !open);
+                        button.setAttribute('aria-expanded', String(open));
+                        button.textContent = open ? button.dataset.less : button.dataset.more;
+                    };
+                    button.classList.remove('hidden');
+                    button.addEventListener('click', () => show(button.getAttribute('aria-expanded') !== 'true'));
+                    show(false);
+                });
+            </script>
+        @endif
     </section>
 @endif
 
 @if ($canUpdate && $canAddEnv)
     @php $needsTest = !$devEnv; @endphp
-    <x-lifna::dialog id="add-environment" title="Add environment" description="A separate copy of the site with its own address. The live site is not touched." size="lg"
-        :data-open-now="$errors->hasAny(['branch', 'source']) ? '1' : null">
+    <x-lifna::dialog id="add-environment" title="Add environment"
+        description="A separate copy of the site with its own address. The live site is not touched." size="lg" :data-open-now="$errors->hasAny(['branch', 'source']) ? '1' : null">
         <div class="space-y-5">
             @if ($needsTest)
                 <form method="POST" action="{{ route('environments.create-develop', $site->slug) }}"
@@ -202,7 +216,8 @@
                     @csrf
                     <div class="min-w-0 flex-1 basis-64">
                         <h3 class="font-medium text-fg">Test</h3>
-                        <p class="mt-0.5 text-fg-muted">One lasting copy of Production on the <code class="break-all font-mono text-xs text-fg">{{ $testBranch }}</code>
+                        <p class="mt-0.5 text-fg-muted">One lasting copy of Production on the <code
+                                class="break-all font-mono text-xs text-fg">{{ $testBranch }}</code>
                             branch, for checking changes before they go live.</p>
                     </div>
                     <x-lifna::button type="submit" variant="secondary" icon="lucide:flask-conical">Create Test</x-lifna::button>
@@ -217,8 +232,8 @@
                 <div class="grid gap-4 sm:grid-cols-2">
                     <div class="min-w-0">
                         <x-lifna::label for="new-preview-branch">Branch</x-lifna::label>
-                        <x-lifna::input id="new-preview-branch" name="branch" value="{{ old('branch') }}" placeholder="feature/my-branch" autocomplete="off"
-                            spellcheck="false" required class="font-mono" list="new-preview-branches" />
+                        <x-lifna::input id="new-preview-branch" name="branch" value="{{ old('branch') }}" placeholder="feature/my-branch"
+                            autocomplete="off" spellcheck="false" required class="font-mono" list="new-preview-branches" />
                         <datalist id="new-preview-branches">
                             @foreach ($openBranches as $branch)
                                 <option value="{{ $branch }}"></option>

@@ -126,7 +126,8 @@
                         </td>
                         <td data-label="Environment" class="px-4 py-3">{{ $envName }}</td>
                         <td data-label="Started by" class="px-4 py-3 text-fg-muted">{{ $startedBy }}</td>
-                        <td data-label="Duration" class="whitespace-nowrap px-4 py-3 font-mono text-xs text-fg-muted">{{ $d->duration_formatted ?: ($d->isInProgress() ? 'Running' : 'None') }}</td>
+                        <td data-label="Duration" class="whitespace-nowrap px-4 py-3 font-mono text-xs text-fg-muted">
+                            {{ $d->duration_formatted ?: ($d->isInProgress() ? 'Running' : 'None') }}</td>
                         <td data-label="When" class="whitespace-nowrap px-4 py-3 text-fg-muted"><time datetime="{{ $d->created_at->toIso8601String() }}"
                                 title="{{ $d->created_at->format('j M Y, H:i') }} UTC">{{ $d->created_at->diffForHumans() }}</time></td>
                         <td class="whitespace-nowrap px-4 py-3 sm:text-right">

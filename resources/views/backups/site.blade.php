@@ -201,8 +201,10 @@
                     </dl>
                 </x-lifna::card>
                 <x-lifna::card title="Verification" :level="2">
-                    <p class="text-fg-muted">Each backup is checked against its checksum as soon as it is taken, so a damaged or incomplete copy is marked here.</p>
-                    <p class="mt-2 text-fg-muted" data-backup-not-restored>Lifna does not restore it to try it out. To be sure the site works from a backup, restore it to
+                    <p class="text-fg-muted">Each backup is checked against its checksum as soon as it is taken, so a damaged or incomplete copy is marked here.
+                    </p>
+                    <p class="mt-2 text-fg-muted" data-backup-not-restored>Lifna does not restore it to try it out. To be sure the site works from a backup,
+                        restore it to
                         {{ $testEnv ? 'Test' : 'a test environment' }}.</p>
                 </x-lifna::card>
                 @if ($env->isProduction())

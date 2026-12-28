@@ -18,7 +18,8 @@
     };
     $scopeNote = $note ?? $scopeNote;
 @endphp
-<form method="GET" class="mb-5 flex flex-wrap items-center gap-x-3 gap-y-2" data-environment-picker data-scope="{{ $env?->type ?? ($siteWide ? 'site' : 'all') }}">
+<form method="GET" class="mb-5 flex flex-wrap items-center gap-x-3 gap-y-2" data-environment-picker
+    data-scope="{{ $env?->type ?? ($siteWide ? 'site' : 'all') }}">
     @foreach ($keep ?? [] as $keepName => $keepValue)
         <input type="hidden" name="{{ $keepName }}" value="{{ $keepValue }}">
     @endforeach

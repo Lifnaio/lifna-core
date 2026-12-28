@@ -13,7 +13,6 @@
             @php
                 $card = $cards[$site->id];
                 $need = $card['needs'][0] ?? null;
-                $more = count($card['needs']) - 1;
             @endphp
             <tr id="site-card-{{ $site->id }}" data-site-card="{{ $site->slug }}" data-site-hosting="{{ $site->isDedicated() ? 'dedicated' : 'shared' }}">
                 <th scope="row" class="max-w-xs px-4 py-2.5 text-left font-normal">
@@ -47,10 +46,10 @@
                     @if ($need)
                         <span class="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 lg:flex-nowrap" data-site-{{ $need['key'] }}>
                             <span class="flex min-w-0 items-start gap-2 text-fg">
-                                <iconify-icon icon="{{ $need['icon'] }}" class="mt-0.5 flex-shrink-0 text-base text-warning-fg" aria-hidden="true"></iconify-icon>
-                                <span title="{{ $need['text'] }}">{{ $need['short'] }}@if ($more > 0)
-                                        <span class="whitespace-nowrap text-xs text-fg-muted">+{{ $more }} more</span>
-                                    @endif
+                                <iconify-icon icon="{{ $need['icon'] }}" class="mt-0.5 flex-shrink-0 text-base text-warning-fg"
+                                    aria-hidden="true"></iconify-icon>
+                                <span title="{{ $need['text'] }}">{{ $need['short'] }}
+                                    @include('sites._other_needs', ['needs' => $card['needs']])
                                 </span>
                             </span>
                             <x-lifna::button variant="secondary" size="sm" :href="$need['href']" class="flex-shrink-0 max-sm:min-h-11"

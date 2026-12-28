@@ -11,12 +11,14 @@ use App\Models\Site;
 use App\Models\UsageRecord;
 use App\Models\User;
 use DateTimeInterface;
-use Illuminate\Support\Collection;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
 
 /**
  * What a site card shows on the sites list. Health, the last deployment and what is waiting for a person are
  * separate facts: none is worked out from another, so a healthy site can still have something to review.
+ *
+ * @phpstan-type SiteCard array{host: string, initials: string, hosting: string, plan: ?string, health: array{tone: string, label: string}, deploy: array{tone: string, icon: string, label: string, when: ?string, at: int}, needs: list<array{key: string, icon: string, short: string, text: string, action: string, href: string}>, server: array{name: string, meters: array<string, int>}|null, server_name: ?string}
  */
 class SiteCardSummary
 {
@@ -41,7 +43,7 @@ class SiteCardSummary
      */
     public function preload(Collection $sites): void
     {
-        $ids = $sites->flatMap(fn (Site $site) => $site->environments->where('type', 'production')->pluck('id'))->all();
+        $ids = $sites->flatMap(fn (Site $site): array => $site->environments->whereInstanceOf(Environment::class)->where('type', 'production')->map(fn (Environment $environment): int => $environment->id)->all())->values()->all();
         $this->latest = array_fill_keys($ids, null);
         $this->deployed = array_fill_keys($ids, false);
 
@@ -54,19 +56,19 @@ class SiteCardSummary
                     $this->latest[$deployment->environment_id] = $deployment;
                 });
         }
-        Deployment::query()->whereIn('environment_id', $ids)->where('status', 'success')->distinct()->pluck('environment_id')
-            ->each(function ($id): void {
-                $this->deployed[$id] = true;
+        Deployment::query()->whereIn('environment_id', $ids)->where('status', 'success')->select('environment_id')->distinct()->get()
+            ->each(function (Deployment $deployment): void {
+                $this->deployed[$deployment->environment_id] = true;
             });
 
-        $this->updates = array_fill_keys($sites->pluck('id')->all(), ['ready' => 0, 'blocked' => 0]);
+        $this->updates = array_fill_keys($sites->map(fn (Site $site): int => $site->id)->all(), ['ready' => 0, 'blocked' => 0]);
         PilotTask::query()->whereIn('site_id', array_keys($this->updates))->whereIn('state', [PilotTaskState::ReadyForReview, PilotTaskState::NeedsReview])->get(['site_id', 'state'])
             ->each(function (PilotTask $task): void {
                 $this->updates[$task->site_id][$task->state === PilotTaskState::NeedsReview ? 'blocked' : 'ready']++;
             });
     }
 
-    /** @return array<string, mixed> */
+    /** @return SiteCard */
     public function for(Site $site): array
     {
         $production = $site->relationLoaded('environments')

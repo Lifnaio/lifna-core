@@ -1,8 +1,8 @@
 @props(['action', 'label', 'live' => null, 'keep' => []])
 {{-- One row of search and filters. Each choice applies at once. With live (a selector) only that part of the page is replaced, so typing
      keeps its place; without scripts the form still works, with Enter or the Show button. --}}
-<form method="GET" action="{{ $action }}" role="search" aria-label="{{ $label }}" data-filter-bar @if ($live) data-live="{{ $live }}" @endif
-    {{ $attributes->merge(['class' => 'mb-4 flex flex-wrap items-center gap-2']) }}>
+<form method="GET" action="{{ $action }}" role="search" aria-label="{{ $label }}" data-filter-bar
+    @if ($live) data-live="{{ $live }}" @endif {{ $attributes->merge(['class' => 'mb-4 flex flex-wrap items-center gap-2']) }}>
     @foreach (array_filter($keep, 'filled') as $name => $value)
         <input type="hidden" name="{{ $name }}" value="{{ $value }}">
     @endforeach
@@ -35,7 +35,12 @@
                 request = new AbortController();
                 region.setAttribute('aria-busy', 'true');
                 try {
-                    const response = await fetch(url, { signal: request.signal, headers: { Accept: 'text/html' } });
+                    const response = await fetch(url, {
+                        signal: request.signal,
+                        headers: {
+                            Accept: 'text/html'
+                        }
+                    });
                     // A redirect means the session ended, and a failure has its own page to show.
                     if (!response.ok || response.redirected) return window.location.assign(url);
                     const page = new DOMParser().parseFromString(await response.text(), 'text/html');
@@ -43,7 +48,8 @@
                     history.replaceState(null, '', url);
                     // The layout links carry the search too.
                     const links = form.querySelectorAll('[data-segmented] a');
-                    page.querySelectorAll('[data-filter-bar] [data-segmented] a').forEach((link, index) => links[index]?.setAttribute('href', link.getAttribute('href')));
+                    page.querySelectorAll('[data-filter-bar] [data-segmented] a').forEach((link, index) => links[index]?.setAttribute('href',
+                        link.getAttribute('href')));
                     region.removeAttribute('aria-busy');
                 } catch (error) {
                     if (error.name !== 'AbortError') window.location.assign(url);

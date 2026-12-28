@@ -108,7 +108,7 @@ test('environment page groups controls and keeps active health copy calm', funct
         ->assertSee('form="admin-login-main"', false)
         ->assertSee(route('environments.admin-login', [$site->slug, $env->slug]), false)
         ->assertSee('Recent activity')
-        ->assertSee('Pushes wait for you')
+        ->assertSee('wait until someone releases them.')
         ->assertSee('icon="lucide:file-text"', false)
         ->assertSee('icon="lucide:rotate-cw"', false)
         ->assertSee('View technical log')
@@ -818,7 +818,7 @@ test('a preview filled by a copy says where its code came from and that producti
     $main = Environment::factory()->for($site)->create(['name' => 'main', 'slug' => 'main', 'type' => 'production', 'runtime_versions' => ['drupal' => '10.6.24']]);
     $preview = Environment::factory()->for($site)->create([
         'name' => 'drupal-11-upgrade', 'slug' => 'drupal-11-upgrade', 'type' => 'preview', 'branch' => 'drupal-11-upgrade', 'status' => 'active',
-        'health_ok' => true, 'health_message' => 'Health checks passed (HTTP 200, Drupal bootstrap ok).', 'deploy_mode' => 'auto',
+        'health_ok' => true, 'last_health_check_at' => '2026-12-28 00:00:00', 'health_message' => 'Health checks passed (HTTP 200, Drupal bootstrap ok).', 'deploy_mode' => 'auto',
     ]);
     Action::create([
         'site_id' => $site->id, 'environment_id' => $preview->id, 'type' => 'sync', 'status' => 'success',
@@ -832,7 +832,7 @@ test('a preview filled by a copy says where its code came from and that producti
         ->assertSee('Production still needs upgrading to Drupal 11')
         ->assertSee('Not deployed yet')
         ->assertSee('Copied from Production')
-        ->assertSee('Every push goes live')
+        ->assertSee('is deployed straight away.')
         ->assertSee('Health checks passing')
         ->assertDontSee('HTTP 200');
 

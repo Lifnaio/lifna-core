@@ -1,10 +1,5 @@
 @php
-    $recentCommands = $env
-        ->actions()
-        ->where('type', \App\Services\ConsoleCommandService::ACTION_TYPE)
-        ->with('user')
-        ->take(10)
-        ->get();
+    $recentCommands = $env->actions()->where('type', \App\Services\ConsoleCommandService::ACTION_TYPE)->with('user')->take(10)->get();
 @endphp
 <div class="space-y-6" data-environment-tools>
     @include('environments.partials.tool-tile', [
@@ -43,8 +38,8 @@
                             <td data-primary class="px-4 py-2.5"><a href="{{ route('actions.show', [$site->slug, $command->id]) }}"
                                     class="break-all font-mono text-xs text-fg hover:underline hover:underline-offset-4">{{ str($command->title)->after('Command: ') }}</a>
                             </td>
-                            <td data-label="Result" class="px-4 py-2.5"><span class="inline-flex items-center gap-1.5 text-fg"><x-lifna::status-dot :tone="$commandTone"
-                                        :label="$commandState" />{{ $commandState }}</span></td>
+                            <td data-label="Result" class="px-4 py-2.5"><span class="inline-flex items-center gap-1.5 text-fg"><x-lifna::status-dot
+                                        :tone="$commandTone" :label="$commandState" />{{ $commandState }}</span></td>
                             <td data-label="Run by" class="px-4 py-2.5 text-fg-muted">{{ $command->user?->name ?? 'Lifna' }}</td>
                             <td data-label="When" class="whitespace-nowrap px-4 py-2.5 text-fg-muted">{{ $command->created_at->diffForHumans() }}</td>
                         </tr>

@@ -43,7 +43,11 @@
         ])>
             @foreach ($charts as [$key, $title, $tone, $note])
                 <x-lifna::chart :title="$title" :level="4" height="h-32" :max="100" :axis="true" missing="No reading" :labels="$labels"
-                    :format="fn($value) => round($value) . '%'" :series="[['label' => $title, 'tone' => $tone, 'values' => $series->pluck($key)->all()]]" :stats="[['label' => 'Now', 'value' => $now($key)], ['label' => 'Average', 'value' => $average($key)], ['label' => 'Peak', 'value' => $peak($key)]]" :description="$note" data-usage-panel="{{ $key }}" />
+                    :format="fn($value) => round($value) . '%'" :series="[['label' => $title, 'tone' => $tone, 'values' => $series->pluck($key)->all()]]" :stats="[
+                        ['label' => 'Now', 'value' => $now($key)],
+                        ['label' => 'Average', 'value' => $average($key)],
+                        ['label' => 'Peak', 'value' => $peak($key)],
+                    ]" :description="$note" data-usage-panel="{{ $key }}" />
             @endforeach
             @if ($hasNetwork)
                 <x-lifna::chart title="Network" :level="4" height="h-32" :axis="true" missing="No reading" :labels="$labels" :format="$speed"

@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Enums\WorkspaceBillingState;
+use App\Models\Environment;
 use App\Models\FeatureRequest;
 use App\Models\Server;
 use App\Models\Site;
@@ -49,7 +50,7 @@ class AppNavigation
     /** Shown on every page until the open workspace has a plan, to whoever can choose one. The pages that list the plans don't need it. */
     public function planPrompt(User $user): ?string
     {
-        if (! $this->plans->checkoutOpen() || $this->request->routeIs('admin.*', 'workspace.setup', 'workspace.subscription', 'workspace.subscription.*', 'workspace.overview')) {
+        if (! $this->plans->checkoutOpen() || $this->request->routeIs('workspace.setup', 'workspace.subscription', 'workspace.subscription.*', 'workspace.overview')) {
             return null;
         }
         $workspace = $this->currentTeam->workspace($user);
@@ -99,7 +100,7 @@ class AppNavigation
      */
     public function siteShortcuts(Site $site): array
     {
-        $shortcuts = $site->environments()->where('type', '!=', 'update')->orderBy('created_at')->get(['id', 'name', 'slug', 'type', 'branch'])
+        $shortcuts = Environment::query()->where('site_id', $site->id)->where('type', '!=', 'update')->orderBy('created_at')->get(['id', 'name', 'slug', 'type', 'branch'])
             ->map(fn (Environment $environment): array => [
                 'label' => $this->overview->environmentLabel($environment),
                 'href' => route('environments.show', [$site->slug, $environment->slug]),

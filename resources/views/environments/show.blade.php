@@ -197,8 +197,7 @@
         @foreach ($tabs as $tabKey => $tabLabel)
             <x-lifna::tab :href="route('environments.show', array_filter([$site->slug, $env->slug, 'tab' => $tabKey === 'overview' ? null : $tabKey]))" :active="$activeTab === $tabKey" data-environment-tab="{{ $tabKey }}">{{ $tabLabel }}</x-lifna::tab>
             @if ($tabKey === 'overview')
-                <x-lifna::tab :href="route('deployments.index', [$site->slug, 'env' => $env->slug])" :count="$queued->count() ?: null"
-                    countLabel="{{ $queued->count() }} waiting for release">Deployments</x-lifna::tab>
+                <x-lifna::tab :href="route('deployments.index', [$site->slug, 'env' => $env->slug])" :count="$queued->count() ?: null" countLabel="{{ $queued->count() }} waiting for release">Deployments</x-lifna::tab>
             @endif
         @endforeach
     </x-lifna::tabs>
@@ -219,44 +218,44 @@
     </div>
 
     <div data-environment-panel="overview" @if ($activeTab !== 'overview') hidden @endif>
-    <x-lifna::stats class="mb-6" :items="$envStats" />
+        <x-lifna::stats class="mb-6" :items="$envStats" />
 
-    <div class="grid gap-6 lg:grid-cols-[minmax(0,1fr)_18rem]">
-        <div class="min-w-0 space-y-6">
-            @if ($hasPendingEnv && $pendingEnvChangeCount > 0)
-                <x-lifna::alert tone="warning" :title="$pendingEnvChangeCount . ' variable ' . Str::plural('change', $pendingEnvChangeCount) . ' waiting for the next release'" :live="false">
-                    {{ implode(', ', array_merge($envDiff['added'], $envDiff['changed'], $envDiff['removed'])) }}
-                    @if ($canEdit)
-                        <x-slot:actions><x-lifna::button size="sm" variant="secondary" :href="$settingsLink('variables')">Review in Variables and
-                                secrets</x-lifna::button></x-slot:actions>
-                    @endif
-                </x-lifna::alert>
-            @endif
+        <div class="grid gap-6 lg:grid-cols-[minmax(0,1fr)_18rem]">
+            <div class="min-w-0 space-y-6">
+                @if ($hasPendingEnv && $pendingEnvChangeCount > 0)
+                    <x-lifna::alert tone="warning" :title="$pendingEnvChangeCount . ' variable ' . Str::plural('change', $pendingEnvChangeCount) . ' waiting for the next release'" :live="false">
+                        {{ implode(', ', array_merge($envDiff['added'], $envDiff['changed'], $envDiff['removed'])) }}
+                        @if ($canEdit)
+                            <x-slot:actions><x-lifna::button size="sm" variant="secondary" :href="$settingsLink('variables')">Review in Variables and
+                                    secrets</x-lifna::button></x-slot:actions>
+                        @endif
+                    </x-lifna::alert>
+                @endif
 
-            <section aria-labelledby="activity-h">
-                <div class="mb-3 flex flex-wrap items-end justify-between gap-2">
-                    <h2 id="activity-h" class="text-sm font-semibold text-fg">Recent activity</h2>
-                    <x-lifna::link :href="route('actions.index', $site->slug)" class="text-sm">All activity</x-lifna::link>
-                </div>
-                <div data-deployment-queue data-poll-url="{{ route('deployments.queue-status', [$site->slug, $env->slug]) }}">
-                    @include('environments.partials.deployment-queue', [
-                        'queued' => $queued,
-                        'deployInProgress' => $hasActiveAction && $activeAction->type === 'deploy',
-                    ])
-                </div>
-                <div class="divide-y divide-line rounded-card border border-line bg-surface px-4">
-                    @forelse ($activity as $entry)
-                        @include('environments.partials.activity-row', ['action' => $entry['action'], 'runs' => $entry['runs']])
-                    @empty
-                        <x-lifna::empty-state icon="lucide:activity" title="No activity yet" description="Deploys, copies and cron runs show up here." />
-                    @endforelse
-                </div>
-            </section>
+                <section aria-labelledby="activity-h">
+                    <div class="mb-3 flex flex-wrap items-end justify-between gap-2">
+                        <h2 id="activity-h" class="text-sm font-semibold text-fg">Recent activity</h2>
+                        <x-lifna::link :href="route('actions.index', $site->slug)" class="text-sm">All activity</x-lifna::link>
+                    </div>
+                    <div data-deployment-queue data-poll-url="{{ route('deployments.queue-status', [$site->slug, $env->slug]) }}">
+                        @include('environments.partials.deployment-queue', [
+                            'queued' => $queued,
+                            'deployInProgress' => $hasActiveAction && $activeAction->type === 'deploy',
+                        ])
+                    </div>
+                    <div class="divide-y divide-line rounded-card border border-line bg-surface px-4">
+                        @forelse ($activity as $entry)
+                            @include('environments.partials.activity-row', ['action' => $entry['action'], 'runs' => $entry['runs']])
+                        @empty
+                            <x-lifna::empty-state icon="lucide:activity" title="No activity yet" description="Deploys, copies and cron runs show up here." />
+                        @endforelse
+                    </div>
+                </section>
 
+            </div>
+
+            @include('environments.partials.show-aside')
         </div>
-
-        @include('environments.partials.show-aside')
-    </div>
     </div>
 
     @if ($canEdit)

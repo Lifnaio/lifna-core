@@ -51,13 +51,15 @@
                             </div>
                         @endisset
                         @isset($step['action'])
-                            <x-lifna::button size="sm" class="mt-3" :href="$step['action'][1]"><x-lifna::brand-logo brand="github" size="sm" :mono="true" class="-ml-0.5" />{{ $step['action'][0] }}</x-lifna::button>
+                            <x-lifna::button size="sm" class="mt-3" :href="$step['action'][1]"><x-lifna::brand-logo brand="github" size="sm" :mono="true"
+                                    class="-ml-0.5" />{{ $step['action'][0] }}</x-lifna::button>
                         @endisset
                     </div>
                 </li>
             @endforeach
         </ol>
 
-        <p class="text-sm text-fg-muted">Lifna never changes your current site or its hosting. <x-lifna::link :href="route('docs.setting-up-a-site')">Read the setup guide</x-lifna::link></p>
+        <p class="text-sm text-fg-muted">Lifna never changes your current site or its hosting. <x-lifna::link :href="route('docs.setting-up-a-site')">Read the setup
+                guide</x-lifna::link></p>
     </div>
 </x-app-layout>

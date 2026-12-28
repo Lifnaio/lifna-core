@@ -29,8 +29,7 @@
                                                         class="mt-0.5 h-4 w-4 rounded-full border-line-control bg-surface text-accent focus:ring-2 focus:ring-accent/25"
                                                         @checked($selectedServer === $server->id) data-ready="{{ $ready ? '1' : '0' }}"
                                                         data-github-ready="{{ $githubReady ? '1' : '0' }}" data-server-name="{{ $server->name }}"
-                                                        data-server-cost="{{ $serverCost($server) }}"
-                                                        @disabled(!$ready || ($selectedStarter === 'github' && !$githubReady))>
+                                                        data-server-cost="{{ $serverCost($server) }}" @disabled(!$ready || ($selectedStarter === 'github' && !$githubReady))>
                                                     <span class="min-w-0 flex-1">
                                                         <span
                                                             class="block font-mono text-xs font-medium {{ $ready ? 'text-fg' : 'text-fg-muted' }}">{{ $server->name }}</span>
@@ -72,7 +71,9 @@
                                             <x-lifna::select name="staging_server_id">
                                                 <option value="">Same server as the live site</option>
                                                 @foreach ($stagingServers as $server)
-                                                    <option value="{{ $server->id }}" data-summary="{{ implode(' · ', array_filter([$server->name, $serverCost($server)])) }}" @selected((int) old('staging_server_id') === $server->id) @disabled(!$server->canHostNewSites())>
+                                                    <option value="{{ $server->id }}"
+                                                        data-summary="{{ implode(' · ', array_filter([$server->name, $serverCost($server)])) }}"
+                                                        @selected((int) old('staging_server_id') === $server->id) @disabled(!$server->canHostNewSites())>
                                                         {{ $server->name . ($server->canHostNewSites() ? '' : ' (not ready)') }}</option>
                                                 @endforeach
                                             </x-lifna::select>

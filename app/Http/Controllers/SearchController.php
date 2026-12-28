@@ -75,7 +75,7 @@ class SearchController extends Controller
             'environments' => $environments,
             'actions' => $actions,
             'siteOverview' => $siteOverview,
-            'notLive' => $environments->pluck('site')->unique('id')->mapWithKeys(fn (Site $site): array => [$site->id => $siteOverview->notLiveEnvironments($site)])->all(),
+            'notLive' => Site::query()->whereIn('id', $environments->pluck('site_id'))->get()->mapWithKeys(fn (Site $site): array => [$site->id => $siteOverview->notLiveEnvironments($site)])->all(),
         ]);
     }
 }

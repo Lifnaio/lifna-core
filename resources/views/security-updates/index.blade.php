@@ -6,9 +6,7 @@
         $shouldPoll = $auditPending || $openTasks->contains(fn($task) => $task->isInProgress());
         $canUpdate = auth()->user()?->can('update', $site) ?? false;
         $isFirstVisit = $openTasks->isEmpty() && $history->total() === 0 && $events->isEmpty();
-        $reviewTasks = $openTasks->filter(
-            fn($task) => $task->state->awaitsPerson(),
-        );
+        $reviewTasks = $openTasks->filter(fn($task) => $task->state->awaitsPerson());
         $runningTasks = $openTasks->reject(fn($task) => $reviewTasks->contains($task));
         // Every step of a run is its own event; the history keeps audits, settings and where each run ended.
         $historyEvents = $events->reject(

@@ -151,7 +151,7 @@ test('radar stays highlighted in the sidebar on an environment issues page', fun
         ->assertOk()
         ->getContent();
 
-    expect($html)->toMatch('/href="' . preg_quote(route('sites.radar', $site->slug), '/') . '"\s+data-nav-item\s+aria-current="page"/');
+    expect($html)->toMatch('/href="' . preg_quote(route('sites.radar', [$site->slug, 'env' => 'main']), '/') . '"\s+data-nav-item\s+aria-current="page"/');
 });
 
 test('radar shows the picked environment health and failing check message', function (): void {

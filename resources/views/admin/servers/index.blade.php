@@ -188,7 +188,8 @@
                                                 <button type="button" data-usage-toggle="{{ $server->slug }}" aria-expanded="false"
                                                     aria-controls="usage-{{ $server->slug }}" data-usage-url="{{ route('admin.servers.usage', $server) }}"
                                                     class="mt-1.5 inline-flex items-center gap-1 font-medium text-accent-fg hover:text-accent-fg">
-                                                    <iconify-icon icon="lucide:chart-line" aria-hidden="true"></iconify-icon><span data-usage-toggle-label>Show
+                                                    <iconify-icon icon="lucide:chart-line" aria-hidden="true"></iconify-icon><span
+                                                        data-usage-toggle-label>Show
                                                         graphs</span>
                                                 </button>
                                             @endif

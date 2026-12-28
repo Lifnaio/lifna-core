@@ -82,7 +82,8 @@
             <dt class="text-xs text-fg-muted">Commit</dt>
             <dd class="mt-0.5 min-w-0 text-fg">
                 @if ($commitUrl)
-                    <x-lifna::link :href="$commitUrl" :external="true" :subtle="true" class="font-mono text-xs">{{ substr($deployment->commit_hash, 0, 7) }}</x-lifna::link>
+                    <x-lifna::link :href="$commitUrl" :external="true" :subtle="true"
+                        class="font-mono text-xs">{{ substr($deployment->commit_hash, 0, 7) }}</x-lifna::link>
                 @else
                     <span class="font-mono text-xs">{{ substr((string) $deployment->commit_hash, 0, 7) ?: 'Not recorded' }}</span>
                 @endif
@@ -98,7 +99,8 @@
                 <dt class="text-xs text-fg-muted">{{ $factLabel }}</dt>
                 <dd class="mt-0.5 text-fg">
                     @if ($at)
-                        <time datetime="{{ $at->toIso8601String() }}">{{ $at->format('j M, H:i') }} UTC<span class="block text-xs text-fg-muted">{{ $at->diffForHumans() }}</span></time>
+                        <time datetime="{{ $at->toIso8601String() }}">{{ $at->format('j M, H:i') }} UTC<span
+                                class="block text-xs text-fg-muted">{{ $at->diffForHumans() }}</span></time>
                     @else
                         {{ $deployment->isInProgress() && $factLabel === 'Completed' ? 'Still running' : ($deployment->status === 'queued' ? 'Not yet' : 'Not recorded') }}
                     @endif
@@ -107,7 +109,8 @@
         @endforeach
         <div class="min-w-0 bg-surface px-4 py-3">
             <dt class="text-xs text-fg-muted">Duration</dt>
-            <dd class="mt-0.5 font-mono text-xs leading-5 text-fg">{{ $deployment->duration_formatted ?: ($deployment->isInProgress() ? 'Still running' : 'Not recorded') }}</dd>
+            <dd class="mt-0.5 font-mono text-xs leading-5 text-fg">
+                {{ $deployment->duration_formatted ?: ($deployment->isInProgress() ? 'Still running' : 'Not recorded') }}</dd>
         </div>
     </dl>
 

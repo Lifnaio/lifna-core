@@ -728,8 +728,12 @@ class Site extends Model
 
     public function runsOnPods(): bool
     {
-        if ($this->relationLoaded('environments') && $this->environments->every(fn (Environment $env): bool => $env->relationLoaded('server'))) {
-            return $this->runsOnPods ??= $this->environments->contains(fn (Environment $env): bool => $env->server !== null && $env->server->provider !== 'local');
+        // A page of sites loads these up front, so asking the database again for each one is left for when it hasn't.
+        if ($this->relationLoaded('environments')) {
+            $environments = $this->environments->whereInstanceOf(Environment::class);
+            if ($environments->every(fn (Environment $env): bool => $env->relationLoaded('server'))) {
+                return $this->runsOnPods ??= $environments->contains(fn (Environment $env): bool => $env->server !== null && $env->server->provider !== 'local');
+            }
         }
 
         return $this->runsOnPods ??= $this->environments()

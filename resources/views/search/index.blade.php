@@ -29,7 +29,8 @@
                                         </span>
                                     </span>
                                     @php($siteState = $site->status === 'active' ? ['success', 'Live'] : ($site->status === 'failed' ? ['danger', 'Failed'] : ['neutral', ucfirst(str_replace('_', ' ', $site->status))]))
-                                    <span class="flex items-center gap-1.5 text-xs text-fg-muted"><x-lifna::status-dot :tone="$siteState[0]" :label="$siteState[1]" />{{ $siteState[1] }}</span>
+                                    <span class="flex items-center gap-1.5 text-xs text-fg-muted"><x-lifna::status-dot :tone="$siteState[0]"
+                                            :label="$siteState[1]" />{{ $siteState[1] }}</span>
                                 </a>
                             @endforeach
                         </div>
@@ -47,10 +48,12 @@
                                     <span class="min-w-0">
                                         <span class="block truncate text-sm font-medium text-fg">{{ $environment->site->name }} ·
                                             {{ $siteOverview->environmentLabel($environment) }}</span>
-                                        <span class="mt-1 block truncate font-mono text-xs text-fg-muted">{{ $environment->branch }}</span>
+                                        <span
+                                            class="mt-1 block truncate font-mono text-xs text-fg-muted">{{ collect([$environment->name, $environment->branch])->filter()->unique()->implode(' · ') }}</span>
                                     </span>
                                     @php($state = $siteOverview->environmentState($environment, $notLive[$environment->site_id]))
-                                    <span class="flex items-center gap-1.5 text-xs text-fg-muted"><x-lifna::status-dot :tone="$state[0]" :label="$state[1]" />{{ $state[1] }}</span>
+                                    <span class="flex items-center gap-1.5 text-xs text-fg-muted"><x-lifna::status-dot :tone="$state[0]"
+                                            :label="$state[1]" />{{ $state[1] }}</span>
                                 </a>
                             @endforeach
                         </div>

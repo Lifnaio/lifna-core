@@ -125,7 +125,7 @@ test('sites list flags sites with a deploy waiting', function (): void {
     $this->actingAs($user)
         ->get(route('sites.index'))
         ->assertOk()
-        ->assertSee('1 change is waiting to be released.')
+        ->assertSee('1 change to release')
         ->assertSee('data-site-deploy-ready', false);
 });
 
@@ -204,7 +204,7 @@ test('site switcher marks sites with a deploy waiting or open security updates',
         ->and(substr_count($content, ' · 1 security update open'))->toBe(1);
 });
 
-test('sites list shows open security updates next to deploy ready', function (): void {
+test('sites list says how many security updates wait for a person', function (): void {
     $user = User::factory()->create(['account_type' => 'customer']);
     $site = Site::factory()->for($user)->create(['name' => 'Kestrel Ceramics', 'slug' => 'kestrel-ceramics']);
     openSecurityTask($site);
@@ -215,5 +215,6 @@ test('sites list shows open security updates next to deploy ready', function ():
         ->get(route('sites.index'))
         ->assertOk()
         ->assertSee('data-site-security-updates', false)
-        ->assertSee('2 security updates');
+        ->assertSee('1 security update to review')
+        ->assertDontSee('3 security updates');
 });

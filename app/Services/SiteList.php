@@ -9,6 +9,8 @@ use Illuminate\Pagination\LengthAwarePaginator;
 /**
  * A workspace's sites, counted, filtered and ordered by the same summary each row shows, so the number that need
  * you, the filters and the order always agree with what is on the page.
+ *
+ * @phpstan-import-type SiteCard from SiteCardSummary
  */
 class SiteList
 {
@@ -25,7 +27,7 @@ class SiteList
     /**
      * @param  Collection<int, Site>  $sites  Newest first.
      * @param  array{q: string, show: string, sort: string, view: string}  $filters
-     * @return array{sites: LengthAwarePaginator<int, Site>, cards: array<int, array<string, mixed>>, matching: int, needYou: int}
+     * @return array{sites: LengthAwarePaginator<int, Site>, cards: array<int, SiteCard>, matching: int, needYou: int}
      */
     public function page(Collection $sites, array $filters, int $page): array
     {
@@ -55,14 +57,14 @@ class SiteList
         };
         $rows = match ($filters['sort']) {
             'name' => $rows->sortBy(fn (array $row): string => mb_strtolower($row['site']->name)),
-            'deployed' => $rows->sortByDesc(fn (array $row): int => $row['card']['deploy']['at'] ?? 0),
+            'deployed' => $rows->sortByDesc(fn (array $row): int => $row['card']['deploy']['at']),
             'newest' => $rows,
             default => $rows->sortBy('rank'),
         };
 
         $perPage = $filters['view'] === 'list' ? 50 : 24;
         $shown = $rows->values()->forPage($page, $perPage);
-        $items = $shown->pluck('site')->values();
+        $items = $shown->map(fn (array $row): Site => $row['site'])->values();
         // Icons are only read for the sites on this page.
         (new Collection($items->all()))->load('favicon');
 

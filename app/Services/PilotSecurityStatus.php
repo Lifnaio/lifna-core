@@ -22,13 +22,16 @@ class PilotSecurityStatus
      */
     public function counts(Site $site): array
     {
-        $states = $site->openPilotTasks()->pluck('state')->countBy(fn (PilotTaskState $state): string => match ($state) {
-            PilotTaskState::ReadyForReview => 'ready',
-            PilotTaskState::NeedsReview => 'blocked',
-            default => 'working',
-        });
+        $counts = ['ready' => 0, 'blocked' => 0, 'working' => 0];
+        foreach ($site->openPilotTasks()->get(['id', 'site_id', 'state']) as $task) {
+            $counts[match ($task->state) {
+                PilotTaskState::ReadyForReview => 'ready',
+                PilotTaskState::NeedsReview => 'blocked',
+                default => 'working',
+            }]++;
+        }
 
-        return ['ready' => (int) $states->get('ready', 0), 'blocked' => (int) $states->get('blocked', 0), 'working' => (int) $states->get('working', 0)];
+        return $counts;
     }
 
     /**

@@ -34,9 +34,11 @@
     $selectedServerName = $dedicatedServers->firstWhere('id', $selectedServer)?->name;
     $siteDomain = $siteDomain ?? config('lifna.domain');
     $serverPrices = $serverPrices ?? [];
-    $serverCost = fn($server): string => ($serverPrices[$server->id] ?? null)
+    $serverCost = fn($server): string => $serverPrices[$server->id] ?? null
         ? '£' . number_format($serverPrices[$server->id] / 100, 2) . ' a month, shared by every site on it'
-        : ($server->provider === 'manual' ? 'billed by its provider' : '');
+        : ($server->provider === 'manual'
+            ? 'billed by its provider'
+            : '');
 @endphp
 
 <x-app-layout title="New site">
@@ -63,7 +65,8 @@
                     <legend class="sr-only">Starting point</legend>
                     <div class="grid gap-3 sm:grid-cols-2">
                         @foreach ($choices as $value => $choice)
-                            <div class="rounded-card border border-line p-3 has-[:checked]:border-fg" data-starter-option="{{ $value }}" data-starter-label="{{ $choice['label'] }}">
+                            <div class="rounded-card border border-line p-3 has-[:checked]:border-fg" data-starter-option="{{ $value }}"
+                                data-starter-label="{{ $choice['label'] }}">
                                 <x-lifna::radio name="starter" :value="$value" :id="'starter-' . $loop->index" :label="$choice['label']" :description="($loop->first ? 'Recommended. ' : '') . $choice['description']" :checked="$selectedStarter === $value" />
                             </div>
                         @endforeach
@@ -241,9 +244,11 @@
                 <h2 id="next-h" class="text-sm font-semibold text-fg">What happens next</h2>
                 <ol class="mt-2 list-decimal space-y-1 pl-5 text-sm text-fg-muted">
                     <li>Lifna builds Production and Test, and shows the progress on the site’s page.</li>
-                    <li data-next-new class="{{ $selectedStarter === 'github' ? 'hidden' : '' }}">You finish setup in the Drupal installer, where you choose the
+                    <li data-next-new class="{{ $selectedStarter === 'github' ? 'hidden' : '' }}">You finish setup in the Drupal installer, where you choose
+                        the
                         admin account and any optional recipes.</li>
-                    <li data-next-github class="{{ $selectedStarter === 'github' ? '' : 'hidden' }}">You install Drupal in the browser, or import a database from
+                    <li data-next-github class="{{ $selectedStarter === 'github' ? '' : 'hidden' }}">You install Drupal in the browser, or import a database
+                        from
                         your current host.</li>
                     <li>You connect your own domain when you are ready. Nothing moves until you do.</li>
                 </ol>

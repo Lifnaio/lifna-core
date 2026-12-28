@@ -2,12 +2,11 @@
     $card ??= app(\App\Services\SiteCardSummary::class)->for($site);
     $deployTone = ['danger' => 'text-danger-fg', 'running' => 'text-info-fg'][$card['deploy']['tone']] ?? 'text-fg';
     $need = $card['needs'][0] ?? null;
-    $more = count($card['needs']) - 1;
 @endphp
 {{-- Every card has the same three parts at the same height, so a page of them can be read down the columns. The server's own
      load belongs on the server's page; it only appears here, as something to look at, when it could affect this site. --}}
-<x-lifna::entity-card :level="$level ?? 3" :title="$site->name" :href="route('sites.show', $site->slug)" :id="'site-card-' . $site->id" :meta="$card['host']"
-    link-hint="open site overview" data-site-card="{{ $site->slug }}" data-site-hosting="{{ $site->isDedicated() ? 'dedicated' : 'shared' }}">
+<x-lifna::entity-card :level="$level ?? 3" :title="$site->name" :href="route('sites.show', $site->slug)" :id="'site-card-' . $site->id" :meta="$card['host']" link-hint="open site overview"
+    data-site-card="{{ $site->slug }}" data-site-hosting="{{ $site->isDedicated() ? 'dedicated' : 'shared' }}">
     <x-slot:media>
         @include('sites._site_icon', ['initials' => $card['initials']])
     </x-slot:media>
@@ -33,13 +32,13 @@
         </dd>
     </dl>
 
-    <div class="relative z-10 flex min-h-[3.75rem] items-center justify-between gap-3 rounded-b-card border-t border-line px-4 py-2.5 text-sm {{ $need ? 'bg-subtle/60' : '' }}">
+    <div
+        class="relative z-10 flex min-h-[3.75rem] items-center justify-between gap-3 rounded-b-card border-t border-line px-4 py-2.5 text-sm {{ $need ? 'bg-subtle/60' : '' }}">
         @if ($need)
             <p class="flex min-w-0 items-start gap-2 text-fg" data-site-{{ $need['key'] }}>
                 <iconify-icon icon="{{ $need['icon'] }}" class="mt-0.5 flex-shrink-0 text-base text-warning-fg" aria-hidden="true"></iconify-icon>
-                <span class="line-clamp-2">{{ $need['short'] }}@if ($more > 0)
-                        <span class="text-fg-muted">+{{ $more }} more</span>
-                    @endif
+                <span class="min-w-0">{{ $need['short'] }}
+                    @include('sites._other_needs', ['needs' => $card['needs']])
                 </span>
             </p>
             <x-lifna::button variant="secondary" size="sm" :href="$need['href']" class="min-h-11 flex-shrink-0 sm:min-h-0"

@@ -136,7 +136,8 @@
             data-environment-danger>
             <div class="min-w-0 max-w-xl">
                 <h3 class="text-sm font-medium text-fg">Delete {{ $env->label() }}</h3>
-                <p class="text-xs text-fg-muted">Takes {{ $env->label() }} offline and removes it, with its database and files. Production is not affected.</p>
+                <p class="text-xs text-fg-muted">Takes {{ $env->label() }} offline and removes it, with its database and files. Production is not affected.
+                </p>
             </div>
             <x-lifna::button size="sm" variant="danger" type="button" class="shrink-0" onclick="openConfirmModal('delete-env')">Delete
                 {{ $env->label() }}…</x-lifna::button>

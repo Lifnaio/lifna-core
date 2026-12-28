@@ -66,12 +66,15 @@
     ])
 
     @unless ($env->isProduction())
-        <div class="flex flex-col gap-3 rounded-card border border-line bg-surface p-4 sm:flex-row sm:items-center sm:justify-between sm:gap-8" data-environment-sanitize>
+        <div class="flex flex-col gap-3 rounded-card border border-line bg-surface p-4 sm:flex-row sm:items-center sm:justify-between sm:gap-8"
+            data-environment-sanitize>
             <div class="min-w-0">
                 <h2 class="text-sm font-semibold text-fg">Remove personal data</h2>
-                <p class="mt-0.5 text-sm text-fg-muted">Scrubs emails, passwords and other personal data from {{ $env->label() }}'s database. This can't be undone.</p>
+                <p class="mt-0.5 text-sm text-fg-muted">Scrubs emails, passwords and other personal data from {{ $env->label() }}'s database. This can't be undone.
+                </p>
             </div>
-            <x-lifna::button size="sm" variant="secondary" type="button" class="shrink-0" onclick="openConfirmModal('sanitize-env')">Remove personal data…</x-lifna::button>
+            <x-lifna::button size="sm" variant="secondary" type="button" class="shrink-0" onclick="openConfirmModal('sanitize-env')">Remove personal
+                data…</x-lifna::button>
         </div>
     @endunless
 

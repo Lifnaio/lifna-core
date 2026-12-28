@@ -59,7 +59,10 @@
             [
                 'label' => 'Storage now',
                 'value' => $measuredSites === 0 ? 'Not measured' : $storage,
-                'hint' => $measuredSites === 0 ? 'no daily measurement yet' : 'databases and files · ' . $measuredSites . ' of ' . $siteCount . ' ' . str('site')->plural($siteCount) . ' measured',
+                'hint' =>
+                    $measuredSites === 0
+                        ? 'no daily measurement yet'
+                        : 'databases and files · ' . $measuredSites . ' of ' . $siteCount . ' ' . str('site')->plural($siteCount) . ' measured',
             ],
         ]" />
 

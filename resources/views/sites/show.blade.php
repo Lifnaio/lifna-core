@@ -42,7 +42,11 @@
     $openUrl = $prodEnv ? route('environments.open', [$site->slug, $prodEnv->slug]) : $site->default_domain_url;
     $hasNextSteps = $needsInstaller || ($prodEnv && $prodPendingDeploys->isNotEmpty()) || $securityReviews !== [] || $trialNeedsYou;
     // What "Needs you" lists with its own button is not repeated as a note in the status list.
-    $listedBelow = array_filter(['Security' => $securityReviews !== [], 'Next deployment' => $prodPendingDeploys->isNotEmpty(), 'First deployment' => $prodPendingDeploys->isNotEmpty()]);
+    $listedBelow = array_filter([
+        'Security' => $securityReviews !== [],
+        'Next deployment' => $prodPendingDeploys->isNotEmpty(),
+        'First deployment' => $prodPendingDeploys->isNotEmpty(),
+    ]);
     $statusItems = array_map(
         fn(array $item): array => isset($listedBelow[$item['name']]) && $item['status'] === 'warning' ? \Illuminate\Support\Arr::except($item, 'note') : $item,
         app(\App\Services\SiteStatusSummary::class)->for($site),
@@ -142,101 +146,101 @@
         @endif
     </div>
 
-            @if ($hasNextSteps)
-                <section aria-labelledby="next-h" class="mb-6" data-site-next-steps>
-                    <h2 id="next-h" class="mb-3 text-sm font-semibold text-fg">Needs you</h2>
-                    <div class="divide-y divide-line rounded-card border border-line bg-surface">
-                        @if ($needsInstaller)
-                            <div class="flex flex-wrap items-center justify-between gap-3 p-4" data-site-installer>
-                                <div class="min-w-0">
-                                    <p class="font-medium text-fg">Finish the Drupal installer</p>
-                                    <p class="mt-0.5 text-fg-muted">Until it is done, visitors see the setup page. Then add a test environment and your domain.
-                                    </p>
-                                </div>
-                                <div class="flex flex-wrap gap-2">
-                                    @if ($prodEnv && Gate::allows('update', $site))
-                                        <form method="POST" action="{{ route('environments.restart-installer', [$site->slug, $prodEnv->slug]) }}"
-                                            data-confirm="Anything the Drupal installer has already set up is removed."
-                                            data-confirm-title="Start the installer over?" data-confirm-label="Start over">
-                                            @csrf
-                                            <x-button type="submit" variant="ghost" icon="lucide:rotate-ccw"
-                                                title="Use this if the installer says it can only be continued in the browser session that started it">Start
-                                                over</x-button>
-                                        </form>
-                                    @endif
-                                    <x-button variant="secondary" icon="lucide:external-link" :href="$openUrl" target="_blank" rel="noopener">Open
-                                        installer</x-button>
-                                </div>
-                            </div>
-                        @endif
-                        {{-- One release point for Production. Pilot deploys its own update environments. --}}
-                        @if ($prodEnv && $prodPendingDeploys->isNotEmpty())
-                            @php $first = $prodPendingDeploys->first(); @endphp
-                            <div class="flex flex-wrap items-center justify-between gap-3 p-4" data-site-pending-deploy>
-                                <div class="min-w-0">
-                                    <p class="font-medium text-fg">
-                                        {{ $prodPendingDeploys->count() . ' ' . str('change')->plural($prodPendingDeploys->count()) . ' ready to deploy to Production' }}
-                                    </p>
-                                    <p class="mt-0.5 text-fg-muted">
-                                        {{ \Illuminate\Support\Str::limit(strtok((string) ($first->commit_message ?? $first->branch), "\n"), 80) }}
-                                        · <span class="font-mono text-xs">{{ substr($first->commit_hash ?? '', 0, 7) ?: 'no hash' }}</span>
-                                        · pushed {{ $first->created_at->diffForHumans() }}@if ($prodPendingDeploys->count() > 1)
-                                            , and {{ $prodPendingDeploys->count() - 1 }} more
-                                        @endif
-                                    </p>
-                                </div>
-                                <div class="flex flex-wrap gap-2">
-                                    <x-button variant="secondary" :href="route('deployments.index', [$site->slug, 'env' => $prodEnv->slug])">See changes</x-button>
-                                    @can('deploy', $site)
-                                        <form method="POST" action="{{ route('deployments.release-queue', [$site->slug, $prodEnv->slug]) }}" data-deploy-form>
-                                            @csrf
-                                            <x-button type="submit" variant="secondary" icon="lucide:rocket" :disabled="$prodEnv->status === 'deploying'">
-                                                {{ $prodEnv->status === 'deploying' ? 'Deploy in progress' : 'Release' }}
-                                            </x-button>
-                                        </form>
-                                    @endcan
-                                </div>
-                            </div>
-                        @endif
-                        @foreach ($securityReviews as $review)
-                            <div class="flex flex-wrap items-center justify-between gap-3 p-4" data-site-security-review>
-                                <div class="min-w-0">
-                                    <p class="flex flex-wrap items-center gap-2 font-medium text-fg">{{ $review['heading'] }}
-                                        @if (in_array($review['severity'], ['critical', 'high'], true))
-                                            <x-lifna::badge tone="danger">{{ ucfirst($review['severity']) }}</x-lifna::badge>
-                                        @elseif ($review['severity'])
-                                            <x-lifna::badge tone="warning">{{ ucfirst($review['severity']) }}</x-lifna::badge>
-                                        @endif
-                                    </p>
-                                    <p class="mt-0.5 text-fg-muted"><span class="font-mono text-xs">{{ $review['title'] }}</span> · {{ $review['detail'] }}
-                                    </p>
-                                </div>
-                                <div class="flex flex-wrap gap-2">
-                                    @if ($review['preview'])
-                                        <x-button variant="secondary" icon="lucide:external-link" :href="$review['preview']" target="_blank" rel="noopener">Open
-                                            preview</x-button>
-                                    @endif
-                                    <x-button variant="secondary" :href="$review['review']">{{ $review['blocked'] ? 'See why' : 'Review' }}</x-button>
-                                </div>
-                            </div>
-                        @endforeach
-                        @if ($trialNeedsYou)
-                            <div class="flex flex-wrap items-center justify-between gap-3 p-4" data-site-trial-step>
-                                <div class="min-w-0">
-                                    <p class="font-medium text-fg">
-                                        {{ $isFreeTrial ? 'The free trial ends in ' . $trialDaysLeft . ' ' . str('day')->plural($trialDaysLeft) : 'The free trial has ended' }}
-                                    </p>
-                                    <p class="mt-0.5 text-fg-muted">This site is on the earlier per-site plan. Activate its Live plan to keep it and connect
-                                        your domain.</p>
-                                </div>
-                                @can('update', $site)
-                                    <x-button variant="secondary" :href="route('sites.settings', $site->slug) . '#plan'">See the plan</x-button>
-                                @endcan
-                            </div>
-                        @endif
+    @if ($hasNextSteps)
+        <section aria-labelledby="next-h" class="mb-6" data-site-next-steps>
+            <h2 id="next-h" class="mb-3 text-sm font-semibold text-fg">Needs you</h2>
+            <div class="divide-y divide-line rounded-card border border-line bg-surface">
+                @if ($needsInstaller)
+                    <div class="flex flex-wrap items-center justify-between gap-3 p-4" data-site-installer>
+                        <div class="min-w-0">
+                            <p class="font-medium text-fg">Finish the Drupal installer</p>
+                            <p class="mt-0.5 text-fg-muted">Until it is done, visitors see the setup page. Then add a test environment and your domain.
+                            </p>
+                        </div>
+                        <div class="flex flex-wrap gap-2">
+                            @if ($prodEnv && Gate::allows('update', $site))
+                                <form method="POST" action="{{ route('environments.restart-installer', [$site->slug, $prodEnv->slug]) }}"
+                                    data-confirm="Anything the Drupal installer has already set up is removed." data-confirm-title="Start the installer over?"
+                                    data-confirm-label="Start over">
+                                    @csrf
+                                    <x-button type="submit" variant="ghost" icon="lucide:rotate-ccw"
+                                        title="Use this if the installer says it can only be continued in the browser session that started it">Start
+                                        over</x-button>
+                                </form>
+                            @endif
+                            <x-button variant="secondary" icon="lucide:external-link" :href="$openUrl" target="_blank" rel="noopener">Open
+                                installer</x-button>
+                        </div>
                     </div>
-                </section>
-            @endif
+                @endif
+                {{-- One release point for Production. Pilot deploys its own update environments. --}}
+                @if ($prodEnv && $prodPendingDeploys->isNotEmpty())
+                    @php $first = $prodPendingDeploys->first(); @endphp
+                    <div class="flex flex-wrap items-center justify-between gap-3 p-4" data-site-pending-deploy>
+                        <div class="min-w-0">
+                            <p class="font-medium text-fg">
+                                {{ $prodPendingDeploys->count() . ' ' . str('change')->plural($prodPendingDeploys->count()) . ' ready to deploy to Production' }}
+                            </p>
+                            <p class="mt-0.5 text-fg-muted">
+                                {{ \Illuminate\Support\Str::limit(strtok((string) ($first->commit_message ?? $first->branch), "\n"), 80) }}
+                                · <span class="font-mono text-xs">{{ substr($first->commit_hash ?? '', 0, 7) ?: 'no hash' }}</span>
+                                · pushed {{ $first->created_at->diffForHumans() }}@if ($prodPendingDeploys->count() > 1)
+                                    , and {{ $prodPendingDeploys->count() - 1 }} more
+                                @endif
+                            </p>
+                        </div>
+                        <div class="flex flex-wrap gap-2">
+                            <x-button variant="secondary" :href="route('deployments.index', [$site->slug, 'env' => $prodEnv->slug])">See changes</x-button>
+                            @can('deploy', $site)
+                                <form method="POST" action="{{ route('deployments.release-queue', [$site->slug, $prodEnv->slug]) }}" data-deploy-form>
+                                    @csrf
+                                    <x-button type="submit" variant="secondary" icon="lucide:rocket" :disabled="$prodEnv->status === 'deploying'">
+                                        {{ $prodEnv->status === 'deploying' ? 'Deploy in progress' : 'Release' }}
+                                    </x-button>
+                                </form>
+                            @endcan
+                        </div>
+                    </div>
+                @endif
+                @foreach ($securityReviews as $review)
+                    <div class="flex flex-wrap items-center justify-between gap-3 p-4" data-site-security-review>
+                        <div class="min-w-0">
+                            <p class="flex flex-wrap items-center gap-2 font-medium text-fg">{{ $review['heading'] }}
+                                @if (in_array($review['severity'], ['critical', 'high'], true))
+                                    <x-lifna::badge tone="danger">{{ ucfirst($review['severity']) }}</x-lifna::badge>
+                                @elseif ($review['severity'])
+                                    <x-lifna::badge tone="warning">{{ ucfirst($review['severity']) }}</x-lifna::badge>
+                                @endif
+                            </p>
+                            <p class="mt-0.5 text-fg-muted"><span class="font-mono text-xs">{{ $review['title'] }}</span> · {{ $review['detail'] }}
+                            </p>
+                        </div>
+                        <div class="flex flex-wrap gap-2">
+                            @if ($review['preview'])
+                                <x-button variant="secondary" icon="lucide:external-link" :href="$review['preview']" target="_blank" rel="noopener">Open
+                                    preview</x-button>
+                            @endif
+                            <x-button variant="secondary" :href="$review['review']">{{ $review['blocked'] ? 'See why' : 'Review' }}</x-button>
+                        </div>
+                    </div>
+                @endforeach
+                @if ($trialNeedsYou)
+                    <div class="flex flex-wrap items-center justify-between gap-3 p-4" data-site-trial-step>
+                        <div class="min-w-0">
+                            <p class="font-medium text-fg">
+                                {{ $isFreeTrial ? 'The free trial ends in ' . $trialDaysLeft . ' ' . str('day')->plural($trialDaysLeft) : 'The free trial has ended' }}
+                            </p>
+                            <p class="mt-0.5 text-fg-muted">This site is on the earlier per-site plan. Activate its Live plan to keep it and connect
+                                your domain.</p>
+                        </div>
+                        @can('update', $site)
+                            <x-button variant="secondary" :href="route('sites.settings', $site->slug) . '#plan'">See the plan</x-button>
+                        @endcan
+                    </div>
+                @endif
+            </div>
+        </section>
+    @endif
 
     <div class="grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
         <div class="min-w-0 space-y-6">
@@ -253,7 +257,7 @@
                     <p class="mt-1 text-fg-muted">
                         @if ($latest['hash'])
                             <span class="font-mono text-xs">{{ $latest['hash'] }}</span> ·
-                        @endif {{ $latest['by'] }} {{ $latest['when'] }}@if ($latest['duration'])
+                            @endif {{ $latest['by'] }} {{ $latest['when'] }}@if ($latest['duration'])
                                 · {{ $latest['duration'] }}
                             @endif
                     </p>
@@ -325,7 +329,8 @@
                         </div>
                         <div>
                             <dt class="text-xs text-fg-muted">Median response</dt>
-                            <dd class="font-mono text-lg text-fg">{{ $performance['median_ms'] !== null ? number_format($performance['median_ms']) . ' ms' : '–' }}
+                            <dd class="font-mono text-lg text-fg">
+                                {{ $performance['median_ms'] !== null ? number_format($performance['median_ms']) . ' ms' : '–' }}
                             </dd>
                         </div>
                         <div>
@@ -334,7 +339,8 @@
                         </div>
                     </dl>
                 @elseif ($performance)
-                    <p class="text-fg-muted">No visits recorded on Production in the last 24 hours. Figures appear about a minute after it serves its first pages.
+                    <p class="text-fg-muted">No visits recorded on Production in the last 24 hours. Figures appear about a minute after it serves its first
+                        pages.
                     </p>
                 @else
                     <p class="text-fg-muted">Performance tracking is not turned on for this installation.</p>

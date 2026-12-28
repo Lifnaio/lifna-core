@@ -13,7 +13,8 @@
     $inheritedCount = count($variables['inherited']);
     $mask = \App\Services\EnvVariableBulkEditor::MASK;
 @endphp
-<x-partials.environment-picker :edits="true" :environments="$settingsEnvironments" :env="$env" :keep="['tab' => 'variables']" :siteWide="true" label="Variables for" :note="$staged ? 'Releases are manual, so saved changes wait for the next one.' : null" />
+<x-partials.environment-picker :edits="true" :environments="$settingsEnvironments" :env="$env" :keep="['tab' => 'variables']" :siteWide="true" label="Variables for"
+    :note="$staged ? 'Releases are manual, so saved changes wait for the next one.' : null" />
 
 @if ($env && $pendingCount > 0)
     <x-lifna::alert tone="warning" :title="$pendingCount . ' ' . Str::plural('change', $pendingCount) . ' waiting for the next release'" :live="false" class="mb-5" data-env-pending>
