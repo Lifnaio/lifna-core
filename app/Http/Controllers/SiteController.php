@@ -30,7 +30,6 @@ use App\Services\EnvVariableBulkEditor;
 use App\Services\EnvVariableOverview;
 use App\Services\GitHubService;
 use App\Services\LifnaManagedCron;
-use App\Services\LocalDocker;
 use App\Services\PodPlacementService;
 use App\Services\RepositoryConnectionService;
 use App\Services\SiteBuildStepService;
@@ -562,8 +561,8 @@ class SiteController extends Controller
             'supportsWorkers' => app(SiteProvisioningService::class)->supportsWorkers($env),
             'processesInUse' => array_sum($continuous->filter(fn (EnvironmentWorker $worker): bool => $worker->enabled)->map(fn (EnvironmentWorker $worker): int => (int) $worker->processes)->all()),
             'processLimit' => EnvironmentWorker::MAX_PROCESSES_PER_ENVIRONMENT,
-            'lifnaCron' => $cron->covers($env) ? ['next' => $cron->nextRunAt(), 'last' => $cron->lastRun($env)] : null,
-            'lifnaCronReplaced' => $env->isProduction() && (LocalDocker::enabled() || DemoMode::enabled()) && $cron->replacedByOwnJob($env),
+            'lifnaCron' => $cron->covers($env) ? ['next' => $cron->waiting($env) ? null : $cron->nextRunAt(), 'last' => $cron->lastRun($env)] : null,
+            'lifnaCronReplaced' => $cron->runsFor($env) && $cron->replacedByOwnJob($env),
             'ownCron' => $all->contains(fn (EnvironmentWorker $worker): bool => $worker->isSchedule() && $worker->enabled && $worker->runsDrupalCron()),
         ];
     }
