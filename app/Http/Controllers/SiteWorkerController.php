@@ -72,8 +72,8 @@ class SiteWorkerController extends Controller
             'site' => $site,
             'env' => $env,
             'covers' => $this->cron->covers($env),
-            'replaced' => $env->isProduction() && $this->cron->replacedByOwnJob($env),
-            'next' => $this->cron->nextRunAt(),
+            'replaced' => $this->cron->runsFor($env) && $this->cron->replacedByOwnJob($env),
+            'next' => $this->cron->waiting($env) ? null : $this->cron->nextRunAt(),
             'runs' => $runs,
             'selected' => $runs->firstWhere('id', $request->integer('run')) ?? $runs->first(),
         ]);
