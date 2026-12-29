@@ -173,7 +173,7 @@
     </p>
     <h3>Use the Lifna relay with Drupal</h3>
     <ol>
-        <li>Open the site's <strong>Settings</strong>, then <strong>Email</strong>, and choose <strong>Lifna</strong>.</li>
+        <li>Open the site's <strong>Settings</strong>, then <strong>Integrations</strong>, and choose <strong>Lifna</strong>.</li>
         <li>Under <strong>Sending domain</strong>, enter the domain to send from. Add the records Lifna shows at the domain's DNS provider, then
             choose
             <strong>Verify records</strong>.
@@ -225,7 +225,7 @@
         <li><strong>Valkey</strong>: optional managed cache for Drupal, used through the Redis module.</li>
         <li><strong>Meilisearch</strong>: optional search engine for Drupal Search API, with its own index in every environment.</li>
         <li><strong>RabbitMQ</strong>: optional message broker for Drupal queues, with its own broker in every environment.</li>
-        <li><strong>Access</strong>: hide environments from search engines or restrict viewer IP addresses.</li>
+        <li><strong>Access and security</strong>: hide environments from search engines or restrict viewer IP addresses.</li>
         <li><strong>PHP</strong>: move every environment to another PHP version at once.</li>
     </ul>
     <p>

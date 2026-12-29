@@ -2,7 +2,7 @@
     $money = fn(int $pence): string => '£' . number_format($pence / 100, 2);
     $percent = fn(float $value): string => rtrim(rtrim(number_format($value, 2), '0'), '.') . '%';
     $showCover = $coverOffered || $totals['cover_pence'] > 0;
-    $th = 'px-5 py-2 text-xs font-semibold text-fg-muted uppercase tracking-wider';
+    $th = 'px-5 py-2 text-xs font-medium text-fg-muted';
 @endphp
 <x-app-layout title="Revenue (Admin)">
     <x-page-header title="Revenue" :subtitle="'Dedicated server revenue per customer' .
@@ -50,7 +50,7 @@
         @else
             <div class="relative overflow-x-auto" tabindex="0" role="region" aria-label="Scrollable table">
                 <table class="min-w-full divide-y divide-line">
-                    <thead class="bg-subtle">
+                    <thead>
                         <tr>
                             <th class="{{ $th }} text-left">Customer</th>
                             <th class="{{ $th }} text-right">Servers</th>

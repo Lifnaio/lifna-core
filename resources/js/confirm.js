@@ -1,3 +1,5 @@
+import './lib/tab-row.js';
+
 // One shared dialog asks before any form marked data-confirm is sent, so nothing uses the browser's own pop-up.
 import './confirm-name';
 

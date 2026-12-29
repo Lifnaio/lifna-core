@@ -19,6 +19,7 @@ class DeletionService
     public function __construct(
         private readonly SiteProvisioningService $provisioner,
         private readonly SiteStorageCleaner $storage,
+        private readonly SiteProviderCleaner $providers,
     ) {}
 
     /**
@@ -50,7 +51,7 @@ class DeletionService
     ): DeletionRequest {
         $site->update(['status' => 'deleting']);
 
-        // Asking again while a server is holding the deletion up tries the same request sooner.
+        // Asking again while something is holding the deletion up tries the same request sooner.
         $waiting = $site->deletionRequests()->where('status', 'pending')->whereNotNull('waiting_reason')->latest('id')->first();
         if ($waiting instanceof DeletionRequest) {
             return $waiting;
@@ -76,7 +77,7 @@ class DeletionService
         ProcessDeletionJob::dispatch($request)->onQueue('deletions');
     }
 
-    /** Tries every deletion that a server held up again. */
+    /** Tries every deletion that a server or a provider held up again. */
     public function retryWaiting(): int
     {
         $due = DeletionRequest::where('status', 'pending')->whereNotNull('waiting_reason')->where('scheduled_for', '<=', now())->get();
@@ -103,7 +104,7 @@ class DeletionService
             $log = "Processing deletion of site: {$site->slug}\n";
             $site->update(['status' => 'deleting']);
 
-            $waitingFor = $this->tearDown($site, $log);
+            $waitingFor = $this->tearDown($site, $log) ?? $this->providers->cleanSite($site, $log);
             if ($waitingFor !== null) {
                 $this->wait($request, $waitingFor, $log);
 
@@ -201,7 +202,7 @@ class DeletionService
             'scheduled_for' => now()->addMinutes(self::RETRY_MINUTES),
             'processing_log' => $log . "Waiting: {$reason}\n",
         ]);
-        Log::warning('Deletion is waiting for a server', ['request_id' => $request->id, 'reason' => $reason]);
+        Log::warning('Deletion is waiting', ['request_id' => $request->id, 'reason' => $reason]);
     }
 
     public function processAccountDeletion(DeletionRequest $request): void

@@ -19,21 +19,17 @@
         $statusWord = fn(?string $status): string => $status ? str($status)->replace('_', ' ')->ucfirst()->toString() : 'Not run';
 
         [$tone, $headline, $explanation] = match ($task->state) {
-            $state::ReadyForReview => [
-                'success',
-                'Ready for you to review',
-                'The update passed its checks. Review and merge it on GitHub, then deploy Production.',
-            ],
-            $state::NeedsReview => ['danger', 'Stopped, and needs you to look at it', 'Lifna won\'t try again by itself. Fix the cause below, then rerun it.'],
+            $state::ReadyForReview => ['success', 'Ready for review', 'The update passed its checks. Review and merge it on GitHub, then deploy Production.'],
+            $state::NeedsReview => ['danger', 'Blocked, and needs you to look at it', 'Lifna won\'t try again by itself. Fix the cause below, then rerun it.'],
             $state::Failed => [
                 'warning',
-                'The last attempt failed',
+                'Failed, and will be tried again',
                 'Lifna will try again by itself. ' . $task->repair_attempts . ' of ' . \App\Models\PilotTask::MAX_REPAIR_ATTEMPTS . ' attempts used.',
             ],
             $state::Resolved => ['success', 'Merged', 'Production gets the update with its next deploy.'],
             $state::Cancelled => ['neutral', 'Cancelled', 'These vulnerabilities stay open until you rerun this or the next audit starts a new run.'],
-            $state::Superseded => ['neutral', 'Replaced by a newer run', null],
-            default => ['running', 'Working on it', 'Nothing for you to do yet. This page updates by itself.'],
+            $state::Superseded => ['neutral', 'Superseded by a newer run', null],
+            default => ['running', $task->state->label(), 'Nothing for you to do yet. This page updates by itself.'],
         };
         $stopReason = match ($task->state) {
             $state::NeedsReview => $task->needsReviewReason(),

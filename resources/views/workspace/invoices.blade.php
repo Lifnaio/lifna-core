@@ -77,6 +77,7 @@
                     </ul>
                 </section>
             @endif
+            @include('workspace._billing_details')
         @endif
     </div>
 </x-app-layout>

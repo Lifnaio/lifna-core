@@ -27,7 +27,7 @@
 
 <h2>Send logs to Logz.io</h2>
 <ol>
-    <li>In the site's <strong>Settings</strong>, open <strong>Services</strong> and find <strong>Log shipping</strong>.</li>
+    <li>In the site's <strong>Settings</strong>, open <strong>Integrations</strong> and find <strong>Log shipping</strong>.</li>
     <li>Enter your Logz.io token, its region and the lowest level to send.</li>
     <li>Save, then choose <strong>Send test log</strong> and look for it in Logz.io.</li>
 </ol>

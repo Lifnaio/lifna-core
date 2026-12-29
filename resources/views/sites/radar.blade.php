@@ -26,6 +26,12 @@
             $stale = $checkedAt && $checkedAt->lt(now()->subHour()) && !\App\Services\Demo\DemoMode::enabled();
             $envLabel = $labels->environmentLabel($env);
             $openIssues = collect($overview)->firstWhere('env.id', $env->id)['open_issues'] ?? 0;
+            $activeIssues = $trackErrors ? app(\App\Services\RadarService::class)->activeIssueCount($site, $env) : 0;
+            $errorCountNote =
+                $openIssues .
+                ' open on this environment, ' .
+                ($activeIssues === 0 ? 'none' : $activeIssues) .
+                ' seen in the last day. The menu counts only those.';
             // Uptime checks run against production only, from outside the server.
             $showUptime = $uptimeEnabled && $env->isProduction();
             $view = match (true) {
@@ -89,7 +95,10 @@
             'keep' => array_filter(['view' => $view === 'errors' ? null : $view, 'hours' => $hours === 24 ? null : $hours]),
         ])
 
-        <x-lifna::stats class="mb-6" :items="$stats" data-radar-stats />
+        {{-- Uptime has its own figures, so this strip would only say the same twice. --}}
+        @if ($view !== 'uptime')
+            <x-lifna::stats class="mb-6" :items="$stats" data-radar-stats />
+        @endif
 
         @if ($checkedAt && !$env->health_ok && $env->health_message)
             <x-lifna::alert tone="danger" title="Health check failing" :live="false" class="mb-6">{{ $env->health_message }}</x-lifna::alert>
@@ -123,15 +132,15 @@
                         ],
                         [
                             'label' => 'Availability',
-                            'value' => $uptimeKnown ? rtrim(rtrim(number_format($availability['availability'], 2), '0'), '.') . '%' : 'Unknown',
+                            'value' => $uptimeKnown ? rtrim(rtrim(number_format($availability['availability'], 2), '0'), '.') . '%' : 'Not measured',
                             'hint' => $rangeLabel,
                         ],
                         [
                             'label' => 'Downtime',
-                            'value' => $uptimeKnown ? ($uptimeDowntime === 0 ? 'None' : $duration($uptimeDowntime)) : '–',
+                            'value' => $uptimeKnown ? ($uptimeDowntime === 0 ? 'None' : $duration($uptimeDowntime)) : 'Not measured',
                             'hint' => $rangeLabel,
                         ],
-                        ['label' => 'Incidents', 'value' => (string) ($availability['incidents'] ?? '–'), 'hint' => $rangeLabel],
+                        ['label' => 'Incidents', 'value' => $uptimeKnown ? (string) $availability['incidents'] : 'Not measured', 'hint' => $rangeLabel],
                     ];
                 @endphp
                 <x-lifna::stats class="mb-4" :items="$uptimeStats" data-radar-uptime-status />
@@ -145,8 +154,8 @@
 
                 <h3 class="mt-6 mb-3 font-semibold text-fg">Recent incidents</h3>
                 @if ($uptimeIncidents->isEmpty())
-                    <x-lifna::empty-state :level="4" icon="lucide:circle-check" title="No incidents"
-                        description="The site has answered every check we counted." />
+                    <x-lifna::empty-state :level="4" :icon="$uptimeKnown ? 'lucide:circle-check' : 'lucide:circle-dashed'" :title="$uptimeKnown ? 'No incidents' : 'Nothing measured yet'" :description="$uptimeKnown ? 'The site has answered every check we counted.' : 'Incidents show here once uptime checks have run.'"
+                        class="rounded-card border border-line bg-surface" />
                 @else
                     <x-lifna::table caption="Recent uptime incidents on {{ $envLabel }}, newest first" data-radar-incidents>
                         <thead>
@@ -192,7 +201,12 @@
         @elseif ($view === 'errors' && $trackErrors)
             <section aria-labelledby="errors-h" data-radar-issues>
                 <div class="mb-3 flex flex-wrap items-baseline justify-between gap-2">
-                    <h2 id="errors-h" class="text-sm font-semibold text-fg">Open errors on {{ $envLabel }}</h2>
+                    <div>
+                        <h2 id="errors-h" class="text-sm font-semibold text-fg">Open errors on {{ $envLabel }}</h2>
+                        @if ($openIssues > 0)
+                            <p class="mt-0.5 text-xs text-fg-muted" data-radar-error-count>{{ $errorCountNote }}</p>
+                        @endif
+                    </div>
                     @if ($canUpdate)
                         <x-lifna::link :href="route('environments.issues', [$site->slug, $env->slug])">All errors</x-lifna::link>
                     @endif
@@ -265,14 +279,7 @@
                         <tbody class="divide-y divide-line">
                             @foreach ($deployments as $deployment)
                                 @php
-                                    [$tone, $word] = [
-                                        'success' => ['success', 'Succeeded'],
-                                        'failed' => ['danger', 'Failed'],
-                                        'running' => ['running', 'Deploying'],
-                                        'pending' => ['running', 'Deploying'],
-                                        'cancelled' => ['neutral', $deployment->replacedById() === null ? 'Cancelled' : 'Replaced by a newer deploy'],
-                                        'queued' => ['neutral', 'Waiting'],
-                                    ][$deployment->status] ?? ['neutral', ucfirst($deployment->status)];
+                                    ['tone' => $tone, 'label' => $word] = $deployment->state();
                                 @endphp
                                 <tr>
                                     <td data-primary class="px-4 py-3">
@@ -326,7 +333,7 @@
                 data-radar-range>
                 <input type="hidden" name="env" value="{{ $env->slug }}">
                 <input type="hidden" name="view" value="performance">
-                <p class="text-fg-muted">{{ $from->timezone($tz)->format('j M, H:00') }} to {{ now()->timezone($tz)->format('j M, H:i') }}</p>
+                <p class="text-fg-muted">{{ $from->timezone($tz)->format('j M, H:00') }} to {{ now()->timezone($tz)->format('j M, H:i T') }}</p>
                 <div class="flex items-end gap-2">
                     <div>
                         <x-lifna::label for="radar-hours">Time range</x-lifna::label>

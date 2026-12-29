@@ -6,9 +6,7 @@
         $shouldPoll = $auditPending || $openTasks->contains(fn($task) => $task->isInProgress());
         $canUpdate = auth()->user()?->can('update', $site) ?? false;
         $isFirstVisit = $openTasks->isEmpty() && $history->total() === 0 && $events->isEmpty();
-        $reviewTasks = $openTasks->filter(
-            fn($task) => in_array($task->state, [\App\Enums\PilotTaskState::ReadyForReview, \App\Enums\PilotTaskState::NeedsReview], true),
-        );
+        $reviewTasks = $openTasks->filter(fn($task) => $task->state->awaitsPerson());
         $runningTasks = $openTasks->reject(fn($task) => $reviewTasks->contains($task));
         // Every step of a run is its own event; the history keeps audits, settings and where each run ended.
         $historyEvents = $events->reject(
@@ -24,11 +22,14 @@
             ['label' => 'Security'],
         ]">
         <x-slot:actions>
+            @if ($canUpdate)
+                <x-lifna::button variant="ghost" icon="lucide:sliders-horizontal" :href="route('sites.settings', $site->slug) . '#security-updates'">Update settings</x-lifna::button>
+            @endif
             @if ($site->pilot_security_updates_enabled && $canUpdate && $status['key'] !== 'unknown')
                 <form method="POST" action="{{ route('security-updates.check', $site->slug) }}">@csrf
                     @if ($auditPending)
                         <x-lifna::button variant="secondary" icon="lucide:loader-circle" type="submit" disabled
-                            data-pilot-audit-pending>Auditing…</x-lifna::button>
+                            data-pilot-audit-pending>Scanning…</x-lifna::button>
                     @else
                         <x-lifna::button variant="secondary" icon="lucide:scan-search" type="submit">Run audit</x-lifna::button>
                     @endif
@@ -55,7 +56,7 @@
                 {{ $status['detail'] }}
                 @if ($status['key'] === 'awaiting_deploy')
                     <x-slot:actions>
-                        <x-lifna::button size="sm" variant="secondary" :href="route('deployments.index', $site->slug)">Go to deployments</x-lifna::button>
+                        <x-lifna::button size="sm" variant="secondary" :href="route('deployments.index', array_filter([$site->slug, 'env' => $site->productionEnvironment?->slug]))">Go to deployments</x-lifna::button>
                     </x-slot:actions>
                 @elseif ($status['task'] || ($canUpdate && $status['key'] === 'disabled'))
                     <x-slot:actions>
@@ -82,8 +83,21 @@
                 'value' => (string) $summary['advisories'],
                 'hint' => $packages === [] ? 'found by the last audits' : 'in ' . count($packages) . ' ' . Str::plural('package', count($packages)),
             ],
-            ['label' => 'Fixes waiting for you', 'value' => (string) $summary['waiting'], 'hint' => 'tested and ready to review'],
-            ['label' => 'Updates in progress', 'value' => (string) $summary['running'], 'hint' => 'being prepared and tested'],
+            [
+                'label' => 'Needs action from you',
+                'value' => (string) ($summary['ready'] + $summary['blocked']),
+                'hint' => match (true) {
+                    $summary['ready'] > 0 && $summary['blocked'] > 0 => $summary['ready'] . ' ready for review, ' . $summary['blocked'] . ' blocked',
+                    $summary['ready'] > 0 => 'tested and ready for review',
+                    $summary['blocked'] > 0 => 'blocked, see why below',
+                    default => 'nothing to review',
+                },
+            ],
+            [
+                'label' => 'Updates in progress',
+                'value' => (string) $summary['running'],
+                'hint' => $summary['running'] > 0 ? 'Lifna is working on ' . ($summary['running'] === 1 ? 'it' : 'them') . ', nothing to do' : 'none running',
+            ],
             [
                 'label' => 'Last audit',
                 'value' => $summary['audited'] ? $summary['audited']->diffForHumans() : 'Not yet',
@@ -111,10 +125,10 @@
                             $at = $stages->search(fn($stage) => in_array($stage['status'], ['current', 'stopped'], true));
                             $step = $at === false ? null : 'Step ' . ($at + 1) . ' of ' . $stages->count() . ': ' . lcfirst($stages[$at]['label']);
                             [$tone, $words] = match ($task->state) {
-                                \App\Enums\PilotTaskState::ReadyForReview => ['success', 'Tested and ready for you to review'],
-                                \App\Enums\PilotTaskState::NeedsReview => ['danger', 'Stopped and needs you to look at it'],
-                                \App\Enums\PilotTaskState::Failed => ['warning', 'Last attempt failed, Lifna will try again'],
-                                default => ['running', $step ?? $task->state->label()],
+                                \App\Enums\PilotTaskState::ReadyForReview => ['success', 'Ready for review: tested, checks passed'],
+                                \App\Enums\PilotTaskState::NeedsReview => ['danger', 'Blocked: Lifna stopped and needs you to look at it'],
+                                \App\Enums\PilotTaskState::Failed => ['warning', 'Failed: Lifna will try again by itself'],
+                                default => ['running', $task->state->label() . ($step ? ' · ' . lcfirst($step) : '')],
                             };
                             $count = $task->advisoryFindings()->count();
                         @endphp
@@ -149,13 +163,15 @@
     @if ($latestAudit || $findings->isNotEmpty())
         @php
             $tasksByFinding = $findings->mapWithKeys(fn($row) => [$row['finding']->id => $row['task']]);
-            $packageStatus = function (array $row) use ($tasksByFinding, $site): array {
+            $deploying = $findings->contains(fn($row) => $row['finding']->awaitsDeploy()) && app(\App\Services\PilotSecurityStatus::class)->deploying($site);
+            $packageStatus = function (array $row) use ($tasksByFinding, $site, $deploying): array {
                 $task = $tasksByFinding[$row['findings']->first()->id] ?? null;
                 if ($task === null) {
                     return match (true) {
+                        $row['findings']->first()->awaitsDeploy() && $deploying => ['running', 'Deployment in progress', null],
                         $row['findings']->first()->awaitsDeploy() => [
                             'warning',
-                            'Fixed on ' . ($site->git_default_branch ?: 'main') . ', not deployed yet',
+                            'Approved, fixed on ' . ($site->git_default_branch ?: 'main') . ', not deployed yet',
                             null,
                         ],
                         !$site->pilot_security_updates_enabled => ['neutral', 'Security updates are off', null],
@@ -164,10 +180,10 @@
                     };
                 }
                 [$tone, $words] = match ($task->state) {
-                    \App\Enums\PilotTaskState::NeedsReview => ['danger', 'Stopped, needs you'],
-                    \App\Enums\PilotTaskState::ReadyForReview => ['warning', 'Ready to review'],
-                    \App\Enums\PilotTaskState::Failed => ['warning', 'Trying again'],
-                    default => ['running', 'Fix being prepared'],
+                    \App\Enums\PilotTaskState::NeedsReview => ['danger', 'Blocked'],
+                    \App\Enums\PilotTaskState::ReadyForReview => ['warning', 'Ready for review'],
+                    \App\Enums\PilotTaskState::Failed => ['warning', 'Failed, trying again'],
+                    default => ['running', $task->state->label()],
                 };
 
                 return [$tone, $words . ' in run #' . $task->id, route('security-updates.show', [$site->slug, $task])];
@@ -272,7 +288,7 @@
             </x-lifna::disclosure>
 
             @if ($history->total() > 0)
-                <x-lifna::disclosure title="Finished update runs" :level="2" id="history" :open="request()->has('history')" data-pilot-history :summary="$history->total() . ' merged, cancelled or superseded ' . Str::plural('run', $history->total())">
+                <x-lifna::disclosure title="Finished update runs" :level="2" id="history" :open="request()->has('history')" data-pilot-history :summary="$history->total() . ' resolved, cancelled or superseded ' . Str::plural('run', $history->total())">
                     <x-lifna::table caption="Finished update runs, newest first" class="!rounded-none !border-0 !shadow-none">
                         <thead class="border-b border-line text-left text-xs text-fg-muted">
                             <tr>
@@ -304,11 +320,6 @@
             @endif
         @endunless
     </div>
-
-    @if ($canUpdate)
-        <p class="mt-6 text-fg-muted">Security updates are part of Lifna Cloud and need nothing else. <x-lifna::link :href="route('sites.settings', $site->slug) . '#security-updates'">Change how updates are
-                handled</x-lifna::link></p>
-    @endif
 
     @if ($shouldPoll)
         <script @if (\Illuminate\Support\Facades\Vite::cspNonce()) nonce="{{ \Illuminate\Support\Facades\Vite::cspNonce() }}" @endif>

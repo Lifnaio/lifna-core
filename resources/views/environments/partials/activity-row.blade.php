@@ -18,11 +18,10 @@
         'superseded' => ['Replaced by a newer deploy', 'neutral'],
         default => [null, null],
     };
-    // The mockup's row: what happened, one line of detail, then a status word and when, so the list scans like a log.
+    // Most entries worked, so only the ones that did not (yet) carry a status word.
     [$statusLabel, $statusTone] = $deployLabel
         ? [null, null]
         : match ($action->status) {
-            'success' => [$action->type === 'deploy' ? 'Succeeded' : 'Done', 'success'],
             'failed' => ['Failed', 'danger'],
             'cancelled' => ['Cancelled', 'neutral'],
             'pending' => ['Waiting', 'neutral'],

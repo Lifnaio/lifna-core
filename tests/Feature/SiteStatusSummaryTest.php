@@ -92,14 +92,17 @@ test('a domain waiting for DNS is named and links to the domain settings', funct
         ->and($item['href'])->toBe(route('sites.domains', 'jane'));
 });
 
-test('the site overview shows the site status list', function (): void {
+test('a healthy site says so in one line, and lists its checks once', function (): void {
     $user = User::factory()->create();
-    $site = Site::factory()->for($user)->create();
+    $site = Site::factory()->for($user)->create(['status' => 'active']);
+    $production = Environment::factory()->for($site)->create(['type' => 'production', 'slug' => 'main', 'status' => 'active', 'health_ok' => true, 'last_health_check_at' => now(), 'drupal_installed_at' => now()->subWeek()]);
+    Deployment::create(['site_id' => $site->id, 'environment_id' => $production->id, 'branch' => 'main', 'status' => 'success', 'trigger' => 'manual', 'steps' => [], 'finished_at' => now()->subHour()]);
 
     $this->actingAs($user)->get(route('sites.show', $site->slug))
         ->assertOk()
-        ->assertSee('data-site-status', false)
-        ->assertSee('Site status');
+        ->assertSee('Nothing needs your attention.')
+        ->assertSee('data-site-checks', false)
+        ->assertDontSee('data-site-need=', false);
 });
 
 test('security is green only after a scan ran and passed', function (): void {

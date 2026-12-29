@@ -22,7 +22,7 @@
 
 <h2>Connect it to a site you already have</h2>
 <ol>
-    <li>In the site's <strong>Settings</strong>, open <strong>Build and deploy</strong> and find <strong>Repository</strong>.</li>
+    <li>In the site's <strong>Settings</strong>, open <strong>Deployment</strong> and find <strong>Repository</strong>.</li>
     <li>Type the repository as <code>owner/repository</code> and choose <strong>Connect repository</strong>.</li>
 </ol>
 <p>Lifna backs up every environment and checks the backups first. If anything fails, the site stays exactly as it was. Deploys wait until it finishes. What
@@ -47,7 +47,7 @@
     <li>A push to a branch that an environment runs either deploys straight away or waits for a release, depending on that environment's
         <strong>Releases</strong> setting. See <a href="{{ route('docs.guides.show', 'deployments') }}">Deploys</a>.
     </li>
-    <li>A new branch doesn't start an environment by itself. Choose <strong>Activate</strong> beside it under <strong>Environments</strong>.</li>
+    <li>A new branch doesn't start an environment by itself. Choose <strong>Create preview</strong> beside it under <strong>Environments</strong>.</li>
     <li>When a preview's pull request is merged, Lifna removes the preview.</li>
 </ul>
 

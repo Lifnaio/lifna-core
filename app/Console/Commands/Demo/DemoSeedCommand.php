@@ -54,6 +54,9 @@ class DemoSeedCommand extends Command
             $account['role'], $account['email'], $shared ? '(LIFNA_DEMO_PASSWORD)' : $account['password'],
         ], $accounts));
         if (! $shared) {
+            if (is_string($password) && $password !== '') {
+                $this->warn('LIFNA_DEMO_PASSWORD was not used, because it is shorter than 16 characters.');
+            }
             // Stored only as hashes; this output is the one place they appear.
             $this->warn('These passwords are shown once. Set LIFNA_DEMO_PASSWORD (16+ characters) to use one secret you control instead.');
         }

@@ -41,7 +41,7 @@
 </p>
 
 <h2>Turn it off</h2>
-<p>Automatic preparation is on by default. To turn it off, open the site's <strong>Settings</strong>, go to <strong>Access</strong>, untick
+<p>Automatic preparation is on by default. To turn it off, open the site's <strong>Settings</strong>, go to <strong>Access and security</strong>, untick
     <strong>Prepare security updates automatically</strong>, and choose <strong>Save security updates setting</strong>.
 </p>
 

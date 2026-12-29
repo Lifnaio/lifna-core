@@ -25,6 +25,7 @@
         "required_status_checks": [
           { "context": "Test application", "integration_id": 15368 },
           { "context": "Build Drupal runner", "integration_id": 15368 },
+          { "context": "Browser regression tests", "integration_id": 15368 },
           { "context": "Verify shell broker Docker access", "integration_id": 15368 }
         ]
       }

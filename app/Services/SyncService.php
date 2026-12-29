@@ -110,9 +110,16 @@ class SyncService
         $bootstrap = $this->provisioner->runDrushCommand($target, 'status --field=bootstrap');
         $targetReady = $bootstrap['success'] && stripos((string) $bootstrap['output'], 'Successful') !== false;
 
-        if ($targetReady && $doData) {
+        if (($targetReady || $target->isProduction()) && $doData) {
             $progress(10, 'Backing up target (rollback safety)...', 'backup');
-            $this->backupService->createPreSyncBackup($site, $target);
+            $safety = $this->backupService->createPreSyncBackup($site, $target);
+            if ($target->isProduction() && $safety->status !== 'complete') {
+                $msg = 'The backup taken before the copy failed, so nothing was changed: ' . ($safety->failure_reason ?? 'unknown reason');
+                $target->update(['status' => 'active', 'health_message' => null]);
+                $action->fail($msg);
+
+                return;
+            }
         }
 
         if ($doCode) {

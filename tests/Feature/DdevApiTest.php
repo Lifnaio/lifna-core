@@ -201,7 +201,7 @@ test('DDEV pull endpoints stream database and files exports', function (): void 
 });
 
 test('DDEV push endpoints restore uploaded database and files', function (): void {
-    [$user, $site, $env] = createDdevSite();
+    [$user, $site, $env] = createDdevSite([], ['data_uploads_allowed_until' => now()->addHour()]);
     $plainToken = issueDdevToken($user, $site, $env, ['push']);
     $spy = new DdevApiProvisioningSpy;
     app()->instance(SiteProvisioningService::class, $spy);
@@ -241,11 +241,11 @@ test('DDEV push endpoints restore uploaded database and files', function (): voi
         ->and($actions[1]->metadata['bytes'])->toBeGreaterThan(0)
         ->and($spy->installMarkersCleared)->toBe(1)
         ->and($spy->runtimeRepairs)->toBe(1)
-        ->and($spy->drushCommands)->toContain('cr');
+        ->and($spy->drushCommands)->toContain('cache:rebuild');
 });
 
 test('DDEV database push fails when Drupal cannot bootstrap after restore', function (): void {
-    [$user, $site, $env] = createDdevSite();
+    [$user, $site, $env] = createDdevSite([], ['data_uploads_allowed_until' => now()->addHour()]);
     $plainToken = issueDdevToken($user, $site, $env, ['push']);
     $spy = new DdevApiProvisioningSpy;
     $spy->bootstrapSucceeds = false;
@@ -256,21 +256,21 @@ test('DDEV database push fails when Drupal cannot bootstrap after restore', func
             'database' => UploadedFile::fake()->create('db.sql.gz', 12, 'application/gzip'),
         ], ['Accept' => 'application/json'])
         ->assertStatus(422)
-        ->assertJsonPath('message', 'Database restore completed, but Drupal could not bootstrap.');
+        ->assertJsonPath('message', "Drupal didn't start with this data. The code on this environment may not match your local code. Production was put back to how it was before this push.");
 
     $action = Action::where('type', 'sync')->first();
 
-    expect($spy->databaseRestores)->toHaveCount(1)
-        ->and($spy->installMarkersCleared)->toBe(1)
-        ->and($spy->runtimeRepairs)->toBe(1)
+    // The upload first, then the backup that was taken before it.
+    expect($spy->databaseRestores)->toHaveCount(2)
+        ->and(gzdecode($spy->databaseRestoreContents[1]))->toContain('DB dump for dream-api/main')
         ->and($spy->drushCommands)->toContain('status --field=bootstrap')
-        ->and($spy->drushCommands)->not->toContain('cr')
+        ->and($env->refresh()->status)->toBe('active')
         ->and($action?->status)->toBe('failed')
-        ->and($action?->message)->toBe('Failed to connect to database');
+        ->and($action?->message)->toContain('was put back');
 });
 
 test('DDEV database push accepts chunked uploads', function (): void {
-    [$user, $site, $env] = createDdevSite();
+    [$user, $site, $env] = createDdevSite([], ['data_uploads_allowed_until' => now()->addHour()]);
     $plainToken = issueDdevToken($user, $site, $env, ['push']);
     $spy = new DdevApiProvisioningSpy;
     app()->instance(SiteProvisioningService::class, $spy);
@@ -314,11 +314,11 @@ test('DDEV database push accepts chunked uploads', function (): void {
         ->and($spy->databaseRestoreContents[0])->toBe(implode('', $chunks))
         ->and($spy->installMarkersCleared)->toBe(1)
         ->and($spy->runtimeRepairs)->toBe(1)
-        ->and($spy->drushCommands)->toContain('cr');
+        ->and($spy->drushCommands)->toContain('cache:rebuild');
 });
 
 test('DDEV files push accepts chunked uploads', function (): void {
-    [$user, $site, $env] = createDdevSite();
+    [$user, $site, $env] = createDdevSite([], ['data_uploads_allowed_until' => now()->addHour()]);
     $plainToken = issueDdevToken($user, $site, $env, ['push']);
     $spy = new DdevApiProvisioningSpy;
     app()->instance(SiteProvisioningService::class, $spy);
@@ -377,7 +377,7 @@ test('DDEV push requires push ability', function (): void {
 });
 
 test('DDEV files push rejects unsafe tar paths before restore', function (): void {
-    [$user, $site, $env] = createDdevSite();
+    [$user, $site, $env] = createDdevSite([], ['data_uploads_allowed_until' => now()->addHour()]);
     $plainToken = issueDdevToken($user, $site, $env, ['push']);
     $spy = new DdevApiProvisioningSpy;
     app()->instance(SiteProvisioningService::class, $spy);
@@ -581,7 +581,7 @@ test('an invalid token cannot tell a real site from a made-up one', function ():
         ->assertNotFound();
 });
 
-test('the export page lists active DDEV tokens with a way to revoke them', function (): void {
+test('the DDEV tab lists projects with a way to revoke the ones that still work', function (): void {
     [$user, $site, $env] = createDdevSite();
     $tokens = app(LocalAccessTokenService::class);
     [$active] = $tokens->issue($user, $site, $env, 'Work laptop', ['pull'], now()->addDays(30));
@@ -594,8 +594,8 @@ test('the export page lists active DDEV tokens with a way to revoke them', funct
         ->assertOk()
         ->assertSee('Work laptop')
         ->assertSee(route('sites.local-access-tokens.destroy', [$site->slug, $active]), false)
-        ->assertDontSee('Expired laptop')
-        ->assertDontSee('Lost laptop');
+        ->assertSeeInOrder(['Lost laptop', 'Revoked', 'Expired laptop', 'Expired'])
+        ->assertDontSee(route('sites.local-access-tokens.destroy', [$site->slug, $revoked]) . '"', false);
 });
 
 class DdevApiProvisioningSpy extends MockSiteProvisioningService

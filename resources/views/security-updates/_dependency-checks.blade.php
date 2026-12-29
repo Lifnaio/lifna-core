@@ -35,7 +35,7 @@
     };
 @endphp
 
-<x-lifna::disclosure title="Supported versions" :level="2" :summary="$eolAttention->isEmpty() ? $eolSummary : null" data-end-of-life>
+<x-lifna::disclosure title="Supported versions" :level="2" :open="$eolCount > 0" :summary="$eolAttention->isEmpty() ? $eolSummary : null" data-end-of-life>
     @if ($eolAttention->isNotEmpty())
         <x-slot:aside>
             <x-lifna::badge :tone="$eolCount > 0 ? 'danger' : 'warning'">{{ $eolSummary }}</x-lifna::badge>

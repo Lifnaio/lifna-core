@@ -21,11 +21,11 @@ test('a server page shows health, capacity for the whole server, then the sites 
         ->get(route('servers.show', $server))
         ->assertOk()
         ->assertSeeInOrder(['data-server-health', 'data-server-capacity', 'data-server-sites'], false)
-        ->assertSee('Figures are for the whole server')
+        ->assertSee('For the whole server')
         ->assertSee('Is the server healthy?')
         ->assertSee('40%')
-        ->assertSee('25%')
-        ->assertSee('What runs here')
+        ->assertSee('Disk used')
+        ->assertSee('Sites on this server')
         ->assertSee('Fernhill Dental')
         ->assertSee(route('environments.show', ['fernhill', 'main']), false);
 
@@ -40,6 +40,7 @@ test('the servers list shows each server with its sites, use and cost, and count
         'user_id' => $user->id,
         'status' => 'active',
         'reboot_required' => true,
+        'provider' => 'hetzner',
         'monthly_price_pence' => 5900,
         'capacity' => ['memory_bytes' => 100, 'memory_used_bytes' => 61, 'disk_bytes' => 100, 'disk_used_bytes' => 43],
     ]);
@@ -52,11 +53,15 @@ test('the servers list shows each server with its sites, use and cost, and count
         ->get(route('servers.index'))
         ->assertOk()
         ->assertSee('Restart needed')
-        ->assertSee('1 site · 2 environments')
+        ->assertSee('2 environments')
         ->assertSee('61%')
         ->assertSee('43%')
         ->assertSee('£59.00 / month')
         ->assertSee('1 site also runs on Lifna’s own servers', false);
+
+    // The same price wherever the server is shown.
+    $this->actingAs($user)->get(route('servers.show', $server))->assertOk()->assertSee('£59.00 / month');
+    $this->actingAs($user)->get(route('sites.create'))->assertOk()->assertSee('£59.00 a month, shared by every site on it');
 });
 
 test('a server page offers a new site on that server, and the new site form picks it', function (): void {
@@ -110,4 +115,13 @@ test('a server that is online and needs a restart reads the same on every page',
     // An unreachable server says so. The waiting restart is not the news.
     $server->update(['status' => 'offline']);
     $this->actingAs($user)->get(route('servers.index'))->assertSee('Offline')->assertDontSee('Restart needed');
+});
+
+test('a new site on a server is offered the address it will really get', function (): void {
+    config(['lifna.pod.enabled' => true, 'lifna.domain' => 'platform.test', 'lifna.pod.domain' => 'sites.test']);
+
+    $this->actingAs(User::factory()->create())->get(route('sites.create'))->assertOk()
+        ->assertSee('your-site.sites.test')
+        ->assertDontSee('your-site.platform.test')
+        ->assertDontSee('data-new-site-steps', false);
 });

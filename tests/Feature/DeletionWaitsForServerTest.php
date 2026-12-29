@@ -196,7 +196,7 @@ test('the owner and an admin see that the site is not deleted yet', function ():
 
     $this->actingAs($user)->get(route('sites.show', $site->slug))->assertOk()
         ->assertSee('This site is not deleted yet')->assertSee('Pod one is offline')->assertSee('remove it from Lifna');
-    $this->actingAs($user)->get(route('sites.index'))->assertOk()->assertSee('Deletion waiting for a server');
+    $this->actingAs($user)->get(route('sites.index'))->assertOk()->assertSee('Deletion not finished');
 
     Role::firstOrCreate(['name' => 'admin', 'guard_name' => 'web']);
     $admin = User::factory()->create(['account_type' => 'admin']);

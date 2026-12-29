@@ -226,3 +226,67 @@ jobs:
           docker build -t lifna/shell-broker:ci services/shell-broker
       - name: Verify non-root Docker access and shell connection
         run: bash services/shell-broker/smoke-test.sh lifna/shell-broker:ci
+
+  browser:
+    name: Browser regression tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      APP_ENV: local
+      APP_URL: http://127.0.0.1:8000
+      DB_CONNECTION: sqlite
+      DB_DATABASE: ${{ github.workspace }}/database/browser.sqlite
+      CACHE_STORE: file
+      SESSION_DRIVER: file
+      QUEUE_CONNECTION: database
+      LIFNA_PROVISIONING_DRIVER: mock
+      LIFNA_DEMO_ENABLED: 'true'
+      # Signs in to a throwaway database that lasts as long as this job.
+      LIFNA_DEMO_PASSWORD: browser-tests-only-1234
+      DEMO_PASSWORD: browser-tests-only-1234
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Set up PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: bcmath, curl, dom, gd, intl, mbstring, pdo_sqlite, redis, simplexml, sqlite3, zip
+          coverage: none
+          tools: composer:v2
+
+      - name: Set up Node
+        uses: actions/setup-node@v5
+        with:
+          node-version: '20'
+          cache: npm
+
+      - name: Install and build
+        run: |
+          composer install --no-interaction --prefer-dist
+          npm ci
+          npm run build
+          npm install --no-save --no-package-lock playwright@1.63.0
+          npx playwright install --with-deps chromium
+
+      - name: Start Lifna with demonstration data
+        run: |
+          cp .env.example .env
+          touch "$DB_DATABASE"
+          php artisan key:generate --force
+          php artisan migrate --force
+          php artisan lifna:demo:seed
+          cd public
+          PHP_CLI_SERVER_WORKERS=4 nohup php -S 127.0.0.1:8000 ../vendor/laravel/framework/src/Illuminate/Foundation/resources/server.php > ../storage/logs/server.log 2>&1 &
+          curl --retry 20 --retry-connrefused --retry-delay 1 -fsS -o /dev/null http://127.0.0.1:8000/login
+
+      - name: The chosen environment is kept, and operations act on it
+        env:
+          CONTEXT_WRITES: '1'
+        run: node tests/browser/environment-context.mjs
+
+      - name: Show the server log
+        if: failure()
+        run: tail -n 100 storage/logs/*.log

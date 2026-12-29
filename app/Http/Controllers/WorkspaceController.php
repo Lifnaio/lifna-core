@@ -9,6 +9,7 @@ use App\Models\Team;
 use App\Models\User;
 use App\Models\Workspace;
 use App\Services\Billing\PlanCatalogue;
+use App\Services\Billing\ServerMonthlyPrice;
 use App\Services\Billing\Workspaces\BillingDetails;
 use App\Services\Billing\Workspaces\SubscriptionGateway;
 use App\Services\Billing\Workspaces\WorkspaceBilling;
@@ -76,7 +77,7 @@ class WorkspaceController extends Controller
         ]);
     }
 
-    public function billing(Request $request, WorkspaceBillingService $billing, LivePlanSubscriptionService $livePlan, BillingDealResolver $deals, PlanCatalogue $plans, WorkspaceBilling $workspaceBilling, SubscriptionGateway $gateway): View
+    public function billing(Request $request, WorkspaceBillingService $billing, LivePlanSubscriptionService $livePlan, BillingDealResolver $deals, PlanCatalogue $plans, WorkspaceBilling $workspaceBilling, SubscriptionGateway $gateway, ServerMonthlyPrice $prices): View
     {
         $user = $this->signedInUser($request);
         $workspace = $this->currentTeam->workspace($user);
@@ -92,7 +93,8 @@ class WorkspaceController extends Controller
         $request->attributes->set('csp_form_action', WorkspaceBillingService::PORTAL_ORIGIN);
 
         $summary = $this->spend->summarise($sites);
-        $managedServers = Server::ownedBy($user)->where('status', '!=', 'revoked')->count();
+        $servers = Server::ownedBy($user)->where('status', '!=', 'revoked')->orderBy('name')->get();
+        $managedServers = $servers->count();
 
         return view('workspace.billing', [
             'team' => $this->currentTeam->for($user),
@@ -105,6 +107,8 @@ class WorkspaceController extends Controller
             'planPricesConfirmed' => $plans->pricesConfirmed(),
             'recommendedPlan' => $managedServers > 0 ? $plans->recommendedFor($managedServers) : null,
             'managedServers' => $managedServers,
+            'servers' => $servers,
+            'serverPrices' => $servers->mapWithKeys(fn (Server $server): array => [$server->id => $prices->pence($server)])->all(),
             'deals' => $deals->summaryFor($user),
             'portalAvailable' => filled(config('cashier.secret')),
             'moveReady' => $this->currentTeam->workspace($user)->moving_user_id !== null,

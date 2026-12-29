@@ -265,6 +265,14 @@ export function setUpEnvEditor(form) {
         onChange();
     }));
 
+    document.querySelectorAll('[data-env-restore]').forEach(button => button.addEventListener('click', () => {
+        const kept = textarea.value.split('\n').filter(line => parseKey(line) !== button.dataset.envRestore);
+        textarea.value = kept.join('\n');
+        button.disabled = true;
+        textarea.focus();
+        onChange();
+    }));
+
     toggles.forEach(t => t.addEventListener('change', () => {
         hideReview();
         updateState();

@@ -1916,9 +1916,8 @@ SH,
         }
 
         // MariaDB tier — gunzip the dump and pipe into the mariadb client
-        // inside the sidecar. mysqldump's default output includes
-        // `DROP TABLE IF EXISTS` for each table, so this is safe to re-run
-        // over a populated target DB without manual cleanup.
+        // inside the sidecar. The database is emptied first: a dump only drops the
+        // tables it holds, so any others would stay and mix two sites' data.
         if ($site->usesMariadb()) {
             $this->ensureSidecars($site, $env);
             $this->ensureMariadbDatabaseAndUser($site, $env);
@@ -1939,16 +1938,18 @@ SH,
             $sidecar = 'lifna-' . $site->slug . '-db';
             $shellCmd = sprintf(
                 <<<'SH'
-export MYSQL_PWD=%s
+export MYSQL_PWD=%1$s
 tmp="$(mktemp)"
 trap 'rm -f "$tmp"' EXIT
 gunzip -c > "$tmp" || exit $?
 test -s "$tmp" || { echo "database backup is empty after decompression" >&2; exit 1; }
-mariadb -u%s %s < "$tmp"
+mariadb -u%2$s -e %4$s || exit $?
+mariadb -u%2$s %3$s < "$tmp"
 SH,
                 escapeshellarg($envPwd),
                 escapeshellarg($env->db_user),
                 escapeshellarg($env->db_name),
+                escapeshellarg("DROP DATABASE IF EXISTS `{$env->db_name}`; CREATE DATABASE `{$env->db_name}` CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci;"),
             );
 
             return $this->streamFromFile($inputPath, [

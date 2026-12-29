@@ -354,7 +354,7 @@ test('the domains page shows pending custom domain dns target', function (): voi
         ->assertSee('Remove www.customer.test?');
 });
 
-test('site settings groups sections into the mockup tabs and keeps every section anchor', function (): void {
+test('site settings groups sections under tabs and keeps every section anchor', function (): void {
     $user = User::factory()->create(['account_type' => 'customer']);
     $site = Site::factory()->for($user)->create(['billing_status' => 'active']);
 
@@ -362,7 +362,7 @@ test('site settings groups sections into the mockup tabs and keeps every section
         ->get(route('sites.settings', $site->slug))
         ->assertOk()
         ->assertSee('aria-label="Settings sections"', false)
-        ->assertSeeInOrder(['Variables and secrets', 'Workers and jobs', 'Build and deploy', 'Services', 'Email', 'Access', 'Plan and details', 'Export and delete'])
+        ->assertSeeInOrder(['General', 'Deployment', 'Runtime', 'Variables and secrets', 'Workers and jobs', 'Integrations', 'Access and security', 'Export and delete'])
         ->assertSee('Managed by Lifna')
         ->assertDontSee('Current state');
 
@@ -373,7 +373,7 @@ test('site settings groups sections into the mockup tabs and keeps every section
     $this->actingAs($user)
         ->get(route('sites.settings', [$site->slug, 'tab' => 'access']))
         ->assertOk()
-        ->assertSee('data-settings-panel="access" class="space-y-4"', false);
+        ->assertSee('data-settings-panel="access" class="max-w-4xl space-y-4"', false);
 });
 
 test('the domains page points custom domains at the pod hostname for a site on a pod', function (): void {
@@ -545,7 +545,7 @@ test('site overview shows temporary pilot update environments without consuming 
         ->assertOk()
         ->assertSee('data-environment-table', false)
         ->assertSee('0 of 5 test and preview environments in use.')
-        ->assertSee('Security update copy')
+        ->assertSee('Security updates')
         ->assertSee('security-42')
         ->assertSee('pilot/security/drupal-entity-sa-contrib-2026-113')
         ->assertSee(route('environments.show', [$site->slug, 'security-42']), false);
@@ -588,7 +588,7 @@ test('github site overview renders inactive branches from github', function (): 
     $this->actingAs($user)
         ->get(route('sites.environments', $site->slug))
         ->assertOk()
-        ->assertSeeInOrder(['Production', 'main', 'data-branch-row="develop"', 'Test', 'aria-label="Activate develop"', 'data-branch-row="feature/search"', 'Not active', 'name="branch" value="feature/search"'], false)
+        ->assertSeeInOrder(['Production', 'main', 'data-branch-row="develop"', 'aria-label="Create Test from develop"', 'data-branch-row="feature/search"', 'name="branch" value="feature/search"'], false)
         ->assertSee('action="' . route('environments.create-develop', $site->slug) . '"', false)
         ->assertSee('name="source"', false)
         ->assertSee(route('environments.create-preview', $site->slug), false);
@@ -640,7 +640,7 @@ test('github site overview can read branches from the connected user token', fun
     Http::assertSent(fn ($request) => $request->hasHeader('Authorization', 'Bearer gho_user_token'));
 });
 
-test('branches without an environment are listed with Activate, except those from security updates', function (): void {
+test('branches without an environment are listed with a way to create one, except those from security updates', function (): void {
     $user = User::factory()->create(['account_type' => 'customer']);
     $site = Site::factory()->for($user)->create(['type' => 'github', 'git_provider' => 'github', 'git_remote_url' => 'https://github.com/acme/site.git']);
     $site->git_token = 'gho_site_token';
@@ -654,7 +654,7 @@ test('branches without an environment are listed with Activate, except those fro
 
     $html = (string) $this->actingAs($user)->get(route('sites.environments', $site->slug))
         ->assertOk()
-        ->assertSee('aria-label="Activate feature/search"', false)
+        ->assertSee('aria-label="Create a preview of feature/search"', false)
         ->assertSee('2 branches left over from security updates are not listed.')
         ->assertDontSee('pilot/security/rerun-1')
         ->assertDontSee('data-add-test', false)
@@ -662,15 +662,15 @@ test('branches without an environment are listed with Activate, except those fro
 
     // One for the branch's row and one for the picker, which offers only branches that can be used.
     expect(substr_count($html, 'action="' . route('environments.create-preview', $site->slug) . '"'))->toBe(2)
-        ->and($html)->not->toMatch('/<button(?=[^>]*aria-label="Activate)(?=[^>]*\sdisabled[\s=>])/');
+        ->and($html)->not->toMatch('/<button(?=[^>]*aria-label="Create)(?=[^>]*\sdisabled[\s=>])/');
 
     config(['lifna.max_preview_environments' => 1]);
     $full = (string) $this->actingAs($user)->get(route('sites.environments', $site->slug))
         ->assertOk()
-        ->assertSee('Delete one from its settings to activate another branch.')
+        ->assertSee('Delete one from its settings to add another.')
         ->assertDontSee('data-add-preview', false)
         ->getContent();
-    expect($full)->toMatch('/<button(?=[^>]*aria-label="Activate feature\/search")(?=[^>]*\sdisabled[\s=>])/');
+    expect($full)->toMatch('/<button(?=[^>]*aria-label="Create a preview of feature\/search")(?=[^>]*\sdisabled[\s=>])/');
 });
 
 test('activating a branch respects existing environments and test slot limit', function (): void {
@@ -828,7 +828,7 @@ test('the overview says how a site is hosted without server detail for shared si
         ->assertDontSee('Figures are for the whole server');
 });
 
-test('a site that was never deployed offers no Visit site button', function (): void {
+test('a site that was never deployed offers no Visit Production button', function (): void {
     $user = User::factory()->create(['account_type' => 'customer']);
     $site = Site::factory()->for($user)->create(['status' => 'active']);
     Environment::factory()->for($site)->create(['type' => 'production', 'slug' => 'main', 'drupal_installed_at' => now()]);
@@ -836,7 +836,7 @@ test('a site that was never deployed offers no Visit site button', function (): 
 
     $this->actingAs($user)->get(route('sites.show', $site->slug))->assertOk()
         ->assertSee('Not live yet')
-        ->assertDontSee('Visit site');
+        ->assertDontSee('Visit Production');
 });
 
 test('a site on a pooled server handed to its owner is shown as on their server', function (): void {
@@ -850,6 +850,24 @@ test('a site on a pooled server handed to its owner is shown as on their server'
     $this->actingAs($user)->get(route('sites.show', $site->slug))->assertOk()
         ->assertSee('Your server · pool-7')
         ->assertSee('now in your account');
+});
+
+test('the overview is about the whole site and its buttons name Production', function (): void {
+    $user = User::factory()->create();
+    $site = Site::factory()->for($user)->create(['status' => 'active']);
+    Environment::factory()->for($site)->create(['type' => 'production', 'slug' => 'main', 'status' => 'active', 'health_ok' => true, 'drupal_installed_at' => now()]);
+    Environment::factory()->for($site)->create(['type' => 'development', 'slug' => 'develop', 'status' => 'active']);
+
+    // Someone who was on Test sees that it is only where they were.
+    $this->actingAs($user)->get(route('sites.show', [$site->slug, 'env' => 'develop']))->assertOk()
+        ->assertSee('Deploy to Production')->assertSee('across all its environments')->assertSee('Last on Test');
+    $this->get(route('sites.backups', [$site->slug, 'env' => 'develop']))->assertOk()->assertDontSee('Last on Test');
+});
+
+test('a long address wraps after a dot and is still escaped', function (): void {
+    $html = Illuminate\Support\Facades\Blade::render('<x-host-name :host="$host" />', ['host' => 'www.a<b>.example']);
+
+    expect($html)->toContain('www.<wbr>a&lt;b&gt;.<wbr>example');
 });
 
 test('a failed cron run leaves the overview once a later run succeeds', function (): void {

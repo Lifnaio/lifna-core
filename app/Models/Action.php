@@ -74,6 +74,13 @@ class Action extends Model
     }
 
     /** "Step 3 of 7: Running drush updb" while a step runs, using its latest message, otherwise the message alone. */
+    public function currentStepKey(): ?string
+    {
+        $running = collect($this->steps ?? [])->firstWhere('status', 'running');
+
+        return is_array($running) && is_string($running['key'] ?? null) ? $running['key'] : null;
+    }
+
     public function currentStepLine(): ?string
     {
         $steps = $this->steps ?? [];
@@ -179,7 +186,8 @@ class Action extends Model
         $this->update([
             'status' => 'success',
             'progress' => 100,
-            'message' => $message,
+            // An audit entry is over as soon as it starts, so what it says must stay what happened.
+            'message' => $this->type === 'audit' && $message === 'Done.' ? $this->message : $message,
             'steps' => $steps,
             'finished_at' => $finished,
             'duration_seconds' => $this->started_at ? (int) abs($this->started_at->diffInSeconds($finished)) : null,

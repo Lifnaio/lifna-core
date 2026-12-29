@@ -81,7 +81,7 @@ test('a site whose newest production deployment failed counts as needing you and
     Deployment::create(['site_id' => $broken->id, 'environment_id' => $production->id, 'branch' => 'main', 'commit_hash' => 'abc1234', 'trigger' => 'manual', 'steps' => [], 'status' => 'failed']);
 
     $this->actingAs($user)->get(route('sites.index'))->assertOk()
-        ->assertSee('1 needs you')
+        ->assertSee('1 needs attention')
         ->assertSeeInOrder(['data-site-card="' . $broken->slug . '"', 'data-site-card="' . $healthy->slug . '"'], false);
 });
 

@@ -396,6 +396,17 @@ class Server extends Model
         return (int) round(min(100, max(0, (float) $used / (float) $total * 100)));
     }
 
+    /** What the machine has, as the agent last reported it: "4 cores", "64 GB". Null while it is not known. */
+    public function capacityLabel(string $resource): ?string
+    {
+        $total = $this->capacity[$resource === 'cpu' ? 'cpu_cores' : $resource . '_bytes'] ?? null;
+        if (! is_numeric($total) || (float) $total <= 0) {
+            return null;
+        }
+
+        return $resource === 'cpu' ? $total . ' ' . str('core')->plural((int) $total) : round((float) $total / 1024 ** 3) . ' GB';
+    }
+
     /** Memory and disk use for the servers list, leaving out whatever the agent hasn't reported yet. */
     public function usageSummary(): ?string
     {

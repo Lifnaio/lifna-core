@@ -16,13 +16,17 @@
     $running = $lastAttempt?->status === 'failed' ? $releaseEnv->deployments()->where('status', 'success')->latest()->first() : null;
 @endphp
 <x-app-layout title="Deployments" :currentSite="$site">
-    <x-page-header title="Deployments" subtitle="Every deploy of this site, newest first, with its log." :breadcrumbs="[
+    <x-page-header title="Deployments" subtitle="What was released, where and when, with the log of each deploy." :breadcrumbs="[
         ['label' => 'Sites', 'url' => route('sites.index')],
         ['label' => $site->name, 'url' => route('sites.show', $site->slug)],
         ['label' => 'Deployments'],
     ]" />
 
     @include('components.partials.environment-picker', ['environments' => $environments, 'env' => $env, 'all' => true])
+
+    @if ($env)
+        @include('environments.partials.workspace-tabs', ['current' => 'deployments', 'waiting' => $waiting->count()])
+    @endif
 
     @if ($liveActions->isNotEmpty())
         <div class="mb-6 space-y-4" data-live-deploys>
@@ -37,7 +41,7 @@
         <x-lifna::alert tone="info" :live="false" class="mb-6" data-deploy-waiting
             title="{{ $waiting->count() }} {{ $waiting->count() === 1 ? 'deploy is' : 'deploys are' }} waiting for release to {{ $overview->environmentLabel($releaseEnv) }}">
             {{ \Illuminate\Support\Str::limit(strtok((string) ($first->commit_message ?? $first->branch), "\n"), 80) }}
-            (<span class="font-mono text-xs">{{ substr($first->commit_hash ?? '', 0, 7) ?: 'no hash' }}</span>) was pushed
+            (<span class="font-mono text-xs">{{ substr($first->commit_hash ?? '', 0, 7) ?: 'no commit' }}</span>) was pushed
             {{ $first->created_at->diffForHumans() }}.
             {{ $releaseEnv->isProduction() ? 'Production deploys wait until someone releases them.' : 'Deploys to this environment are manual.' }}
             @if ($canDeploy)
@@ -59,7 +63,7 @@
             @if ($running)
                 Still running
                 {{ \Illuminate\Support\Str::limit(strtok((string) ($running->commit_message ?: $running->branch), "\n"), 60) }}
-                (<span class="font-mono text-xs">{{ substr($running->commit_hash ?? '', 0, 7) ?: 'no hash' }}</span>), deployed
+                (<span class="font-mono text-xs">{{ substr($running->commit_hash ?? '', 0, 7) ?: 'no commit' }}</span>), deployed
                 {{ $running->created_at->diffForHumans() }}.
             @else
                 Nothing has deployed successfully yet, so this environment is not live.
@@ -80,7 +84,8 @@
                     <th scope="col" class="px-4 py-2.5 font-medium">Change</th>
                     <th scope="col" class="px-4 py-2.5 font-medium">Status</th>
                     <th scope="col" class="px-4 py-2.5 font-medium">Environment</th>
-                    <th scope="col" class="px-4 py-2.5 font-medium">Started by</th>
+                    <th scope="col" class="px-4 py-2.5 font-medium">Trigger</th>
+                    <th scope="col" class="px-4 py-2.5 font-medium">Duration</th>
                     <th scope="col" class="px-4 py-2.5 font-medium">When</th>
                     <th scope="col" class="px-4 py-2.5 font-medium"><span class="sr-only">Log</span></th>
                 </tr>
@@ -88,33 +93,21 @@
             <tbody class="divide-y divide-line">
                 @foreach ($deployments as $d)
                     @php
-                        [$tone, $state] = match ($d->status) {
-                            'success' => ['success', 'Succeeded'],
-                            'failed' => ['danger', 'Failed'],
-                            'running', 'pending' => ['info', 'Deploying'],
-                            'queued' => ['neutral', 'Waiting'],
-                            'cancelled' => ['neutral', $d->replacedById() === null ? 'Cancelled' : 'Replaced'],
-                            default => ['neutral', ucfirst((string) $d->status)],
-                        };
                         $change = \Illuminate\Support\Str::limit(strtok((string) ($d->commit_message ?: 'Deploy of ' . $d->branch), "\n"), 80);
                         $envName = $d->environment ? $overview->environmentLabel($d->environment) : 'Deleted environment';
-                        $who = $d->triggeredBy?->name;
-                        $startedBy = match (true) {
-                            $d->trigger === 'auto' => 'Push to ' . $d->branch,
-                            $who !== null => ($d->environment?->isProduction() ? 'Released by ' : 'Started by ') . $who,
-                            default => 'Lifna',
-                        };
                         $ran = $d->status !== 'queued' && $d->replacedById() === null;
                         $replacement = $replacements->get($d->replacedById());
                         $liveAction = $d->isInProgress() ? $liveActions->firstWhere('environment_id', $d->environment_id) : null;
+                        ['tone' => $tone, 'label' => $state] = $d->state($liveAction);
                     @endphp
                     <tr>
                         <td data-primary class="px-4 py-3">
                             <a href="{{ route('deployments.show', [$site->slug, $d->id]) }}"
-                                class="font-medium text-fg hover:underline hover:underline-offset-4">{{ $change }}</a>
+                                class="line-clamp-2 max-w-md break-words font-medium text-fg hover:underline hover:underline-offset-4">{{ $change }}</a>
                             <span class="mt-0.5 block font-mono text-xs text-fg-muted">{{ substr($d->commit_hash ?? '', 0, 7) ?: '#' . $d->id }}</span>
                         </td>
-                        <td data-label="Status" class="px-4 py-3"><x-lifna::badge :tone="$tone" :pulse="$tone === 'info'">{{ $state }}</x-lifna::badge>
+                        <td data-label="Status" class="whitespace-nowrap px-4 py-3"><x-lifna::badge :tone="$tone"
+                                :pulse="$tone === 'info'">{{ $state }}</x-lifna::badge>
                             @if ($liveAction)
                                 <span class="mt-1 block text-xs text-fg-muted"
                                     data-live-step-for="{{ $liveAction->id }}">{{ $liveAction->currentStepLine() }}</span>
@@ -123,12 +116,13 @@
                                         :href="route('deployments.show', [$site->slug, $replacement->id])">{{ $replacement->shortCommit() }}</x-lifna::link></span>
                             @endif
                         </td>
-                        <td data-label="Environment" class="px-4 py-3">{{ $envName }}</td>
-                        <td data-label="Started by" class="px-4 py-3 text-fg-muted">{{ $startedBy }}</td>
-                        <td data-label="When" class="px-4 py-3 text-fg-muted">{{ $d->created_at->diffForHumans() }}@if ($d->duration_formatted)
-                                · <span class="font-mono text-xs">{{ $d->duration_formatted }}</span>
-                            @endif
-                        </td>
+                        <td data-label="Environment" class="px-4 py-3">{{ $envName }}<span class="block max-w-40 truncate font-mono text-xs text-fg-muted"
+                                title="{{ $d->branch }}">{{ $d->branch }}</span></td>
+                        <td data-label="Trigger" class="px-4 py-3 text-fg-muted">{{ $d->startedBy() }}</td>
+                        <td data-label="Duration" class="whitespace-nowrap px-4 py-3 font-mono text-xs text-fg-muted">
+                            {{ $d->durationLabel() }}</td>
+                        <td data-label="When" class="whitespace-nowrap px-4 py-3 text-fg-muted"><time datetime="{{ $d->created_at->toIso8601String() }}"
+                                title="{{ $d->created_at->format('j M Y, H:i') }} UTC">{{ $d->created_at->diffForHumans() }}</time></td>
                         <td class="whitespace-nowrap px-4 py-3 sm:text-right">
                             @if ($ran)
                                 <x-lifna::button variant="secondary" size="sm" icon="lucide:scroll-text" :href="route('deployments.show', [$site->slug, $d->id])"

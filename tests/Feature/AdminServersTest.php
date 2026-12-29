@@ -342,7 +342,7 @@ test('admins can open a pod\'s cpu, memory and disk graphs over 24 hours, 7 days
     $text = preg_replace('/\s+/', ' ', strip_tags((string) $page->getContent()));
     expect($points)->toHaveCount(144)
         ->and(array_slice(array_column($points, 'cpu'), -6))->toBe([20, null, 60, null, 70, null])
-        ->and($text)->toContain('Resources, last 24 hours')->toContain('CPU Now 70% Peak 70%')->toContain('Disk Now 42% Peak 42%')
+        ->and($text)->toContain('Resources, last 24 hours')->toContain('CPU Now 70% Average 50% Peak 70%')->toContain('Disk Now 42% Average 41% Peak 42%')
         ->and((string) $page->getContent())->toContain('Load across 4 cores.')->toContain('No reading');
 
     expect($this->actingAs($this->admin)->get(route('admin.servers.usage', [$pod, 'range' => '7d']))->viewData('points'))->toHaveCount(168);
@@ -350,7 +350,7 @@ test('admins can open a pod\'s cpu, memory and disk graphs over 24 hours, 7 days
     expect($month)->toHaveCount(120)
         ->and(end($month))->toMatchArray(['cpu' => 50, 'memory' => 40, 'disk' => 42, 'cpu_max' => 70, 'memory_max' => 50]);
     expect(preg_replace('/\s+/', ' ', strip_tags((string) $this->actingAs($this->admin)->get(route('admin.servers.usage', [$pod, 'range' => '30d']))->getContent())))
-        ->toContain('CPU Now 50% Peak 70%');
+        ->toContain('CPU Now 50% Average 50% Peak 70%');
     $this->actingAs($this->admin)->get(route('admin.servers.usage', [$pod, 'range' => 'forever']))->assertViewHas('range', '24h');
 });
 

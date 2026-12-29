@@ -14,7 +14,7 @@
             $gb($server->capacity['disk_bytes'] ?? null),
         ]),
     );
-    $costLabel = $server->monthly_price_pence ? '£' . number_format($server->monthly_price_pence / 100, 2) . ' / month' : null;
+    $costLabel = $pricePence ? '£' . number_format($pricePence / 100, 2) . ' / month' : ($server->provider === 'manual' ? 'Billed by your provider' : null);
 
     $allEnvironments = $sites->flatten(1);
     $running = $allEnvironments->where('status', 'active')->count();
@@ -112,25 +112,16 @@
     }
 
     $capacityStats = [];
-    if ($usage !== null) {
-        $capacityStats[] = [
-            'label' => 'CPU, average',
-            'value' => $usage['cpu_avg'] . '%',
-            'hint' => 'peak ' . $usage['cpu_p95'] . '%' . (is_numeric($cores) ? ' on ' . (int) $cores . ' cores' : ''),
-        ];
-        $capacityStats[] = ['label' => 'Memory, average', 'value' => $usage['memory_avg'] . '%', 'hint' => 'peak ' . $usage['memory_p95'] . '%'];
-    }
     if (isset($meters['Memory']) && $usage === null) {
         $capacityStats[] = ['label' => 'Memory', 'value' => $meters['Memory'] . '%', 'hint' => 'at the last check'];
     }
+    $diskUsed = $gb($server->capacity['disk_used_bytes'] ?? null);
+    $diskTotal = $gb($server->capacity['disk_bytes'] ?? null);
     if (isset($meters['Disk'])) {
-        $diskUsed = $gb($server->capacity['disk_used_bytes'] ?? null);
-        $diskTotal = $gb($server->capacity['disk_bytes'] ?? null);
-        $capacityStats[] = [
-            'label' => 'Disk',
-            'value' => $meters['Disk'] . '%',
-            'hint' => $diskUsed && $diskTotal ? $diskUsed . ' of ' . $diskTotal : 'at the last check',
-        ];
+        $capacityStats[] =
+            $diskUsed && $diskTotal
+                ? ['label' => 'Disk used', 'value' => $diskUsed, 'hint' => 'of ' . $diskTotal]
+                : ['label' => 'Disk used', 'value' => $meters['Disk'] . '%', 'hint' => 'at the last check'];
     }
     if ($server->provider_server_type) {
         $sizeHint = $server->isResizing() ? 'moving to ' . $server->resizing_to : ($server->autoscale_enabled ? 'auto resize on' : 'auto resize off');
@@ -160,15 +151,8 @@
     foreach ($sites as $environments) {
         $site = $environments->first()->site;
         $children = [];
-        foreach ($environments as $environment) {
-            [$tone, $state] = match ($environment->status) {
-                'active' => ['success', 'Live'],
-                'provisioning' => ['pending', 'Being created'],
-                'deploying' => ['running', 'Deploying'],
-                'failed' => ['danger', 'Failed'],
-                'stopped' => ['neutral', 'Stopped'],
-                default => ['neutral', ucfirst(str_replace('_', ' ', (string) $environment->status))],
-            };
+        foreach ($environments->sortBy(fn($environment) => $environment->isProduction() ? 0 : 1) as $environment) {
+            [$tone, $state] = $siteOverview->environmentState($environment);
             $children[] = [
                 'name' =>
                     ($typeLabels[$environment->type] ?? ucfirst($environment->type)) . ($environment->type === 'preview' ? ': ' . $environment->name : ''),
@@ -186,13 +170,6 @@
             'children' => $children,
         ];
     }
-    $metrics = array_values(
-        array_filter([
-            $usage !== null ? ['label' => 'CPU', 'value' => $usage['cpu_avg']] : null,
-            isset($meters['Memory']) ? ['label' => 'Memory', 'value' => $meters['Memory']] : null,
-            isset($meters['Disk']) ? ['label' => 'Disk', 'value' => $meters['Disk']] : null,
-        ]),
-    );
     $treeGroups = [
         [
             'name' => $server->name,
@@ -201,7 +178,6 @@
             'tag' => 'Dedicated',
             'status' => $groupStatus,
             'state' => $groupState,
-            'metrics' => $metrics,
             'itemsLabel' => 'Sites on ' . $server->name,
             'items' => $treeItems,
         ],
@@ -258,21 +234,42 @@
 
         <section aria-labelledby="server-capacity-heading" data-server-capacity>
             <div class="mb-3 flex flex-wrap items-baseline gap-x-2">
-                <h2 id="server-capacity-heading" class="text-sm font-semibold text-fg">{{ $usage !== null ? 'Capacity, last 24 hours' : 'Capacity' }}</h2>
-                <span class="text-xs text-fg-muted">Figures are for the whole server, shared by every site on it.</span>
+                <h2 id="server-capacity-heading" class="text-sm font-semibold text-fg">Capacity</h2>
+                <span class="text-xs text-fg-muted">For the whole server, shared by every site on it.</span>
             </div>
             @if ($capacityStats === [])
                 <p class="text-sm text-fg-muted">This server has not reported its memory and disk yet.</p>
             @else
                 <x-lifna::stats :items="$capacityStats" />
             @endif
+            @unless ($ordered)
+                <div role="region" aria-label="Usage graphs" data-server-usage="{{ route('servers.usage', $server) }}" aria-live="polite" class="mt-4 min-h-48">
+                    <p class="py-16 text-center text-sm text-fg-muted">Loading graphs…</p>
+                </div>
+            @endunless
         </section>
 
-        @unless ($ordered)
-            <section aria-label="Usage graphs" data-server-usage="{{ route('servers.usage', $server) }}" aria-live="polite" class="min-h-48">
-                <p class="py-16 text-center text-sm text-fg-muted">Loading graphs…</p>
-            </section>
-        @endunless
+        <section aria-labelledby="server-sites-heading" data-server-sites>
+            <h2 id="server-sites-heading" class="mb-3 text-sm font-semibold text-fg">Sites on this server</h2>
+            @if ($updatePreviews > 0)
+                <p class="mb-3 text-sm text-fg-muted">
+                    {{ $updatePreviews . ' security update ' . str('preview')->plural($updatePreviews) . ($updatePreviews === 1 ? ' runs' : ' run') }}
+                    here, for trying updates before they go live.</p>
+            @endif
+            @if ($sites->isEmpty())
+                <x-lifna::empty-state icon="lucide:globe" title="No sites here yet" :description="$server->takesLiveSites()
+                    ? 'Choose this server when you create a site to run it here.'
+                    : 'This server is kept for previews and staging.'" :level="3">
+                    @if (!$ordered && $server->takesLiveSites())
+                        <x-slot:action>
+                            <x-lifna::button variant="secondary" icon="lucide:plus" :href="route('sites.create', ['server' => $server->id])">New site on this server</x-lifna::button>
+                        </x-slot:action>
+                    @endif
+                </x-lifna::empty-state>
+            @else
+                <x-lifna::resource-tree :groups="$treeGroups" :columns="3" :level="3" />
+            @endif
+        </section>
 
         @if ($backupStats !== [])
             <section aria-labelledby="server-backups-heading" data-server-backups>
@@ -302,28 +299,6 @@
                 </dl>
             </section>
         @endif
-
-        <section aria-labelledby="server-sites-heading" data-server-sites>
-            <h2 id="server-sites-heading" class="mb-3 text-sm font-semibold text-fg">What runs here</h2>
-            @if ($updatePreviews > 0)
-                <p class="mb-3 text-sm text-fg-muted">
-                    {{ $updatePreviews . ' security update ' . str('preview')->plural($updatePreviews) . ($updatePreviews === 1 ? ' runs' : ' run') }}
-                    here, for trying updates before they go live.</p>
-            @endif
-            @if ($sites->isEmpty())
-                <x-lifna::empty-state icon="lucide:globe" title="No sites here yet" :description="$server->takesLiveSites()
-                    ? 'Choose this server when you create a site to run it here.'
-                    : 'This server is kept for previews and staging.'" :level="3">
-                    @if (!$ordered && $server->takesLiveSites())
-                        <x-slot:action>
-                            <x-lifna::button variant="secondary" icon="lucide:plus" :href="route('sites.create', ['server' => $server->id])">New site on this server</x-lifna::button>
-                        </x-slot:action>
-                    @endif
-                </x-lifna::empty-state>
-            @else
-                <x-lifna::resource-tree :groups="$treeGroups" :columns="3" :level="3" />
-            @endif
-        </section>
     </div>
 
     <script>

@@ -1,5 +1,5 @@
 <p>Drupal sends email for password resets, contact forms and notifications. Set up how your site sends it in the site's <strong>Settings</strong>, under
-    <strong>Email</strong>.
+    <strong>Integrations</strong>.
 </p>
 
 <h2>Turn email on</h2>

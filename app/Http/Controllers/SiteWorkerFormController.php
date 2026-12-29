@@ -9,6 +9,7 @@ use App\Models\EnvironmentWorker;
 use App\Models\Site;
 use App\Services\CronDescription;
 use App\Services\LifnaManagedCron;
+use App\Services\SelectedEnvironment;
 use Cron\CronExpression;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\JsonResponse;
@@ -43,6 +44,7 @@ class SiteWorkerFormController extends Controller
             ->firstOrFail();
         $env = $model->environment;
         abort_unless($env instanceof Environment, 404);
+        app(SelectedEnvironment::class)->use($env);
 
         return $model->isSchedule()
             ? view('sites.job-form', $this->jobData($site, $env, $model, ''))
@@ -131,8 +133,8 @@ class SiteWorkerFormController extends Controller
         $site = Site::where('slug', $slug)->firstOrFail();
         $this->authorize('update', $site);
         $environments = $this->environments($site);
-        $picked = $request->old('env') ?? $request->query('env');
-        $env = $environments->firstWhere('slug', is_string($picked) ? $picked : '') ?? $environments->first();
+        $retyped = $request->old('env');
+        $env = is_string($retyped) ? $environments->firstWhere('slug', $retyped) : app(SelectedEnvironment::class)->orProduction($site);
         abort_unless($env instanceof Environment, 404);
 
         return [$site, $env];

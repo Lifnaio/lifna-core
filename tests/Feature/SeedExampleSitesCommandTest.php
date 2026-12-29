@@ -24,7 +24,7 @@ test('example sites are added to an empty install and can be opened', function (
     $this->actingAs($user)->get(route('security-updates.index', 'example-kestrel-ceramics'))->assertOk()
         ->assertSee('drupal/webform')
         ->assertSee('Review pull request')
-        ->assertSee('Fix being prepared');
+        ->assertSee('Outstanding vulnerabilities');
     $this->actingAs($user)->get(route('sites.show', 'example-fernhill-dental'))->assertOk()->assertSee('fernhill-01');
     $this->actingAs($user)->get(route('servers.show', Server::query()->where('user_id', $user->id)->firstOrFail()))->assertOk();
 });

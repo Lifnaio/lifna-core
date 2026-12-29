@@ -52,6 +52,7 @@
             ($renews && !$subscription->cancels_at ? ' Renews on ' . $renews . '.' : ''),
         default => 'Ended on ' . ($subscription?->endedOn()?->format('j M Y') ?? 'an earlier date') . '.',
     };
+    $peopleCount = $workspace->team ? $workspace->team->members()->count() : 1;
     $lifnaRows = [];
     $payYearly = $listPence > 0 && $interval === BillingInterval::Year;
     if ($listPence > 0) {
@@ -136,6 +137,10 @@
                     <p class="mt-0.5 font-mono text-lg text-fg">{{ $environments }}</p>
                 </div>
             </div>
+            <p class="border-t border-line px-4 py-3 text-sm text-fg-muted sm:px-5" data-billing-people>
+                <span class="text-fg">{{ $peopleCount . ' ' . str('person')->plural($peopleCount) }}</span> in this workspace. Nobody is charged for by the
+                seat, so inviting more changes nothing here.
+            </p>
         </section>
         <div class="grid items-start gap-6 lg:grid-cols-2">
             <section aria-labelledby="lifna-h" class="overflow-hidden rounded-card border border-line bg-surface shadow-surface" data-paid-to-lifna>

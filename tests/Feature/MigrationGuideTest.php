@@ -7,12 +7,14 @@ test('the migration guide lists only steps that work today', function (): void {
         ->get(route('sites.migrate'))
         ->assertOk()
         ->assertSee('Migrate a site')
-        ->assertSee('ddev push lifna')
+        ->assertSee('Data and local development')
+        ->assertDontSee('data-sites-moving', false)
         ->assertDontSee('Coming later')
         ->assertDontSee('planned')
+        ->assertDontSee('shared hosting')
         ->assertSee(e(route('sites.create', ['starter' => 'github'])), false);
 
-    expect(preg_match_all('/<section[^>]*data-migration-step(?!s)/', (string) $response->getContent()))->toBe(5);
+    expect(preg_match_all('/<li[^>]*data-migration-step(?!s)/', (string) $response->getContent()))->toBe(4);
 });
 
 test('the migration guide needs a signed-in person', function (): void {

@@ -76,7 +76,7 @@
     @if ($reach)
         <x-lifna::alert :tone="$reach[0]" :live="false" :title="$reach[1]" class="mb-5" data-domains-reachability>{{ $reach[2] }}
             @if ($reach[0] === 'danger')
-                <x-lifna::link :href="route('sites.radar', $site->slug)">Open monitoring</x-lifna::link>
+                <x-lifna::link :href="route('sites.radar', array_filter([$site->slug, 'env' => $site->productionEnvironment?->slug]))">Open monitoring</x-lifna::link>
             @endif
         </x-lifna::alert>
     @endif
@@ -108,7 +108,7 @@
                                     <td data-label="{{ $label }}" class="px-4 py-3">
                                         <div>
                                             <span class="flex items-start gap-1">
-                                                <code class="min-w-0 break-all font-mono text-xs leading-6 text-fg">{{ $value }}</code>
+                                                <code class="min-w-0 font-mono text-xs leading-6 text-fg"><x-host-name :host="$value" /></code>
                                                 <button type="button" data-copy-value="{{ $value }}"
                                                     class="inline-flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-control text-fg-muted hover:bg-subtle hover:text-fg focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent"
                                                     aria-label="Copy the {{ strtolower($label) }} for {{ $record['domain'] }}">
@@ -116,7 +116,7 @@
                                                 </button>
                                             </span>
                                             @if ($label === 'Name')
-                                                <span class="block break-all text-xs text-fg-muted">for {{ $record['domain'] }}</span>
+                                                <span class="block text-xs text-fg-muted">for <x-host-name :host="$record['domain']" /></span>
                                             @endif
                                         </div>
                                     </td>
@@ -167,7 +167,7 @@
                 <tr class="max-sm:relative" data-domain-row="{{ $domain->domain }}" @if ($domain->domain === $liveHost) data-default-address @endif>
                     <td data-primary class="px-4 py-3 max-sm:!pr-10">
                         <div>
-                            <span class="break-all font-mono text-xs font-medium text-fg">{{ $domain->domain }}</span>
+                            <x-host-name :host="$domain->domain" class="font-mono text-xs font-medium text-fg" />
                             @if ($domain->is_primary)
                                 <x-lifna::badge>Primary</x-lifna::badge>
                             @endif
@@ -224,7 +224,7 @@
             @endforeach
             <tr data-lifna-address @if ($lifnaHost === $liveHost) data-default-address @endif>
                 <td data-primary class="px-4 py-3">
-                    <span class="break-all font-mono text-xs text-fg-muted">{{ $lifnaHost }}</span>
+                    <x-host-name :host="$lifnaHost" class="font-mono text-xs text-fg-muted" />
                     <span class="mt-0.5 block text-xs text-fg-muted">Lifna address, included with the site</span>
                 </td>
                 <td data-label="Status" class="px-4 py-3">

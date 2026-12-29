@@ -82,7 +82,7 @@
                     @endif
                 @endforeach
                 @if ($canEdit && !$liveConsole)
-                    <p class="text-xs text-fg-muted"><x-lifna::link :href="route('exports.create', [$site->slug, 'tab' => 'ddev', 'environment' => $env->slug])">Use DDEV</x-lifna::link> to copy the
+                    <p class="text-xs text-fg-muted"><x-lifna::link :href="route('exports.create', [$site->slug, 'tab' => 'ddev', 'env' => $env->slug])">Use DDEV</x-lifna::link> to copy the
                         database and files to your computer.</p>
                 @elseif ($canEdit)
                     <p class="text-xs text-fg-muted">Needs the Lifna CLI: <code class="font-mono">brew install lifnaio/tap/lifna</code>, then <code
