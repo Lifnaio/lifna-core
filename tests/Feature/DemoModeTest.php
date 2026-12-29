@@ -85,6 +85,16 @@ test('demo data is not mixed into an install that already has accounts', functio
     expect(Site::query()->count())->toBe(0);
 });
 
+test('a shared password that is too short is reported, not ignored in silence', function (): void {
+    config(['lifna.demo.enabled' => true, 'lifna.demo.password' => 'too-short']);
+
+    $this->artisan('lifna:demo:seed')
+        ->expectsOutputToContain('LIFNA_DEMO_PASSWORD was not used, because it is shorter than 16 characters.')
+        ->assertSuccessful();
+
+    expect(Hash::check('too-short', User::query()->where('email', DemoMode::email('owner'))->firstOrFail()->password))->toBeFalse();
+});
+
 test('without a shared password each account gets its own, shown once', function (): void {
     config(['lifna.demo.enabled' => true, 'lifna.demo.password' => null]);
 
