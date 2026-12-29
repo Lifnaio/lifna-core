@@ -35,7 +35,7 @@ test('environment tools call the browser terminal Console', function (): void {
     $this->actingAs($user)
         ->get(route('environments.show', [$site->slug, $env->slug]))
         ->assertOk()
-        ->assertSeeInOrder(['data-shell-open', 'Open console', 'id="shell-title"', 'Console'], false)
+        ->assertSeeInOrder(['Open console', 'data-shell-open', 'id="shell-title"', 'Console'], false)
         ->assertDontSee('Close and reopen Shell', false);
 
     expect((new Action(['type' => 'shell']))->type_label)->toBe('Console session');
@@ -683,7 +683,7 @@ test('connection info lists a labelled clone command for GitHub sites', function
         ->assertSee('aria-label="Copy the clone the repository command"', false);
 });
 
-test('the database console is a section of the environment page and its old address goes there', function (): void {
+test('the database console opens in a popup on the environment page and its old address goes there', function (): void {
     $user = User::factory()->create(['account_type' => 'customer']);
     $site = Site::factory()->for($user)->create();
     $env = Environment::factory()->for($site)->create(['status' => 'active']);
@@ -691,7 +691,7 @@ test('the database console is a section of the environment page and its old addr
     $this->actingAs($user)
         ->get(route('environments.show', [$site->slug, $env->slug]))
         ->assertOk()
-        ->assertSeeInOrder(['id="database"', 'Database console', 'Run query'], false);
+        ->assertSeeInOrder(['id="database"', 'data-lifna-open="database-dialog"', 'Database console', '<dialog id="database-dialog"', 'Run query'], false);
 
     $this->actingAs($user)
         ->get(route('environments.db-console', [$site->slug, $env->slug]))
