@@ -1,13 +1,13 @@
 <p>Lifna has tools for looking inside the running site, with nothing to install.</p>
 
 <h2>Console</h2>
-<p>Open the environment, then open <strong>Console</strong> under <strong>Tools</strong>. What you get depends on the server:</p>
+<p>Open the environment, then choose <strong>Console</strong> under <strong>Tools</strong>. It opens in a popup. What you get depends on the server:</p>
 <ul>
-    <li><strong>One command at a time.</strong> Type a command such as <code>drush status</code> or <code>composer outdated --direct</code> and choose
-        <strong>Run</strong>. It runs in the project folder for up to 15 minutes, then shows its output. It can't answer questions, so add <code>-y</code> where
-        a command asks.
+    <li><strong>One command at a time.</strong> Type a command such as <code>drush status</code> or <code>composer outdated --direct</code> and press
+        Enter. It runs in the project folder for up to 15 minutes, then shows its output. It can't answer questions, so add <code>-y</code> where
+        a command asks. The up arrow brings back earlier commands.
     </li>
-    <li><strong>A live terminal.</strong> Where the server supports it, <strong>Open console</strong> starts a terminal in the site's container, with shortcut
+    <li><strong>A live terminal.</strong> Where the server supports it, it starts a terminal in the site's container, with shortcut
         buttons for common commands.</li>
 </ul>
 <p>Production asks you to confirm first. The activity log records what was run, with secrets removed. There is no SSH access.</p>
@@ -15,7 +15,8 @@
 </p>
 
 <h2>Database</h2>
-<p><strong>Database console</strong>, under <strong>Tools</strong> on the environment's page, runs SQL against the environment's database. Start from one of the
+<p><strong>Database console</strong>, under <strong>Tools</strong> on the environment's page, opens in a popup and runs SQL against the environment's database.
+    Start from one of the
     <strong>Common
         queries</strong> or write your own, then
     choose <strong>Run query</strong> (or press Ctrl or Cmd and Enter). Queries that change data ask you to confirm, and every query is recorded in the activity

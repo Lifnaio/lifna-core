@@ -90,6 +90,7 @@ web_environment:
   - SESSION_SAME_SITE=lax
   - QUEUE_CONNECTION=database
   - REDIS_CLIENT=phpredis
+  - REDIS_TIMEOUT=5
   - REDIS_MAX_RETRIES=3
   - REDIS_BACKOFF_ALGORITHM=decorrelated_jitter
   - REDIS_BACKOFF_BASE=100

@@ -110,6 +110,11 @@ class AppNavigation
 
         $items[] = $this->item('backups', 'Backups', 'lucide:archive', route('sites.backups', [$site->slug, ...$env]), ['sites.backups', 'backups.*']);
 
+        // The same permission as the page itself, so people who may only look do not get a link that refuses them.
+        if ($this->request->user()?->can('update', $site)) {
+            $items[] = $this->item('export', 'Export', 'lucide:download', route('exports.create', $site->slug), ['exports.*']);
+        }
+
         $securityLabel = $securityTasks->count() . ' ' . str('security update')->plural($securityTasks->count()) . ' pending'
             . (in_array($severity, ['critical', 'high'], true) ? ', ' . $severity . ' severity' : '');
         $items[] = $this->item('security', 'Security', 'lucide:shield-check', route('security-updates.index', $site->slug), ['security-updates.*'], $securityTasks->count(), $securityLabel);
@@ -130,8 +135,7 @@ class AppNavigation
 
         // Settings needs the update permission, so people who may only look (viewers, clients) do not get a link that refuses them.
         if ($this->request->user()?->can('update', $site)) {
-            // Export and delete live in Settings, so the export pages keep Settings marked.
-            $items[] = $this->item('settings', 'Settings', 'lucide:settings', route('sites.settings', $site->slug), ['sites.settings', 'sites.support-access', 'sites.email', 'sites.workers.*', 'sites.jobs.*', 'exports.*']);
+            $items[] = $this->item('settings', 'Settings', 'lucide:settings', route('sites.settings', $site->slug), ['sites.settings', 'sites.support-access', 'sites.email', 'sites.workers.*', 'sites.jobs.*']);
         }
 
         return $items;

@@ -11,6 +11,7 @@ use App\Models\ShellSession;
 use App\Services\BackupService;
 use App\Services\DeploymentService;
 use App\Services\EnvironmentMoveService;
+use App\Services\InterruptedCronRun;
 use App\Services\OperationHeartbeat;
 use App\Services\PilotSecurityService;
 use App\Services\ShellSessionLifecycleService;
@@ -27,7 +28,7 @@ class SweepStaleActionsCommand extends Command
 
     protected $description = 'Mark stuck pending/running actions as failed and unblock their environments';
 
-    public function handle(ShellSessionLifecycleService $shellSessions, DeploymentService $deployments, BackupService $backups, PilotSecurityService $pilot, EnvironmentMoveService $moves): int
+    public function handle(ShellSessionLifecycleService $shellSessions, DeploymentService $deployments, BackupService $backups, PilotSecurityService $pilot, EnvironmentMoveService $moves, InterruptedCronRun $cronRuns): int
     {
         $minutes = (int) $this->option('minutes');
         $expiredShells = $shellSessions->expireUnconnected();
@@ -57,6 +58,12 @@ class SweepStaleActionsCommand extends Command
             if ($claimed === 1 && $env instanceof Environment) {
                 $moves->recover($env, $action, 'The move was interrupted, most likely because the Lifna worker running it stopped.');
                 $this->line("  recovered interrupted move #{$action->id}");
+            }
+        }
+
+        foreach (Action::where('type', 'cron')->where('status', 'running')->where('heartbeat_at', '<', $staleHeartbeat)->get() as $action) {
+            if ($cronRuns->settle($action)) {
+                $this->line("  closed interrupted cron #{$action->id}");
             }
         }
 
@@ -103,6 +110,14 @@ class SweepStaleActionsCommand extends Command
             if ($action->type === 'deploy') {
                 $deployments->recordInterruption($action, "The deploy reported nothing for {$minutes} minutes and was closed.");
                 $this->line("  cleaned action #{$action->id} (deploy)");
+
+                continue;
+            }
+
+            if ($action->type === 'cron') {
+                if ($cronRuns->settle($action)) {
+                    $this->line("  closed interrupted cron #{$action->id}");
+                }
 
                 continue;
             }

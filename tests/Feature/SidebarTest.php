@@ -61,15 +61,15 @@ test('site sidebar stays scoped to the current site on site pages', function ():
         ->toContain('<span data-sidebar-label class="min-w-0 flex-1 truncate">Settings</span>');
 });
 
-test('export lives under settings, so the sidebar marks Settings active on the export page', function (): void {
+test('the sidebar has an Export link that is marked on the export page', function (): void {
     $user = User::factory()->create();
     $site = Site::factory()->for($user)->create();
 
     $html = (string) $this->actingAs($user)->get(route('exports.create', $site->slug))->assertOk()->getContent();
 
-    $settings = preg_quote(route('sites.settings', $site->slug), '/');
-    expect(preg_match_all('/href="' . $settings . '"\s+data-nav-item\s+aria-current="page"/', $html))->toBe(1)
-        ->and($html)->not->toMatch('/href="' . preg_quote(route('exports.create', $site->slug), '/') . '"\s+data-nav-item/');
+    $export = preg_quote(route('exports.create', $site->slug), '/');
+    expect(preg_match_all('/href="' . $export . '"\s+data-nav-item\s+aria-current="page"/', $html))->toBe(1)
+        ->and($html)->not->toMatch('/href="' . preg_quote(route('sites.settings', $site->slug), '/') . '"\s+data-nav-item\s+aria-current="page"/');
 });
 
 test('project variables page sits under settings now that variables left the sidebar', function (): void {

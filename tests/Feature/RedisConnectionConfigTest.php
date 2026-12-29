@@ -58,3 +58,10 @@ test('an unknown backoff algorithm falls back to the phpredis default', function
 
     expect($redis['default']['backoff_algorithm'])->toBe(Redis::BACKOFF_ALGORITHM_DEFAULT);
 });
+
+test('redis connections give up on a cache that does not answer', function (): void {
+    foreach (['default', 'cache'] as $connection) {
+        expect(freshDatabaseConfig()['redis'][$connection]['timeout'])->toBe(5.0)
+            ->and(freshDatabaseConfig(['REDIS_TIMEOUT' => '2.5'])['redis'][$connection]['timeout'])->toBe(2.5);
+    }
+});

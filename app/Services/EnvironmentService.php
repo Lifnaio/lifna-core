@@ -264,13 +264,52 @@ class EnvironmentService
         }
     }
 
-    public function queueRestart(Environment $env, ?User $user, string $label, string $successMessage, string $failureMessage): Action
+    /**
+     * Saves the environment's live variables and queues the restart that hands them to the site. Returns null when
+     * there is nothing to restart yet: the environment gets its variables when it is first created.
+     *
+     * @param  array<string, string>  $variables
+     */
+    public function changeVariables(Environment $env, array $variables, ?User $user, string $label): ?Action
     {
-        $action = $this->recorder->start('restart', Site::query()->find($env->site_id), $env, $user, $label);
+        $previous = $env->getEnvVarsDecrypted();
+        $previousPending = $env->getPendingEnvVarsDecrypted();
+        $env->setEnvVarsAttribute($variables ?: null);
+        $env->setPendingEnvVarsAttribute(null);
+        $env->save();
+
+        if (blank($env->server_path)) {
+            $this->recorder->start('env_var_change', Site::query()->find($env->site_id), $env, $user, $label)
+                ->succeed("{$label}. {$env->name} gets them when it is set up.");
+
+            return null;
+        }
+
+        try {
+            return $this->queueRestart($env, $user, $label, "{$label} and restarted {$env->name}.", 'The variables are saved, but the restart failed.', 'env_var_change');
+        } catch (\Throwable $e) {
+            // Without a restart the change would look applied while the site still runs on the old values.
+            $env->setEnvVarsAttribute($previous ?: null);
+            $env->setPendingEnvVarsAttribute($previousPending);
+            $env->save();
+
+            throw $e;
+        }
+    }
+
+    public function queueRestart(Environment $env, ?User $user, string $label, string $successMessage, string $failureMessage, string $type = 'restart'): Action
+    {
+        $action = $this->recorder->start($type, Site::query()->find($env->site_id), $env, $user, $label);
         $action->setSteps(RestartEnvironmentJob::STEPS);
         $action->update(['status' => 'pending', 'message' => 'Restart queued.']);
 
-        RestartEnvironmentJob::dispatch($env->id, $action->id, $successMessage, $failureMessage)->onQueue('provisioning');
+        try {
+            RestartEnvironmentJob::dispatch($env->id, $action->id, $successMessage, $failureMessage)->onQueue('provisioning');
+        } catch (\Throwable $e) {
+            $action->fail('The restart could not be queued, so nothing was restarted.');
+
+            throw $e;
+        }
 
         return $action;
     }

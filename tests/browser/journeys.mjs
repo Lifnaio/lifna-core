@@ -172,30 +172,22 @@ const pick = (hosting) => sites.find((site) => site.hosting === hosting && site.
 const sharedSlug = () => shared || pick('shared') || sites[0]?.slug;
 const dedicatedSlug = () => dedicated || pick('dedicated');
 
-await journey('Sites list searches, filters, sorts and clears', async () => {
+await journey('Sites list searches, narrows to sites that need you, and clears', async () => {
     await go(page, '/sites');
     const total = await page.locator('[data-site-card]').count();
     const form = page.locator('[data-site-filters]');
     // Short lists hide the search until one is applied, as the design does.
-    if (!(await form.count())) await go(page, '/sites?sort=name');
+    if (!(await form.count())) await go(page, '/sites?show=attention');
     await form.locator('[name=q]').fill('zzz-no-such-site');
     await Promise.all([page.waitForNavigation(), form.locator('[name=q]').press('Enter')]);
     assert(await page.locator('[data-site-no-matches]').isVisible(), 'no empty-result message');
     await Promise.all([page.waitForNavigation(), page.locator('[data-site-no-matches] a').click()]);
     assert(await page.locator('[data-site-card]').count() === total, 'clearing did not restore the list');
-    if (await form.count()) {
-        await page.locator('[data-site-filters] [name=sort]').selectOption('name');
-        await Promise.all([page.waitForURL(/sort=name/), page.click('[data-site-filters] button[type=submit]')]);
-    } else {
-        await go(page, '/sites?sort=name');
-    }
-    const names = await page.locator('[data-site-card] h3 a').allTextContents();
-    const tidy = names.map((name) => name.trim().toLowerCase());
-    assert(JSON.stringify(tidy) === JSON.stringify([...tidy].sort((a, b) => a.localeCompare(b))), `not sorted by name: ${tidy.join(', ')}`);
-    await page.locator('[data-site-filters] [name=show]').selectOption('dedicated');
-    await Promise.all([page.waitForURL(/show=dedicated/), page.click('[data-site-filters] button[type=submit]')]);
-    const hostings = await page.locator('[data-site-card]').evaluateAll((cards) => cards.map((card) => card.dataset.siteHosting));
-    assert(hostings.every((hosting) => hosting === 'dedicated'), 'the dedicated filter let a shared site through');
+    await go(page, '/sites?show=attention');
+    const current = page.locator('[data-site-show] [aria-current="true"]');
+    assert((await current.textContent()).includes('Needs you'), 'Needs you is not marked as chosen');
+    await Promise.all([page.waitForNavigation(), page.locator('[data-site-show] a').first().click()]);
+    assert(await page.locator('[data-site-card]').count() === total, 'All sites did not restore the list');
 });
 
 await journey('Migration guide leads to the new site form with a repository chosen', async () => {

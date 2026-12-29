@@ -15,6 +15,7 @@ use App\Models\User;
 use App\Services\BackupArchiveCryptor;
 use App\Services\BackupService;
 use App\Services\BackupTransferUrls;
+use App\Services\DatabaseSanitizerService;
 use App\Services\DataExportService;
 use App\Services\EncryptedExportStream;
 use App\Services\MockSiteProvisioningService;
@@ -42,6 +43,16 @@ function podSeal(string $plain, int $backupId): string
     }
 
     return $out;
+}
+
+function codeTarball(): string
+{
+    $dir = sys_get_temp_dir() . '/lifna-pod-code-' . bin2hex(random_bytes(4));
+    mkdir($dir, 0755, true);
+    file_put_contents($dir . '/composer.json', '{}');
+    exec('tar -czf ' . escapeshellarg($dir . '.tar.gz') . ' -C ' . escapeshellarg($dir) . ' .');
+
+    return (string) file_get_contents($dir . '.tar.gz');
 }
 
 function filesTarball(): string
@@ -84,12 +95,14 @@ beforeEach(function (): void {
     // Plays the Pod: seals real archives with the key it was sent and "uploads" them to the fake disk.
     $this->pod = new class(app(PodJobService::class)) extends PodJobRunner
     {
-        /** @var list<array{operation: string, params: array<string, mixed>}> */
+        /** @var list<array{operation: string, params: array<string, mixed>, version: int}> */
         public array $calls = [];
 
         public ?string $failWith = null;
 
         public int $sizeSkew = 0;
+
+        public bool $confirmScrub = true;
 
         /** @var array{exit_code: int, stdout: string, stderr: string} */
         public array $sql = ['exit_code' => 0, 'stdout' => '', 'stderr' => ''];
@@ -98,7 +111,7 @@ beforeEach(function (): void {
 
         public function run(Server $server, string $operation, array $params, ?Environment $environment = null, int $timeoutSeconds = 600, bool $idempotent = true, int $operationVersion = 1): array
         {
-            $this->calls[] = ['operation' => $operation, 'params' => $params];
+            $this->calls[] = ['operation' => $operation, 'params' => $params, 'version' => $operationVersion];
             $job = new PodJob(['job_id' => 'test', 'operation' => $operation]);
             if ($this->failWith !== null) {
                 return ['success' => false, 'result' => [], 'error' => $this->failWith, 'job' => $job];
@@ -116,13 +129,17 @@ beforeEach(function (): void {
         /** @param array<string, mixed> $params */
         private function backup(array $params): array
         {
-            $payloads = ['db' => gzencode('SQLite format 3 rows'), 'files' => filesTarball()];
+            $payloads = ['db' => gzencode('SQLite format 3 rows'), 'files' => filesTarball(), 'code' => codeTarball()];
             $result = ['database_path' => '/var/www/html/db/drupal.sqlite'];
             foreach ($params['uploads'] as $kind => $upload) {
                 $sealed = podSeal($payloads[$kind], $params['key_id']);
                 expect(base64_decode((string) $params['key']))->toBe(app(BackupArchiveCryptor::class)->podArchiveKey($params['key_id']));
                 Storage::disk('s3')->put(ltrim((string) parse_url((string) $upload['url'], PHP_URL_PATH), '/'), $sealed);
                 $result[$kind] = ['bytes' => strlen($sealed) + $this->sizeSkew, 'sha256' => hash('sha256', $sealed)];
+            }
+
+            if (isset($params['scrub']) && $this->confirmScrub) {
+                $result['scrub'] = ['applied' => array_column($params['scrub']['rules'], 'name'), 'skipped' => []];
             }
 
             return $result;
@@ -510,19 +527,106 @@ test('a pod export says plainly when the agent cannot take backups', function ()
     }
 });
 
-test('code exports are refused up front for pod environments', function (): void {
+test('code exports wait for the Pod to be updated', function (): void {
     $env = podSiteEnvironment();
     $user = User::factory()->create();
     $env->site->update(['user_id' => $user->id]);
 
     $this->actingAs($user)->get(route('exports.create', $env->site->slug))
         ->assertOk()
-        ->assertSee('Not on Pods yet');
+        ->assertSee('Waiting for a server update');
     $this->actingAs($user)
         ->post(route('exports.store', $env->site->slug), ['environment_id' => $env->id, 'type' => 'full_site', 'gdpr_acknowledged' => '1'])
         ->assertSessionHasErrors('type');
 
     expect(DataExportRequest::count())->toBe(0)
         ->and(fn () => app(SiteProvisioningService::class)->streamExportComponent($env, 'code', fn (): null => null))
-        ->toThrow(ServerExecutionUnavailableException::class, 'Exporting code is not available');
+        ->toThrow(ServerExecutionUnavailableException::class, 'needs an update before Lifna can export its code');
+});
+
+test('a complete site export is cut from one copy of the site, which is then deleted', function (): void {
+    Queue::fake();
+    Notification::fake();
+    $exportsPath = storage_path('framework/testing/exports-' . Str::random(8));
+    config()->set('lifna.exports_path', $exportsPath);
+    $env = podSiteEnvironment([PodBackupService::BACKUP_CAPABILITY, PodBackupService::COPY_CAPABILITY]);
+    $user = User::factory()->create();
+    $env->site->update(['user_id' => $user->id]);
+
+    try {
+        $this->actingAs($user)->get(route('exports.create', $env->site->slug))->assertOk()->assertDontSee('Waiting for a server update');
+        $export = app(DataExportService::class)->createExport($user, $env->site, $env, 'full_site', queue: false);
+
+        expect($export->failure_reason)->toBeNull()
+            ->and($export->status)->toBe('ready')
+            ->and($this->pod->calls)->toHaveCount(1)
+            ->and($this->pod->calls[0]['version'])->toBe(2)
+            ->and(array_keys($this->pod->calls[0]['params']['uploads']))->toBe(['db', 'files', 'code'])
+            ->and(Storage::disk('s3')->allFiles('lifna-backups'))->toBe([])
+            ->and(Backup::count())->toBe(0)
+            ->and($env->site->fresh()->last_backup_at)->toBeNull();
+
+        $archive = $exportsPath . '/check.tar.gz';
+        file_put_contents($archive, $this->actingAs($user)->get($export->downloadUrl())->assertOk()->streamedContent());
+        exec('tar -xzf ' . escapeshellarg($archive) . ' -C ' . escapeshellarg($exportsPath), result_code: $exit);
+        expect($exit)->toBe(0)
+            ->and(gzdecode((string) file_get_contents($exportsPath . '/database.sqlite.gz')))->toBe('SQLite format 3 rows')
+            ->and((string) shell_exec('tar -tzf ' . escapeshellarg($exportsPath . '/files.tar.gz')))->toContain('files/logo.png')
+            ->and((string) shell_exec('tar -tzf ' . escapeshellarg($exportsPath . '/code.tar.gz')))->toContain('composer.json');
+    } finally {
+        File::deleteDirectory($exportsPath);
+    }
+});
+
+test('a code export copies nothing but the code', function (): void {
+    $env = podSiteEnvironment([PodBackupService::BACKUP_CAPABILITY, PodBackupService::COPY_CAPABILITY]);
+    $received = '';
+
+    $result = app(SiteProvisioningService::class)->streamExportComponent($env, 'code', function (string $chunk) use (&$received): void {
+        $received .= $chunk;
+    });
+
+    expect($result['success'])->toBeTrue()
+        ->and(array_keys($this->pod->calls[0]['params']['uploads']))->toBe(['code'])
+        ->and(bin2hex(substr($received, 0, 2)))->toBe('1f8b');
+});
+
+test('a dev kit of production has personal data removed and other exports keep it', function (string $type, string $envType, bool $scrubbed): void {
+    Notification::fake();
+    $exportsPath = storage_path('framework/testing/pod-export-' . Str::random(8));
+    config()->set('lifna.exports_path', $exportsPath);
+    $env = podSiteEnvironment([PodBackupService::BACKUP_CAPABILITY, PodBackupService::COPY_CAPABILITY]);
+    $env->update(['type' => $envType]);
+
+    try {
+        $export = app(DataExportService::class)->createExport($env->site->user, $env->site, $env, $type, queue: false);
+
+        expect($export->status)->toBe('ready')
+            ->and($this->pod->calls[0]['version'])->toBe(2)
+            ->and($this->pod->calls[0]['params']['scrub']['rules'] ?? null)
+            ->toBe($scrubbed ? app(DatabaseSanitizerService::class)->resolveRules($env) : null);
+    } finally {
+        File::deleteDirectory($exportsPath);
+    }
+})->with([
+    'dev kit of production' => ['local_dev_kit', 'production', true],
+    'dev kit of a test environment' => ['local_dev_kit', 'staging', false],
+    'complete site of production' => ['full_site', 'production', false],
+]);
+
+test('a dev kit fails when the Pod does not confirm that personal data was removed', function (): void {
+    $exportsPath = storage_path('framework/testing/pod-export-' . Str::random(8));
+    config()->set('lifna.exports_path', $exportsPath);
+    $this->pod->confirmScrub = false;
+    $env = podSiteEnvironment([PodBackupService::BACKUP_CAPABILITY, PodBackupService::COPY_CAPABILITY]);
+
+    try {
+        $export = app(DataExportService::class)->createExport($env->site->user, $env->site, $env, 'local_dev_kit', queue: false);
+
+        expect($export->status)->toBe('failed')
+            ->and($export->failure_reason)->toContain('did not confirm that personal data was removed')
+            ->and($export->file_size)->toBeNull();
+    } finally {
+        File::deleteDirectory($exportsPath);
+    }
 });

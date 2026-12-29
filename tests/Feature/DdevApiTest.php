@@ -456,7 +456,7 @@ test('site owner can create a scoped local access token from the DDEV export pag
 });
 
 test('DDEV export page shows one-time token separately from connect command', function (): void {
-    config()->set('app.url', 'https://app.lifna.io');
+    config()->set('app.url', 'https://cloud.lifna.io');
     [$user, $site, $env] = createDdevSite();
 
     $this->actingAs($user)
@@ -476,8 +476,8 @@ test('DDEV export page shows one-time token separately from connect command', fu
         ->assertSee('lft_visible_once')
         ->assertDontSee('Account-wide token (all sites you can access)')
         ->assertSee("ddev lifna connect --site={$site->slug} --environment={$env->slug}", false)
-        ->assertSee('--base-url=https://app.lifna.io', false)
-        ->assertDontSee('--base-url=https://app.lifna.io --dev', false)
+        ->assertSee('--base-url=https://cloud.lifna.io', false)
+        ->assertDontSee('--base-url=https://cloud.lifna.io --dev', false)
         ->assertDontSee('ddev config --web-environment-add', false)
         ->assertDontSee('LIFNA_TOKEN=lft_visible_once', false);
 });

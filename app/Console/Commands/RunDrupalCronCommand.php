@@ -6,6 +6,7 @@ use App\Exceptions\ServerExecutionUnavailableException;
 use App\Models\Environment;
 use App\Models\Site;
 use App\Services\ActionRecorder;
+use App\Services\OperationHeartbeat;
 use App\Services\SiteProvisioningService;
 use Illuminate\Console\Command;
 
@@ -19,7 +20,7 @@ class RunDrupalCronCommand extends Command
 
     protected $description = 'Run Drupal cron on production environments of active sites';
 
-    public function handle(SiteProvisioningService $provisioner, ActionRecorder $recorder): int
+    public function handle(SiteProvisioningService $provisioner, ActionRecorder $recorder, OperationHeartbeat $heartbeat): int
     {
         $query = Site::where('status', 'active');
         if ($slug = $this->option('site')) {
@@ -55,9 +56,16 @@ class RunDrupalCronCommand extends Command
                 continue;
             }
 
+            // A Pod can't say its installer is pending, and drush has no cron command until Drupal is installed.
+            if (! $env->hasGoneLive()) {
+                $this->line("Skipping {$site->slug}/{$env->slug}: Drupal is not installed yet.");
+
+                continue;
+            }
+
             $action = $recorder->start('cron', $site, $env, null, "Scheduled Drupal cron on {$env->name}");
             try {
-                $result = $provisioner->runDrushCommand($env, 'cron');
+                $result = $heartbeat->during($action, fn (): array => $provisioner->runDrushCommand($env, 'cron'));
             } catch (ServerExecutionUnavailableException $e) {
                 // One unreachable environment (a Pod that is offline, or a local-Docker site on a Pod-only
                 // install) must not stop cron for every site after it.

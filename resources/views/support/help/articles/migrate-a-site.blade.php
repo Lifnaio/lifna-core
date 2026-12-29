@@ -15,7 +15,7 @@
 <ol>
     <li>Choose <strong>Migrate a site</strong> on the Sites page, then <strong>Connect a repository</strong>. Pick the server and the production branch.</li>
     <li>Add your API keys and settings under <strong>Settings</strong>, <strong>Variables and secrets</strong>.</li>
-    <li>On the site's <strong>Export</strong> page (<strong>Settings</strong>, <strong>Export and delete</strong>, <strong>Export the site</strong>), the owner
+    <li>On the site's <strong>Export</strong> page, under <strong>Work locally with DDEV</strong>, the owner
         chooses <strong>Allow uploads for an hour</strong>. Then create a <strong>DDEV access token</strong> that can push.</li>
     <li>In your DDEV project, connect with the command shown and send the database and files:
         <pre tabindex="0"><code>ddev add-on get lifnaio/ddev-lifna

@@ -45,7 +45,7 @@
             }
             : ($action->type === 'console_command'
                 ? 'Running a command on ' . $environmentName
-                : ($action->type === 'restart'
+                : (in_array($action->type, ['restart', 'env_var_change'], true)
                     ? match ($action->status) {
                         'success' => 'Restarted ' . $environmentName,
                         'failed' => 'Restarting ' . $environmentName . ' failed',
