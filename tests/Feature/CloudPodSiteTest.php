@@ -12,6 +12,7 @@ use App\Services\PodJobService;
 use App\Services\RealSiteProvisioningService;
 use App\Services\RoutingSiteProvisioningService;
 use App\Services\SiteProvisioningService;
+use Illuminate\Support\Facades\Queue;
 
 beforeEach(function (): void {
     // Laravel Cloud: no Docker on Core, so every environment has to land on a Pod.
@@ -145,6 +146,8 @@ test('a GitHub site can be created on a dedicated server whose agent can host it
 });
 
 test('a Core with Docker keeps creating MariaDB sites without needing a Pod', function (): void {
+    // CI machines have Docker, so letting this job run would build a whole Drupal site there.
+    Queue::fake([ProvisionSiteJob::class]);
     config(['lifna.docker.enabled' => true, 'lifna.pod.enabled' => false]);
     $user = User::factory()->create();
 
@@ -152,6 +155,7 @@ test('a Core with Docker keeps creating MariaDB sites without needing a Pod', fu
         ->assertSessionHasNoErrors();
 
     expect(Site::where('slug', 'acme')->value('db_driver'))->toBe('mariadb');
+    Queue::assertPushed(ProvisionSiteJob::class, 1);
 });
 
 test('the servers page says a Core without Docker cannot host sites while Pods are off', function (): void {
