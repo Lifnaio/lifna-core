@@ -9,7 +9,7 @@
     {{ $slot }}
     <x-lifna::button variant="secondary" size="sm" type="submit" data-filter-fallback>Show</x-lifna::button>
     @isset($end)
-        <div class="ml-auto flex items-center gap-2">{{ $end }}</div>
+        <div class="ml-auto flex items-center gap-2 max-sm:-order-1">{{ $end }}</div>
     @endisset
 </form>
 @once
