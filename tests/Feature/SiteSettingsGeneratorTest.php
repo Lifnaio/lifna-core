@@ -359,7 +359,29 @@ test('mariadb block emitted only when site uses mariadb AND env has db creds', f
         ->and($out)->toContain("'username'  => 'drupal_main'")
         ->and($out)->toContain("'host'      => 'lifna-acme-db'")
         ->and($out)->toContain('super-secret-pwd');   // password decrypted into config
+
+    $databases = [];
+    $block = substr($out, (int) strpos($out, '// --- MariaDB'));
+    eval(substr($block, 0, (int) strpos($block, "\n// ---", 5)));
+
+    expect($databases['default']['default']['init_commands'])
+        ->toBe(['isolation_level' => 'SET SESSION TRANSACTION ISOLATION LEVEL READ COMMITTED']);
 });
+
+test('class locations are never cached in APCu, unless the project asks for it', function (string $preset, bool $expected): void {
+    $site = Site::factory()->create(['slug' => 'acme', 'redis_enabled' => false, 'email_use_platform_relay' => false]);
+    $env = Environment::factory()->create(['site_id' => $site->id]);
+    $out = (new SiteSettingsGenerator)->generate($env->fresh()->load('site'));
+    $block = substr($out, (int) strpos($out, '// --- Runtime essentials'));
+
+    $settings = [];
+    eval($preset . substr($block, 0, (int) strpos($block, "\n// ---", 5)));
+
+    expect($settings['class_loader_auto_detect'])->toBe($expected);
+})->with([
+    'default' => ['', false],
+    'project opted in' => ['$settings["class_loader_auto_detect"] = true;', true],
+]);
 
 test('mariadb block omitted when site is sqlite', function (): void {
     $site = Site::factory()->create([

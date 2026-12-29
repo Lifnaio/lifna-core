@@ -15,6 +15,7 @@ use App\Models\Site;
 use App\Models\Team;
 use App\Models\User;
 use App\Models\Workspace;
+use App\Rules\TypedName;
 use App\Services\Billing\FeeTerms;
 use App\Services\Billing\PlanCatalogue;
 use App\Services\Billing\ServerFeeCalculator;
@@ -342,6 +343,9 @@ class ServerController extends Controller
     public function destroy(Request $request, Server $server, PodHostService $hosts): RedirectResponse
     {
         abort_unless($server->isOwnedBy($this->user($request)), 404);
+        if ($server->isDeletedWithProvider()) {
+            $request->validate(['confirm_name' => [new TypedName($server->name)]]);
+        }
         $wasOrder = $server->isAwaitingApproval();
 
         try {

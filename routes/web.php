@@ -401,6 +401,8 @@ Route::middleware(['auth', 'not_blocked', 'password.safe', 'two_factor', 'terms'
     Route::post('/sites/{slug}/environments/{envSlug}/shell', [App\Http\Controllers\ShellController::class, 'start'])->name('environments.shell-start');
     Route::get('/sites/{slug}/environments/{envSlug}/db-console', [App\Http\Controllers\DatabaseConsoleController::class, 'show'])->name('environments.db-console');
     Route::post('/sites/{slug}/environments/{envSlug}/db-console/run', [App\Http\Controllers\DatabaseConsoleController::class, 'run'])->name('environments.db-console.run');
+    Route::post('/sites/{slug}/environments/{envSlug}/console', [App\Http\Controllers\ConsoleCommandController::class, 'run'])->middleware('throttle:20,1,console-command')->name('environments.console-run');
+    Route::get('/sites/{slug}/environments/{envSlug}/console/{action}', [App\Http\Controllers\ConsoleCommandController::class, 'result'])->whereNumber('action')->name('environments.console-result');
     Route::post('/sites/{slug}/environments/{envSlug}/run-cron', [EnvironmentController::class, 'runCron'])->name('environments.run-cron');
     Route::post('/sites/{slug}/environments/{envSlug}/restart-installer', [EnvironmentController::class, 'restartInstaller'])->name('environments.restart-installer');
     Route::get('/sites/{slug}/environments/{envSlug}/drupal-logs', [EnvironmentController::class, 'drupalLogs'])->name('environments.drupal-logs');

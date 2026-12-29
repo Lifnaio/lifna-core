@@ -221,7 +221,13 @@
                                                 class="text-xs font-medium text-danger-fg hover:text-danger-fg">Remove</button>
                                             @php($removeMessage = $server->provider === 'manual' ? 'Its agent is disconnected from Lifna. The machine keeps running until you shut it down.' : 'The server is deleted at ' . $server->providerLabel() . ' along with everything on it.')
                                             <x-confirm-modal id="remove-server-{{ $server->id }}" title="Remove {{ $server->name }}?" :message="$removeMessage"
-                                                confirmLabel="Remove" method="DELETE" :action="route('admin.servers.destroy', $server)" />
+                                                confirmLabel="Remove" method="DELETE" :action="route('admin.servers.destroy', $server)">
+                                                @if ($server->isDeletedWithProvider())
+                                                    <x-slot:form>
+                                                        <x-confirm-name :id="'delete-server-name-' . $server->id" what="server name" :name="$server->name" />
+                                                    </x-slot:form>
+                                                @endif
+                                            </x-confirm-modal>
                                         </td>
                                     </tr>
                                     @if ($server->last_heartbeat_at)

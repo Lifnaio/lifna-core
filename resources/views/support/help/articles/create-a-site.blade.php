@@ -54,7 +54,8 @@
 </ol>
 
 <h2>Delete a site</h2>
-<p>In the site's <strong>Settings</strong>, open <strong>Export and delete</strong> and choose <strong>Delete this site</strong>. It starts straight away,
+<p>In the site's <strong>Settings</strong>, open <strong>Export and delete</strong> and choose <strong>Delete this site</strong>. Type the site's name to
+    confirm. It starts straight away,
     removes every environment and can't be undone, so <a href="{{ route('docs.guides.show', 'exports-and-local-development') }}">export</a> anything you want
     to
     keep first.</p>

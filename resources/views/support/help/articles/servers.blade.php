@@ -45,6 +45,7 @@
     The new owner may have to connect GitHub again for the sites to deploy.</p>
 
 <h2>Delete a server</h2>
-<p>Deleting a server deletes every site, environment and database on it, and stops its billing. It can't be undone.
+<p>A server can only be deleted once nothing runs on it, so delete its sites and environments first. Then choose <strong>Delete</strong> on
+    the <strong>Servers</strong> page and type the server's name to confirm. Its billing stops and it can't be undone.
     <a href="{{ route('docs.guides.show', 'exports-and-local-development') }}">Export</a> what you want to keep first.
 </p>
