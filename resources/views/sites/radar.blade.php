@@ -26,6 +26,12 @@
             $stale = $checkedAt && $checkedAt->lt(now()->subHour()) && !\App\Services\Demo\DemoMode::enabled();
             $envLabel = $labels->environmentLabel($env);
             $openIssues = collect($overview)->firstWhere('env.id', $env->id)['open_issues'] ?? 0;
+            $activeIssues = $trackErrors ? app(\App\Services\RadarService::class)->activeIssueCount($site, $env) : 0;
+            $errorCountNote =
+                $openIssues .
+                ' open on this environment, ' .
+                ($activeIssues === 0 ? 'none' : $activeIssues) .
+                ' seen in the last day. The menu counts only those.';
             // Uptime checks run against production only, from outside the server.
             $showUptime = $uptimeEnabled && $env->isProduction();
             $view = match (true) {
@@ -195,7 +201,12 @@
         @elseif ($view === 'errors' && $trackErrors)
             <section aria-labelledby="errors-h" data-radar-issues>
                 <div class="mb-3 flex flex-wrap items-baseline justify-between gap-2">
-                    <h2 id="errors-h" class="text-sm font-semibold text-fg">Open errors on {{ $envLabel }}</h2>
+                    <div>
+                        <h2 id="errors-h" class="text-sm font-semibold text-fg">Open errors on {{ $envLabel }}</h2>
+                        @if ($openIssues > 0)
+                            <p class="mt-0.5 text-xs text-fg-muted" data-radar-error-count>{{ $errorCountNote }}</p>
+                        @endif
+                    </div>
                     @if ($canUpdate)
                         <x-lifna::link :href="route('environments.issues', [$site->slug, $env->slug])">All errors</x-lifna::link>
                     @endif
@@ -268,14 +279,7 @@
                         <tbody class="divide-y divide-line">
                             @foreach ($deployments as $deployment)
                                 @php
-                                    [$tone, $word] = [
-                                        'success' => ['success', 'Succeeded'],
-                                        'failed' => ['danger', 'Failed'],
-                                        'running' => ['running', 'Deploying'],
-                                        'pending' => ['running', 'Deploying'],
-                                        'cancelled' => ['neutral', $deployment->replacedById() === null ? 'Cancelled' : 'Replaced by a newer deploy'],
-                                        'queued' => ['neutral', 'Waiting'],
-                                    ][$deployment->status] ?? ['neutral', ucfirst($deployment->status)];
+                                    ['tone' => $tone, 'label' => $word] = $deployment->state();
                                 @endphp
                                 <tr>
                                     <td data-primary class="px-4 py-3">

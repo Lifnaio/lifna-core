@@ -74,6 +74,13 @@ class Action extends Model
     }
 
     /** "Step 3 of 7: Running drush updb" while a step runs, using its latest message, otherwise the message alone. */
+    public function currentStepKey(): ?string
+    {
+        $running = collect($this->steps ?? [])->firstWhere('status', 'running');
+
+        return is_array($running) && is_string($running['key'] ?? null) ? $running['key'] : null;
+    }
+
     public function currentStepLine(): ?string
     {
         $steps = $this->steps ?? [];

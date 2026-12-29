@@ -325,7 +325,10 @@ class DemoSeeder
         if (! array_key_exists('server_id', $extra) && ! $site->isDedicated() && $this->pooled?->user_id === $site->user_id) {
             $extra['server_id'] = $this->pooled->id;
         }
+        // Lifna records where a copy lives once it has built it, and only offers Visit and Admin login from then on.
+        $built = ! in_array($extra['status'] ?? 'active', ['provisioning', 'failed'], true);
         $environment->forceFill($extra + [
+            'server_path' => $built ? 'demo-' . $site->slug . '-' . $slug . '-data' : null,
             'site_id' => $site->id, 'name' => $slug, 'slug' => $slug, 'type' => $type, 'branch' => $branch, 'status' => 'active',
             'is_primary' => $type === 'production', 'url' => 'https://' . $prefix . $site->slug . '.' . $site->siteDomain(),
             'health_ok' => true, 'last_health_check_at' => $this->now->copy()->subMinutes(2), 'php_version' => $site->php_version,

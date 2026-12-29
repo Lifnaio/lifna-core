@@ -61,7 +61,7 @@ test('a running deployment shows as building without asking for attention', func
 
     $card = siteCard($site);
 
-    expect($card['deploy']['label'])->toBe('Building now')->and($card['needs'])->toBe([]);
+    expect($card['deploy']['label'])->toBe('Deploying')->and($card['needs'])->toBe([]);
 });
 
 test('a dedicated site names its server', function (): void {

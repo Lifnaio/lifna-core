@@ -9,7 +9,6 @@ use App\Models\Deployment;
 use App\Models\Environment;
 use App\Models\PilotTask;
 use App\Models\Site;
-use App\Models\User;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
@@ -38,18 +37,8 @@ class SiteOverview
             return null;
         }
 
-        [$tone, $status] = match ($deployment->status) {
-            'success', 'deployed' => ['success', 'Succeeded'],
-            'failed' => ['danger', 'Failed'],
-            'running', 'pending', 'deploying' => ['info', 'Deploying'],
-            'cancelled' => ['neutral', $deployment->replacedById() === null ? 'Cancelled' : 'Replaced'],
-            'superseded' => ['neutral', 'Replaced'],
-            default => ['neutral', ucfirst((string) $deployment->status)],
-        };
+        ['tone' => $tone, 'label' => $status] = $deployment->state($deployment->isInProgress() ? $deployment->deployAction() : null);
         $environment = $deployment->environment;
-        $user = $deployment->triggeredBy;
-        $who = $user instanceof User ? $user->name : null;
-        $verb = $deployment->trigger === 'auto' ? 'pushed' : 'released';
         $at = $deployment->finished_at ?? $deployment->started_at ?? $deployment->created_at;
 
         return [
@@ -58,9 +47,9 @@ class SiteOverview
             'title' => $this->firstLine($deployment->commit_message) ?? 'Deploy of ' . ($deployment->branch ?? 'the latest code'),
             'environment' => $environment instanceof Environment ? $this->environmentLabel($environment) : 'Deleted environment',
             'hash' => $deployment->commit_hash ? substr($deployment->commit_hash, 0, 7) : null,
-            'by' => $who ? $verb . ' by ' . $who : ($deployment->trigger === 'auto' ? 'started by a push' : 'started by Lifna'),
+            'by' => lcfirst($deployment->startedBy()),
             'when' => $at instanceof CarbonInterface ? $at->diffForHumans() : null,
-            'duration' => $deployment->duration_seconds ? $this->duration($deployment->duration_seconds) : null,
+            'duration' => $deployment->duration_seconds !== null ? $this->duration($deployment->duration_seconds) : null,
             'href' => route('deployments.show', [$site->slug, $deployment->id]),
         ];
     }
@@ -261,13 +250,7 @@ class SiteOverview
         $copiedFrom = $copy instanceof Action ? Environment::query()->withTrashed()->whereKey($copy->metadata['source_id'] ?? $env->source_environment_id)->first() : null;
         [$deploy, $deployHint] = match (true) {
             $deployment instanceof Deployment => [
-                match ($deployment->status) {
-                    'success', 'deployed' => 'Succeeded',
-                    'failed' => 'Failed',
-                    'queued' => 'Waiting for release',
-                    'superseded' => 'Replaced',
-                    default => 'In progress',
-                },
+                $deployment->state()['label'],
                 Carbon::make($deployment->finished_at ?? $deployment->created_at)?->diffForHumans(),
             ],
             $copy instanceof Action => ['Not deployed yet', 'Copied from ' . ($copiedFrom?->label() ?? 'another environment') . ' ' . $copy->created_at?->diffForHumans()],

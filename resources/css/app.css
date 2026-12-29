@@ -10,3 +10,8 @@
         display: none !important;
     }
 }
+
+/* A wide table scrolls inside its own frame. Screen-reader text in it is positioned, and without this it would widen the page instead. */
+[data-lifna-table] {
+    position: relative;
+}

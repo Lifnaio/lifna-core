@@ -218,11 +218,11 @@ class SiteCardSummary
         $when = $this->ago($moment);
 
         return ['at' => $moment instanceof DateTimeInterface ? $moment->getTimestamp() : 0] + match ($deployment->status) {
-            'running' => ['tone' => 'running', 'icon' => 'lucide:loader', 'label' => 'Building now', 'when' => $deployment->started_at ? 'started ' . $this->ago($deployment->started_at) : null],
+            'running' => ['tone' => 'running', 'icon' => 'lucide:loader', 'label' => 'Deploying', 'when' => $deployment->started_at ? 'started ' . $this->ago($deployment->started_at) : null],
             'failed' => ['tone' => 'danger', 'icon' => 'lucide:circle-x', 'label' => $everDeployed ? 'Deployment failed' : 'First deployment failed', 'when' => $when],
             'success' => ['tone' => 'success', 'icon' => 'lucide:circle-check', 'label' => 'Deployed', 'when' => $when],
             'queued' => ['tone' => 'neutral', 'icon' => 'lucide:clock', 'label' => 'Waiting for release', 'when' => $when],
-            'pending' => ['tone' => 'running', 'icon' => 'lucide:clock', 'label' => 'Starting', 'when' => $when],
+            'pending' => ['tone' => 'running', 'icon' => 'lucide:clock', 'label' => 'Queued', 'when' => $when],
             default => ['tone' => 'neutral', 'icon' => 'lucide:circle-dashed', 'label' => ucfirst((string) $deployment->status), 'when' => $when],
         };
     }

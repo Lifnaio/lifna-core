@@ -4,16 +4,7 @@
         ->where('status', 'success')
         ->where('id', '<', $deployment->id)
         ->exists();
-    $tone = ['success' => 'success', 'failed' => 'danger', 'running' => 'info', 'pending' => 'info', 'queued' => 'warning'][$deployment->status] ?? 'neutral';
-    $label =
-        [
-            'success' => 'Succeeded',
-            'failed' => 'Failed',
-            'running' => 'Deploying',
-            'queued' => 'Waiting for release',
-            'pending' => 'Deploying',
-            'cancelled' => $deployment->replacedById() === null ? 'Cancelled' : 'Replaced',
-        ][$deployment->status] ?? ucfirst($deployment->status);
+    ['tone' => $tone, 'label' => $label] = $deployment->state($action);
     $title = $deployment->commit_message ? str($deployment->commit_message)->before("\n")->limit(80) : 'Deployment #' . $deployment->id;
     $stepStatus = ['ok' => 'done', 'failed' => 'failed', 'skipped' => 'skipped', 'running' => 'current'];
     $steps = collect($deployment->steps ?? []);
@@ -37,7 +28,6 @@
     $actionSteps = $steps->isEmpty() && $action ? collect($action->steps ?? []) : collect();
     $failedStep = $steps->firstWhere('status', 'failed');
     $envName = $deployment->environment ? app(\App\Services\SiteOverview::class)->environmentLabel($deployment->environment) : 'Environment removed';
-    $who = $deployment->trigger === 'auto' ? 'Push' : ucfirst(str_replace('_', ' ', (string) $deployment->trigger));
     $canDeploy = auth()->user()?->can('deploy', $site) ?? false;
 @endphp
 <x-app-layout :title="'Deployment #' . $deployment->id">
@@ -91,8 +81,8 @@
             </dd>
         </div>
         <div class="min-w-0 bg-surface px-4 py-3">
-            <dt class="text-xs text-fg-muted">Trigger</dt>
-            <dd class="mt-0.5 break-words text-fg">{{ $who }}{{ $deployment->triggeredBy ? ' by ' . $deployment->triggeredBy->name : '' }}</dd>
+            <dt class="text-xs text-fg-muted">Started by</dt>
+            <dd class="mt-0.5 break-words text-fg">{{ $deployment->startedBy() }}</dd>
         </div>
         @foreach (['Started' => $started, 'Completed' => $finished] as $factLabel => $at)
             <div class="min-w-0 bg-surface px-4 py-3">
@@ -110,7 +100,7 @@
         <div class="min-w-0 bg-surface px-4 py-3">
             <dt class="text-xs text-fg-muted">Duration</dt>
             <dd class="mt-0.5 font-mono text-xs leading-5 text-fg">
-                {{ $deployment->duration_formatted ?: ($deployment->isInProgress() ? 'Still running' : 'Not recorded') }}</dd>
+                {{ $deployment->durationLabel() }}</dd>
         </div>
     </dl>
 

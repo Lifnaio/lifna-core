@@ -24,14 +24,14 @@ enum PilotTaskState: string
     public function label(): string
     {
         return match ($this) {
-            self::Detected => 'Discovered',
-            self::Planning, self::BranchCreated, self::UpdateApplied, self::EnvironmentBuilding => 'Preparing',
-            self::Testing, self::CiPending => 'Testing',
+            self::Detected => 'Updates available',
+            self::Planning, self::BranchCreated, self::UpdateApplied, self::EnvironmentBuilding => 'Preparing updates',
+            self::Testing, self::CiPending => 'Testing updates',
             self::ReadyForReview => 'Ready for review',
             self::NeedsReview => 'Blocked',
             self::Failed => 'Failed',
             self::Cancelled => 'Cancelled',
-            self::Resolved => 'Merged',
+            self::Resolved => 'Resolved',
             self::Superseded => 'Superseded',
         };
     }

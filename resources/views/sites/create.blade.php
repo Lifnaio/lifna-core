@@ -42,7 +42,7 @@
 @endphp
 
 <x-app-layout title="New site">
-    <x-lifna::page-header title="New site" subtitle="Pick a starting point and a name. Everything else has a sensible default you can change later."
+    <x-lifna::page-header title="New site" subtitle="Name it and pick a starting point. Everything else has a sensible default you can change later."
         :breadcrumbs="[['label' => 'Sites', 'url' => route('sites.index')], ['label' => 'New site']]" />
 
     <div class="max-w-3xl">
@@ -60,9 +60,18 @@
                 </x-lifna::alert>
             @endif
 
-            <x-lifna::card title="Starting point" :level="2">
+            <x-lifna::card title="Name and starting point" :level="2">
+                <div class="mb-5">
+                    <x-lifna::label for="name">Site name</x-lifna::label>
+                    <x-lifna::input id="name" name="name" required placeholder="Riverside Bakery" :value="old('name')" data-slug-source="name"
+                        autocomplete="off" aria-describedby="name-address" :error="$errors->get('name') ?: $errors->get('slug')" />
+                    <input id="slug" name="slug" type="hidden" value="{{ old('slug') }}" data-slug-target="slug">
+                    <p id="name-address" class="mt-1.5 text-xs text-fg-muted">Your site will be at <span class="font-mono text-fg"
+                            data-summary-url>{{ (old('slug') ?: 'your-site') . '.' . $siteDomain }}</span>. You can connect your own domain when you
+                        are ready.</p>
+                </div>
                 <fieldset>
-                    <legend class="sr-only">Starting point</legend>
+                    <legend class="mb-1.5 text-sm font-medium text-fg">Starting point</legend>
                     <div class="grid gap-3 sm:grid-cols-2">
                         @foreach ($choices as $value => $choice)
                             <div class="rounded-card border border-line p-3 has-[:checked]:border-fg" data-starter-option="{{ $value }}"
@@ -139,7 +148,7 @@
                         <div class="flex flex-col gap-3 rounded-card border border-line bg-subtle px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
                             <div class="text-sm text-fg-muted">
                                 <p class="font-medium text-fg">Connect GitHub to choose a repository</p>
-                                <p class="mt-0.5 text-xs">You will come back here before entering the site name.</p>
+                                <p class="mt-0.5 text-xs">You come back to this page afterwards.</p>
                             </div>
                             @if (config('lifna.github.client_id') && config('lifna.github.client_secret'))
                                 <x-lifna::button :href="route('github.connect', ['return_to' => 'sites.create'])" variant="secondary"><x-lifna::brand-logo brand="github" size="sm"
@@ -159,16 +168,6 @@
                         @include('sites.partials.create-server-picker')
                     </x-lifna::card>
                 @endif
-
-                <x-lifna::card title="Name" :level="2">
-                    <x-lifna::label for="name">Site name</x-lifna::label>
-                    <x-lifna::input id="name" name="name" required placeholder="Riverside Bakery" :value="old('name')" data-slug-source="name"
-                        autocomplete="off" aria-describedby="name-address" :error="$errors->get('name') ?: $errors->get('slug')" />
-                    <input id="slug" name="slug" type="hidden" value="{{ old('slug') }}" data-slug-target="slug">
-                    <p id="name-address" class="mt-1.5 text-xs text-fg-muted">Your site will be at <span class="font-mono text-fg"
-                            data-summary-url>{{ (old('slug') ?: 'your-site') . '.' . $siteDomain }}</span>. You can connect your own domain when you
-                        are ready.</p>
-                </x-lifna::card>
 
                 <x-lifna::card title="Review and costs" :subtitle="$needsOwnServer
                     ? 'What will be created and what it costs. The server is billed separately from the Lifna plan.'

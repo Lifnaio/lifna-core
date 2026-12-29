@@ -476,6 +476,7 @@ class SiteController extends Controller
                 'count' => count($site->getEnvVarsDecrypted()),
                 'inherited' => [],
                 'inheritedFrom' => (object) [],
+                'overrides' => [],
                 'overriddenIn' => (object) $overview->overriddenIn($site),
                 'pending' => null,
                 'bulkUrl' => route('sites.bulk-env-vars', $site->slug),
@@ -489,12 +490,14 @@ class SiteController extends Controller
         $pending = $env->getPendingEnvVarsDecrypted() !== null ? $env->envVarPendingDiff() : null;
 
         $inherited = $overview->environmentRows($site, $env)['inherited'];
+        $sources = $editor->inheritedSources($site, $env);
 
         return [
             'text' => $editor->maskedText($baseline),
             'count' => count($baseline),
             'inherited' => $inherited,
-            'inheritedFrom' => (object) $editor->inheritedSources($site, $env),
+            'inheritedFrom' => (object) $sources,
+            'overrides' => array_intersect_key($sources, $baseline),
             'overriddenIn' => (object) $overview->overriddenIn($site, $env),
             'pending' => $pending !== null && array_merge(...array_values($pending)) !== [] ? $pending : null,
             'bulkUrl' => route('environments.bulk-env-vars', [$site->slug, $env->slug]),

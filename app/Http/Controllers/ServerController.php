@@ -55,7 +55,10 @@ class ServerController extends Controller
         $workspace = $this->currentTeam->workspace($user);
         $byWorkspace = $this->billing->state($workspace) !== WorkspaceBillingState::NotApplied;
         $servers = ($byWorkspace ? $workspace->servers()->getQuery() : Server::ownedBy($user))
-            ->where('status', '!=', 'revoked')->withCount('environments')->orderBy('name')->get();
+            ->where('status', '!=', 'revoked')->withCount([
+                'environments' => fn ($query) => $query->where('type', '!=', 'update'),
+                'environments as update_copies_count' => fn ($query) => $query->where('type', 'update'),
+            ])->orderBy('name')->get();
         $serverIds = $servers->pluck('id');
 
         $siteCounts = Environment::query()

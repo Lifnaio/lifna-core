@@ -1011,7 +1011,7 @@ test('security page highlights the open run and collapses closed runs into histo
         ->assertSee('data-pilot-open-run="' . $open->id . '"', false)
         ->assertDontSee('data-pilot-open-run="' . $closed->id . '"', false)
         ->assertSee('data-pilot-history', false)
-        ->assertSee('1 merged, cancelled or superseded run')
+        ->assertSee('1 resolved, cancelled or superseded run')
         ->assertSee('data-poll-url', false);
 });
 
@@ -1615,7 +1615,7 @@ test('the security page lists each package once with its vulnerabilities folded 
 
     $html = (string) $this->actingAs($user)->get(route('security-updates.index', $site->slug))->assertOk()
         ->assertSee('in 2 packages')
-        ->assertSee('Discovered in run #' . $task->id)
+        ->assertSee('Updates available in run #' . $task->id)
         ->assertSee('A fix starts after the next audit')
         ->getContent();
 

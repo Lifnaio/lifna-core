@@ -121,8 +121,8 @@ class SiteStatusSummary
                     : 'The first deployment to Production failed, so nothing is live yet.',
                 'href' => route('deployments.show', [$site->slug, $deployment->id]),
             ],
-            'running' => ['status' => 'running', 'state' => 'Building now', 'detail' => $when],
-            'pending' => ['status' => 'running', 'state' => 'Starting', 'detail' => $when],
+            'running' => ['status' => 'running', 'state' => 'Deploying', 'detail' => $when],
+            'pending' => ['status' => 'running', 'state' => 'Queued', 'detail' => $when],
             'queued' => [
                 'status' => 'warning', 'state' => 'Waiting for release', 'detail' => $when,
                 'note' => 'A change is waiting to be released to Production.',

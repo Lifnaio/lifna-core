@@ -125,15 +125,14 @@
         $hasCustomDomain = filled($env->custom_domain);
         $customDomainTarget = parse_url((string) $env->url, PHP_URL_HOST);
         $envStats = app(\App\Services\SiteOverview::class)->environmentStats($site, $env);
-        $tabs = ['overview' => 'Overview', 'console' => 'Console', 'data' => 'Data', 'settings' => 'Settings'];
-        if (!$canEdit) {
-            unset($tabs['console'], $tabs['data']);
-        }
-        $activeTab = array_key_exists((string) request('tab'), $tabs) ? (string) request('tab') : 'overview';
+        $tabs = $canEdit ? ['overview', 'console', 'data', 'settings'] : ['overview', 'settings'];
+        $activeTab = in_array(request('tab'), $tabs, true) ? (string) request('tab') : 'overview';
         // The copy form is what a warning about copying is asking about.
         if (filled($syncWarning) && $canEdit) {
             $activeTab = 'data';
         }
+        $adminLoginLabel = 'Admin login';
+        $notReady = $env->status === 'provisioning' ? 'Available when Lifna finishes setting this up' : 'This environment has no running copy yet';
         $settingRow = 'flex flex-col gap-3 py-4 first:pt-0 last:pb-0 sm:flex-row sm:items-center sm:justify-between sm:gap-8';
     @endphp
 
@@ -167,11 +166,15 @@
             @endif
         </x-slot:meta>
         <x-slot:actions>
+            {{-- Every kind of environment gets the same actions. Until it has a running copy they are shown but off, with the reason. --}}
             @if ($env->server_path)
                 <x-lifna::button variant="secondary" icon="lucide:external-link" :href="route('environments.open', [$site->slug, $env->slug])" target="_blank" rel="noopener">Visit</x-lifna::button>
+            @else
+                <x-lifna::button variant="secondary" icon="lucide:external-link" type="button" disabled :title="$notReady">Visit</x-lifna::button>
             @endif
-            @if ($canEdit && $env->server_path)
-                <x-lifna::button variant="secondary" type="submit" icon="lucide:log-in" form="admin-login-{{ $env->slug }}">Admin login</x-lifna::button>
+            @if ($canEdit)
+                <x-lifna::button variant="secondary" type="submit" icon="lucide:log-in" form="admin-login-{{ $env->slug }}" :disabled="!$env->server_path"
+                    :title="$env->server_path ? null : $notReady">{{ $adminLoginLabel }}</x-lifna::button>
             @endif
             @can('deploy', $site)
                 <form method="POST" action="{{ route('deployments.deploy', [$site->slug, $env->slug]) }}" data-deploy-form data-primary-deploy-form>
@@ -193,14 +196,7 @@
 
     @include('components.partials.auto-submit')
 
-    <x-lifna::tabs label="{{ $envTitle }} sections" class="mb-6" data-environment-tabs>
-        @foreach ($tabs as $tabKey => $tabLabel)
-            <x-lifna::tab :href="route('environments.show', array_filter([$site->slug, $env->slug, 'tab' => $tabKey === 'overview' ? null : $tabKey]))" :active="$activeTab === $tabKey" data-environment-tab="{{ $tabKey }}">{{ $tabLabel }}</x-lifna::tab>
-            @if ($tabKey === 'overview')
-                <x-lifna::tab :href="route('deployments.index', [$site->slug, 'env' => $env->slug])" :count="$queued->count() ?: null" countLabel="{{ $queued->count() }} waiting for release">Deployments</x-lifna::tab>
-            @endif
-        @endforeach
-    </x-lifna::tabs>
+    @include('environments.partials.workspace-tabs', ['current' => $activeTab, 'waiting' => $queued->count()])
 
     @if ($showCurrentError)
         <x-lifna::alert tone="danger" title="Something needs fixing" :live="false" class="mb-6">

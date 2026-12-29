@@ -115,8 +115,8 @@
                 @endforeach
             </tbody>
         </x-lifna::table>
-        <p class="mt-2 text-right text-sm"><span class="text-fg-muted">Estimated total this month</span> <span class="ml-3 font-mono font-medium text-fg"
-                data-spend-total>{{ $money($grandTotal) }}</span></p>
+        <p class="mt-2 text-right text-sm"><span class="text-fg-muted">{{ $totalLabel ?? 'Estimated total this month' }}</span> <span
+                class="ml-3 font-mono font-medium text-fg" data-spend-total>{{ $money($grandTotal) }}</span></p>
         @if ($serverCosts !== [] || $subscriptionCost !== null)
             <ul class="mt-1 space-y-1 text-right text-xs text-fg-muted">
                 @if ($subscriptionCost !== null)

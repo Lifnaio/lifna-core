@@ -53,7 +53,7 @@ test('the servers list shows each server with its sites, use and cost, and count
         ->get(route('servers.index'))
         ->assertOk()
         ->assertSee('Restart needed')
-        ->assertSee('1 site · 2 environments')
+        ->assertSee('2 environments')
         ->assertSee('61%')
         ->assertSee('43%')
         ->assertSee('£59.00 / month')

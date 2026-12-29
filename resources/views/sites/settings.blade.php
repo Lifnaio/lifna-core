@@ -10,6 +10,8 @@
         'add-ons' => 'services',
         'logs' => 'email',
         'performance' => 'email',
+        'new-relic' => 'email',
+        'github' => 'email',
         'build-commands' => 'build',
         'repository' => 'build',
         'workers' => 'workers',
@@ -47,6 +49,18 @@
         <x-lifna::empty-state :level="2" icon="lucide:shield-check" title="Lifna sets this copy up itself" data-managed-copy
             description="It uses the settings of the environment it was copied from and is removed when the update is finished, so there is nothing to change here. Choose another environment to edit its settings." />
     @endif
+    @if (in_array($activeTab, ['plan', 'services', 'email', 'access', 'export', 'build'], true) && !$managedCopy)
+        <div class="mb-5">
+            @include('sites.partials.settings-scope', [
+                'note' => match ($activeTab) {
+                    'services' => 'Every environment uses these. One environment can run a different PHP version, set on its own page.',
+                    'build' => 'The repository is shared by every environment. The commands below it belong to the environment you choose.',
+                    'export' => 'Exports are made from one environment. Deleting removes all of them.',
+                    default => null,
+                },
+            ])
+        </div>
+    @endif
     <div @class(['min-w-0', 'hidden' => $managedCopy])>
         <div data-settings-panel="variables" @class(['hidden' => $activeTab !== 'variables'])>
             @if ($activeTab === 'variables' && !$managedCopy)
@@ -69,11 +83,8 @@
                 @include('sites.partials.settings-build')
             @endif
         </div>
-        <div data-settings-panel="email" @class(['max-w-4xl space-y-8', 'hidden' => $activeTab !== 'email'])>
-            @include('sites.partials.settings-email')
-            <div class="space-y-4">
-                @include('sites._monitoring_cards')
-            </div>
+        <div data-settings-panel="email" @class(['max-w-4xl', 'hidden' => $activeTab !== 'email'])>
+            @include('sites.partials.settings-integrations')
         </div>
         <div data-settings-panel="access" @class(['max-w-4xl space-y-4', 'hidden' => $activeTab !== 'access'])>
             <x-card :level="2" id="support-access" class="scroll-mt-6" title="Support access"
@@ -226,6 +237,8 @@
                 url.searchParams.set('tab', tabs[id]);
                 location.replace(url.toString());
             }
+            // Saving, and links from other pages, come back to one integration, so its form opens again.
+            target?.querySelector(':scope > details')?.setAttribute('open', '');
         })();
     </script>
 
