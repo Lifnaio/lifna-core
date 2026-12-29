@@ -175,3 +175,76 @@ test('a restart that was already queued does not start a preview paused since', 
         ->and($action->fresh()->status)->toBe('success')
         ->and($action->fresh()->message)->toContain('was not restarted');
 });
+
+test('changing variables queues the restart instead of running it in the request', function (string $change): void {
+    Queue::fake();
+    [$user, $site, $env] = restartSite();
+    $env->update(['deploy_mode' => $change === 'apply' ? 'manual' : 'auto']);
+    $env->setEnvVarsAttribute(['OLD_KEY' => 'one']);
+    $env->setPendingEnvVarsAttribute($change === 'apply' ? ['NEW_KEY' => 'two'] : null);
+    $env->save();
+    $provisioner = Mockery::mock(SiteProvisioningService::class);
+    $provisioner->shouldNotReceive('createEnvironment');
+    app()->instance(SiteProvisioningService::class, $provisioner);
+    $parameters = [$site->slug, $env->slug];
+
+    $this->actingAs($user);
+    $response = match ($change) {
+        'apply' => $this->post(route('environments.apply-pending-env-vars', $parameters)),
+        'bulk' => $this->post(route('environments.bulk-env-vars', $parameters), ['env_text' => 'NEW_KEY=two', 'replace' => '1', 'confirm_removals' => '1']),
+        'set' => $this->post(route('environments.set-env-var', $parameters), ['key' => 'NEW_KEY', 'value' => 'two']),
+        'delete' => $this->delete(route('environments.delete-env-var', [...$parameters, 'OLD_KEY'])),
+    };
+    $response->assertRedirect()->assertSessionHas('success', fn (string $message): bool => str_contains($message, 'security-3 is restarting'));
+
+    $action = $site->actions()->where('type', 'env_var_change')->sole();
+    expect($action->status)->toBe('pending')
+        ->and($env->fresh()->getPendingEnvVarsDecrypted())->toBeNull()
+        ->and($env->fresh()->getEnvVarsDecrypted())->toBe(match ($change) {
+            'set' => ['OLD_KEY' => 'one', 'NEW_KEY' => 'two'],
+            'delete' => [],
+            default => ['NEW_KEY' => 'two'],
+        });
+    Queue::assertPushedOn('provisioning', RestartEnvironmentJob::class, fn (RestartEnvironmentJob $job): bool => $job->environmentId === $env->id && $job->actionId === $action->id);
+})->with(['apply', 'bulk', 'set', 'delete']);
+
+test('waiting variables stay waiting when the restart cannot be queued', function (): void {
+    [$user, $site, $env] = restartSite();
+    $env->update(['deploy_mode' => 'manual']);
+    $env->setEnvVarsAttribute(['OLD_KEY' => 'one']);
+    $env->setPendingEnvVarsAttribute(['NEW_KEY' => 'two']);
+    $env->save();
+    $dispatcher = Mockery::mock(Illuminate\Contracts\Bus\Dispatcher::class);
+    $dispatcher->shouldReceive('dispatch')->andThrow(new RuntimeException('Connection timed out'));
+    app()->instance(Illuminate\Contracts\Bus\Dispatcher::class, $dispatcher);
+
+    $this->actingAs($user)->post(route('environments.apply-pending-env-vars', [$site->slug, $env->slug]))
+        ->assertRedirect()->assertSessionHas('error', fn (string $message): bool => str_contains($message, 'keeps its current variables'));
+
+    expect($env->fresh()->getEnvVarsDecrypted())->toBe(['OLD_KEY' => 'one'])
+        ->and($env->fresh()->getPendingEnvVarsDecrypted())->toBe(['NEW_KEY' => 'two'])
+        ->and($site->actions()->where('type', 'env_var_change')->sole()->status)->toBe('failed');
+});
+
+test('variables for an environment that is not set up yet are saved without a restart', function (): void {
+    Queue::fake();
+    [$user, $site, $env] = restartSite();
+    $env->update(['server_path' => null, 'status' => 'provisioning', 'deploy_mode' => 'auto']);
+
+    $this->actingAs($user)->post(route('environments.set-env-var', [$site->slug, $env->slug]), ['key' => 'NEW_KEY', 'value' => 'two'])
+        ->assertRedirect()->assertSessionHas('success', fn (string $message): bool => str_contains($message, 'when it is set up'));
+
+    expect($env->fresh()->getEnvVarsDecrypted())->toBe(['NEW_KEY' => 'two'])
+        ->and($env->fresh()->status)->toBe('provisioning');
+    Queue::assertNotPushed(RestartEnvironmentJob::class);
+});
+
+test('the live card says a variables change is restarting, not deploying', function (): void {
+    [$user, $site, $env] = restartSite();
+    $action = runningRestartAction($site, $env, $user);
+    $action->update(['type' => 'env_var_change']);
+
+    $html = view('components.live-action-strip', ['action' => $action->fresh(), 'site' => $site])->render();
+
+    expect($html)->toContain('Restarting security-3')->not->toContain('Deploying to security-3');
+});

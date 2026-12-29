@@ -25,6 +25,7 @@ class QueueBacklog
     private const array ACTION_QUEUES = [
         'provision' => 'provisioning',
         'restart' => 'provisioning',
+        'env_var_change' => 'provisioning',
         'move' => 'provisioning',
         'console_command' => 'provisioning',
         'deploy' => 'deployments',
