@@ -397,7 +397,7 @@ test('only the owner can allow uploads to production, for an hour', function ():
     $this->actingAs($this->user)->post($route)->assertRedirect();
     expect($this->env->fresh()->acceptsDataUploads())->toBeTrue()
         ->and(Action::where('type', 'audit')->where('message', 'Allowed.')->exists())->toBeTrue();
-    $this->get(route('exports.create', 'acme'))->assertOk()->assertSee('Turn uploads off');
+    $this->get(route('exports.create', ['acme', 'tab' => 'import']))->assertOk()->assertSee('Lock Production now');
 
     $this->travel(61)->minutes();
     expect($this->env->fresh()->acceptsDataUploads())->toBeFalse();

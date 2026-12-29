@@ -34,6 +34,7 @@ function environmentContextPages(Site $site): array
         'monitoring' => route('sites.radar', $site->slug),
         'backups' => route('sites.backups', $site->slug),
         'export' => route('exports.create', $site->slug),
+        'import' => route('exports.create', [$site->slug, 'tab' => 'import']),
         'ddev' => route('exports.create', [$site->slug, 'tab' => 'ddev']),
         'deployments' => route('deployments.index', $site->slug),
         'variables' => route('sites.settings', [$site->slug, 'tab' => 'variables']),

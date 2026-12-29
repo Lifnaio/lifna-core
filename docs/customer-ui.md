@@ -18,3 +18,15 @@ The visual tokens intentionally use Lifna purple for calls to action, links, foc
 - A server's monthly cost comes from `ServerMonthlyPrice` on every page that shows one.
 - Consoles open in a popup, never inside the page.
 - The Drupal end of life warning always shows on site cards, even when something else needs attention first.
+
+## Which environment a page is about
+
+`App\Services\SelectedEnvironment` holds it, and the `environment` middleware settles it before a site page runs. Pages name it with `?env=`, links carry `SelectedEnvironment::parameters($site)`, and an environment that doesn't exist is a 404. Never fall back to Production in a controller: ask `orProduction()`, which only does that when no environment was named or being worked on. `tests/browser/environment-context.mjs` replays the journeys in CI.
+
+## What needs attention
+
+`SiteCardSummary` works out everything on a site that waits for a person. The Sites page counts and filters by it and the site's own page lists it, so add a new kind there and nowhere else. A page shows each item once, with one link to where it is dealt with.
+
+## Moving a site in
+
+`SiteMigration` reads how far a move has got from the site's own records. The commands, token and one-hour upload permission are on Import and export, "Add a database and files" (`?tab=import`).

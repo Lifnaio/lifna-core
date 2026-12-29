@@ -9,8 +9,7 @@
         [
             'title' => 'Bring your database and files',
             'body' =>
-                'You do this from your own computer with DDEV. On the new site, open Export, then Work locally with DDEV. Allow uploads to production for an hour and create a DDEV access token that can push. Connect your project with the command it shows, then run this one. Lifna takes a backup first.',
-            'code' => 'ddev push lifna',
+                'You send them from your own computer with DDEV. On the new site, open Import and export, then Add a database and files. It has every command, the access token and the one-hour permission to write to Production.',
         ],
         [
             'title' => 'Check it on its Lifna address',
@@ -28,6 +27,35 @@
         subtitle="Bring an existing Drupal site to a server of yours. Your live site keeps running until you choose to switch." :breadcrumbs="[['label' => 'Sites', 'url' => route('sites.index')], ['label' => 'Migrate a site']]" />
 
     <div class="max-w-3xl space-y-6">
+        @if ($moving->isNotEmpty())
+            <section aria-labelledby="moving-h" data-sites-moving>
+                <h2 id="moving-h" class="mb-3 text-sm font-semibold text-fg">Sites you are moving</h2>
+                <ul class="divide-y divide-line rounded-card border border-line bg-surface">
+                    @foreach ($moving as $site)
+                        @php
+                            $progress = $migration->steps($site);
+                            $next = $progress[$migration->position($progress)] ?? null;
+                            $continue =
+                                ($next['key'] ?? null) === 'data'
+                                    ? route('exports.create', [$site->slug, 'tab' => 'import', 'env' => $site->productionEnvironment?->slug])
+                                    : route('sites.show', $site->slug);
+                        @endphp
+                        <li class="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
+                            <div class="min-w-0">
+                                <a href="{{ route('sites.show', $site->slug) }}"
+                                    class="font-medium text-fg hover:underline hover:underline-offset-4">{{ $site->name }}</a>
+                                @if ($next)
+                                    <p class="mt-0.5 text-sm text-fg-muted">Next: {{ lcfirst($next['title']) }}. {{ $next['detail'] }}</p>
+                                @endif
+                            </div>
+                            <x-lifna::button size="sm" variant="secondary" :href="$continue"
+                                aria-label="Continue moving {{ $site->name }}">Continue</x-lifna::button>
+                        </li>
+                    @endforeach
+                </ul>
+            </section>
+        @endif
+
         <section aria-labelledby="before-h">
             <h2 id="before-h" class="text-sm font-semibold text-fg">Before you start, you need</h2>
             <ul class="mt-2 list-disc space-y-1 pl-5 text-sm text-fg-muted">

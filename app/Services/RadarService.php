@@ -147,6 +147,27 @@ class RadarService
             ->count();
     }
 
+    /**
+     * The same count for many environments at once.
+     *
+     * @param  array<int>  $environmentIds
+     * @return array<int, int> by environment id, with a zero for each one without errors
+     */
+    public function activeIssueCounts(array $environmentIds): array
+    {
+        $counts = array_fill_keys($environmentIds, 0);
+        if (! config()->boolean('lifna.error_tracking.enabled')) {
+            return $counts;
+        }
+        ErrorIssue::query()->whereIn('environment_id', $environmentIds)->where('status', ErrorIssue::STATUS_OPEN)
+            ->where('last_seen_at', '>=', now()->subHours(self::SUMMARY_HOURS))->get(['environment_id'])
+            ->each(function (ErrorIssue $issue) use (&$counts): void {
+                $counts[$issue->environment_id]++;
+            });
+
+        return $counts;
+    }
+
     /** @return Collection<int, ErrorIssue> */
     public function latestIssues(Environment $env, int $limit = 5): Collection
     {

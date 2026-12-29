@@ -11,6 +11,7 @@ use App\Services\DataTransferService;
 use App\Services\PodBackupService;
 use App\Services\PodSiteProvisioningService;
 use App\Services\SelectedEnvironment;
+use App\Services\SiteMigration;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\Request;
 
@@ -18,7 +19,7 @@ class DataExportController extends Controller
 {
     public function __construct(private readonly DataExportService $exportService) {}
 
-    public function create(string $slug, SelectedEnvironment $selected): View
+    public function create(string $slug, SelectedEnvironment $selected, SiteMigration $migration, DataTransferService $transfers): View
     {
         $site = Site::where('slug', $slug)->firstOrFail();
         $this->authorize('update', $site);
@@ -40,7 +41,13 @@ class DataExportController extends Controller
                 ->where(fn ($query) => $query->whereNull('expires_at')->orWhere('expires_at', '>', now()))
                 ->with(['user', 'environment'])
                 ->latest()->get(),
-            'liveEnvironment' => Environment::where('site_id', $site->id)->where('type', 'production')->get()->first(fn (Environment $env): bool => app(DataTransferService::class)->handles($env)),
+            'liveEnvironment' => Environment::where('site_id', $site->id)->where('type', 'production')->get()->first(fn (Environment $env): bool => $transfers->handles($env)),
+            'import' => $selectedEnvironment instanceof Environment ? [
+                'last' => $migration->lastUpload($selectedEnvironment),
+                'hasToken' => $migration->hasUploadToken($selectedEnvironment),
+                'command' => $migration->pushCommand($site, $selectedEnvironment),
+                'backsUp' => $transfers->handles($selectedEnvironment),
+            ] : null,
             'codeExportsUnavailable' => $selectedEnvironment instanceof Environment && $this->waitsForServerUpdate($selectedEnvironment),
         ]);
     }

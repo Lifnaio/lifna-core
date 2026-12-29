@@ -175,7 +175,7 @@ class AppNavigation
 
         // The same permission as the page itself, so people who may only look do not get a link that refuses them.
         if ($this->request->user()?->can('update', $site)) {
-            $items[] = $this->item('export', 'Export', 'lucide:download', route('exports.create', [$site->slug, ...$env]), ['exports.*']);
+            $items[] = $this->item('export', 'Import and export', 'lucide:arrow-down-up', route('exports.create', [$site->slug, ...$env]), ['exports.*']);
         }
 
         $securityLabel = $securityTasks->count() . ' ' . str('security update')->plural($securityTasks->count()) . ' pending'

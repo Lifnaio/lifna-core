@@ -3,20 +3,25 @@
 namespace App\Services;
 
 use App\Enums\PilotTaskState;
+use App\Models\Backup;
 use App\Models\Deployment;
 use App\Models\Environment;
 use App\Models\PilotTask;
 use App\Models\Server;
 use App\Models\Site;
+use App\Models\SiteDomain;
 use App\Models\UsageRecord;
 use App\Models\User;
+use App\Services\Demo\DemoMode;
 use DateTimeInterface;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Gate;
 
 /**
  * What a site card shows on the sites list. Health, the last deployment and what is waiting for a person are
  * separate facts: none is worked out from another, so a healthy site can still have something to review.
+ * What needs a person is worked out here only, so the sites list, its filter and the site's own page always agree.
  *
  * @phpstan-type SiteCard array{host: string, initials: string, hosting: string, plan: ?string, health: array{tone: string, label: string}, deploy: array{tone: string, icon: string, label: string, when: ?string, at: int}, needs: list<array{key: string, icon: string, short: string, text: string, action: string, href: string}>, server: array{name: string, meters: array<string, int>}|null, server_name: ?string}
  */
@@ -37,7 +42,21 @@ class SiteCardSummary
     /** @var array<int, string> The environment whose changes wait for release, by site id, read once for a whole list. */
     private array $waitingIn = [];
 
-    public function __construct(private readonly EndOfLifeService $endOfLife, private readonly PilotSecurityStatus $securityStatus) {}
+    /** @var array<int, int> Open errors by production environment, read once for a whole list. */
+    private array $errors = [];
+
+    /** @var array<int, Backup|null> Latest finished backup by production environment, read once for a whole list. */
+    private array $backups = [];
+
+    /** @var array<int, string|null> The first domain waiting for DNS, by site id, read once for a whole list. */
+    private array $waitingDomains = [];
+
+    public function __construct(
+        private readonly EndOfLifeService $endOfLife,
+        private readonly PilotSecurityStatus $securityStatus,
+        private readonly RadarService $radar,
+        private readonly SiteMigration $migration,
+    ) {}
 
     /**
      * Reads the deployments for a whole list at once, so a workspace with 100 sites costs the same queries as one with five.
@@ -64,9 +83,22 @@ class SiteCardSummary
                 $this->deployed[$deployment->environment_id] = true;
             });
 
+        $this->errors = $this->radar->activeIssueCounts($ids);
+        $this->backups = array_fill_keys($ids, null);
+        Backup::query()->whereIn('id', Backup::query()->selectRaw('max(id)')->whereIn('environment_id', $ids)->whereIn('status', ['complete', 'failed'])->groupBy('environment_id'))
+            ->get(['id', 'environment_id', 'status', 'created_at'])
+            ->each(function (Backup $backup): void {
+                $this->backups[(int) $backup->environment_id] = $backup;
+            });
+
         foreach ($sites as $site) {
             $this->waitingIn[$site->id] = '';
+            $this->waitingDomains[$site->id] = null;
         }
+        SiteDomain::query()->whereIn('site_id', array_keys($this->waitingDomains))->where('verified', false)->latest('id')->get(['id', 'site_id', 'domain'])
+            ->each(function (SiteDomain $domain): void {
+                $this->waitingDomains[$domain->site_id] = $domain->domain;
+            });
         // Production last, so it wins when several environments have something waiting.
         Environment::query()->whereIn('site_id', array_keys($this->waitingIn))->where('type', '!=', 'update')->whereHas('pendingDeployments')->get(['id', 'site_id', 'slug', 'type'])
             ->sortBy(fn (Environment $environment): bool => $environment->isProduction())
@@ -210,13 +242,22 @@ class SiteCardSummary
 
         if ($site->status === 'failed') {
             $needs[] = ['key' => 'setup-failed', 'icon' => 'lucide:circle-x', 'short' => 'Setup failed', 'text' => 'Setting up this site did not finish.', 'action' => 'See what failed', 'href' => route('sites.show', $site->slug)];
-        } elseif ($deployment?->status === 'failed') {
+        }
+
+        // Only a site that has been live can stop answering; before that the steps below say what is missing.
+        if ($site->status === 'active' && $production instanceof Environment && $production->hasGoneLive() && $production->last_health_check_at !== null && ! $production->health_ok) {
+            $needs[] = ['key' => 'not-responding', 'icon' => 'lucide:circle-x', 'short' => 'Not responding', 'text' => 'Production did not answer its last health check.' . (filled($production->health_message) ? ' ' . rtrim((string) $production->health_message, '.') . '.' : ''), 'action' => 'Open monitoring', 'href' => route('sites.radar', [$site->slug, 'env' => $production->slug])];
+        }
+
+        if ($deployment?->status === 'failed') {
             $needs[] = $everDeployed
                 ? ['key' => 'deploy-failed', 'icon' => 'lucide:circle-x', 'short' => 'Last deployment failed', 'text' => 'The last deployment to Production failed. The previous version is still live.', 'action' => 'View log', 'href' => route('deployments.show', [$site->slug, $deployment->id])]
                 : ['key' => 'deploy-failed', 'icon' => 'lucide:circle-x', 'short' => 'First deployment failed', 'text' => 'The first deployment did not finish, so the site is not live yet.', 'action' => 'See what failed', 'href' => route('deployments.show', [$site->slug, $deployment->id])];
         }
 
-        if ($needsInstaller && $production instanceof Environment) {
+        if ($production instanceof Environment && $deployment?->status !== 'failed' && $this->migration->needsData($site, $production)) {
+            $needs[] = ['key' => 'bring-data', 'icon' => 'lucide:database', 'short' => 'Database and files needed', 'text' => 'The code is here, but the database and files are not, so visitors see the Drupal installer.', 'action' => 'Add them', 'href' => Gate::allows('update', $site) ? route('exports.create', [$site->slug, 'tab' => 'import', 'env' => $production->slug]) : route('sites.show', $site->slug)];
+        } elseif ($needsInstaller && $production instanceof Environment) {
             $needs[] = ['key' => 'installer', 'icon' => 'lucide:wrench', 'short' => 'Drupal setup not finished', 'text' => 'The Drupal installer has not been completed, so visitors see the setup page.', 'action' => 'Open installer', 'href' => route('environments.open', [$site->slug, $production->slug])];
         }
 
@@ -251,6 +292,27 @@ class SiteCardSummary
             }
         }
 
+        if ($production instanceof Environment) {
+            $errors = $this->errors[$production->id] ?? $this->radar->activeIssueCount($site, $production);
+            if ($errors > 0) {
+                $words = $errors . ' open ' . str('error')->plural($errors);
+                $needs[] = ['key' => 'errors', 'icon' => 'lucide:bug', 'short' => $words, 'text' => 'Seen on Production in the last day.', 'action' => 'See errors', 'href' => route('sites.radar', [$site->slug, 'env' => $production->slug])];
+            }
+
+            $backup = $this->lastBackup($production);
+            // Backups run nightly, so a day and a half without one means one was missed. Demo backups are not taken nightly.
+            $missed = $backup?->created_at?->lt(now()->subHours(36)) === true && ! DemoMode::enabled();
+            if ($everDeployed && $backup instanceof Backup && ($backup->status === 'failed' || $missed)) {
+                $failed = $backup->status === 'failed';
+                $needs[] = ['key' => 'backup', 'icon' => 'lucide:archive-x', 'short' => $failed ? 'Last backup failed' : 'Backups out of date', 'text' => $failed ? 'The most recent backup of Production failed.' : 'Production has not been backed up since ' . $backup->created_at?->diffForHumans() . '.', 'action' => 'Open backups', 'href' => route('sites.backups', [$site->slug, 'env' => $production->slug])];
+            }
+        }
+
+        $domain = array_key_exists($site->id, $this->waitingDomains) ? $this->waitingDomains[$site->id] : $site->domains()->where('verified', false)->first()?->domain;
+        if (is_string($domain)) {
+            $needs[] = ['key' => 'domain', 'icon' => 'lucide:link', 'short' => 'Domain not connected', 'text' => "{$domain} is waiting for its DNS record.", 'action' => 'Set up DNS', 'href' => Gate::allows('update', $site) ? route('sites.domains', $site->slug) : route('sites.show', $site->slug)];
+        }
+
         $usage = $site->currentUsage;
         if ($usage instanceof UsageRecord && $usage->over_limit) {
             $needs[] = ['key' => 'over-limit', 'icon' => 'lucide:triangle-alert', 'short' => 'Over its usage limit', 'text' => 'This site is over its usage limit.', 'action' => 'See usage', 'href' => route('sites.usage', $site->slug)];
@@ -261,6 +323,13 @@ class SiteCardSummary
         }
 
         return $needs;
+    }
+
+    private function lastBackup(Environment $production): ?Backup
+    {
+        return array_key_exists($production->id, $this->backups)
+            ? $this->backups[$production->id]
+            : Backup::query()->where('environment_id', $production->id)->whereIn('status', ['complete', 'failed'])->latest('id')->first();
     }
 
     private function waitingEnvironment(Site $site): ?string

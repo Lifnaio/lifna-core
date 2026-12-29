@@ -1,5 +1,5 @@
 <p>Export a copy of a site to keep, to move it, or to work on it locally with DDEV. Open the site and choose
-    <strong>Export</strong> in the sidebar.
+    <strong>Import and export</strong> in the sidebar.
 </p>
 
 <h2>Export a site</h2>
@@ -22,7 +22,8 @@
     <li>Clone the site's repository and open it with DDEV. No repository? <a href="{{ route('docs.guides.show', 'connect-a-repository') }}">Connect one</a>
         first, and Lifna puts the site's code in it.</li>
     <li>In the project, run <code>ddev add-on get lifnaio/ddev-lifna</code>, then <code>ddev restart</code>.</li>
-    <li>Create a <strong>DDEV access token</strong> on the Export page, under <strong>Work locally with DDEV</strong>, choose what it can do, and run the
+    <li>Create a <strong>DDEV access token</strong> on the Import and export page, under <strong>Work locally with DDEV</strong>, choose what it can do, and run
+        the
         <code>ddev lifna connect</code> command it shows.
         The token is shown once and lasts 90 days.
     </li>
@@ -34,6 +35,6 @@
 <h2>Send a database and files to Lifna</h2>
 <p>Run <code>ddev push lifna</code> with a token that is allowed to push. Lifna takes a backup, checks the upload, imports it and checks that Drupal starts. If
     anything fails, it puts the backup back. If your connection drops, run the command again and it carries on where it stopped.</p>
-<p>Production is locked. The site's owner can allow uploads for an hour under <strong>Uploads to production</strong> in the same place, for example when moving
+<p>Production is locked. The site's owner can allow uploads for an hour under <strong>Add a database and files</strong>, for example when moving
     a site in.</p>
 <p>The <a href="{{ route('docs.guides.show', 'cli') }}">lifna command-line tool</a> can also pull a database or files without a full export.</p>

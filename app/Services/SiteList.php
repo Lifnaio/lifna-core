@@ -40,7 +40,7 @@ class SiteList
                 'site' => $site,
                 'card' => $card,
                 'rank' => match (true) {
-                    array_intersect($keys, ['setup-failed', 'deploy-failed', 'server-offline']) !== [] => 0,
+                    array_intersect($keys, ['setup-failed', 'not-responding', 'deploy-failed', 'server-offline']) !== [] => 0,
                     $keys !== [] => 1,
                     default => 2,
                 },

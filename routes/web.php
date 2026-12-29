@@ -311,7 +311,7 @@ Route::middleware(['auth', 'not_blocked', 'password.safe', 'two_factor', 'terms'
     // Sites
     Route::get('/sites', [SiteController::class, 'index'])->name('sites.index');
     Route::get('/sites/create', [SiteController::class, 'create'])->name('sites.create');
-    Route::view('/sites/migrate', 'sites.migrate')->name('sites.migrate');
+    Route::get('/sites/migrate', [SiteController::class, 'migrate'])->name('sites.migrate');
     Route::post('/sites', [SiteController::class, 'store'])->name('sites.store');
     // Site tasks are hidden until the feature is ready; flip LIFNA_SITE_TASKS_ENABLED to restore.
     Route::middleware('feature:site_tasks')->group(function (): void {

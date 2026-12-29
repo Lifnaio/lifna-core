@@ -30,9 +30,11 @@
                             :label="$card['health']['label']" />{{ $card['health']['label'] }}</span>
                 </td>
                 <td class="px-4 py-2.5" data-label="Production deploy">
-                    <span class="block {{ $card['deploy']['tone'] === 'danger' ? 'text-danger-fg' : 'text-fg' }}">{{ $card['deploy']['label'] }}</span>
+                    {{-- The Attention column says which deployment failed, so this one only gives the state. --}}
+                    <span
+                        class="block whitespace-nowrap {{ $card['deploy']['tone'] === 'danger' ? 'text-danger-fg' : 'text-fg' }}">{{ $card['deploy']['tone'] === 'danger' ? 'Failed' : $card['deploy']['label'] }}</span>
                     @if ($card['deploy']['when'])
-                        <span class="block text-xs text-fg-muted">{{ $card['deploy']['when'] }}</span>
+                        <span class="block whitespace-nowrap text-xs text-fg-muted">{{ $card['deploy']['when'] }}</span>
                     @endif
                 </td>
                 <td class="px-4 py-2.5 max-lg:hidden" data-label="Server">

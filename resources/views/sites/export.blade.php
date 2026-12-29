@@ -43,27 +43,37 @@
     $installCommands = "ddev add-on get lifnaio/ddev-lifna\nddev restart";
     $newToken = session('local_access_token');
     // Coming back from the token form always lands on the tab the form is on.
-    $activeTab = request('tab') === 'ddev' || $newToken || $errors->has('name') || $errors->has('abilities') ? 'ddev' : 'download';
+    $activeTab = match (true) {
+        request('tab') === 'import' => 'import',
+        request('tab') === 'ddev' || $newToken || $errors->has('name') || $errors->has('abilities') => 'ddev',
+        default => 'download',
+    };
     $tabLink = fn(string $tab) => route(
         'exports.create',
-        array_filter([$site->slug, 'tab' => $tab === 'ddev' ? 'ddev' : null, 'env' => $selectedEnvironment?->slug]),
+        array_filter([$site->slug, 'tab' => $tab === 'download' ? null : $tab, 'env' => $selectedEnvironment?->slug]),
     );
 @endphp
 
-<x-app-layout title="Export" :currentSite="$site">
-    <x-lifna::page-header title="Export" subtitle="Download a copy of the site, or connect DDEV to work on it on your own computer." :breadcrumbs="[
-        ['label' => 'Sites', 'url' => route('sites.index')],
-        ['label' => $site->name, 'url' => route('sites.show', $site->slug)],
-        ['label' => 'Export'],
-    ]" />
+<x-app-layout title="Import and export" :currentSite="$site">
+    <x-lifna::page-header title="Import and export" subtitle="Bring an existing database and files here, download a copy, or work on the site with DDEV."
+        :breadcrumbs="[
+            ['label' => 'Sites', 'url' => route('sites.index')],
+            ['label' => $site->name, 'url' => route('sites.show', $site->slug)],
+            ['label' => 'Import and export'],
+        ]" />
 
-    <x-lifna::tabs label="Export sections" class="mb-6">
+    <x-lifna::tabs label="Import and export sections" class="mb-6">
+        <x-lifna::tab :href="$tabLink('import')" :active="$activeTab === 'import'" icon="lucide:upload">Add a database and files</x-lifna::tab>
         <x-lifna::tab :href="$tabLink('download')" :active="$activeTab === 'download'" icon="lucide:download">Download a copy</x-lifna::tab>
         <x-lifna::tab :href="$tabLink('ddev')" :active="$activeTab === 'ddev'" icon="lucide:laptop">Work locally with DDEV</x-lifna::tab>
     </x-lifna::tabs>
 
     @if ($selectedEnvironment)
-        <x-partials.environment-picker :environments="$environments" :env="$selectedEnvironment" :keep="$activeTab === 'ddev' ? ['tab' => 'ddev'] : []" />
+        <x-partials.environment-picker :environments="$environments" :env="$selectedEnvironment" :keep="$activeTab === 'download' ? [] : ['tab' => $activeTab]" />
+    @endif
+
+    @if ($activeTab === 'import' && $selectedEnvironment)
+        @include('sites.partials.import-guide')
     @endif
 
     <div data-export-panel="download" @class([
@@ -232,28 +242,7 @@
         'hidden' => $activeTab !== 'ddev',
     ])>
         <div class="min-w-0 space-y-6">
-            @if ($newToken)
-                @php
-                    $baseUrl = rtrim(config('app.url'), '/');
-                    // The addresses the add-on accepts without --dev.
-                    $isTrustedBaseUrl = in_array($baseUrl, ['https://cloud.lifna.io', 'https://app.lifna.io', 'https://app.lifna.com'], true);
-                    $connectCommand =
-                        'ddev lifna connect --site=' .
-                        $newToken['site_slug'] .
-                        ' --environment=' .
-                        $newToken['environment_slug'] .
-                        ' --base-url=' .
-                        $baseUrl .
-                        ($isTrustedBaseUrl ? '' : ' --dev');
-                @endphp
-                <x-lifna::alert tone="success"
-                    title="Token created for {{ $newToken['scope'] ?? $newToken['site_slug'] . '/' . $newToken['environment_slug'] }}" data-new-token>
-                    <p>Copy this token now; Lifna only shows it once. It expires {{ $newToken['expires_at'] }}.</p>
-                    <x-lifna::log-viewer class="mt-3" :log="$newToken['plain']" source="LIFNA_TOKEN" :compact="true" />
-                    <p class="mt-3">Run this in your DDEV project and paste the token when it asks:</p>
-                    <x-lifna::log-viewer class="mt-2" :log="$connectCommand" source="Your DDEV project" :compact="true" />
-                </x-lifna::alert>
-            @endif
+            @includeWhen($newToken, 'sites.partials.new-ddev-token')
 
             <x-lifna::card title="Connect a project" :level="2">
                 <ol class="space-y-5 text-sm">
@@ -354,32 +343,11 @@
                 </p>
             </x-lifna::card>
 
-            @if ($liveEnvironment)
-                @php $uploadsOpen = $liveEnvironment->acceptsDataUploads(); @endphp
-                <x-lifna::card title="Uploads to Production" :level="2" data-upload-window>
-                    <p class="text-fg-muted">
-                        @if ($uploadsOpen)
-                            <code class="font-mono text-xs">ddev push lifna</code> can replace the database and public files of Production
-                            until
-                            {{ $liveEnvironment->data_uploads_allowed_until->format('H:i T') }}. Lifna takes a backup first and puts it back if the site
-                            doesn’t work.
-                        @else
-                            Nobody can replace the live site’s data from DDEV. Allow it for an hour when you are moving a site in.
-                        @endif
-                    </p>
-                    @can('delete', $site)
-                        <form method="POST" action="{{ route('environments.data-uploads.store', [$site->slug, $liveEnvironment->id]) }}" class="mt-4">
-                            @csrf
-                            @if ($uploadsOpen)
-                                @method('DELETE')
-                            @endif
-                            <x-lifna::button variant="secondary">{{ $uploadsOpen ? 'Turn uploads off' : 'Allow uploads for an hour' }}</x-lifna::button>
-                        </form>
-                    @else
-                        <p class="mt-3 text-xs text-fg-muted">Ask the site’s owner to change this.</p>
-                    @endcan
-                </x-lifna::card>
-            @endif
+            <x-lifna::card title="Sending your data here" :level="2">
+                <p class="text-fg-muted">To replace a database and files with your own, <x-lifna::link :href="$tabLink('import')">follow the steps</x-lifna::link> for
+                    the
+                    environment.</p>
+            </x-lifna::card>
         </aside>
     </div>
 </x-app-layout>

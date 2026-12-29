@@ -22,7 +22,7 @@ function pendingDeploySite(User $user): array
         'github_webhook_checked_at' => now(),
     ]);
     $prod = Environment::factory()->for($site)->create([
-        'name' => 'main', 'slug' => 'main', 'type' => 'production', 'branch' => 'main', 'deploy_mode' => 'manual',
+        'name' => 'main', 'slug' => 'main', 'type' => 'production', 'branch' => 'main', 'deploy_mode' => 'manual', 'drupal_installed_at' => now()->subMonth(),
     ]);
 
     return [$site, $prod];

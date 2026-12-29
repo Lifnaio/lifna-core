@@ -97,7 +97,7 @@ await journey('As reported: preview, Monitoring, Backups, Export does not export
     await open(`/export?env=${main}`);
     const production = await exportTarget();
     await open(`/environments/${preview}`);
-    for (const name of ['Monitoring', 'Backups', 'Export']) {
+    for (const name of ['Monitoring', 'Backups', 'Import and export']) {
         await section(name);
     }
     assert(await exportTarget() !== production, 'Export would export Production');
@@ -117,7 +117,7 @@ await journey('As reported: preview, Integrations, then Deployment, Variables or
 for (const [kind, slug] of Object.entries(environments)) {
     await journey(`${kind}: Monitoring, Backups, Export and DDEV stay on ${slug}`, async () => {
         await open(`/environments/${slug}`);
-        for (const name of ['Monitoring', 'Backups', 'Export']) {
+        for (const name of ['Monitoring', 'Backups', 'Import and export']) {
             await section(name);
             await expectEnvironment(slug, name);
         }
@@ -125,7 +125,7 @@ for (const [kind, slug] of Object.entries(environments)) {
         await expectEnvironment(slug, 'DDEV');
         await page.reload();
         await expectEnvironment(slug, 'DDEV after a refresh');
-        for (const name of ['Export', 'Backups', 'Monitoring']) {
+        for (const name of ['Import and export', 'Backups', 'Monitoring']) {
             await page.goBack();
             await expectEnvironment(slug, `Back to ${name}`);
         }
@@ -172,12 +172,12 @@ await journey('Only choosing another environment switches to it, and Back return
     await open(`/backups?env=${preview}`);
     await Promise.all([page.waitForURL(/env=main/), page.locator('#environment-picker').selectOption(main)]);
     await expectEnvironment(main, 'Backups after switching');
-    await section('Export');
+    await section('Import and export');
     await expectEnvironment(main, 'Export after switching');
     await page.goBack();
     await page.goBack();
     await expectEnvironment(preview, 'Back to before the switch');
-    await section('Export');
+    await section('Import and export');
     await expectEnvironment(preview, 'Export after going back');
 });
 

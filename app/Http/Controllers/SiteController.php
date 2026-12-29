@@ -36,6 +36,7 @@ use App\Services\SelectedEnvironment;
 use App\Services\SiteBuildStepService;
 use App\Services\SiteCdnSetup;
 use App\Services\SiteList;
+use App\Services\SiteMigration;
 use App\Services\SiteProvisioningService;
 use App\Services\StagingServerService;
 use App\Services\WorkspaceBillingService;
@@ -103,6 +104,15 @@ class SiteController extends Controller
         $remembered = $request->session()->get('sites.view');
 
         return in_array($remembered, ['list', 'grid'], true) ? $remembered : ($total > SiteList::GRID_UP_TO ? 'list' : 'grid');
+    }
+
+    public function migrate(Request $request, CurrentTeam $currentTeam, SiteMigration $migration): View
+    {
+        return view('sites.migrate', [
+            'migration' => $migration,
+            'moving' => $currentTeam->sites($this->signedInUser($request))->where('type', '!=', 'new')->with('productionEnvironment')->latest()->get()
+                ->filter(fn (Site $site): bool => $migration->isMovingIn($site))->take(5),
+        ]);
     }
 
     /** @param  list<string>  $allowed  The first is what an unknown value falls back to. */
