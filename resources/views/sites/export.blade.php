@@ -140,7 +140,8 @@
                             @enderror
                         </div>
 
-                        <x-lifna::button icon="lucide:download" class="w-full sm:w-auto" :disabled="!$exportable">Prepare export of
+                        <x-lifna::button icon="lucide:download" class="w-full sm:w-auto max-sm:h-auto max-sm:min-h-8 max-sm:whitespace-normal max-sm:py-1.5"
+                            :disabled="!$exportable">Prepare export of
                             {{ $environmentName ?? 'this site' }}</x-lifna::button>
                     </div>
                 </form>
@@ -287,7 +288,8 @@
                                         @enderror
                                     </fieldset>
                                     <input type="hidden" name="expires_in_days" value="90">
-                                    <x-lifna::button icon="lucide:key-round">Create token for {{ $environmentName }}</x-lifna::button>
+                                    <x-lifna::button class="max-sm:h-auto max-sm:min-h-8 max-sm:whitespace-normal max-sm:py-1.5"
+                                        icon="lucide:key-round">Create token for {{ $environmentName }}</x-lifna::button>
                                 </div>
                             </form>
                         </div>

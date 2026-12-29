@@ -76,7 +76,8 @@
                                         <input type="hidden" name="abilities[]" value="pull">
                                         <input type="hidden" name="abilities[]" value="push">
                                         <input type="hidden" name="expires_in_days" value="7">
-                                        <x-lifna::button :variant="$import['hasToken'] ? 'secondary' : 'primary'" icon="lucide:key-round">Create token for
+                                        <x-lifna::button class="max-sm:h-auto max-sm:min-h-8 max-sm:whitespace-normal max-sm:py-1.5" :variant="$import['hasToken'] ? 'secondary' : 'primary'"
+                                            icon="lucide:key-round">Create token for
                                             {{ $environmentName }}</x-lifna::button>
                                     </form>
                                     <p class="mt-2 text-xs text-fg-muted">It works for 7 days and can replace the database and files of {{ $environmentName }}
