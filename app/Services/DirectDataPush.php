@@ -40,14 +40,12 @@ class DirectDataPush
             $this->transfers->refuseLockedOrUnprotected($env);
             $this->claim($env);
         } catch (DataTransferRefused $e) {
-            $action->fail($e->getMessage());
-
-            throw $e;
+            throw $this->refusal($action, $kind, $e);
         }
 
         $health = null;
         try {
-            $backup = $this->backUp($env, $action);
+            $backup = $this->backUp($env, $action, $kind);
             $problem = $this->import($env, $kind, $archive);
             if ($problem !== null) {
                 $undone = $this->putBack($env, $backup, $kind);
@@ -58,12 +56,19 @@ class DirectDataPush
             $this->cdn->purgeAfterProductionChange($env);
             $action->succeed(($kind === 'db' ? 'Database' : 'Files') . " replaced from DDEV. Backup #{$backup->id} was taken first.");
         } catch (DataTransferRefused $e) {
-            $action->fail($e->getMessage());
-
-            throw $e;
+            throw $this->refusal($action, $kind, $e);
         } finally {
             Environment::whereKey($env->id)->where('status', 'syncing')->update(['status' => 'active', 'health_message' => $health === null ? null : Str::limit($health, 1000)]);
         }
+    }
+
+    /** @param  'db'|'files'  $kind */
+    private function refusal(Action $action, string $kind, DataTransferRefused $e): DataTransferRefused
+    {
+        $message = $e->getMessage() . ($kind === 'files' ? $this->transfers->databaseLeftBehind($action) : '');
+        $action->fail($message);
+
+        return new DataTransferRefused($message, $e->status, $e);
     }
 
     // Taken in one step, so a deploy, a sync or another push can't start on the same environment.
@@ -76,7 +81,8 @@ class DirectDataPush
         }
     }
 
-    private function backUp(Environment $env, Action $action): Backup
+    /** @param  'db'|'files'  $kind */
+    private function backUp(Environment $env, Action $action, string $kind): Backup
     {
         $site = $env->site;
         if (! $site instanceof Site) {
@@ -97,7 +103,7 @@ class DirectDataPush
             }
         }
         // If the worker dies from here on, the clean-up can name the backup that undoes it.
-        $action->update(['metadata' => [...($action->metadata ?? []), 'backup_id' => $backup->id]]);
+        $action->update(['metadata' => [...($action->metadata ?? []), 'backup_id' => $backup->id, 'ddev_kind' => $kind]]);
         $action->progress(50, 'Importing the upload...');
 
         return $backup;
@@ -112,7 +118,7 @@ class DirectDataPush
                 return 'The import failed' . $this->detail($result) . '.';
             }
 
-            return $kind === 'db' ? $this->drupalProblem($env) : null;
+            return $kind === 'db' ? $this->drupalProblem($env) : $this->transfers->drupalProblem($env);
         } catch (\Throwable $e) {
             report($e);
 
@@ -159,6 +165,6 @@ class DirectDataPush
     {
         $output = is_string($result['output'] ?? null) ? trim($result['output']) : '';
 
-        return $output === '' ? '' : ': ' . rtrim(Str::limit($output, 500), '.');
+        return $output === '' ? '' : ': ' . rtrim(Str::limit($output, DataTransferService::REASON_LENGTH), '.');
     }
 }

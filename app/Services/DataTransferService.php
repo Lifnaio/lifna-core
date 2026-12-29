@@ -45,6 +45,12 @@ class DataTransferService
 
     private const int POD_TIMEOUT_SECONDS = 1200;
 
+    /** Short enough that what Lifna did about it still fits in the activity message. */
+    public const int REASON_LENGTH = 200;
+
+    /** How long after a database push its files push is still taken for the same `ddev push`. */
+    private const int SAME_PUSH_MINUTES = 30;
+
     public function __construct(
         private readonly PodBackupService $pods,
         private readonly PodJobRunner $runner,
@@ -135,7 +141,7 @@ class DataTransferService
             $transfer->update(['archives' => $stored]);
         }
         $action = $this->recorder->start('data_push', $site, $env, $user, 'Waiting for the upload from DDEV...');
-        $action->update(['status' => 'pending', 'metadata' => [...$metadata, 'data_transfer_id' => $transfer->id]]);
+        $action->update(['status' => 'pending', 'metadata' => [...$metadata, 'data_transfer_id' => $transfer->id, 'ddev_kind' => implode(',', array_keys($archives))]]);
         $action->setSteps([
             ['key' => 'upload', 'label' => 'Uploading'],
             ['key' => 'backup', 'label' => "Backing up {$env->name}"],
@@ -372,6 +378,7 @@ class DataTransferService
             return;
         }
         $transfer->update(['backup_id' => $backup->id]);
+        $transfer->action?->update(['metadata' => [...($transfer->action->metadata ?? []), 'backup_id' => $backup->id]]);
         $this->queue($transfer, 'import');
     }
 
@@ -393,7 +400,7 @@ class DataTransferService
                 $error = (string) $run['error'];
                 $this->fail($transfer, (str_contains($error, 'nothing was changed') ? 'The upload was refused: ' : 'The upload was refused and nothing was changed: ') . $error);
             } else {
-                $this->queueUndo($transfer, 'The import failed: ' . $run['error']);
+                $this->queueUndo($transfer, 'The import failed: ' . Str::limit((string) $run['error'], self::REASON_LENGTH));
             }
 
             return;
@@ -423,7 +430,7 @@ class DataTransferService
         foreach (['updb -y' => 'run the database updates its code needs', 'cache:rebuild' => 'rebuild its caches'] as $command => $purpose) {
             $run = $this->provisioner->runDrushCommand($env, $command);
             if (! ($run['success'] ?? false)) {
-                return "Drupal could not {$purpose} with this data: " . Str::limit(trim((string) ($run['output'] ?? '')), 500);
+                return "Drupal could not {$purpose} with this data: " . Str::limit(trim((string) ($run['output'] ?? '')), self::REASON_LENGTH);
             }
         }
         $status = $this->provisioner->runHealthCheck($env)['http_status'] ?? 0;
@@ -458,8 +465,29 @@ class DataTransferService
         return "{$transfer->error} Putting the site back also failed: {$reason} Restore backup #{$transfer->backup_id} from the Backups page.";
     }
 
+    /**
+     * DDEV sends the database and then the files, as two pushes. When the files fail, the database from the same
+     * run is already in place, so the site has new content without its files. Says so, and how to put it right.
+     */
+    public function databaseLeftBehind(Action $filesPush): string
+    {
+        $before = Action::query()->where('environment_id', $filesPush->environment_id)->where('id', '<', $filesPush->id)
+            ->whereIn('type', ['data_push', 'sync', 'restore'])
+            ->latest('id')->first();
+        $backupId = $before?->metadata['backup_id'] ?? null;
+        if (! $before instanceof Action || ! is_int($backupId) || $before->status !== 'success' || $before->user_id !== $filesPush->user_id
+            || ($before->metadata['ddev_kind'] ?? null) !== 'db' || $before->finished_at?->isBefore(($filesPush->started_at ?? now())->copy()->subMinutes(self::SAME_PUSH_MINUTES)) === true) {
+            return '';
+        }
+
+        return " The database you pushed just before is still in place, so it may not match the files. Run `ddev push lifna --skip-db` to send the files again, or restore backup #{$backupId} from the Backups page to undo both.";
+    }
+
     private function fail(DataTransfer $transfer, string $message): void
     {
+        if ($transfer->direction === DataTransfer::PUSH && $transfer->action instanceof Action && array_keys($transfer->archives) === ['files']) {
+            $message .= $this->databaseLeftBehind($transfer->action);
+        }
         $transfer->update(['status' => 'failed', 'error' => Str::limit($message, 4000)]);
         $transfer->action?->fail($message);
         if ($transfer->direction === DataTransfer::PUSH) {

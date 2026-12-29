@@ -135,6 +135,7 @@ test('the backup goes back when the import fails', function (string $kind, Closu
 })->with([
     'a bad database' => ['db', fn (DirectPushServer $server): bool => $server->fails['db upload'] = true],
     'bad files' => ['files', fn (DirectPushServer $server): bool => $server->fails['files upload'] = true],
+    'files that break the front page' => ['files', fn (DirectPushServer $server): bool => $server->fails['front page'] = true],
     'a broken front page' => ['db', fn (DirectPushServer $server): bool => $server->fails['front page'] = true],
     'a lost connection' => ['db', fn (DirectPushServer $server): bool => $server->restoreThrows = true],
 ]);
@@ -218,4 +219,30 @@ test('a push that was interrupted names the backup that undoes it', function ():
     expect($this->env->refresh()->status)->toBe('active')
         ->and($this->env->health_message)->toContain('Restore backup #41 from the Backups page')
         ->and($this->action->refresh()->message)->toContain('Restore backup #41');
+});
+
+test('a first import works with no earlier backup, and a failed one leaves the site as empty as it was', function (): void {
+    expect(Backup::count())->toBe(0);
+    $this->env->update(['drupal_installed_at' => null]);
+    $this->server->fails['db upload'] = true;
+    expect(fn () => ($this->push)())->toThrow(DataTransferRefused::class, 'was put back to how it was before this push.')
+        ->and($this->server->calls)->toBe(['backup', 'db from upload', 'db from backup']);
+
+    $this->server->fails = [];
+    $this->action->update(['status' => 'running']);
+    ($this->push)();
+    expect($this->action->refresh()->status)->toBe('success')
+        ->and(Backup::whereNotNull('verified_at')->count())->toBe(2);
+});
+
+test('files that fail after their database say the two no longer match, and how to undo both', function (): void {
+    $this->action->update(['user_id' => $this->owner->id]);
+    ($this->push)('db');
+    $database = Backup::sole();
+    $files = Action::create(['site_id' => $this->site->id, 'environment_id' => $this->env->id, 'user_id' => $this->owner->id, 'type' => 'sync', 'status' => 'running', 'started_at' => now()]);
+    $this->server->fails['files upload'] = true;
+    $this->action = $files;
+
+    expect(fn () => ($this->push)('files'))->toThrow(DataTransferRefused::class, "restore backup #{$database->id} from the Backups page to undo both");
+    expect($files->refresh()->message)->toContain('The database you pushed just before is still in place')->toContain('ddev push lifna --skip-db');
 });

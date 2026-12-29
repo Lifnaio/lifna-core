@@ -114,6 +114,8 @@ beforeEach(function (): void {
 
         public int $httpStatus = 200;
 
+        public bool $damagedBackup = false;
+
         public function run(Server $server, string $operation, array $params, ?Environment $environment = null, int $timeoutSeconds = 600, bool $idempotent = true, int $operationVersion = 1): array
         {
             $this->calls[] = $operation;
@@ -138,7 +140,7 @@ beforeEach(function (): void {
         {
             $result = ['database_path' => null];
             foreach ($uploads as $kind => $upload) {
-                $archive = $sealFor === null ? "archive of {$kind}" : $this->seal($kind, $sealFor);
+                $archive = $sealFor === null || $this->damagedBackup ? "archive of {$kind}" : $this->seal($kind, $sealFor);
                 Storage::disk('s3')->put(ltrim((string) parse_url((string) $upload['url'], PHP_URL_PATH), '/'), $archive);
                 $result[$kind] = ['bytes' => strlen($archive), 'sha256' => hash('sha256', $archive)];
             }
@@ -272,6 +274,61 @@ test('nothing is imported when the backup fails', function (): void {
     expect($transfer->status)->toBe('failed')
         ->and($transfer->error)->toContain('nothing was changed')->toContain('disk full')
         ->and($this->pod->calls)->not->toContain('environment.import')
+        ->and($this->env->fresh()->status)->toBe('active');
+});
+
+test('nothing is imported when the backup can not be read back', function (): void {
+    $this->pod->damagedBackup = true;
+    $transfer = ($this->pushAll)();
+
+    expect($transfer->status)->toBe('failed')
+        ->and($transfer->error)->toContain('nothing was changed')
+        ->and($this->pod->calls)->toBe(['environment.backup'])
+        ->and($this->env->fresh()->status)->toBe('active');
+});
+
+test('a first import takes its own checked backup when there is no earlier one', function (): void {
+    ($this->production)(['data_uploads_allowed_until' => now()->addHour(), 'drupal_installed_at' => null]);
+    expect(Backup::count())->toBe(0);
+    $transfer = ($this->pushAll)(['confirm' => 'acme/main']);
+
+    expect($transfer->status)->toBe('complete')
+        ->and($transfer->backup->verified_at)->not->toBeNull()
+        ->and($transfer->backup->created_at->lte($transfer->action->finished_at))->toBeTrue()
+        ->and(array_slice($this->pod->calls, 0, 2))->toBe(['environment.backup', 'environment.import']);
+});
+
+test('a database and files sent together are undone together', function (): void {
+    $this->pod->failures['environment.import'] = ['files disk full', ['changed' => true]];
+    $transfer = ($this->pushAll)(['archives' => ['db' => ['bytes' => 100, 'sha256' => str_repeat('a', 64)], 'files' => ['bytes' => 200, 'sha256' => str_repeat('b', 64)]]]);
+
+    expect(array_keys($this->pod->params['environment.restore']['downloads']))->toBe(['db', 'files'])
+        ->and($transfer->error)->toContain('put back to how it was')->not->toContain('--skip-db');
+});
+
+test('files that fail after their database say the two no longer match, and how to undo both', function (): void {
+    $files = ['archives' => ['files' => ['bytes' => 200, 'sha256' => str_repeat('b', 64)]]];
+    $database = ($this->pushAll)();
+    $this->pod->failures['environment.import'] = ['the archive is damaged', ['changed' => false]];
+
+    $together = ($this->pushAll)($files);
+    expect($together->error)->toContain('nothing was changed')->toContain("restore backup #{$database->backup_id} from the Backups page to undo both")
+        ->and($together->action->message)->toContain('ddev push lifna --skip-db');
+
+    $this->travel(2)->hours();
+    expect(($this->pushAll)($files)->error)->not->toContain('--skip-db');
+});
+
+test('a push that stops during its backup has changed nothing', function (): void {
+    Queue::fake();
+    $transfer = ($this->pushAll)();
+    $transfer->update(['status' => 'running', 'stage' => 'backup']);
+    $transfer->action->forceFill(['heartbeat_at' => now()->subHour()])->save();
+
+    $this->artisan('lifna:sweep-data-transfers')->assertSuccessful();
+    expect($transfer->refresh()->status)->toBe('failed')
+        ->and($transfer->error)->toContain('Nothing on the site was changed.')
+        ->and($this->pod->calls)->toBe([])
         ->and($this->env->fresh()->status)->toBe('active');
 });
 
