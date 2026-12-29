@@ -39,7 +39,6 @@ use App\Http\Controllers\EnvironmentController;
 use App\Http\Controllers\EnvironmentPerformanceController;
 use App\Http\Controllers\EnvironmentWorkerController;
 use App\Http\Controllers\ErrorIssueController;
-use App\Http\Controllers\FeatureRequestController;
 use App\Http\Controllers\GitHubController;
 use App\Http\Controllers\HelpArticleController;
 use App\Http\Controllers\InterestRegistrationController;
@@ -62,6 +61,7 @@ use App\Http\Controllers\SupportTicketController;
 use App\Http\Controllers\Teams;
 use App\Http\Controllers\TermsController;
 use App\Http\Controllers\TwoFactorController;
+use App\Http\Controllers\WhatsNewController;
 use App\Http\Controllers\WorkspaceController;
 use App\Http\Controllers\Workspaces;
 use App\Services\MarketingPages;
@@ -472,11 +472,13 @@ Route::middleware(['auth', 'not_blocked', 'password.safe', 'two_factor', 'terms'
     Route::delete('/exports/{export}', [DataExportController::class, 'destroy'])->name('exports.destroy');
     Route::get('/exports/download/{token}', [DataExportController::class, 'download'])->middleware('signed')->name('exports.download');
 
-    // Feature requests and votes
-    Route::get('/feature-requests', [FeatureRequestController::class, 'index'])->name('feature-requests.index');
-    Route::post('/feature-requests', [FeatureRequestController::class, 'store'])->middleware('throttle:feature-requests')->name('feature-requests.store');
-    Route::post('/feature-requests/{issue}/vote', [FeatureRequestController::class, 'vote'])->whereNumber('issue')->name('feature-requests.vote');
-    Route::delete('/feature-requests/{issue}/vote', [FeatureRequestController::class, 'withdrawVote'])->whereNumber('issue')->name('feature-requests.withdraw-vote');
+    // Releases, votes on features and requests for new ones
+    Route::get('/whats-new', [WhatsNewController::class, 'index'])->name('whats-new');
+    Route::post('/whats-new/features/{issue}/vote', [WhatsNewController::class, 'vote'])->whereNumber('issue')->name('whats-new.vote');
+    Route::delete('/whats-new/features/{issue}/vote', [WhatsNewController::class, 'withdrawVote'])->whereNumber('issue')->name('whats-new.vote.destroy');
+    Route::get('/whats-new/request', [WhatsNewController::class, 'create'])->name('whats-new.request');
+    Route::post('/whats-new/request', [WhatsNewController::class, 'store'])->middleware('throttle:feature-requests')->name('whats-new.request.store');
+    Route::redirect('/feature-requests', '/whats-new');
 
     // Support tickets
     Route::get('/support', [SupportTicketController::class, 'index'])->name('support.index');
