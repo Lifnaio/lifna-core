@@ -24,8 +24,13 @@ class PodBackupService
 
     public const string RESTORE_CAPABILITY = 'environment.restore@1';
 
+    /** Any choice of database, files and code, for a copy that isn't a restore point. */
+    public const string COPY_CAPABILITY = 'environment.backup@2';
+
     // Older agents read any PHP notice or drush error during their database check as "no database".
     private const string DATABASE_CHECK_FIXED_IN = '0.3.5';
+
+    public const array RESTORE_POINT = ['db', 'files'];
 
     private const string NO_DATABASE_ERROR = 'no MariaDB database yet';
 
@@ -99,17 +104,27 @@ class PodBackupService
         return null;
     }
 
-    public function backup(Backup $backup, Site $site, Environment $env): void
+    /** Whether this environment's Pod can copy out chosen parts of a site, including its code. */
+    public function canCopyParts(Environment $env): bool
+    {
+        return $this->handles($env) && $this->blockerFor($env, self::COPY_CAPABILITY) === null;
+    }
+
+    /**
+     * @param  list<string>  $kinds  db, files and code; anything but the usual pair needs COPY_CAPABILITY
+     * @param  ?list<array{name: string, sql: string}>  $scrubRules  removes personal data from the copy, which also needs it
+     */
+    public function backup(Backup $backup, Site $site, Environment $env, array $kinds = self::RESTORE_POINT, ?array $scrubRules = null): void
     {
         if (($blocker = $this->blockerFor($env)) !== null) {
             throw new RuntimeException($blocker);
         }
         $disk = config()->string('lifna.backup_offsite.disk');
         $stamp = now()->format('YmdHis');
-        $paths = [
-            'db' => $this->path($backup, $site, $env, 'db', "db_{$stamp}.sql.gz.enc"),
-            'files' => $this->path($backup, $site, $env, 'files', "files_{$stamp}.tar.gz.enc"),
-        ];
+        $paths = [];
+        foreach ($kinds as $kind) {
+            $paths[$kind] = $this->path($backup, $site, $env, $kind, "{$kind}_{$stamp}." . ($kind === 'db' ? 'sql' : 'tar') . '.gz.enc');
+        }
 
         // Recorded before the upload, so a backup that fails part-way still says what there is to delete.
         $backup->update(['storage_disk' => $disk, 'offsite_paths' => $paths]);
@@ -120,9 +135,13 @@ class PodBackupService
             'key' => base64_encode($this->cryptor->podArchiveKey($backup->id)),
             'key_id' => $backup->id,
             'uploads' => array_map(fn (string $path): array => $this->urls->upload($disk, $path), $paths),
-        ], $env, self::JOB_TIMEOUT_SECONDS, idempotent: false);
+            ...($scrubRules === null ? [] : ['scrub' => ['rules' => $scrubRules]]),
+        ], $env, self::JOB_TIMEOUT_SECONDS, idempotent: false, operationVersion: $kinds === self::RESTORE_POINT && $scrubRules === null ? 1 : 2);
         if (! $run['success']) {
             throw new RuntimeException($this->explainFailure($this->serverOf($env), (string) $run['error']));
+        }
+        if ($scrubRules !== null && ! is_array($run['result']['scrub'] ?? null)) {
+            throw new RuntimeException('The Pod did not confirm that personal data was removed.');
         }
 
         $checksums = [];
@@ -150,7 +169,7 @@ class PodBackupService
             'db_path' => null,
             'files_path' => null,
             'size_bytes' => $size,
-            'checksum' => $checksums['db'],
+            'checksum' => $checksums['db'] ?? null,
             'archive_checksums' => $checksums,
         ]);
     }
