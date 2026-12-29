@@ -183,7 +183,7 @@ test('the environment page offers one command at a time where there is no live c
 
     $this->actingAs($user)->get(route('environments.show', [$site->slug, $env->slug]))
         ->assertOk()
-        ->assertSee('data-console', false)
+        ->assertSeeInOrder(['id="console"', 'data-lifna-open="console-dialog"', '<dialog id="console-dialog"', 'data-console'], false)
         ->assertSee(route('environments.console-run', [$site->slug, $env->slug]), false)
         ->assertDontSee('lifna shell')
         ->assertDontSee('id="shell-modal"', false);
@@ -191,7 +191,7 @@ test('the environment page offers one command at a time where there is no live c
     config(['lifna.shell.token_secret' => 'token-secret', 'lifna.shell.webhook_secret' => 'webhook-secret']);
     $this->get(route('environments.show', [$site->slug, $env->slug]))
         ->assertOk()
-        ->assertSee('data-shell-open', false)
+        ->assertSeeInOrder(['id="console"', 'data-shell-open'], false)
         ->assertSee('lifna shell ' . $site->slug)
         ->assertDontSee('id="console-command"', false);
 });

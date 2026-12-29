@@ -32,18 +32,20 @@
     $commitSubject = filled($meta['commit_message'] ?? null) ? str($meta['commit_message'])->before("\n")->limit(80) : null;
     $showSteps = $steps && filled($action->steps);
     $environmentName = $action->type === 'deploy' && $action->environment?->isProduction() ? 'Production' : $action->environment->name ?? 'this environment';
+    // An environment added later is its own setup, not the site's.
+    $setupName = $action->environment->name ?? $site->name;
     $headline =
         $action->type === 'provision'
             ? match ($action->status) {
-                'success' => $site->name . ' is ready',
-                'failed' => 'Setting up ' . $site->name . ' failed',
-                'cancelled' => 'Setting up ' . $site->name . ' cancelled',
-                'pending' => 'Setting up ' . $site->name . ' is queued',
-                default => 'Setting up ' . $site->name,
+                'success' => $setupName . ' is ready',
+                'failed' => 'Setting up ' . $setupName . ' failed',
+                'cancelled' => 'Setting up ' . $setupName . ' cancelled',
+                'pending' => 'Setting up ' . $setupName . ' is queued',
+                default => 'Setting up ' . $setupName,
             }
             : ($action->type === 'console_command'
                 ? 'Running a command on ' . $environmentName
-                : ($action->type === 'restart'
+                : (in_array($action->type, ['restart', 'env_var_change'], true)
                     ? match ($action->status) {
                         'success' => 'Restarted ' . $environmentName,
                         'failed' => 'Restarting ' . $environmentName . ' failed',

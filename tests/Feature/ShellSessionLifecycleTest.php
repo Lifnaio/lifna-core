@@ -101,6 +101,6 @@ test('the live console is not offered when it is not set up on this install', fu
     $this->actingAs($this->user)
         ->get(route('environments.show', [$this->site->slug, $this->env->slug]))
         ->assertOk()
-        ->assertDontSee('data-shell-open data', false)
+        ->assertDontSee('data-shell-open=', false)
         ->assertDontSee('id="shell-modal"', false);
 });

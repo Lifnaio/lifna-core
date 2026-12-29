@@ -41,7 +41,10 @@ class ActionRecorder
                     ],
                 ['key' => 'health', 'label' => 'Running health checks'],
             ],
-            'provision' => [
+            // Adding an environment to a site that is already set up has none of the site's own steps.
+            'provision' => $env instanceof Environment ? [
+                ['key' => 'environment', 'label' => 'Creating the environment'],
+            ] : [
                 ['key' => 'allocate', 'label' => 'Allocating resources'],
                 ['key' => 'runtime', 'label' => 'Preparing runtime and services'],
                 ['key' => 'environment', 'label' => 'Creating the Drupal environment'],

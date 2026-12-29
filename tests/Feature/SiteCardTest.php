@@ -101,7 +101,7 @@ test('the sites list card opens the site and keeps its actions reachable', funct
         ->assertSee('aria-label="See what failed for Jane"', false);
 });
 
-test('the sites list can be searched, filtered and sorted', function (): void {
+test('the sites list can be searched and narrowed to the sites that need you', function (): void {
     $user = User::factory()->create();
     $zebra = Site::factory()->for($user)->create(['name' => 'Zebra Crossing', 'slug' => 'zebra', 'status' => 'active', 'hosting' => 'shared']);
     $apple = Site::factory()->for($user)->create(['name' => 'Apple Orchard', 'slug' => 'apple', 'status' => 'failed', 'hosting' => 'shared']);
@@ -120,14 +120,11 @@ test('the sites list can be searched, filtered and sorted', function (): void {
         ->assertSee($card($apple), false)
         ->assertDontSee($card($zebra), false);
 
-    $this->actingAs($user)->get(route('sites.index', ['show' => 'dedicated']))
+    // Sites that need someone always come first; old links that asked for another order still open the list.
+    $this->actingAs($user)->get(route('sites.index', ['sort' => 'name', 'show' => 'dedicated']))
         ->assertOk()
-        ->assertSee($card($mango), false)
-        ->assertDontSee($card($zebra), false);
-
-    $this->actingAs($user)->get(route('sites.index', ['sort' => 'name']))
-        ->assertOk()
-        ->assertSeeInOrder([$card($apple), $card($mango), $card($zebra)], false);
+        ->assertSeeInOrder([$card($apple), $card($zebra)], false)
+        ->assertSee($card($mango), false);
 
     $this->actingAs($user)->get(route('sites.index', ['q' => 'nothing-like-this']))
         ->assertOk()
@@ -140,6 +137,29 @@ test('a percent sign in the site search is matched literally', function (): void
     Site::factory()->for($user)->create(['name' => 'Saltmarsh Arts', 'slug' => 'saltmarsh']);
 
     $this->actingAs($user)->get(route('sites.index', ['q' => '%']))->assertOk()->assertSee('No sites match');
+});
+
+test('a longer sites list switches between all sites and those that need you, and keeps the search', function (): void {
+    $user = User::factory()->create();
+    foreach (range(1, 6) as $number) {
+        Site::factory()->for($user)->create(['name' => "Atlas {$number}", 'slug' => "atlas-{$number}", 'status' => 'failed']);
+    }
+    Site::factory()->for($user)->create(['name' => 'Acme', 'slug' => 'acme', 'status' => 'failed']);
+
+    $this->actingAs($user)->get(route('sites.index'))
+        ->assertOk()
+        ->assertSee('data-site-show', false)
+        ->assertSeeText('All sites 7')
+        ->assertSeeText('Needs you 7')
+        ->assertDontSee('<select id="site-', false);
+
+    $this->actingAs($user)->get(route('sites.index', ['q' => 'acme', 'show' => 'attention']))
+        ->assertOk()
+        ->assertSeeText('All sites 1')
+        ->assertSeeText('Needs you 1')
+        ->assertSee('<input type="hidden" name="show" value="attention">', false)
+        ->assertSee('href="' . route('sites.index', ['q' => 'acme']) . '"', false)
+        ->assertSee('href="' . route('sites.index', ['show' => 'attention']) . '"', false);
 });
 
 test('a short sites list shows a count line and no search, as designed', function (): void {

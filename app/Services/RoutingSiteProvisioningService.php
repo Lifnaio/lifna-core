@@ -173,7 +173,8 @@ class RoutingSiteProvisioningService extends SiteProvisioningService
 
     public function supportsWorkers(Environment $env): bool
     {
-        return $this->resolver->for($env)->supportsWorkers($env);
+        // Asked on every view of the Workers page, so it must answer for a server that is offline too.
+        return ($this->resolver->serverFor($env)->isLocal() ? $this->local : $this->pod)->supportsWorkers($env);
     }
 
     public function workerLogs(Environment $env, EnvironmentWorker $worker, int $lines = 200): array
@@ -301,6 +302,12 @@ class RoutingSiteProvisioningService extends SiteProvisioningService
     public function streamExportComponent(Environment $env, string $type, callable $consumer): array
     {
         return $this->resolver->for($env)->streamExportComponent($env, $type, $consumer);
+    }
+
+    #[\Override]
+    public function streamExportComponents(Environment $env, array $consumers, ?array $scrubRules = null): array
+    {
+        return $this->resolver->for($env)->streamExportComponents($env, $consumers, $scrubRules);
     }
 
     /** @return array<mixed> */
