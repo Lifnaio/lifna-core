@@ -130,7 +130,10 @@ class SweepStaleActionsCommand extends Command
 
             $env = $action->environment;
             if ($env && in_array($env->status, ['syncing', 'deploying', 'provisioning'], true)) {
-                $env->update(['status' => 'active', 'health_message' => null]);
+                $neverCreated = $action->type === 'provision' && blank($env->server_path);
+                $env->update($neverCreated
+                    ? ['status' => 'failed', 'health_message' => 'Setting up this environment stopped before it finished.']
+                    : ['status' => 'active', 'health_message' => null]);
             }
             $this->line("  cleaned action #{$action->id} ({$action->type}) on {$env?->slug}");
         }

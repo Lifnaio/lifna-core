@@ -704,7 +704,7 @@ class EnvironmentController extends Controller
         $validated = $request->validate([
             'branch' => ['required', 'string', 'max:100', 'regex:/^[a-zA-Z0-9_\-\/\.]+$/'],
             'source' => ['nullable', 'string', 'max:63'],
-        ]);
+        ], ['branch.required' => 'Choose a branch from the list.']);
 
         if ($site->environments()->where('branch', $validated['branch'])->exists()) {
             return back()->withErrors(['branch' => 'That branch already has an active environment.']);
@@ -718,6 +718,10 @@ class EnvironmentController extends Controller
         $sourceEnv = $site->environments()->where('slug', $sourceSlug)->first();
         if (! $sourceEnv) {
             return back()->withErrors(['source' => 'Choose an existing parent environment.']);
+        }
+
+        if ($this->environmentService->branchIsMissing($site, $validated['branch'])) {
+            return back()->withInput()->withErrors(['branch' => "GitHub has no branch called '{$validated['branch']}'. Push it to GitHub first, then choose it from the list."]);
         }
 
         try {
