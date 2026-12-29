@@ -235,3 +235,35 @@ test('a returning developer sees their project before setup, on both tabs, and w
     $this->get(connectionPage($site, 'develop', 'import'))->assertOk()
         ->assertSee('data-import-step="token" data-state="done"', false);
 });
+
+test('the DDEV tab keeps its safe defaults, its guidance and its honest status', function (): void {
+    [$user, $site, , $test] = connectionSite();
+    $this->actingAs($user);
+
+    $page = $this->get(connectionPage($site))->assertOk()
+        ->assertSeeInOrder(['New to DDEV?', 'Match Test’s versions', 'Troubleshooting'])
+        ->assertSee('data-ddev-beginner', false)->assertSee('data-ddev-runtime', false)->assertSee('data-ddev-troubleshooting', false)
+        ->assertSee('php_version')->getContent();
+    preg_match_all('/<input[^>]*name="abilities\[\]"[^>]*>/', (string) $page, $abilities);
+    expect($abilities[0])->toHaveCount(2)
+        ->and(implode('', $abilities[0]))->not->toContain('checked');
+    foreach ([7, 30, 90] as $days) {
+        expect($page)->toContain("<option value=\"{$days}\"");
+    }
+
+    connectionToken($user, $test);
+    $this->get(connectionPage($site))->assertSee('Waiting for your project')->assertSee('never used')->assertSee('Expires');
+});
+
+test('Production import names where the data goes and how long it is open', function (): void {
+    [$user, $site, $production] = connectionSite();
+    connectionToken($user, $production, ['pull', 'push']);
+    $this->actingAs($user);
+
+    $this->get(connectionPage($site, 'main', 'import'))->assertOk()
+        ->assertSeeInOrder(['Allow uploads for an hour', 'data-push-target="main"', 'Acme, Production', 'LIFNA_CONFIRM_PUSH=acme/main'], false);
+
+    $production->update(['data_uploads_allowed_until' => now()->addHour()]);
+    $this->get(connectionPage($site, 'main', 'import'))->assertOk()
+        ->assertSee('data-import-step="allow" data-state="done"', false)->assertDontSee('Allow uploads for an hour');
+});
