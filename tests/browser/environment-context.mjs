@@ -182,11 +182,14 @@ await journey('Only choosing another environment switches to it, and Back return
 });
 
 await journey('DDEV, Import and Export keep the chosen environment', async () => {
-    await open(`/export?env=${preview}`);
+    await open(`/export?tab=export&env=${preview}`);
+    const target = await exportTarget();
     for (const tab of ['Import', 'Export', 'DDEV']) {
         await follow(page.getByRole('navigation', { name: 'Data and local development sections' }).getByRole('link', { name: tab, exact: true }));
         await expectEnvironment(preview, tab);
-        await exportTarget();
+        // Import has no form once a project has a token for this environment, so only the forms that are there count.
+        const ids = await page.locator('main [name=environment_id]').evaluateAll((inputs) => inputs.map((input) => input.value));
+        assert(ids.every((id) => id === target), `${tab} acts on ${ids}, not on ${target}`);
     }
 });
 
@@ -218,6 +221,11 @@ if (writes) {
         await follow(page.locator('main form:has(input[name=gdpr_acknowledged]) button[type=submit]'));
         await expectContext(preview, 'The prepared export');
         await open(`/export?tab=ddev&env=${preview}`);
+        // The form is folded away when an earlier run left a project here.
+        const setup = page.locator('main details[data-ddev-setup]:not([open]) > summary');
+        if (await setup.count()) {
+            await setup.click();
+        }
         await follow(page.locator('main form[data-ddev-token] button[type=submit]'));
         assert((await page.locator('main').innerText()).includes(preview), 'the token page does not name the preview');
         await expectEnvironment(preview, 'DDEV after creating a token');
