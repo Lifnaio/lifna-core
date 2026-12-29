@@ -7,6 +7,7 @@ use App\Models\Site;
 use App\Models\SiteDomain;
 use App\Models\UsageRecord;
 use App\Models\User;
+use App\Services\SiteOverview;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 
@@ -867,4 +868,22 @@ test('a long address wraps after a dot and is still escaped', function (): void 
     $html = Illuminate\Support\Facades\Blade::render('<x-host-name :host="$host" />', ['host' => 'www.a<b>.example']);
 
     expect($html)->toContain('www.<wbr>a&lt;b&gt;.<wbr>example');
+});
+
+test('a failed cron run leaves the overview once a later run succeeds', function (): void {
+    $env = Environment::factory()->create(['type' => 'production']);
+    $cron = fn (string $status): Action => Action::create(['site_id' => $env->site_id, 'environment_id' => $env->id, 'type' => 'cron', 'status' => $status, 'message' => 'Cron']);
+    $titles = fn (): array => array_column(app(SiteOverview::class)->recent($env->site), 'title');
+
+    $cron('success');
+    $cron('failed');
+    $cron('cancelled');
+    expect($titles())->toBe(['Cron run failed']);
+
+    $elsewhere = Environment::factory()->for($env->site)->create(['slug' => 'develop', 'type' => 'development']);
+    Action::create(['site_id' => $env->site_id, 'environment_id' => $elsewhere->id, 'type' => 'cron', 'status' => 'success', 'message' => 'Cron']);
+    expect($titles())->toBe(['Cron run failed']);
+
+    $cron('success');
+    expect($titles())->toBe([]);
 });

@@ -11,6 +11,7 @@ use App\Models\PilotTask;
 use App\Models\Site;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Support\Carbon;
 
 /**
@@ -125,8 +126,14 @@ class SiteOverview
             ->where('site_id', $site->id)
             ->when($environment instanceof Environment, fn (Builder $query): Builder => $query->where('environment_id', $environment?->id))
             ->where('type', '!=', 'deploy')
-            // Scheduled cron runs every few minutes; only a failed one is news here (All activity lists the rest).
-            ->where(fn (Builder $query): Builder => $query->where('type', '!=', 'cron')->orWhere('status', '!=', 'success'))
+            // Scheduled cron runs every few minutes; only a failure that no later run has put right is news here (All activity lists the rest).
+            ->where(fn (Builder $query): Builder => $query->where('type', '!=', 'cron')->orWhere(fn (Builder $query): Builder => $query
+                ->whereNotIn('status', ['success', 'cancelled'])
+                ->whereNotExists(fn (QueryBuilder $later): QueryBuilder => $later->from('actions as later')
+                    ->whereColumn('later.environment_id', 'actions.environment_id')
+                    ->whereColumn('later.id', '>', 'actions.id')
+                    ->where('later.type', 'cron')
+                    ->where('later.status', 'success'))))
             ->with('environment')
             ->latest('id')
             ->take($limit)

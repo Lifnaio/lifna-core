@@ -1,6 +1,6 @@
 @php
     $listUrl = route('sites.settings', [$site->slug, 'tab' => 'workers', 'env' => $env->slug]);
-    $status = ['success' => 'succeeded', 'failed' => 'failed', 'running' => 'running', 'pending' => 'running'];
+    $status = ['success' => 'succeeded', 'failed' => 'failed', 'running' => 'running', 'pending' => 'running', 'cancelled' => 'cancelled'];
     $rows = $runs
         ->map(
             fn($run) => [
