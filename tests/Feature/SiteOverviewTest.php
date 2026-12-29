@@ -659,7 +659,7 @@ test('branches without an environment are listed with Activate, except those fro
         ->assertDontSee('data-add-test', false)
         ->getContent();
 
-    // One for the branch's row and one for typing a branch by hand.
+    // One for the branch's row and one for the picker, which offers only branches that can be used.
     expect(substr_count($html, 'action="' . route('environments.create-preview', $site->slug) . '"'))->toBe(2)
         ->and($html)->not->toMatch('/<button(?=[^>]*aria-label="Activate)(?=[^>]*\sdisabled[\s=>])/');
 
