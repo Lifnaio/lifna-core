@@ -106,8 +106,8 @@
 
     @if ($deletionWaiting !== null)
         <x-lifna::alert tone="warning" title="This site is not deleted yet" class="mb-6" data-site-deletion-waiting>
-            {{ $deletionWaiting }} Lifna tries again every hour and removes the site once the server confirms.
-            @if ($site->runsOnOwnServer())
+            {{ $deletionWaiting }} Lifna tries again every hour and removes the site once that is done.
+            @if ($site->runsOnOwnServer() && $site->environments()->exists())
                 If the server is gone for good, <x-lifna::link :href="route('servers.index')">remove it from Lifna</x-lifna::link> and the deletion finishes.
             @endif
         </x-lifna::alert>

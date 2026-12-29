@@ -177,7 +177,7 @@ class AdminUserController extends Controller
         if ($deletionRequest->isWaiting()) {
             return redirect()
                 ->route('admin.users')
-                ->with('warning', "Deleting {$email} is waiting for a server. {$deletionRequest->waiting_reason} Lifna tries again every hour.");
+                ->with('warning', "Deleting {$email} is not finished yet. {$deletionRequest->waiting_reason} Lifna tries again every hour.");
         }
 
         if (User::withTrashed()->whereKey($user->id)->exists()) {

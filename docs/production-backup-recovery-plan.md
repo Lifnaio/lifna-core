@@ -96,14 +96,16 @@ reads `LIFNA-BK2` archives with the master key alone.
 
 ### When a site is deleted
 
-Deleting a site has no grace period. Once its containers are gone, Core deletes its
+Deleting a site has no grace period. Once its containers are gone, Core removes its
+Bunny pull zone and DNS records and its Resend sending key and domains, then its
 backups, exports, DDEV copies and releases from storage, then the site record. If
 storage refuses, the deletion is marked failed and the site stays, so it can be
 deleted again. An account is deleted `LIFNA_DELETION_RETENTION_DAYS` (30 by default)
 after its owner asks, with all its sites; until then nothing is removed.
 
 If a server is offline or doesn't confirm the removal, the site and its backups stay and
-the site is shown as waiting. Core tries again every hour. For a server that is gone for
+the site is shown as not deleted yet. Core tries again every hour, and does the same when
+Bunny or Resend refuses or can't be reached. For a server that is gone for
 good, remove it on the Servers page or run `lifna:pod-revoke`: the next try then finishes
 without it, and the deletion's log names the server whose copy was not removed.
 
