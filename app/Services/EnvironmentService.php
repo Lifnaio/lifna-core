@@ -12,6 +12,8 @@ use App\Models\Site;
 use App\Models\User;
 use App\Models\Workspace;
 use App\Services\Billing\Workspaces\WorkspaceBilling;
+use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Support\Facades\Log;
 
 class EnvironmentService
 {
@@ -120,6 +122,25 @@ class EnvironmentService
         return $env;
     }
 
+    /** True only when GitHub's full list of branches lacks this one. If GitHub can't be asked, the setup goes ahead and reports what it finds. */
+    public function branchIsMissing(Site $site, string $branch): bool
+    {
+        if ($site->git_provider !== 'github' || blank($site->git_remote_url)) {
+            return false;
+        }
+
+        try {
+            $branches = app(GitHubService::class)->branches($site);
+        } catch (\RuntimeException|ConnectionException $e) {
+            Log::warning('Could not check that a preview branch exists', ['site' => $site->slug, 'error' => $e->getMessage()]);
+
+            return false;
+        }
+
+        // GitHubService::branches() stops at 1,000, so a longer list proves nothing.
+        return count($branches) < 1000 && ! in_array($branch, $branches, true);
+    }
+
     public function createPreviewEnvironment(
         Site $site,
         string $branch,
@@ -168,13 +189,27 @@ class EnvironmentService
      * Hand the slow container build + auto-sync off to a queue worker, recording an
      * Action so the env page shows it in Recent actions immediately with progress.
      */
-    private function dispatchProvisionJob(Site $site, Environment $env): void
+    private function dispatchProvisionJob(Site $site, Environment $env, ?User $user = null): void
     {
-        $action = $this->recorder->start('provision', $site, $env, null, "Provisioning {$env->name} environment");
+        $action = $this->recorder->start('provision', $site, $env, $user, "Provisioning {$env->name} environment");
         $action->update(['status' => 'pending', 'message' => 'Provisioning queued...']);
 
         CreateEnvironmentJob::dispatch($env, $action->id, autoSyncFromProduction: true)
             ->onQueue('provisioning');
+    }
+
+    /** Tries again to create an environment that never came up. The site's other environments are left alone. */
+    public function retryCreation(Environment $env, ?User $user): void
+    {
+        if (filled($env->server_path)) {
+            throw new \RuntimeException("{$env->name} is already set up.");
+        }
+        if ($env->actions()->whereIn('status', ['pending', 'running'])->exists()) {
+            throw new \RuntimeException("{$env->name} already has something running. Wait for it to finish, then retry.");
+        }
+
+        $env->update(['status' => 'provisioning', 'health_message' => null]);
+        $this->dispatchProvisionJob(Site::query()->findOrFail($env->site_id), $env, $user);
     }
 
     public function deleteEnvironment(Environment $env): void

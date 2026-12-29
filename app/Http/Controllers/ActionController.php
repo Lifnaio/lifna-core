@@ -9,6 +9,7 @@ use App\Models\Site;
 use App\Services\PodJobService;
 use App\Services\QueueBacklog;
 use Illuminate\Contracts\View\View;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Symfony\Component\Process\Process;
@@ -126,9 +127,23 @@ class ActionController extends Controller
             'sync' => $this->retrySync($env, $user, $meta['source_id'] ?? null, $meta['mode'] ?? 'full'),
             'cache_clear' => $this->retryDrushCommand($site, $env, $user, 'cache_clear', 'cache:rebuild', "Clear Drupal cache on {$environmentName}"),
             'cron' => $this->retryDrushCommand($site, $env, $user, 'cron', 'cron', "Run Drupal cron on {$environmentName}"),
-            'provision' => $this->retryProvision($site, $user),
+            // Retrying the whole site would recreate its live environment, so an added one is retried on its own.
+            'provision' => $env instanceof Environment && ! $env->isProduction()
+                ? $this->retryEnvironment($env, $user)
+                : $this->retryProvision($site, $user),
             default => back()->with('error', "Retry not supported for action type '{$action->type}'."),
         };
+    }
+
+    private function retryEnvironment(Environment $env, ?\App\Models\User $user): RedirectResponse
+    {
+        try {
+            app(\App\Services\EnvironmentService::class)->retryCreation($env, $user);
+        } catch (\RuntimeException $e) {
+            return back()->with('error', $e->getMessage());
+        }
+
+        return back()->with('success', "Setting up {$env->name} again.");
     }
 
     private function retryProvision(Site $site, ?\App\Models\User $user)
@@ -141,6 +156,7 @@ class ActionController extends Controller
 
         $site->update(['status' => 'provisioning']);
         $site->environments()
+            ->where('type', 'production')
             ->where('status', 'failed')
             ->whereNull('server_path')
             ->update(['status' => 'provisioning', 'health_message' => 'Provisioning re-queued.']);
@@ -244,7 +260,8 @@ class ActionController extends Controller
 
         // If the env got stuck in a working state, restore it
         if ($action->environment && in_array($action->environment->status, ['syncing', 'deploying', 'provisioning'], true)) {
-            $action->environment->update(['status' => 'active', 'health_message' => 'Action cancelled.']);
+            $neverCreated = $action->type === 'provision' && blank($action->environment->server_path);
+            $action->environment->update(['status' => $neverCreated ? 'failed' : 'active', 'health_message' => 'Action cancelled.']);
         }
 
         if ($wasPending) {
@@ -264,6 +281,18 @@ class ActionController extends Controller
                 ->each(fn (PodJob $job) => $podJobs->cancel($job));
 
             return back()->with('success', 'Deploy cancelled. Nothing on the site was changed.');
+        }
+
+        if ($action->type === 'provision' && $action->environment_id !== null) {
+            $steps = PodJob::where('environment_id', $action->environment_id)
+                ->whereNotIn('status', PodJob::FINAL)
+                ->where('created_at', '>=', $action->started_at)
+                ->get();
+            if ($steps->isNotEmpty()) {
+                $steps->each(fn (PodJob $job) => $podJobs->cancel($job));
+
+                return back()->with('success', 'Setup cancelled. The server stops working on it the next time it reports in.');
+            }
         }
 
         // Running = worker is mid-job. Restart the local daemon to kill it.

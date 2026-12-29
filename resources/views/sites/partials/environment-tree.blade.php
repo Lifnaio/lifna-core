@@ -36,6 +36,8 @@
     $testBranch = $site->git_develop_branch ?: 'develop';
     // Test has its own row type, so its branch leads the list while Test does not exist yet.
     $openBranches = $openBranches->sortBy(fn(string $branch): int => !$devEnv && $branch === $testBranch ? 0 : 1)->values();
+    // Test is created from its own row, so its branch is not offered for a preview until Test exists.
+    $previewBranches = $openBranches->reject(fn(string $branch): bool => !$devEnv && $branch === $testBranch)->values();
     $branchesShown = 5;
     $canUpdate = auth()->user()?->can('update', $site) ?? false;
 @endphp
@@ -208,11 +210,11 @@
 @endif
 
 @if ($canUpdate && $canAddEnv)
-    @php $needsTest = !$devEnv; @endphp
+    {{-- A branch is always picked, never typed, so it is sure to exist. --}}
     <x-lifna::dialog id="add-environment" title="Add environment"
         description="A separate copy of the site with its own address. The live site is not touched." size="lg" :data-open-now="$errors->hasAny(['branch', 'source']) ? '1' : null">
         <div class="space-y-5">
-            @if ($needsTest)
+            @if (!$devEnv && !$openBranches->contains($testBranch))
                 <form method="POST" action="{{ route('environments.create-develop', $site->slug) }}"
                     class="flex flex-wrap items-center justify-between gap-3 border-b border-line pb-5" data-add-test>
                     @csrf
@@ -225,42 +227,47 @@
                     <x-lifna::button type="submit" variant="secondary" icon="lucide:flask-conical">Create Test</x-lifna::button>
                 </form>
             @endif
-            <form method="POST" action="{{ route('environments.create-preview', $site->slug) }}" class="space-y-4" data-add-preview>
-                @csrf
-                <div>
-                    <h3 class="font-medium text-fg">Preview</h3>
-                    <p class="mt-0.5 text-fg-muted">A temporary copy for one branch.</p>
+            @if ($previewBranches->isEmpty())
+                <div class="flex flex-wrap items-center justify-between gap-3" data-no-preview-branches>
+                    <p class="min-w-0 flex-1 basis-64 text-fg-muted">
+                        {{ empty($branches)
+                            ? "Lifna couldn't read this site's branches. Check that its repository is connected, then try again."
+                            : 'There is no other branch to preview. Push a new branch to the repository, then check again.' }}
+                    </p>
+                    <x-lifna::button variant="secondary" icon="lucide:refresh-cw" :href="route('sites.environments', $site->slug)">Check again</x-lifna::button>
                 </div>
-                <div class="grid gap-4 sm:grid-cols-2">
-                    <div class="min-w-0">
-                        <x-lifna::label for="new-preview-branch">Branch</x-lifna::label>
-                        <x-lifna::input id="new-preview-branch" name="branch" value="{{ old('branch') }}" placeholder="feature/my-branch"
-                            autocomplete="off" spellcheck="false" required class="font-mono" list="new-preview-branches" />
-                        <datalist id="new-preview-branches">
-                            @foreach ($openBranches as $branch)
-                                <option value="{{ $branch }}"></option>
-                            @endforeach
-                        </datalist>
-                        <x-field-error :messages="$errors->get('branch')" class="text-xs" />
+            @else
+                <form method="POST" action="{{ route('environments.create-preview', $site->slug) }}" class="space-y-4" data-add-preview>
+                    @csrf
+                    <div>
+                        <h3 class="font-medium text-fg">Preview</h3>
+                        <p class="mt-0.5 text-fg-muted">A temporary copy for one branch.</p>
                     </div>
-                    <div class="min-w-0">
-                        <x-lifna::label for="new-preview-source">Copy data from</x-lifna::label>
-                        <x-lifna::select id="new-preview-source" name="source">
-                            @foreach ($sourceOptions as $sourceEnv)
-                                <option value="{{ $sourceEnv->slug }}" @selected(old('source', $prodEnv?->slug) === $sourceEnv->slug)>{{ $overview->environmentLabel($sourceEnv) }}</option>
-                            @endforeach
-                        </x-lifna::select>
-                        <x-field-error :messages="$errors->get('source')" class="text-xs" />
+                    <div class="grid gap-4 sm:grid-cols-2">
+                        <div class="min-w-0">
+                            <x-lifna::combobox id="new-preview-branch-picker" name="branch" label="Branch" placeholder="Choose a branch"
+                                emptyLabel="No branch matches" :options="$previewBranches->map(fn(string $branch): array => ['value' => $branch, 'label' => $branch])->all()" :value="$previewBranches->contains(old('branch')) ? old('branch') : null" :error="$errors->get('branch')" />
+                        </div>
+                        <div class="min-w-0">
+                            <x-lifna::label for="new-preview-source">Copy data from</x-lifna::label>
+                            <x-lifna::select id="new-preview-source" name="source">
+                                @foreach ($sourceOptions as $sourceEnv)
+                                    <option value="{{ $sourceEnv->slug }}" @selected(old('source', $prodEnv?->slug) === $sourceEnv->slug)>{{ $overview->environmentLabel($sourceEnv) }}
+                                    </option>
+                                @endforeach
+                            </x-lifna::select>
+                            <x-field-error :messages="$errors->get('source')" class="text-xs" />
+                        </div>
                     </div>
-                </div>
-                <div class="flex justify-end">
-                    <x-lifna::button type="submit" icon="lucide:plus">Create preview</x-lifna::button>
-                </div>
-            </form>
+                    <div class="flex justify-end">
+                        <x-lifna::button type="submit" icon="lucide:plus">Create preview</x-lifna::button>
+                    </div>
+                </form>
+            @endif
         </div>
     </x-lifna::dialog>
     <script @if (\Illuminate\Support\Facades\Vite::cspNonce()) nonce="{{ \Illuminate\Support\Facades\Vite::cspNonce() }}" @endif>
-        // A refused branch name, or a link to #add-environment, opens the form again.
+        // A refused branch, or a link to #add-environment, opens the form again.
         document.addEventListener('DOMContentLoaded', () => {
             const dialog = document.getElementById('add-environment');
             if ((dialog.dataset.openNow || window.location.hash === '#add-environment') && !dialog.open) dialog.showModal();
