@@ -70,8 +70,9 @@ class LifnaManagedCron
         return $now->copy()->startOfHour()->addMinutes((intdiv($now->minute, 15) + 1) * 15);
     }
 
+    /** Leaves out a run Lifna lost track of, whose result nobody knows. */
     public function lastRun(Environment $env): ?Action
     {
-        return Action::query()->where('environment_id', $env->id)->where('type', 'cron')->whereNull('user_id')->latest('id')->first();
+        return Action::query()->where('environment_id', $env->id)->where('type', 'cron')->whereNull('user_id')->where('status', '!=', 'cancelled')->latest('id')->first();
     }
 }

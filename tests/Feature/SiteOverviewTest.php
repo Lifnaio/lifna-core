@@ -7,6 +7,7 @@ use App\Models\Site;
 use App\Models\SiteDomain;
 use App\Models\UsageRecord;
 use App\Models\User;
+use App\Services\SiteOverview;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 
@@ -849,4 +850,22 @@ test('a site on a pooled server handed to its owner is shown as on their server'
     $this->actingAs($user)->get(route('sites.show', $site->slug))->assertOk()
         ->assertSee('Your server · pool-7')
         ->assertSee('now in your account');
+});
+
+test('a failed cron run leaves the overview once a later run succeeds', function (): void {
+    $env = Environment::factory()->create(['type' => 'production']);
+    $cron = fn (string $status): Action => Action::create(['site_id' => $env->site_id, 'environment_id' => $env->id, 'type' => 'cron', 'status' => $status, 'message' => 'Cron']);
+    $titles = fn (): array => array_column(app(SiteOverview::class)->recent($env->site), 'title');
+
+    $cron('success');
+    $cron('failed');
+    $cron('cancelled');
+    expect($titles())->toBe(['Cron run failed']);
+
+    $elsewhere = Environment::factory()->for($env->site)->create(['slug' => 'develop', 'type' => 'development']);
+    Action::create(['site_id' => $env->site_id, 'environment_id' => $elsewhere->id, 'type' => 'cron', 'status' => 'success', 'message' => 'Cron']);
+    expect($titles())->toBe(['Cron run failed']);
+
+    $cron('success');
+    expect($titles())->toBe([]);
 });

@@ -596,6 +596,7 @@ test('a job queued before its environment stopped or it was paused does not run'
 test('Lifna\'s own Drupal cron skips environments that schedule drush cron themselves', function (): void {
     [, $site, $env] = workersSite();
     $site->update(['status' => 'active']);
+    $env->update(['drupal_installed_at' => now()]);
     $provisioner = new class extends MockSiteProvisioningService
     {
         public array $drush = [];
@@ -740,7 +741,7 @@ test('an environment cannot run Drupal cron from two scheduled jobs at once', fu
 test('Lifna\'s own Drupal cron carries on past an environment it cannot reach', function (): void {
     $sites = collect(['offline', 'online'])->map(function (string $slug): Site {
         $site = Site::factory()->create(['slug' => $slug, 'status' => 'active']);
-        Environment::factory()->for($site)->create(['type' => 'production', 'slug' => 'main', 'status' => 'active']);
+        Environment::factory()->for($site)->create(['type' => 'production', 'slug' => 'main', 'status' => 'active', 'drupal_installed_at' => now()]);
 
         return $site;
     });
