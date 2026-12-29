@@ -26,6 +26,8 @@
     $testBranch = $site->git_develop_branch ?: 'develop';
     // Test has its own row type, so its branch leads the list while Test does not exist yet.
     $openBranches = $openBranches->sortBy(fn(string $branch): int => !$devEnv && $branch === $testBranch ? 0 : 1)->values();
+    // Test is created from its own row, so its branch is not offered for a preview until Test exists.
+    $previewBranches = $openBranches->reject(fn(string $branch): bool => !$devEnv && $branch === $testBranch)->values();
     $branchesShown = 5;
     $canUpdate = auth()->user()?->can('update', $site) ?? false;
 @endphp
@@ -191,9 +193,9 @@
 @endif
 
 @if ($canUpdate && $canAddEnv)
-    {{-- For what the rows above can't do: a branch GitHub hasn't listed, or data from somewhere other than Production. --}}
-    <x-lifna::disclosure id="add-environment" class="mt-6" title="Add an environment another way" :level="2" :open="$openBranches->isEmpty() || $errors->hasAny(['branch', 'source'])"
-        summary="Type a branch name, or copy data from another environment">
+    {{-- For what the rows above can't do: data from somewhere other than Production. A branch is always picked, never typed, so it is sure to exist. --}}
+    <x-lifna::disclosure id="add-environment" class="mt-6" title="Create a preview" :level="2" :open="$previewBranches->isEmpty() || $errors->hasAny(['branch', 'source'])"
+        summary="Pick a branch and the environment to copy data from">
         <div class="space-y-5 p-4 sm:px-5">
             @if (!$devEnv && !$openBranches->contains($testBranch))
                 <form method="POST" action="{{ route('environments.create-develop', $site->slug) }}"
@@ -205,26 +207,35 @@
                     <x-lifna::button type="submit" variant="secondary" icon="lucide:flask-conical">Create Test</x-lifna::button>
                 </form>
             @endif
-            <form method="POST" action="{{ route('environments.create-preview', $site->slug) }}"
-                class="grid gap-4 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] sm:items-end" data-add-preview>
-                @csrf
-                <div class="min-w-0">
-                    <x-lifna::label for="new-preview-branch">Branch</x-lifna::label>
-                    <x-lifna::input id="new-preview-branch" name="branch" value="{{ old('branch') }}" placeholder="feature/my-branch" autocomplete="off"
-                        spellcheck="false" required class="font-mono" />
-                    <x-field-error :messages="$errors->get('branch')" class="text-xs" />
+            @if ($previewBranches->isEmpty())
+                <div id="new-preview-branch" class="flex flex-wrap items-center justify-between gap-3" data-no-preview-branches>
+                    <p class="min-w-0 flex-1 basis-64 text-fg-muted">
+                        {{ empty($branches)
+                            ? "Lifna couldn't read this site's branches. Check that its repository is connected, then try again."
+                            : 'There is no other branch to preview. Push a new branch to the repository, then check again.' }}
+                    </p>
+                    <x-lifna::button variant="secondary" icon="lucide:refresh-cw" :href="route('sites.environments', $site->slug)">Check again</x-lifna::button>
                 </div>
-                <div class="min-w-0">
-                    <x-lifna::label for="new-preview-source">Copy data from</x-lifna::label>
-                    <x-lifna::select id="new-preview-source" name="source">
-                        @foreach ($sourceOptions as $sourceEnv)
-                            <option value="{{ $sourceEnv->slug }}" @selected(old('source', $prodEnv?->slug) === $sourceEnv->slug)>{{ $overview->environmentLabel($sourceEnv) }}</option>
-                        @endforeach
-                    </x-lifna::select>
-                    <x-field-error :messages="$errors->get('source')" class="text-xs" />
-                </div>
-                <x-lifna::button type="submit" variant="secondary" icon="lucide:plus">Create preview</x-lifna::button>
-            </form>
+            @else
+                <form method="POST" action="{{ route('environments.create-preview', $site->slug) }}"
+                    class="grid gap-4 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] sm:items-start" data-add-preview>
+                    @csrf
+                    <div id="new-preview-branch" class="min-w-0 scroll-mt-20">
+                        <x-lifna::combobox id="new-preview-branch-picker" name="branch" label="Branch" placeholder="Choose a branch"
+                            emptyLabel="No branch matches" :options="$previewBranches->map(fn(string $branch): array => ['value' => $branch, 'label' => $branch])->all()" :value="$previewBranches->contains(old('branch')) ? old('branch') : null" :error="$errors->get('branch')" />
+                    </div>
+                    <div class="min-w-0">
+                        <x-lifna::label for="new-preview-source">Copy data from</x-lifna::label>
+                        <x-lifna::select id="new-preview-source" name="source">
+                            @foreach ($sourceOptions as $sourceEnv)
+                                <option value="{{ $sourceEnv->slug }}" @selected(old('source', $prodEnv?->slug) === $sourceEnv->slug)>{{ $overview->environmentLabel($sourceEnv) }}</option>
+                            @endforeach
+                        </x-lifna::select>
+                        <x-field-error :messages="$errors->get('source')" class="text-xs" />
+                    </div>
+                    <x-lifna::button type="submit" variant="secondary" icon="lucide:plus" class="sm:mt-6">Create preview</x-lifna::button>
+                </form>
+            @endif
         </div>
     </x-lifna::disclosure>
 @endif
