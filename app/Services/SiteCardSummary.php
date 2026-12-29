@@ -75,7 +75,7 @@ class SiteCardSummary
     private function health(Site $site, mixed $production, bool $everDeployed, bool $needsInstaller): array
     {
         if ($site->deletionWaitingReason() !== null) {
-            return ['tone' => 'warning', 'label' => 'Deletion waiting for a server'];
+            return ['tone' => 'warning', 'label' => 'Deletion not finished'];
         }
         if ($needsInstaller) {
             return ['tone' => 'warning', 'label' => 'Setup not finished'];
