@@ -9,7 +9,7 @@
     <x-lifna::page-header :title="$export->typeLabel() . ' export'" :subtitle="$export->environment?->name" :breadcrumbs="[
         ['label' => 'Sites', 'url' => route('sites.index')],
         ['label' => $export->site->name, 'url' => route('sites.show', $export->site->slug)],
-        ['label' => 'Export', 'url' => route('exports.create', $export->site->slug)],
+        ['label' => 'Export', 'url' => route('exports.create', array_filter([$export->site->slug, 'env' => $export->environment?->slug]))],
         ['label' => $export->typeLabel()],
     ]" />
 

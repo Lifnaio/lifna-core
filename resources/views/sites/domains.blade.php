@@ -76,7 +76,7 @@
     @if ($reach)
         <x-lifna::alert :tone="$reach[0]" :live="false" :title="$reach[1]" class="mb-5" data-domains-reachability>{{ $reach[2] }}
             @if ($reach[0] === 'danger')
-                <x-lifna::link :href="route('sites.radar', $site->slug)">Open monitoring</x-lifna::link>
+                <x-lifna::link :href="route('sites.radar', array_filter([$site->slug, 'env' => $site->productionEnvironment?->slug]))">Open monitoring</x-lifna::link>
             @endif
         </x-lifna::alert>
     @endif

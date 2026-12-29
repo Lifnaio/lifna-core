@@ -484,7 +484,7 @@ class DataTransferService
 
     private function lockedMessage(Environment $env): string
     {
-        return "Uploads to {$env->name} are off because it is production. The site's owner can allow them for an hour at " . route('exports.create', [$this->siteOf($env)->slug, 'tab' => 'ddev']) . '.';
+        return "Uploads to {$env->name} are off because it is production. The site's owner can allow them for an hour at " . route('exports.create', [$this->siteOf($env)->slug, 'tab' => 'ddev', 'env' => $env->slug]) . '.';
     }
 
     /** @return array<int, int> bytes by part number */

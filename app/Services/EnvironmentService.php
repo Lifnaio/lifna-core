@@ -123,7 +123,7 @@ class EnvironmentService
     public function createPreviewEnvironment(
         Site $site,
         string $branch,
-        string $sourceEnvSlug = 'main',
+        ?string $sourceEnvSlug = null,
     ): Environment {
         $workspace = Workspace::forSite($site);
         if ($workspace instanceof Workspace && $site->billing_status === 'server') {
@@ -137,8 +137,13 @@ class EnvironmentService
         $this->assertContainerNameIsFree($site, $slug);
         $url = $site->getPreviewUrl($branch);
 
-        $sourceEnv = $site->environments()->where('slug', $sourceEnvSlug)->first()
-            ?? $site->productionEnvironment;
+        // The copy starts with this environment's data, so a missing one must not quietly become Production's.
+        $sourceEnv = Environment::query()->whereBelongsTo($site)
+            ->when($sourceEnvSlug !== null, fn ($query) => $query->where('slug', $sourceEnvSlug), fn ($query) => $query->where('type', 'production'))
+            ->first();
+        if ($sourceEnvSlug !== null && ! $sourceEnv instanceof Environment) {
+            throw new \RuntimeException('Choose an existing environment to copy from.');
+        }
 
         $env = $site->environments()->create([
             'name' => $branch,

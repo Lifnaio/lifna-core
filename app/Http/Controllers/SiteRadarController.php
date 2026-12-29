@@ -7,6 +7,7 @@ namespace App\Http\Controllers;
 use App\Models\Site;
 use App\Services\PerformanceService;
 use App\Services\RadarService;
+use App\Services\SelectedEnvironment;
 use App\Services\UptimeMonitorService;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -19,16 +20,13 @@ class SiteRadarController extends Controller
         private readonly UptimeMonitorService $uptime,
     ) {}
 
-    public function show(Request $request, string $slug): View
+    public function show(Request $request, string $slug, SelectedEnvironment $selected): View
     {
         $site = Site::where('slug', $slug)->firstOrFail();
         $this->authorize('view', $site);
 
-        $overview = $this->radar->overview($site);
-        $selected = collect($overview)->first(fn (array $row): bool => $row['env']->slug === $request->string('env')->toString())
-            ?? collect($overview)->first(fn (array $row): bool => $row['env']->isProduction())
-            ?? ($overview[0] ?? null);
-        $env = $selected['env'] ?? null;
+        $env = $selected->orProduction($site);
+        $overview = $this->radar->overview($site, $env);
         $hours = $request->integer('hours', 24);
         $hours = array_key_exists($hours, RadarService::RANGES) ? $hours : 24;
 
@@ -40,19 +38,19 @@ class SiteRadarController extends Controller
             'overview' => $overview,
             'env' => $env,
             'securityUpdates' => $this->radar->securityUpdateCount($site),
-            'issues' => $env ? $this->radar->latestIssues($env) : collect(),
-            'deployments' => $env ? $this->radar->recentDeployments($env) : collect(),
+            'issues' => $env instanceof \App\Models\Environment ? $this->radar->latestIssues($env) : collect(),
+            'deployments' => $env instanceof \App\Models\Environment ? $this->radar->recentDeployments($env) : collect(),
             'hours' => $hours,
             'ranges' => RadarService::RANGES,
             'performance' => $env && $this->performance->enabled() ? $this->performance->summary($env, $hours) : null,
             'busiest' => $env && $this->performance->enabled() ? $this->performance->busiest($env, $hours) : [],
             'uptimeEnabled' => $this->uptime->enabled(),
-            'availability' => $env ? $this->uptime->availability($env, $hours) : null,
-            'uptimeStatus' => $env ? $this->uptime->currentStatus($env) : UptimeMonitorService::UNKNOWN,
-            'uptimeIncidents' => $env ? $this->uptime->recentIncidents($env) : collect(),
-            'uptimeServerIssue' => $env ? $this->uptime->unreachableServer($env) : null,
+            'availability' => $env instanceof \App\Models\Environment ? $this->uptime->availability($env, $hours) : null,
+            'uptimeStatus' => $env instanceof \App\Models\Environment ? $this->uptime->currentStatus($env) : UptimeMonitorService::UNKNOWN,
+            'uptimeIncidents' => $env instanceof \App\Models\Environment ? $this->uptime->recentIncidents($env) : collect(),
+            'uptimeServerIssue' => $env instanceof \App\Models\Environment ? $this->uptime->unreachableServer($env) : null,
             'statusPageUrl' => config('lifna.uptime.status_page_url'),
-            'errorSeries' => $env ? $this->radar->errorEventSeries($env, $hours) : [],
+            'errorSeries' => $env instanceof \App\Models\Environment ? $this->radar->errorEventSeries($env, $hours) : [],
         ]);
     }
 }

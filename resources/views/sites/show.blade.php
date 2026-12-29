@@ -314,7 +314,7 @@
                 <div class="mb-3 flex items-center justify-between gap-3">
                     <h2 id="perf-h" class="text-sm font-semibold text-fg">Performance, last 24 hours</h2>
                     @if (app(\App\Services\RadarService::class)->enabled())
-                        <x-lifna::link :href="route('sites.radar', $site->slug)" :subtle="true">Monitoring</x-lifna::link>
+                        <x-lifna::link :href="route('sites.radar', array_filter([$site->slug, 'env' => $prodEnv?->slug]))" :subtle="true">Monitoring</x-lifna::link>
                     @endif
                 </div>
                 @if ($notLive)

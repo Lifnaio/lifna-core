@@ -37,21 +37,24 @@
 
     <x-lifna::tabs label="Settings sections" :select="true" class="mb-6" data-settings-nav>
         @foreach ($settingsTabs as $tabKey => $tabLabel)
-            <x-lifna::tab :href="route(
-                'sites.settings',
-                array_filter([$site->slug, 'tab' => $tabKey, 'env' => in_array($tabKey, ['variables', 'workers', 'build'], true) ? $settingsEnv?->slug : null]),
-            )" :active="$activeTab === $tabKey" data-settings-tab="{{ $tabKey }}">{{ $tabLabel }}</x-lifna::tab>
+            <x-lifna::tab :href="route('sites.settings', [$site->slug, 'tab' => $tabKey, ...app(\App\Services\SelectedEnvironment::class)->parameters($site)])" :active="$activeTab === $tabKey" data-settings-tab="{{ $tabKey }}">{{ $tabLabel }}</x-lifna::tab>
         @endforeach
     </x-lifna::tabs>
 
-    <div class="min-w-0">
+    @php $managedCopy = $settingsEnv?->type === 'update' && in_array($activeTab, ['build', 'variables', 'workers'], true); @endphp
+    @if ($managedCopy)
+        <x-partials.environment-picker :environments="$settingsEnvironments" :env="$settingsEnv" :keep="['tab' => $activeTab]" />
+        <x-lifna::empty-state :level="2" icon="lucide:shield-check" title="Lifna sets this copy up itself" data-managed-copy
+            description="It uses the settings of the environment it was copied from and is removed when the update is finished, so there is nothing to change here. Choose another environment to edit its settings." />
+    @endif
+    <div @class(['min-w-0', 'hidden' => $managedCopy])>
         <div data-settings-panel="variables" @class(['hidden' => $activeTab !== 'variables'])>
-            @if ($activeTab === 'variables')
+            @if ($activeTab === 'variables' && !$managedCopy)
                 @include('sites.partials.settings-variables')
             @endif
         </div>
         <div data-settings-panel="workers" @class(['hidden' => $activeTab !== 'workers'])>
-            @if ($activeTab === 'workers' && $workersTab !== null)
+            @if ($activeTab === 'workers' && $workersTab !== null && !$managedCopy)
                 @include('sites.partials.settings-workers')
             @endif
         </div>
@@ -62,7 +65,7 @@
             @if ($activeTab === 'build')
                 @include('sites.partials.repository-card', ['site' => $site, 'repository' => $repository])
             @endif
-            @if ($activeTab === 'build' && $settingsEnv !== null)
+            @if ($activeTab === 'build' && $settingsEnv !== null && !$managedCopy)
                 @include('sites.partials.settings-build')
             @endif
         </div>
@@ -194,7 +197,7 @@
         <div data-settings-panel="export" @class(['max-w-4xl space-y-4', 'hidden' => $activeTab !== 'export'])>
             <x-lifna::card id="export" class="scroll-mt-6" title="Export a copy" :level="2"
                 subtitle="Download the database, files and code, to keep your own copy or work on the site locally.">
-                <x-lifna::button variant="secondary" icon="lucide:download" :href="route('exports.create', $site->slug)">Export the site</x-lifna::button>
+                <x-lifna::button variant="secondary" icon="lucide:download" :href="route('exports.create', array_filter([$site->slug, 'env' => $settingsEnv?->slug]))">Export the site</x-lifna::button>
             </x-lifna::card>
             <x-lifna::card id="delete" class="scroll-mt-6" title="Delete this site" :level="2" tone="danger"
                 subtitle="Removes the site, its environments, containers and database. This cannot be undone." data-site-delete>

@@ -34,6 +34,9 @@ class SiteCardSummary
     /** @var array<int, array{ready: int, blocked: int}> Security updates waiting for a person, read once for a whole list. */
     private array $updates = [];
 
+    /** @var array<int, string> The environment whose changes wait for release, by site id, read once for a whole list. */
+    private array $waitingIn = [];
+
     public function __construct(private readonly EndOfLifeService $endOfLife, private readonly PilotSecurityStatus $securityStatus) {}
 
     /**
@@ -59,6 +62,16 @@ class SiteCardSummary
         Deployment::query()->whereIn('environment_id', $ids)->where('status', 'success')->select('environment_id')->distinct()->get()
             ->each(function (Deployment $deployment): void {
                 $this->deployed[$deployment->environment_id] = true;
+            });
+
+        foreach ($sites as $site) {
+            $this->waitingIn[$site->id] = '';
+        }
+        // Production last, so it wins when several environments have something waiting.
+        Environment::query()->whereIn('site_id', array_keys($this->waitingIn))->where('type', '!=', 'update')->whereHas('pendingDeployments')->get(['id', 'site_id', 'slug', 'type'])
+            ->sortBy(fn (Environment $environment): bool => $environment->isProduction())
+            ->each(function (Environment $environment): void {
+                $this->waitingIn[$environment->site_id] = $environment->slug;
             });
 
         $this->updates = array_fill_keys($sites->map(fn (Site $site): int => $site->id)->all(), ['ready' => 0, 'blocked' => 0]);
@@ -223,7 +236,7 @@ class SiteCardSummary
         }
 
         if ($queued > 0) {
-            $needs[] = ['key' => 'deploy-ready', 'icon' => 'lucide:rocket', 'short' => $queued . ' ' . str('change')->plural($queued) . ' to release', 'text' => $queued . ' ' . ($queued === 1 ? 'change is' : 'changes are') . ' waiting to be released.', 'action' => 'Review release', 'href' => route('deployments.index', $site->slug)];
+            $needs[] = ['key' => 'deploy-ready', 'icon' => 'lucide:rocket', 'short' => $queued . ' ' . str('change')->plural($queued) . ' to release', 'text' => $queued . ' ' . ($queued === 1 ? 'change is' : 'changes are') . ' waiting to be released.', 'action' => 'Review release', 'href' => route('deployments.index', array_filter([$site->slug, 'env' => $this->waitingEnvironment($site)]))];
         }
 
         $server = $this->hostingServer($site, $production);
@@ -248,6 +261,12 @@ class SiteCardSummary
         }
 
         return $needs;
+    }
+
+    private function waitingEnvironment(Site $site): ?string
+    {
+        return $this->waitingIn[$site->id] ?? Environment::query()->whereBelongsTo($site)->where('type', '!=', 'update')->whereHas('pendingDeployments')
+            ->orderByRaw("type = 'production' desc")->first()?->slug;
     }
 
     /**

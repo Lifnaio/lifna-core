@@ -56,7 +56,7 @@
                 {{ $status['detail'] }}
                 @if ($status['key'] === 'awaiting_deploy')
                     <x-slot:actions>
-                        <x-lifna::button size="sm" variant="secondary" :href="route('deployments.index', $site->slug)">Go to deployments</x-lifna::button>
+                        <x-lifna::button size="sm" variant="secondary" :href="route('deployments.index', array_filter([$site->slug, 'env' => $site->productionEnvironment?->slug]))">Go to deployments</x-lifna::button>
                     </x-slot:actions>
                 @elseif ($status['task'] || ($canUpdate && $status['key'] === 'disabled'))
                     <x-slot:actions>

@@ -10,6 +10,7 @@ use App\Services\DataExportService;
 use App\Services\DataTransferService;
 use App\Services\PodBackupService;
 use App\Services\PodSiteProvisioningService;
+use App\Services\SelectedEnvironment;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\Request;
 
@@ -17,28 +18,12 @@ class DataExportController extends Controller
 {
     public function __construct(private readonly DataExportService $exportService) {}
 
-    public function create(Request $request, string $slug): View
+    public function create(string $slug, SelectedEnvironment $selected): View
     {
         $site = Site::where('slug', $slug)->firstOrFail();
         $this->authorize('update', $site);
 
-        $requestedEnvironment = $request->query('environment');
-        $selectedEnvironment = null;
-
-        if ($requestedEnvironment) {
-            $selectedEnvironment = $site->environments()
-                ->where('status', 'active')
-                ->where(function ($query) use ($requestedEnvironment): void {
-                    $query->where('slug', $requestedEnvironment);
-
-                    if (ctype_digit((string) $requestedEnvironment)) {
-                        $query->orWhere('id', (int) $requestedEnvironment);
-                    }
-                })
-                ->first();
-        }
-
-        $selectedEnvironment ??= $site->environments()->where('status', 'active')->orderByRaw("type = 'production' desc")->first();
+        $selectedEnvironment = $selected->orProduction($site);
 
         $exports = DataExportRequest::where('site_id', $site->id)
             ->where('user_id', auth()->id())
@@ -48,6 +33,7 @@ class DataExportController extends Controller
         return view('sites.export', [
             'site' => $site,
             'selectedEnvironment' => $selectedEnvironment,
+            'environments' => $selected->choices($site),
             'exports' => $exports,
             'accessTokens' => LocalAccessToken::where('site_id', $site->id)
                 ->whereNull('revoked_at')
@@ -96,6 +82,10 @@ class DataExportController extends Controller
             ])->header('Cache-Control', 'private, no-store');
         }
 
+        if ($export->environment instanceof Environment) {
+            app(SelectedEnvironment::class)->use($export->environment);
+        }
+
         return view('sites.export-show', ['export' => $export]);
     }
 
@@ -108,9 +98,10 @@ class DataExportController extends Controller
         app(\App\Services\ActionRecorder::class)
             ->start('audit', $site, $export->environment()->first(), auth()->user(), 'Deleted data export')
             ->succeed('Export deleted.');
+        $environment = $export->environment()->first();
         $export->delete();
 
-        return redirect()->route('exports.create', $site->slug)->with('success', 'Export deleted.');
+        return redirect()->route('exports.create', array_filter([$site->slug, 'env' => $environment?->slug]))->with('success', 'Export deleted.');
     }
 
     public function download(string $token)

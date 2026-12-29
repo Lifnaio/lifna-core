@@ -45,6 +45,7 @@ class AppNavigation
         private readonly PlanCatalogue $plans,
         private readonly BillingDealResolver $deals,
         private readonly SiteOverview $overview,
+        private readonly SelectedEnvironment $environment,
     ) {}
 
     /** Shown on every page until the open workspace has a plan, to whoever can choose one. The pages that list the plans don't need it. */
@@ -109,17 +110,37 @@ class AppNavigation
             ])->all();
         if ($this->request->user()?->can('update', $site)) {
             foreach (self::SETTINGS_SECTIONS as $tab => $label) {
-                $shortcuts[] = ['label' => $label, 'href' => route('sites.settings', [$site->slug, 'tab' => $tab]), 'icon' => 'lucide:settings', 'group' => 'Settings'];
+                $shortcuts[] = ['label' => $label, 'href' => route('sites.settings', [$site->slug, 'tab' => $tab, ...$this->environment->parameters($site)]), 'icon' => 'lucide:settings', 'group' => 'Settings'];
             }
         }
 
         return array_values($shortcuts);
     }
 
+    /**
+     * The environment being worked on, for the way back to its own page. Null until one has been chosen.
+     *
+     * @return array{label: string, href: string, icon: string}|null
+     */
+    public function currentEnvironment(Site $site): ?array
+    {
+        $environment = $this->environment->for($site);
+
+        return $environment instanceof Environment ? [
+            'label' => $this->overview->environmentLabel($environment),
+            'href' => route('environments.show', [$site->slug, $environment->slug]),
+            'icon' => match ($environment->type) {
+                'production' => 'lucide:globe',
+                'development' => 'lucide:flask-conical',
+                'update' => 'lucide:shield-check',
+                default => 'lucide:git-pull-request',
+            },
+        ] : null;
+    }
+
     /** @return list<array<string, mixed>> */
     public function site(Site $site): array
     {
-        $deployReady = $site->environments()->where('type', '!=', 'update')->whereHas('pendingDeployments')->count();
         $securityTasks = $site->openPilotTasks()->with(['finding', 'findings'])->get();
         $severity = $securityTasks
             ->map(fn ($task): ?string => $task->highestSeverity())
@@ -127,31 +148,34 @@ class AppNavigation
             ->sortByDesc(fn ($level): int => ['critical' => 4, 'high' => 3, 'medium' => 2, 'low' => 1][$level] ?? 0)
             ->first();
 
-        // The environment picked on one page, or the one whose own page is open, carries to every section that works on
-        // one environment. Overview and Environments are about the whole site, so they let go of it.
-        $picked = $this->request->query('env') ?? $this->request->route('envSlug');
-        $env = is_string($picked) && $picked !== '' ? ['env' => $picked] : [];
+        // Every section carries the chosen environment, site-wide ones too, so coming back from them returns to it.
+        $env = $this->environment->parameters($site);
+        // A count beside a section is for the environment that section opens on, so it never claims another one's problems.
+        $shown = $this->environment->for($site) ?? $site->selectableEnvironments()->first();
+        $shownName = $shown instanceof Environment ? $this->overview->environmentLabel($shown) : 'Production';
+        $deployReady = $shown instanceof Environment ? $shown->pendingDeployments()->count() : 0;
 
         $items = [
-            $this->item('overview', 'Overview', 'lucide:layout-dashboard', route('sites.show', $site->slug), ['sites.show']),
+            $this->item('overview', 'Overview', 'lucide:layout-dashboard', route('sites.show', [$site->slug, ...$env]), ['sites.show']),
             $this->item('deployments', 'Deployments', 'lucide:rocket', route('deployments.index', [$site->slug, ...$env]), ['deployments.*'], $deployReady, trans_choice(
-                '{1} :count deploy waiting for release|[2,*] :count deploys waiting for release',
+                '{1} :count deploy waiting for release to :environment|[2,*] :count deploys waiting for release to :environment',
                 $deployReady,
+                ['environment' => $shownName],
             )),
-            $this->item('environments', 'Environments', 'lucide:git-branch', route('sites.environments', $site->slug), ['sites.environments', 'environments.show']),
+            $this->item('environments', 'Environments', 'lucide:git-branch', route('sites.environments', [$site->slug, ...$env]), ['sites.environments', 'environments.show']),
         ];
 
         // Monitoring is always there: health checks and Drupal logs work even where error tracking is switched off.
-        $issues = $this->radar->enabled() ? $this->radar->activeIssueCount($site) : 0;
+        $issues = $this->radar->enabled() ? $this->radar->activeIssueCount($site, $shown) : 0;
         $items[] = $this->item('monitoring', 'Monitoring', 'lucide:activity', route('sites.radar', [$site->slug, ...$env]), [
             'sites.radar', 'environments.issues', 'environments.issues.*', 'environments.drupal-logs', 'environments.performance',
-        ], $issues, trans_choice('{1} :count open issue seen in the last day|[2,*] :count open issues seen in the last day', $issues));
+        ], $issues, trans_choice('{1} :count open error on :environment in the last day|[2,*] :count open errors on :environment in the last day', $issues, ['environment' => $shownName]));
 
         $items[] = $this->item('backups', 'Backups', 'lucide:archive', route('sites.backups', [$site->slug, ...$env]), ['sites.backups', 'backups.*']);
 
         // The same permission as the page itself, so people who may only look do not get a link that refuses them.
         if ($this->request->user()?->can('update', $site)) {
-            $items[] = $this->item('export', 'Export', 'lucide:download', route('exports.create', $site->slug), ['exports.*']);
+            $items[] = $this->item('export', 'Export', 'lucide:download', route('exports.create', [$site->slug, ...$env]), ['exports.*']);
         }
 
         $securityLabel = $securityTasks->count() . ' ' . str('security update')->plural($securityTasks->count()) . ' pending'
@@ -159,7 +183,7 @@ class AppNavigation
         $items[] = $this->item('security', 'Security', 'lucide:shield-check', route('security-updates.index', [$site->slug, ...$env]), ['security-updates.*'], $securityTasks->count(), $securityLabel);
 
         if (config('lifna.features.site_tasks')) {
-            $items[] = $this->item('tasks', 'Tasks', 'lucide:list-checks', route('sites.tasks.index', $site->slug), ['sites.tasks.*']);
+            $items[] = $this->item('tasks', 'Tasks', 'lucide:list-checks', route('sites.tasks.index', [$site->slug, ...$env]), ['sites.tasks.*']);
         }
 
         if ($this->request->user()?->can('update', $site)) {

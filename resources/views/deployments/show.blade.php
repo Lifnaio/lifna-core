@@ -44,7 +44,7 @@
     <x-page-header :title="$title" :breadcrumbs="[
         ['label' => 'Sites', 'url' => route('sites.index')],
         ['label' => $site->name, 'url' => route('sites.show', $site->slug)],
-        ['label' => 'Deployments', 'url' => route('deployments.index', $site->slug)],
+        ['label' => 'Deployments', 'url' => route('deployments.index', array_filter([$site->slug, 'env' => $deployment->environment?->slug]))],
         ['label' => '#' . $deployment->id],
     ]">
         <x-slot:meta>

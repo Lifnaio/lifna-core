@@ -32,6 +32,7 @@ use App\Services\GitHubService;
 use App\Services\LifnaManagedCron;
 use App\Services\PodPlacementService;
 use App\Services\RepositoryConnectionService;
+use App\Services\SelectedEnvironment;
 use App\Services\SiteBuildStepService;
 use App\Services\SiteCdnSetup;
 use App\Services\SiteList;
@@ -338,13 +339,6 @@ class SiteController extends Controller
     public function environments(Request $request, string $slug): View|RedirectResponse
     {
         $site = $this->getSiteForUser($slug);
-        // The environment picker on an environment's own page submits here, so it works without JavaScript.
-        if ($request->filled('env')) {
-            $picked = Environment::query()->whereBelongsTo($site)->where('slug', $request->string('env')->toString())->first();
-            if ($picked instanceof Environment) {
-                return redirect()->route('environments.show', [$site->slug, $picked->slug]);
-            }
-        }
         $site->load(['environments']);
         $this->refreshInstallStateIfStale($site);
 
@@ -398,19 +392,18 @@ class SiteController extends Controller
         return $branches;
     }
 
-    public function settings(string $slug, EnvVariableOverview $overview, EnvVariableBulkEditor $editor, LifnaManagedCron $cron, EnvironmentWorkerService $workers, RepositoryConnectionService $connections, StagingServerService $staging): View
+    public function settings(string $slug, EnvVariableOverview $overview, EnvVariableBulkEditor $editor, LifnaManagedCron $cron, EnvironmentWorkerService $workers, RepositoryConnectionService $connections, StagingServerService $staging, SelectedEnvironment $selected): View
     {
         $site = $this->getSiteForUser($slug);
         $this->authorize('update', $site);
         $site->load(['domains', 'primaryDomain', 'integrations', 'environments']);
         $this->allowCardCheckoutRedirect($site);
 
-        $environments = $overview->environments($site)->reject(fn (Environment $env): bool => $env->type === 'update')->values();
         $tab = request()->string('tab')->toString();
-        // Older links name the variables scope with ?vars=; "site" is the site-wide scope, which only variables have.
-        $envKey = request()->string('env')->toString() ?: request()->string('vars')->toString();
-        $siteWide = $envKey === 'site' && in_array($tab, ['', 'variables'], true);
-        $settingsEnv = $siteWide ? null : ($environments->firstWhere('slug', $envKey) ?? $environments->first());
+        // "site" is the site-wide scope, which only variables have.
+        $siteWide = request()->query('env') === 'site' && $tab === 'variables';
+        $settingsEnv = $siteWide ? null : $selected->orProduction($site);
+        $environments = $selected->choices($site);
 
         return view('sites.settings', [
             'site' => $site,

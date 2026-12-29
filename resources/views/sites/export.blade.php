@@ -1,5 +1,6 @@
 @php
-    $selectedEnvironmentId = (int) old('environment_id', $selectedEnvironment?->id ?? 0);
+    $environmentName = $selectedEnvironment ? app(\App\Services\SiteOverview::class)->environmentLabel($selectedEnvironment) : null;
+    $exportable = $selectedEnvironment?->status === 'active';
     $supportsLocalDevKit = $site->usesMariadb();
     $expiryHours = (int) config('lifna.export_expiry_hours', 168);
     $expiryLabel = $expiryHours % 24 === 0 ? trans_choice(':count day|:count days', $expiryHours / 24) : trans_choice(':count hour|:count hours', $expiryHours);
@@ -45,9 +46,8 @@
     $activeTab = request('tab') === 'ddev' || $newToken || $errors->has('name') || $errors->has('abilities') ? 'ddev' : 'download';
     $tabLink = fn(string $tab) => route(
         'exports.create',
-        array_filter([$site->slug, 'tab' => $tab === 'ddev' ? 'ddev' : null, 'environment' => request()->query('environment')]),
+        array_filter([$site->slug, 'tab' => $tab === 'ddev' ? 'ddev' : null, 'env' => $selectedEnvironment?->slug]),
     );
-    $environments = $site->environments->where('status', 'active');
 @endphp
 
 <x-app-layout title="Export" :currentSite="$site">
@@ -62,23 +62,28 @@
         <x-lifna::tab :href="$tabLink('ddev')" :active="$activeTab === 'ddev'" icon="lucide:laptop">Work locally with DDEV</x-lifna::tab>
     </x-lifna::tabs>
 
+    @if ($selectedEnvironment)
+        <x-partials.environment-picker :environments="$environments" :env="$selectedEnvironment" :keep="$activeTab === 'ddev' ? ['tab' => 'ddev'] : []" />
+    @endif
+
     <div data-export-panel="download" @class([
         'grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]',
         'hidden' => $activeTab !== 'download',
     ])>
         <div class="min-w-0 space-y-6">
-            <x-lifna::card title="New export" :level="2">
+            <x-lifna::card :title="$environmentName ? 'Export ' . $environmentName : 'New export'" :level="2" data-export-target="{{ $selectedEnvironment?->slug }}">
                 <form method="POST" action="{{ route('exports.store', $site->slug) }}">
                     @csrf
                     <div class="space-y-5">
-                        <div class="sm:max-w-sm">
-                            <x-lifna::label for="environment_id">Environment</x-lifna::label>
-                            <x-lifna::select id="environment_id" name="environment_id" required :error="$errors->get('environment_id')">
-                                @foreach ($environments as $env)
-                                    <option value="{{ $env->id }}" @selected($selectedEnvironmentId === $env->id)>{{ $env->name }} ({{ $env->branch }})</option>
-                                @endforeach
-                            </x-lifna::select>
-                        </div>
+                        <input type="hidden" name="environment_id" value="{{ $selectedEnvironment?->id }}">
+                        @error('environment_id')
+                            <p class="text-sm text-danger-fg" role="alert">{{ $message }}</p>
+                        @enderror
+                        @if ($selectedEnvironment && !$exportable)
+                            <x-lifna::alert tone="warning" :live="false" title="{{ $environmentName }} can’t be exported right now">It has to be running
+                                first.
+                                Nothing is exported from another environment instead.</x-lifna::alert>
+                        @endif
 
                         <fieldset>
                             <legend class="mb-1.5 text-sm font-medium text-fg">What to include</legend>
@@ -125,7 +130,8 @@
                             @enderror
                         </div>
 
-                        <x-lifna::button icon="lucide:download" class="w-full sm:w-auto">Prepare export</x-lifna::button>
+                        <x-lifna::button icon="lucide:download" class="w-full sm:w-auto" :disabled="!$exportable">Prepare export of
+                            {{ $environmentName ?? 'this site' }}</x-lifna::button>
                     </div>
                 </form>
             </x-lifna::card>
@@ -159,7 +165,8 @@
                                 <tr data-export-row="{{ $export->id }}">
                                     <td data-primary class="px-4 py-3">
                                         <span class="{{ $expired ? 'text-fg-muted' : 'text-fg' }} font-medium">{{ $export->typeLabel() }}</span>
-                                        <span class="mt-0.5 block text-xs text-fg-muted">{{ $export->environment?->name ?? 'Deleted environment' }},
+                                        <span
+                                            class="mt-0.5 block text-xs text-fg-muted">{{ $export->environment ? app(\App\Services\SiteOverview::class)->environmentLabel($export->environment) : 'Deleted environment' }},
                                             {{ $export->created_at->format('j M Y, H:i') }}</span>
                                         @if ($export->status === 'failed' && $export->failure_reason)
                                             <span class="mt-1 block max-w-md break-words text-xs text-danger-fg"
@@ -269,17 +276,10 @@
                             <form method="POST" action="{{ route('sites.local-access-tokens.store', $site->slug) }}" class="mt-3" data-ddev-token>
                                 @csrf
                                 <div class="space-y-4">
-                                    <div class="grid gap-4 sm:grid-cols-2">
-                                        <div>
-                                            <x-lifna::label for="token_environment_id">Environment</x-lifna::label>
-                                            <x-lifna::select id="token_environment_id" name="environment_id" required>
-                                                @foreach ($site->environments as $env)
-                                                    <option value="{{ $env->id }}" @selected($selectedEnvironmentId === $env->id)>{{ $env->name }}
-                                                        ({{ $env->slug }})
-                                                    </option>
-                                                @endforeach
-                                            </x-lifna::select>
-                                        </div>
+                                    <input type="hidden" name="environment_id" value="{{ $selectedEnvironment?->id }}">
+                                    <p class="text-fg-muted">The token works with <strong class="font-medium text-fg">{{ $environmentName }}</strong> only.
+                                    </p>
+                                    <div class="sm:max-w-sm">
                                         <div>
                                             <x-lifna::label for="token_name">Token name</x-lifna::label>
                                             <x-lifna::input id="token_name" name="name" type="text" value="{{ old('name', 'DDEV local') }}"
@@ -290,16 +290,15 @@
                                         <legend class="mb-1 text-sm font-medium text-fg">What it can do</legend>
                                         <x-lifna::checkbox id="ability-pull" name="abilities[]" value="pull" label="Pull" checked
                                             description="Copy the database and public files to your computer." />
-                                        <x-lifna::checkbox id="ability-push" name="abilities[]" value="push" label="Push"
-                                            description="Replace this environment’s database and public files with yours." />
+                                        <x-lifna::checkbox id="ability-push" name="abilities[]" value="push" label="Push" :description="'Replace the database and public files of ' . $environmentName . ' with yours.'" />
                                         <x-lifna::checkbox id="ability-lifecycle" name="abilities[]" value="lifecycle" label="Start and pause" checked
-                                            description="Start or pause this environment." />
+                                            :description="'Start or pause ' . $environmentName . '.'" />
                                         @error('abilities')
                                             <p class="mt-1 text-sm text-danger-fg" role="alert">{{ $message }}</p>
                                         @enderror
                                     </fieldset>
                                     <input type="hidden" name="expires_in_days" value="90">
-                                    <x-lifna::button icon="lucide:key-round">Create token</x-lifna::button>
+                                    <x-lifna::button icon="lucide:key-round">Create token for {{ $environmentName }}</x-lifna::button>
                                 </div>
                             </form>
                         </div>
@@ -325,7 +324,8 @@
                             <li class="flex items-start justify-between gap-3 py-3 first:pt-0 last:pb-0">
                                 <div class="min-w-0 text-xs text-fg-muted">
                                     <p class="break-words text-sm font-medium text-fg">{{ $token->name }}</p>
-                                    <p>{{ $token->environment?->name ?? 'All environments' }} · {{ implode(', ', $token->abilities ?? []) }}</p>
+                                    <p>{{ $token->environment ? app(\App\Services\SiteOverview::class)->environmentLabel($token->environment) : 'All environments' }}
+                                        · {{ implode(', ', $token->abilities ?? []) }}</p>
                                     <p>{{ $token->user?->name ?? 'Former member' }} ·
                                         {{ $token->last_used_at ? 'used ' . $token->last_used_at->diffForHumans() : 'never used' }}</p>
                                     @if ($token->expires_at)
@@ -356,10 +356,10 @@
 
             @if ($liveEnvironment)
                 @php $uploadsOpen = $liveEnvironment->acceptsDataUploads(); @endphp
-                <x-lifna::card title="Uploads to production" :level="2" data-upload-window>
+                <x-lifna::card title="Uploads to Production" :level="2" data-upload-window>
                     <p class="text-fg-muted">
                         @if ($uploadsOpen)
-                            <code class="font-mono text-xs">ddev push lifna</code> can replace the database and public files of {{ $liveEnvironment->name }}
+                            <code class="font-mono text-xs">ddev push lifna</code> can replace the database and public files of Production
                             until
                             {{ $liveEnvironment->data_uploads_allowed_until->format('H:i T') }}. Lifna takes a backup first and puts it back if the site
                             doesn’t work.

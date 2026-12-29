@@ -42,6 +42,9 @@ class ActionController extends Controller
         abort_unless($action->site_id === $site->id, 404);
 
         $this->hideConsoleLog($site, $action);
+        if ($action->environment instanceof Environment) {
+            app(\App\Services\SelectedEnvironment::class)->use($action->environment);
+        }
 
         return view('actions.show', [
             'site' => $site,
@@ -178,7 +181,7 @@ class ActionController extends Controller
         if (! $env || ! $sourceId) {
             return back()->with('error', 'Cannot retry sync: missing environment or source.');
         }
-        $source = Environment::find($sourceId);
+        $source = Environment::query()->where('site_id', $env->site_id)->find($sourceId);
         if (! $source) {
             return back()->with('error', 'Original sync source no longer exists.');
         }

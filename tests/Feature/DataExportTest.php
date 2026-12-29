@@ -171,7 +171,7 @@ test('queued database exports are encrypted at rest and download only to the aut
         $this->actingAs(User::factory()->create())->get($export->downloadUrl())->assertForbidden();
         Notification::assertSentTo($user, App\Notifications\DataExportReadyNotification::class);
         $this->actingAs($user)->get(route('exports.create', $site->slug))->assertSee('Export history');
-        $this->actingAs($user)->delete(route('exports.destroy', $export))->assertRedirect(route('exports.create', $site->slug));
+        $this->actingAs($user)->delete(route('exports.destroy', $export))->assertRedirect(route('exports.create', [$site->slug, 'env' => $environment->slug]));
         expect(file_exists($export->file_path))->toBeFalse();
         $this->assertDatabaseMissing('data_export_requests', ['id' => $export->id]);
     } finally {
@@ -363,12 +363,13 @@ test('export page can preselect an environment from environment page links', fun
     ]);
 
     $response = $this->actingAs($user)
+        ->followingRedirects()
         ->get(route('exports.create', [$site->slug, 'environment' => $develop->slug]))
         ->assertOk()
         ->assertSee('DDEV access token')
         ->assertSee('Prepare export');
 
-    expect(substr_count((string) $response->getContent(), 'value="' . $develop->id . '" selected'))->toBe(2);
+    expect(substr_count((string) $response->getContent(), 'name="environment_id" value="' . $develop->id . '"'))->toBe(2);
 });
 
 test('the export page opens on the DDEV tab when asked, and links there from the uploads message', function (): void {

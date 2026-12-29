@@ -72,13 +72,13 @@ class SiteStatusSummary
             $checkedAt = Carbon::parse($production->last_health_check_at);
             if ($checkedAt->lt(now()->subHour()) && ! DemoMode::enabled()) {
                 return ['name' => 'Site', 'icon' => 'lucide:globe', 'status' => 'warning', 'state' => 'No recent check',
-                    'detail' => 'Last checked ' . $checkedAt->diffForHumans(), 'href' => route('sites.radar', $site->slug)];
+                    'detail' => 'Last checked ' . $checkedAt->diffForHumans(), 'href' => route('sites.radar', array_filter([$site->slug, 'env' => $this->productionSlug($site)]))];
             }
 
             return $production->health_ok
                 ? ['name' => 'Site', 'icon' => 'lucide:globe', 'status' => 'success', 'state' => 'Working']
                 : ['name' => 'Site', 'icon' => 'lucide:globe', 'status' => 'danger', 'state' => 'Not responding',
-                    'note' => $production->health_message ?: 'The live site did not answer its last health check.', 'href' => route('sites.radar', $site->slug)];
+                    'note' => $production->health_message ?: 'The live site did not answer its last health check.', 'href' => route('sites.radar', array_filter([$site->slug, 'env' => $this->productionSlug($site)]))];
         }
 
         [$status, $state] = match ($site->status) {
@@ -126,7 +126,7 @@ class SiteStatusSummary
             'queued' => [
                 'status' => 'warning', 'state' => 'Waiting for release', 'detail' => $when,
                 'note' => 'A change is waiting to be released to Production.',
-                'href' => route('deployments.index', $site->slug),
+                'href' => route('deployments.index', array_filter([$site->slug, 'env' => $this->productionSlug($site)])),
             ],
             default => ['status' => 'neutral', 'state' => ucfirst((string) $deployment->status), 'detail' => $when],
         };
@@ -239,11 +239,16 @@ class SiteStatusSummary
             return $item + ['status' => 'neutral', 'state' => $needsInstaller ? 'After setup' : 'After the first deploy'];
         }
 
-        $issues = $this->radar->activeIssueCount($site);
+        $issues = $this->radar->activeIssueCount($site, $site->productionEnvironment instanceof Environment ? $site->productionEnvironment : null);
 
         return $item + ($issues === 0
-            ? ['status' => 'success', 'state' => 'No open errors', 'href' => route('sites.radar', $site->slug)]
-            : ['status' => 'warning', 'state' => $issues . ' open ' . str('error')->plural($issues), 'href' => route('sites.radar', ['slug' => $site->slug, 'view' => 'errors']),
-                'note' => $issues . ' ' . str('error')->plural($issues) . ' seen in the last day ' . ($issues === 1 ? 'is' : 'are') . ' still open.']);
+            ? ['status' => 'success', 'state' => 'No open errors', 'href' => route('sites.radar', array_filter([$site->slug, 'env' => $this->productionSlug($site)]))]
+            : ['status' => 'warning', 'state' => $issues . ' open ' . str('error')->plural($issues), 'href' => route('sites.radar', array_filter([$site->slug, 'env' => $this->productionSlug($site)])),
+                'note' => $issues . ' ' . str('error')->plural($issues) . ' seen on Production in the last day ' . ($issues === 1 ? 'is' : 'are') . ' still open.']);
+    }
+
+    private function productionSlug(Site $site): ?string
+    {
+        return $site->productionEnvironment instanceof Environment ? $site->productionEnvironment->slug : null;
     }
 }

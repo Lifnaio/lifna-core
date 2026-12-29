@@ -198,7 +198,7 @@ Route::middleware(['auth', 'not_blocked', 'password.safe', 'two_factor'])->group
 });
 
 // Authenticated user routes
-Route::middleware(['auth', 'not_blocked', 'password.safe', 'two_factor', 'terms'])->group(function (): void {
+Route::middleware(['auth', 'not_blocked', 'password.safe', 'two_factor', 'terms', 'environment'])->group(function (): void {
     // The routes that check the current password share one limit, so guesses can't be spread over them.
     Route::post('/account/two-factor/recovery-codes', [TwoFactorController::class, 'regenerateRecoveryCodes'])->middleware('throttle:6,1,account-password')->name('account.two-factor.recovery-codes.regenerate');
     Route::delete('/account/two-factor', [TwoFactorController::class, 'destroy'])->middleware('throttle:6,1,account-password')->name('account.two-factor.destroy');
