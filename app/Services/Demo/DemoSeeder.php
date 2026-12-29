@@ -253,7 +253,8 @@ class DemoSeeder
             'last_backup_at' => $this->now->copy()->subHours(9),
         ]);
         $wrenMain = $this->environment($bramble, 'main', 'production', 'main');
-        $this->environment($bramble, 'develop', 'development', 'develop', ['source_environment_id' => $wrenMain->id]);
+        // Paused, as when someone works on their own copy instead of this one.
+        $this->environment($bramble, 'develop', 'development', 'develop', ['source_environment_id' => $wrenMain->id, 'status' => 'paused', 'health_ok' => false, 'health_message' => 'Paused from DDEV.']);
         $this->deployment($bramble, $wrenMain, $owner, 'success', 'New autumn menu page', 60 * 26);
         $this->domains($bramble, [['brambleandloaf.example', true, true]]);
         $this->backups($bramble, $wrenMain, $owner);
@@ -278,9 +279,10 @@ class DemoSeeder
             'drupal_version' => '10.5.2',
         ]);
         $northMain = $this->environment($fernhill, 'main', 'production', 'main', ['server_id' => $server->id]);
-        $northDevelop = $this->environment($fernhill, 'develop', 'development', 'develop', ['server_id' => $server->id, 'source_environment_id' => $northMain->id]);
+        $northDevelop = $this->environment($fernhill, 'develop', 'development', 'develop', ['server_id' => $server->id, 'source_environment_id' => $northMain->id, 'status' => 'deploying']);
         $this->deployment($fernhill, $northMain, $owner, 'success', 'Appointment form validation', 1500);
         $this->deployment($fernhill, $northDevelop, $developer, 'success', 'New team page layout', 240, 'webhook');
+        $this->deployment($fernhill, $northDevelop, $developer, 'running', 'Opening hours by practice', 1, 'webhook');
         $this->domains($fernhill, [['fernhilldental.example', true, true]]);
         $this->backups($fernhill, $northMain, $owner);
         // The daily count missed two days while the server was being resized; those days stay empty.
@@ -355,6 +357,9 @@ class DemoSeeder
         $add(9, 'Backup completed: database and files.');
         $add(1, "Resetting git checkout to {$branch}...");
         $add(3, 'Running composer install...');
+        if ($status === 'running') {
+            return implode("\n", $lines) . "\n";
+        }
         $add(28, 'Installing dependencies from lock file (including require-dev)');
         $add(1, 'Generating optimized autoload files');
         $add(1, 'Preparing Drupal runtime config...');
@@ -382,7 +387,7 @@ class DemoSeeder
     {
         $at = $this->now->copy()->subMinutes($minutesAgo);
         $hash = substr(hash('sha1', $site->slug . $message), 0, 40);
-        $finished = $status === 'queued' ? null : $at->copy()->addSeconds(74);
+        $finished = in_array($status, ['queued', 'running'], true) ? null : $at->copy()->addSeconds(74);
 
         DB::table('deployments')->insert([
             'site_id' => $site->id, 'environment_id' => $environment->id, 'triggered_by' => $user->id, 'branch' => $environment->branch,
@@ -396,10 +401,10 @@ class DemoSeeder
         if ($status !== 'queued') {
             DB::table('actions')->insert([
                 'site_id' => $site->id, 'environment_id' => $environment->id, 'user_id' => $trigger === 'manual' ? $user->id : null, 'type' => 'deploy',
-                'status' => $status === 'failed' ? 'failed' : 'success', 'progress' => 100,
-                'message' => "Deploy {$environment->branch} to {$environment->name}" . ($status === 'failed' ? ' failed.' : ' completed in 74s.'),
+                'status' => $status, 'progress' => $status === 'running' ? 45 : 100,
+                'message' => "Deploy {$environment->branch} to {$environment->name}" . (['failed' => ' failed.', 'running' => ' is running.'][$status] ?? ' completed in 74s.'),
                 'log' => 'Demo: simulated, nothing ran.', 'metadata' => json_encode(['branch' => $environment->branch, 'commit_hash' => $hash]),
-                'started_at' => $at, 'finished_at' => $finished, 'duration_seconds' => 74, 'created_at' => $at, 'updated_at' => $at,
+                'started_at' => $at, 'finished_at' => $finished, 'duration_seconds' => $finished ? 74 : null, 'created_at' => $at, 'updated_at' => $at,
             ]);
         }
     }

@@ -16,6 +16,9 @@ The visual tokens intentionally use Lifna purple for calls to action, links, foc
 - Take an environment's state from `SiteOverview::environmentState()` and a security update's from `PilotSecurityStatus`, so each page uses the same words. Production is "Live"; other environments are "Running".
 - Site Settings sections are listed once, in `AppNavigation::SETTINGS_SECTIONS`. The tabs and the command search both read it.
 - A server's monthly cost comes from `ServerMonthlyPrice` on every page that shows one.
+- A deployment's state, who started it and how long it took come from `Deployment::state()`, `startedBy()` and `durationLabel()`.
+- Site settings that reach every environment start with `sites/partials/settings-scope`. Integrations are rows from `sites/partials/integration-row`, with the form folded inside.
+- A server with no readings says "Not reported", never 0%. Security update copies are counted apart from environments.
 - Consoles open in a popup, never inside the page.
 - The Drupal end of life warning always shows on site cards, even when something else needs attention first.
 

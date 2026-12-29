@@ -299,3 +299,13 @@ test('the Logs pages show example lines in demo mode only', function (): void {
     $this->get($url)->assertDontSee('WishlistBlock');
     $this->get($url . '&log=access')->assertDontSee('GET /shop');
 });
+
+test('the example sites cover every state an environment can be in', function (): void {
+    config(['lifna.demo.enabled' => true, 'lifna.demo.password' => 'a-shared-demo-password-for-tests']);
+    $this->artisan('lifna:demo:seed', ['--if-enabled' => true])->assertSuccessful();
+    $states = Environment::query()->pluck('status')->unique();
+
+    expect($states)->toContain('active', 'paused', 'deploying', 'provisioning')
+        ->and(App\Models\Deployment::query()->pluck('status')->unique())->toContain('queued', 'running', 'success', 'failed')
+        ->and(App\Models\Deployment::query()->where('status', 'running')->sole()->durationLabel())->toBe('Still running');
+});

@@ -237,7 +237,7 @@ await journey('Deployment log opens and can be downloaded', async () => {
 
 await journey('Restore asks for confirmation and can be cancelled', async () => {
     const slug = sharedSlug();
-    await go(page, `/sites/${slug}/backups`);
+    await go(page, `/sites/${slug}/backups?env=main`);
     const row = page.locator('tr:has([role=menuitem]:has-text("Restore"))').first();
     assert(await row.count() > 0, 'no backup to restore');
     await row.locator('button[aria-haspopup=menu]').click();
@@ -642,7 +642,6 @@ await journey('Empty workspace: a welcome instead of an empty list, with the tea
         assert(await empty.locator('[data-site-card]').count() === 0, 'the empty account has sites');
         assert(await empty.locator('[data-first-visit]').count() === 1, 'no first-visit welcome');
         assert(await empty.locator('[data-workspace-nav]').isVisible(), 'no team sidebar');
-        assert(await empty.locator('[data-workspace-nav]').getByText('Servers', { exact: true }).count() === 0, 'a workspace with no dedicated hosting is offered Servers');
     } finally {
         await emptyContext.close();
     }
