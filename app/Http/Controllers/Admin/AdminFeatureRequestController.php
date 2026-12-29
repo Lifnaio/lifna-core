@@ -6,20 +6,20 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\FeatureRequest;
-use App\Services\Feedback\FeatureBacklog;
 use App\Services\Feedback\FeatureRequestService;
+use App\Services\Feedback\FeedbackRepository;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
 
 class AdminFeatureRequestController extends Controller
 {
-    public function index(FeatureBacklog $backlog): View
+    public function index(FeedbackRepository $repository): View
     {
         return view('admin.feature-requests.index', [
             'waiting' => FeatureRequest::with('user')->where('status', FeatureRequest::STATUS_NEW)->oldest()->get(),
             'reviewed' => FeatureRequest::with('user')->where('status', '!=', FeatureRequest::STATUS_NEW)->latest('reviewed_at')->paginate(25),
-            'backlog' => $backlog,
+            'repository' => $repository,
         ]);
     }
 

@@ -1,8 +1,8 @@
 <x-app-layout title="Feature requests">
     <x-page-header title="Feature requests" subtitle="What members asked for. Their words stay here until you write a public issue yourself.">
         <x-slot:actions>
-            <x-button :href="route('feature-requests.index')" variant="secondary" icon="lucide:list-ordered">See the votes</x-button>
-            <x-button :href="$backlog->newIssueUrl()" target="_blank" rel="noopener" icon="lucide:external-link">Write an issue</x-button>
+            <x-button :href="route('whats-new')" variant="secondary" icon="lucide:list-ordered">See the votes</x-button>
+            <x-button :href="$repository->newIssueUrl()" target="_blank" rel="noopener" icon="lucide:external-link">Write an issue</x-button>
         </x-slot:actions>
     </x-page-header>
 
@@ -69,7 +69,7 @@
                             <td data-label="Decision" class="px-4 py-3">
                                 <x-badge :tone="$tone">{{ $label }}</x-badge>
                                 @if ($item->issue_number)
-                                    <x-lifna::link :href="$backlog->issueUrl($item->issue_number)" target="_blank" rel="noopener">#{{ $item->issue_number }}</x-lifna::link>
+                                    <x-lifna::link :href="$repository->issueUrl($item->issue_number)" target="_blank" rel="noopener">#{{ $item->issue_number }}</x-lifna::link>
                                 @endif
                             </td>
                             <td data-label="Reviewed" class="px-4 py-3 text-fg-muted">{{ $item->reviewed_at?->diffForHumans() }}</td>

@@ -22,7 +22,7 @@ Don't add `queue:restart`, `storage:link` or `optimize:clear`. Laravel Cloud res
 
 The build script runs `composer install`, `npm ci`, `npm run build` and `php artisan optimize`. Laravel Cloud marks the build step "Finished with errors" apparently whenever the build writes to stderr, even though the deploy goes ahead. Composer writes all of its progress there, so the script sends stderr to stdout, and turns off Composer's progress bars and npm's audit and funding notes. It stops at the first command that fails, so a real failure still fails the deploy.
 
-Before `optimize`, the script looks up the version tag of the commit being built (`scripts/release-version.sh`) and adds `LIFNA_APP_VERSION` and `LIFNA_APP_VERSION_URL` to the build's `.env`. The account menu and the Feature requests page show them. A commit without a `v*` tag shows no release number. Don't set the two variables in the environment yourself.
+`optimize` also keeps the commit the build came from, read from `.git`. **What's new** and the account menu use it to show the release: the one on GitHub whose tag points at that commit. A build from any other commit says it isn't a numbered release. Leave `LIFNA_APP_VERSION` unset, because a value there always wins and would go stale.
 
 Keep `npm ci` free of warnings too:
 

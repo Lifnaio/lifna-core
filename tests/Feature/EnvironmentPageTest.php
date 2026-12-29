@@ -418,7 +418,7 @@ test('menu items submit their form so page scripts can handle it', function (): 
     $this->actingAs($user)
         ->get(route('environments.show', [$site->slug, $env->slug]))
         ->assertOk()
-        ->assertSee('data-submit-form="admin-login-develop"', false)
+        ->assertSeeInOrder(['type="submit"', 'form="admin-login-develop"'], false)
         ->assertSee('?.requestSubmit();', false)
         ->assertDontSee('?.submit();', false);
 });
