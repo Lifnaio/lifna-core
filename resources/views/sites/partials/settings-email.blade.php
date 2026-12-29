@@ -271,7 +271,7 @@
                                     <x-lifna::input id="relay-from-local" type="text" value="{{ $site->relayFromAddress() }}" disabled
                                         aria-describedby="relay-from-hint" />
                                     <span id="relay-from-hint"
-                                        class="mt-1 block text-xs text-fg-muted">Add a sending domain to send as your own address.</span>
+                                        class="mt-1 block text-xs text-fg-muted">{{ 'Add a sending domain to send as your own address.' }}</span>
                                 @endif
                             </div>
                         </div>
