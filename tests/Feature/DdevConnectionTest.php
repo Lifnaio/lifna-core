@@ -1,12 +1,15 @@
 <?php
 
 use App\Enums\LocalConnectionState;
+use App\Enums\TeamRole;
 use App\Models\Action;
 use App\Models\Agency;
 use App\Models\Environment;
 use App\Models\LocalAccessToken;
 use App\Models\Server;
 use App\Models\Site;
+use App\Models\Team;
+use App\Models\TeamMembership;
 use App\Models\User;
 use App\Services\DdevConnections;
 use App\Services\LocalAccessTokenService;
@@ -190,4 +193,45 @@ test('a cleaned copy of Production comes with a warning not to push it back', fu
     $this->actingAs($user)->get(connectionPage($site, 'main'))->assertOk()->assertSee('data-push-scrubbed', false);
     $this->get(connectionPage($site, 'main', 'import'))->assertOk()->assertSee('data-push-scrubbed', false);
     $this->get(connectionPage($site, 'develop'))->assertOk()->assertDontSee('data-push-scrubbed', false);
+});
+
+test('troubleshooting only suggests what the reader may do', function (): void {
+    [, $site, $production] = connectionSite();
+    $team = Team::factory()->create();
+    $site->update(['team_id' => $team->id]);
+    $people = [];
+    foreach (TeamRole::cases() as $role) {
+        $people[$role->value] = User::factory()->create();
+        TeamMembership::create(['team_id' => $team->id, 'user_id' => $people[$role->value]->id, 'role' => $role]);
+    }
+    $help = fn (string $who): array => app(DdevConnections::class)->troubleshooting($site->fresh(), $production, null, $people[$who]);
+
+    expect($help('owner')['Uploads to Production are off'])->toContain('Choose Allow uploads for an hour')
+        ->and($help('developer')['Uploads to Production are off'])->toContain('Ask its owner')
+        ->and($help('developer')['The token may not push, start or pause'])->toContain('Turn it on when you create the token')
+        ->and($help('viewer')['The token may not push, start or pause'])->toContain('Ask its owner');
+});
+
+test('troubleshooting points a connected project at its own controls', function (): void {
+    [$user, $site, , $test] = connectionSite();
+    [$token] = connectionToken($user, $test);
+
+    $help = app(DdevConnections::class)->troubleshooting($site, $test, $token, $user);
+
+    expect($help['The token is invalid, expired or revoked'])->toContain('Choose Replace beside your project')
+        ->and($help['The token may not push, start or pause'])->toContain('Choose Permissions beside your project')
+        ->and($help)->not->toHaveKey('Uploads to Production are off');
+});
+
+test('a returning developer sees their project before setup, on both tabs, and who may change it', function (): void {
+    [$user, $site, , $test] = connectionSite();
+    [, $plain] = connectionToken($user, $test, ['pull', 'push'], name: 'Studio laptop');
+    connectionStatus($plain, $test)->assertOk();
+    $this->actingAs($user);
+
+    $this->get(connectionPage($site))->assertOk()
+        ->assertSeeInOrder(['data-connection="verified"', 'data-ddev-setup'], false)
+        ->assertSeeInOrder(['data-access-rules', 'Anyone who can change this site', 'revoke'], false);
+    $this->get(connectionPage($site, 'develop', 'import'))->assertOk()
+        ->assertSee('data-import-step="token" data-state="done"', false);
 });

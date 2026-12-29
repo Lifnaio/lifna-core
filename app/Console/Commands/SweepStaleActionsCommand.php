@@ -107,9 +107,12 @@ class SweepStaleActionsCommand extends Command
                 continue;
             }
 
+            // Its server may still be importing, so putting the backup back is left to a person.
+            $backupId = isset($action->metadata['ddev_action']) ? ($action->metadata['backup_id'] ?? null) : null;
+            $halfImported = is_int($backupId) ? "A push from DDEV was interrupted, so some of the data may be missing. Restore backup #{$backupId} from the Backups page, or push again." : null;
             $action->update([
                 'status' => 'failed',
-                'message' => "Auto-cleanup: no update in {$minutes}m (worker likely died).",
+                'message' => $halfImported ?? "Auto-cleanup: no update in {$minutes}m (worker likely died).",
                 'finished_at' => now(),
             ]);
 
@@ -118,7 +121,7 @@ class SweepStaleActionsCommand extends Command
                 $neverCreated = $action->type === 'provision' && blank($env->server_path);
                 $env->update($neverCreated
                     ? ['status' => 'failed', 'health_message' => 'Setting up this environment stopped before it finished.']
-                    : ['status' => 'active', 'health_message' => null]);
+                    : ['status' => 'active', 'health_message' => $halfImported]);
             }
             $this->line("  cleaned action #{$action->id} ({$action->type}) on {$env?->slug}");
         }

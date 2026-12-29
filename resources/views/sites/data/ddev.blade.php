@@ -14,9 +14,12 @@
             <x-lifna::card :title="'Pull from ' . $environmentName" :level="2" data-ddev-pull>
                 <p class="text-sm text-fg-muted">Copies the database and public files of <strong class="font-medium text-fg">{{ $site->name }},
                         {{ $environmentName }}</strong> into the project you run it in. Code comes from Git.</p>
+                <p class="mt-2 text-sm text-fg-muted" data-local-replaced><strong class="font-medium text-fg">Your local database and public files are
+                        replaced.</strong>
+                    Run <code class="font-mono text-xs">ddev snapshot</code> first to keep the database you have.</p>
                 <x-lifna::code-block language="In your project" class="mt-3">ddev pull lifna</x-lifna::code-block>
-                <p class="mt-2 text-xs text-fg-muted">This replaces your local database and files. DDEV asks first, and Enter means yes. Add <code
-                        class="font-mono">--skip-files</code> or <code class="font-mono">--skip-db</code> to copy only one part.</p>
+                <p class="mt-2 text-xs text-fg-muted">DDEV asks before it starts, and Enter means yes. Add <code class="font-mono">--skip-files</code> or <code
+                        class="font-mono">--skip-db</code> to copy only one part.</p>
             </x-lifna::card>
 
             <x-lifna::card :title="'Push to ' . $environmentName" :level="2" data-ddev-push="{{ $canPush ? 'allowed' : 'off' }}">

@@ -1,6 +1,8 @@
 {{-- Everyone's projects on this environment. You change your own; anyone who may change the site can cut one off. --}}
 @if ($projects->isNotEmpty())
     <x-lifna::card title="Projects with access" :level="2" data-ddev-tokens>
+        <p class="mb-3 text-xs text-fg-muted" data-access-rules>Only you can replace your projects or change what they can do.
+            Anyone who can change this site can revoke any of them. A token is shown once and can’t be seen again.</p>
         <ul class="divide-y divide-line">
             @foreach ($projects as $token)
                 @php

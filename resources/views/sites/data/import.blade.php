@@ -55,9 +55,15 @@
     </div>
 
     <aside class="min-w-0 space-y-6" aria-label="About bringing data in">
-        <x-lifna::card title="Your current site stays as it is" :level="2">
-            <p class="text-fg-muted">Visitors keep seeing it until you change your domain’s DNS record.</p>
-        </x-lifna::card>
+        @if (!$isProduction)
+            <x-lifna::card title="Production is not touched" :level="2">
+                <p class="text-fg-muted">Only {{ $environmentName }} changes. Its address may show errors while the data is replaced.</p>
+            </x-lifna::card>
+        @elseif (!$import['servesVisitors'])
+            <x-lifna::card title="Your current site stays as it is" :level="2" data-moving-in>
+                <p class="text-fg-muted">Visitors keep seeing the old one until you change your domain’s DNS record.</p>
+            </x-lifna::card>
+        @endif
         <x-lifna::card title="What is sent" :level="2">
             <p class="text-fg-muted">The whole database and the public files folder. Private files and settings are not sent, so ask support if your site uses
                 private files. Use <x-lifna::link :href="route('sites.settings', [$site->slug, 'tab' => 'variables', 'env' => $selectedEnvironment->slug])">Variables</x-lifna::link> for secrets.</p>

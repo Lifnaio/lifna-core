@@ -34,6 +34,13 @@ class SiteMigration
         return $site->type !== 'new' && $site->status === 'active' && $production instanceof Environment && $production->drupal_installed_at === null;
     }
 
+    /** Whether people visit this environment, so replacing its data can show. */
+    public function servesVisitors(Site $site, Environment $environment): bool
+    {
+        return $environment->isProduction()
+            && ($site->domains()->where('verified', true)->exists() || ($environment->drupal_installed_at !== null && ! $this->isMovingIn($site)));
+    }
+
     public function lastUpload(Environment $environment): ?Action
     {
         return Action::query()->where('environment_id', $environment->id)->where('type', 'data_push')->latest('id')->first();

@@ -18,6 +18,7 @@
         @include('sites.data.step', ['number' => 3, 'done' => false])
         <div class="min-w-0 flex-1">
             <h3 class="font-medium text-fg">Pull the database and public files</h3>
+            <p class="mt-1 text-fg-muted">They replace the ones in your DDEV project.</p>
             <x-lifna::code-block language="In your project" class="mt-2">ddev pull lifna</x-lifna::code-block>
         </div>
     </li>

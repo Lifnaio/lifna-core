@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers;
 
+use App\Exceptions\DataTransferRefused;
 use App\Models\Environment;
 use App\Models\Site;
 use App\Models\User;
@@ -19,7 +20,11 @@ class DataUploadWindowController extends Controller
     public function store(Request $request, string $slug, int $environment): RedirectResponse
     {
         $env = $this->production($slug, $environment);
-        $this->transfers->allowUploads($env, $this->person($request));
+        try {
+            $this->transfers->allowUploads($env, $this->person($request));
+        } catch (DataTransferRefused $e) {
+            return back()->with('error', $e->getMessage());
+        }
 
         return back()->with('success', "Uploads to {$env->label()} are allowed for the next hour.");
     }

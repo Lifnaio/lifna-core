@@ -73,8 +73,34 @@ class DataTransferService
         return $env->isProduction();
     }
 
+    /** Why this environment's data can't be replaced safely, or null when a backup can be taken and put back. */
+    public function recoveryProblem(Environment $env): ?string
+    {
+        foreach ([PodBackupService::BACKUP_CAPABILITY, PodBackupService::RESTORE_CAPABILITY] as $capability) {
+            if ($this->pods->blockerFor($env, $capability) !== null) {
+                return "Lifna can't back up {$env->label()} at the moment, so its data can't be replaced. Its Backups page says why.";
+            }
+        }
+
+        return null;
+    }
+
+    /** The two things every push needs, whichever way the environment is hosted. */
+    public function refuseLockedOrUnprotected(Environment $env): void
+    {
+        if (! $env->acceptsDataUploads()) {
+            throw new DataTransferRefused($this->lockedMessage($env), 403);
+        }
+        if (($problem = $this->recoveryProblem($env)) !== null) {
+            throw new DataTransferRefused($problem);
+        }
+    }
+
     public function allowUploads(Environment $env, User $user): void
     {
+        if (($problem = $this->recoveryProblem($env)) !== null) {
+            throw new DataTransferRefused($problem);
+        }
         $env->update(['data_uploads_allowed_until' => now()->addMinutes(self::UPLOAD_WINDOW_MINUTES)]);
         $this->recorder->start('audit', $this->siteOf($env), $env, $user, "Allowed uploads to {$env->name} for an hour")->succeed("Allowed uploads to {$env->name} for an hour");
     }
@@ -93,6 +119,7 @@ class DataTransferService
     {
         $site = $this->siteOf($env);
         $this->refuseUnlessReady($env, self::IMPORT_CAPABILITY);
+        $this->refuseLockedOrUnprotected($env);
         $this->refuseUnconfirmedProduction($site, $env, $confirmation);
 
         $disk = config()->string('lifna.backup_offsite.disk');
@@ -151,9 +178,7 @@ class DataTransferService
         }
         $env = $transfer->environment;
         $this->refuseUnlessReady($env, self::IMPORT_CAPABILITY);
-        if (! $env->acceptsDataUploads()) {
-            throw new DataTransferRefused($this->lockedMessage($env), 403);
-        }
+        $this->refuseLockedOrUnprotected($env);
 
         $archives = $transfer->archives;
         foreach ($archives as $kind => $archive) {
@@ -388,7 +413,8 @@ class DataTransferService
         $this->deleteArchives($transfer);
     }
 
-    private function drupalProblem(Environment $env): ?string
+    /** Why the site doesn't work with the data it was just given, or null when it does. */
+    public function drupalProblem(Environment $env): ?string
     {
         $bootstrap = $this->provisioner->runDrushCommand($env, 'status --field=bootstrap');
         if (! ($bootstrap['success'] ?? false) || ! str_contains((string) ($bootstrap['output'] ?? ''), 'Successful')) {
@@ -472,20 +498,14 @@ class DataTransferService
 
     private function refuseUnconfirmedProduction(Site $site, Environment $env, ?string $confirmation): void
     {
-        if (! $env->isProduction()) {
-            return;
-        }
-        if (! $env->acceptsDataUploads()) {
-            throw new DataTransferRefused($this->lockedMessage($env), 403);
-        }
-        if ($confirmation !== "{$site->slug}/{$env->slug}") {
+        if ($env->isProduction() && $confirmation !== "{$site->slug}/{$env->slug}") {
             throw new DataTransferRefused("{$env->name} is production. Confirm the push by naming {$site->slug}/{$env->slug}.", 422);
         }
     }
 
     private function lockedMessage(Environment $env): string
     {
-        return "Uploads to {$env->name} are off because it is production. The site's owner can allow them for an hour at " . route('exports.create', [$this->siteOf($env)->slug, 'tab' => 'ddev', 'env' => $env->slug]) . '.';
+        return "Uploads to {$env->label()} are off, so nothing was changed. The site's owner can allow them for an hour at " . route('exports.create', [$this->siteOf($env)->slug, 'tab' => 'import', 'env' => $env->slug]) . '.';
     }
 
     /** @return array<int, int> bytes by part number */

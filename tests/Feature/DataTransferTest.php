@@ -224,6 +224,15 @@ test('production refuses a push until its owner allows one, and then only when i
     expect($this->pod->calls)->toBe([]);
 });
 
+test('a server that can not back up refuses a push before anything is sent', function (string $missing): void {
+    ($this->production)(['data_uploads_allowed_until' => now()->addHour()]);
+    $this->server->update(['capabilities' => array_values(array_diff($this->server->capabilities, [$missing]))]);
+
+    ($this->push)(['confirm' => 'acme/main'])->assertStatus(409)->assertJsonPath('message', "Lifna can't back up Production at the moment, so its data can't be replaced. Its Backups page says why.");
+
+    expect($this->pod->calls)->toBe([])->and(DataTransfer::count())->toBe(0);
+})->with([PodBackupService::BACKUP_CAPABILITY, PodBackupService::RESTORE_CAPABILITY]);
+
 test('an upload that outlives the hour production was open for is not imported', function (): void {
     ($this->production)(['data_uploads_allowed_until' => now()->addHour()]);
     $started = ($this->push)(['confirm' => 'acme/main'])->assertCreated();

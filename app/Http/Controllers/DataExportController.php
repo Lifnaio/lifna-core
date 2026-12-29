@@ -13,7 +13,6 @@ use App\Services\PodBackupService;
 use App\Services\PodSiteProvisioningService;
 use App\Services\SelectedEnvironment;
 use App\Services\SiteMigration;
-use App\Services\SiteOverview;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\Request;
 
@@ -46,14 +45,16 @@ class DataExportController extends Controller
             'projects' => $projects,
             'connection' => $connections->current($projects, $user),
             'runtime' => $selectedEnvironment instanceof Environment ? $this->exportService->localRuntime($site, $selectedEnvironment) : null,
-            'troubleshooting' => $selectedEnvironment instanceof Environment ? $connections->troubleshooting(app(SiteOverview::class)->environmentLabel($selectedEnvironment)) : [],
+            'troubleshooting' => $selectedEnvironment instanceof Environment ? $connections->troubleshooting($site, $selectedEnvironment, $connections->current($projects, $user), $user) : [],
             'scrubbed' => $selectedEnvironment instanceof Environment && $transfers->handles($selectedEnvironment) && $transfers->scrubs($selectedEnvironment),
             'liveEnvironment' => Environment::where('site_id', $site->id)->where('type', 'production')->get()->first(fn (Environment $env): bool => $transfers->handles($env)),
             'import' => $selectedEnvironment instanceof Environment ? [
                 'last' => $migration->lastUpload($selectedEnvironment),
                 'connected' => $connections->canPush($site, $selectedEnvironment, $user),
                 'command' => $migration->pushCommand($site, $selectedEnvironment),
-                'backsUp' => $transfers->handles($selectedEnvironment),
+                'recoveryProblem' => $transfers->recoveryProblem($selectedEnvironment),
+                'lastBackup' => $selectedEnvironment->backups()->where('status', 'complete')->where('type', '!=', 'export')->whereNotNull('verified_at')->latest('id')->first(),
+                'servesVisitors' => $migration->servesVisitors($site, $selectedEnvironment),
             ] : null,
             'codeExportsUnavailable' => $selectedEnvironment instanceof Environment && $this->waitsForServerUpdate($selectedEnvironment),
         ]);

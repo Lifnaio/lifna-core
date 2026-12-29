@@ -11,6 +11,7 @@ use App\Models\LocalAccessToken;
 use App\Models\Site;
 use App\Models\User;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Gate;
 
 /**
  * The local DDEV projects that can reach one environment. Lifna only knows what a project's token has done here:
@@ -21,7 +22,7 @@ class DdevConnections
     // Long enough to see why a project stopped working, without listing every token ever made.
     private const int ENDED_DAYS = 30;
 
-    public function __construct(private readonly LocalAccessTokenService $tokens) {}
+    public function __construct(private readonly LocalAccessTokenService $tokens, private readonly SiteOverview $overview) {}
 
     /** @return Collection<int, LocalAccessToken> working ones first, then those that ended lately */
     public function for(Site $site, Environment $environment): Collection
@@ -88,16 +89,38 @@ class DdevConnections
         };
     }
 
-    /** @return array<string, string> what goes wrong, and what to do about it */
-    public function troubleshooting(string $name): array
+    /**
+     * Only offers what this person can do here, so nobody is sent to a button they don't have.
+     *
+     * @return array<string, string> what goes wrong, and what to do about it
+     */
+    public function troubleshooting(Site $site, Environment $environment, ?LocalAccessToken $connection, User $user): array
     {
+        $name = $this->overview->environmentLabel($environment);
+        $may = Gate::forUser($user);
+        $mayPush = $may->allows('deploy', $site);
+        $locked = $environment->isProduction() ? [
+            "Uploads to {$name} are off" => $may->allows('delete', $site)
+                ? "Choose Allow uploads for an hour under Push to {$name}, or on the Import tab, then push within the hour."
+                : "Only someone who may delete this site can open {$name} for uploads. Ask its owner, then push within the hour.",
+        ] : [];
+
         return [
             'DDEV says "lifna" is not a provider or command' => 'The add-on is missing from this project. Run ddev add-on get lifnaio/ddev-lifna, then ddev restart.',
-            'The token is invalid, expired or revoked' => 'Replace it under Projects with access, then run the connect command again.',
+            'The token is invalid, expired or revoked' => $connection instanceof LocalAccessToken
+                ? 'Choose Replace beside your project under Projects with access, then run the connect command it shows.'
+                : 'Create a new token on this page, then run the connect command it shows.',
             'The token is for another environment' => "Each token works with one environment. Choose the right one at the top of this page, create a token there and connect again. This page is about {$name}.",
-            'The token may not push, start or pause' => 'Turn that on with Permissions under Projects with access. The project keeps its token.',
-            "{$name} is paused or not running" => 'Run ddev lifna spinup if the token may start it, or start it in Lifna. Then try again.',
-            'The upload or download stopped part-way' => 'Run the same command again. An upload of the same data carries on where it stopped, and the site is only changed once all of it has arrived.',
+            'The token may not push, start or pause' => match (true) {
+                ! $mayPush => 'Your account can pull from this site, but it can’t push to it, start it or pause it at the moment. Ask its owner.',
+                $connection instanceof LocalAccessToken => 'Choose Permissions beside your project under Projects with access. The project keeps its token. You can only change your own.',
+                default => 'Turn it on when you create the token on this page.',
+            },
+            ...$locked,
+            "{$name} is paused or not running" => $connection?->allows(LocalAccessTokenService::ABILITY_LIFECYCLE) === true
+                ? 'Run ddev lifna spinup, or start it in Lifna. Then try again.'
+                : 'Start it in Lifna, then try again. This project’s token can’t start it.',
+            'The upload or download stopped part-way' => 'Run the same command again. The site is only changed once all of an upload has arrived.',
             'The database import fails locally' => 'Your DDEV project may run an older database than Lifna. Compare the versions on this page.',
             'Images are missing after a pull' => 'Only public files are copied. Private files never leave Lifna, so ask support if you need them.',
         ];
