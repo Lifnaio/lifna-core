@@ -9,7 +9,7 @@
         [
             'title' => 'Bring your database and files',
             'body' =>
-                'You send them from your own computer with DDEV. On the new site, open Import and export, then Add a database and files. It has every command, the access token and the one-hour permission to write to Production.',
+                'You send them from your own computer with DDEV. On the new site, open Data and local development, then Import. It has every command, the access token and the one-hour permission to write to Production.',
         ],
         [
             'title' => 'Check it on its Lifna address',

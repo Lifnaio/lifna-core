@@ -157,9 +157,11 @@ test('the forms on a page act on the environment the page names', function (stri
     $this->actingAs($user)->get(route('sites.backups', [$site->slug, 'env' => $slug]))->assertOk()
         ->assertSee('action="' . route('backups.store', [$site->slug, $slug]) . '"', false);
 
-    $export = (string) $this->get(route('exports.create', [$site->slug, 'env' => $slug]))->assertOk()->getContent();
-    expect(substr_count($export, 'name="environment_id" value="' . $id . '"'))->toBe(2)
-        ->and(preg_match_all('/name="environment_id"/', $export))->toBe(2);
+    foreach (['ddev', 'import', 'export'] as $tab) {
+        $page = (string) $this->get(route('exports.create', [$site->slug, 'tab' => $tab, 'env' => $slug]))->assertOk()->getContent();
+        expect(substr_count($page, 'name="environment_id" value="' . $id . '"'))->toBe(1)
+            ->and(preg_match_all('/name="environment_id"/', $page))->toBe(1);
+    }
 })->with('environment kinds');
 
 test('an export and a DDEV token go to the preview they were asked for', function (): void {
@@ -194,7 +196,7 @@ test('a stopped environment is not swapped for a running one on Export', functio
     [$user, $site, $environments] = environmentContextSite();
     $environments['pr-42']->update(['status' => 'failed']);
 
-    $this->actingAs($user)->get(route('exports.create', [$site->slug, 'env' => 'pr-42']))->assertOk()
+    $this->actingAs($user)->get(route('exports.create', [$site->slug, 'tab' => 'export', 'env' => 'pr-42']))->assertOk()
         ->assertSee('data-shown="pr-42"', false)
         ->assertSee('can’t be exported right now');
 });

@@ -594,7 +594,7 @@ await journey('Deep links open the right section, tab and environment', async ()
     assert((await page.locator('[data-site-nav] a[aria-current="page"]').innerText()).trim() === 'Settings', 'Settings not current');
     assert(await page.locator('[role="tab"][aria-selected="true"], a[aria-current="page"]').filter({ hasText: /Deployment/ }).count() > 0, 'Deployment tab not selected');
     await go(page, `/sites/${slug}/export`);
-    assert((await page.locator('[data-site-nav] a[aria-current="page"]').innerText()).trim() === 'Import and export', 'Import and export not current');
+    assert((await page.locator('[data-site-nav] a[aria-current="page"]').innerText()).trim() === 'Data and local development', 'Data and local development not current');
 });
 
 await journey('Team settings: rename form and leave or delete in one place', async () => {

@@ -128,6 +128,8 @@ class AppNavigation
 
         return $environment instanceof Environment ? [
             'label' => $this->overview->environmentLabel($environment),
+            // These pages are about the whole site, so the environment is only where someone was, not what they act on.
+            'remembered' => request()->routeIs('sites.show', 'sites.environments', 'sites.domains', 'sites.usage', 'sites.support-access'),
             'href' => route('environments.show', [$site->slug, $environment->slug]),
             'icon' => match ($environment->type) {
                 'production' => 'lucide:globe',
@@ -175,7 +177,7 @@ class AppNavigation
 
         // The same permission as the page itself, so people who may only look do not get a link that refuses them.
         if ($this->request->user()?->can('update', $site)) {
-            $items[] = $this->item('export', 'Import and export', 'lucide:arrow-down-up', route('exports.create', [$site->slug, ...$env]), ['exports.*']);
+            $items[] = $this->item('export', 'Data and local development', 'lucide:laptop', route('exports.create', [$site->slug, ...$env]), ['exports.*']);
         }
 
         $securityLabel = $securityTasks->count() . ' ' . str('security update')->plural($securityTasks->count()) . ' pending'

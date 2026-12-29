@@ -81,7 +81,7 @@
             </dd>
         </div>
         <div class="min-w-0 bg-surface px-4 py-3">
-            <dt class="text-xs text-fg-muted">Started by</dt>
+            <dt class="text-xs text-fg-muted">Trigger</dt>
             <dd class="mt-0.5 break-words text-fg">{{ $deployment->startedBy() }}</dd>
         </div>
         @foreach (['Started' => $started, 'Completed' => $finished] as $factLabel => $at)

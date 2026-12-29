@@ -32,4 +32,8 @@ The visual tokens intentionally use Lifna purple for calls to action, links, foc
 
 ## Moving a site in
 
-`SiteMigration` reads how far a move has got from the site's own records. The commands, token and one-hour upload permission are on Import and export, "Add a database and files" (`?tab=import`).
+`SiteMigration` reads how far a move has got from the site's own records. The commands, token and one-hour upload permission are on Data and local development, Import (`?tab=import`).
+
+## DDEV connections
+
+A token is not a connection. `LocalAccessToken::connectionState()` says "Connected" only after the project has signed in with the token, and keeps the reason when it was refused. `DdevConnections` holds what the DDEV and Import tabs show, so both use the same project and neither asks for a second token. Push and Start and pause are always off until someone turns them on.

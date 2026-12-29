@@ -8,7 +8,8 @@ use Illuminate\Console\Command;
 class BillingPlansCommand extends Command
 {
     protected $signature = 'lifna:billing-plans {--create : Create missing prices in Stripe and print the env lines to set}
-        {--plans : Only the workspace plans}';
+        {--plans : Only the workspace plans}
+        {--check : Compare each linked price with Stripe, without changing anything}';
 
     protected $description = 'Show which billing plans and add-ons are linked to Stripe prices';
 
@@ -25,6 +26,10 @@ class BillingPlansCommand extends Command
             $item['env'],
             $item['stripe_price_id'] ?? 'not linked',
         ], $items));
+
+        if ($this->option('check')) {
+            return $this->check($catalog, $items);
+        }
 
         if (! $this->option('create')) {
             return self::SUCCESS;
@@ -63,5 +68,24 @@ class BillingPlansCommand extends Command
         }
 
         return self::SUCCESS;
+    }
+
+    /** @param  list<array{key: string, name: string, price_pence: int, env: string, stripe_price_id: ?string, creatable: bool, interval: string}>  $items */
+    private function check(BillingPlanCatalog $catalog, array $items): int
+    {
+        $wrong = 0;
+        foreach ($items as $item) {
+            $problem = $catalog->priceProblem($item);
+            if ($problem !== null) {
+                $wrong++;
+                $this->error("{$item['name']}: {$problem}");
+            }
+        }
+
+        if ($wrong === 0) {
+            $this->info('Stripe charges what Lifna shows, for every price listed.');
+        }
+
+        return $wrong === 0 ? self::SUCCESS : self::FAILURE;
     }
 }

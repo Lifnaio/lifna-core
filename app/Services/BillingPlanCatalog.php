@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Services\Billing\PlanCatalogue;
 use Laravel\Cashier\Cashier;
+use Stripe\Exception\InvalidRequestException;
 use Stripe\StripeClient;
 
 class BillingPlanCatalog
@@ -74,6 +75,33 @@ class BillingPlanCatalog
             'recurring' => ['interval' => $item['interval']],
             'lookup_key' => $lookupKey,
         ])->id;
+    }
+
+    /**
+     * Why a customer would be charged something other than Lifna shows, or null when Stripe agrees. Only reads.
+     *
+     * @param  array{key: string, price_pence: int, env: string, stripe_price_id: ?string, creatable: bool, interval: string}  $item
+     */
+    public function priceProblem(array $item): ?string
+    {
+        if ($item['stripe_price_id'] === null) {
+            return "not linked, {$item['env']} is empty.";
+        }
+
+        try {
+            $price = $this->stripe()->prices->retrieve($item['stripe_price_id']);
+        } catch (InvalidRequestException) {
+            return "Stripe doesn't know {$item['stripe_price_id']}. It may belong to the other key mode.";
+        }
+
+        $charged = sprintf('%s %.2f a %s', strtoupper((string) $price->currency), (int) $price->unit_amount / 100, $price->recurring->interval ?? 'one-off');
+        $shown = sprintf('GBP %.2f a %s', $item['price_pence'] / 100, $item['interval']);
+
+        return match (true) {
+            ! $price->active => "{$item['stripe_price_id']} is archived in Stripe.",
+            $charged !== $shown => "Stripe charges {$charged}, Lifna shows {$shown}.",
+            default => null,
+        };
     }
 
     private function stripe(): StripeClient

@@ -97,7 +97,7 @@ await journey('As reported: preview, Monitoring, Backups, Export does not export
     await open(`/export?env=${main}`);
     const production = await exportTarget();
     await open(`/environments/${preview}`);
-    for (const name of ['Monitoring', 'Backups', 'Import and export']) {
+    for (const name of ['Monitoring', 'Backups', 'Data and local development']) {
         await section(name);
     }
     assert(await exportTarget() !== production, 'Export would export Production');
@@ -117,7 +117,7 @@ await journey('As reported: preview, Integrations, then Deployment, Variables or
 for (const [kind, slug] of Object.entries(environments)) {
     await journey(`${kind}: Monitoring, Backups, Export and DDEV stay on ${slug}`, async () => {
         await open(`/environments/${slug}`);
-        for (const name of ['Monitoring', 'Backups', 'Import and export']) {
+        for (const name of ['Monitoring', 'Backups', 'Data and local development']) {
             await section(name);
             await expectEnvironment(slug, name);
         }
@@ -125,7 +125,7 @@ for (const [kind, slug] of Object.entries(environments)) {
         await expectEnvironment(slug, 'DDEV');
         await page.reload();
         await expectEnvironment(slug, 'DDEV after a refresh');
-        for (const name of ['Import and export', 'Backups', 'Monitoring']) {
+        for (const name of ['Data and local development', 'Backups', 'Monitoring']) {
             await page.goBack();
             await expectEnvironment(slug, `Back to ${name}`);
         }
@@ -172,13 +172,22 @@ await journey('Only choosing another environment switches to it, and Back return
     await open(`/backups?env=${preview}`);
     await Promise.all([page.waitForURL(/env=main/), page.locator('#environment-picker').selectOption(main)]);
     await expectEnvironment(main, 'Backups after switching');
-    await section('Import and export');
+    await section('Data and local development');
     await expectEnvironment(main, 'Export after switching');
     await page.goBack();
     await page.goBack();
     await expectEnvironment(preview, 'Back to before the switch');
-    await section('Import and export');
+    await section('Data and local development');
     await expectEnvironment(preview, 'Export after going back');
+});
+
+await journey('DDEV, Import and Export keep the chosen environment', async () => {
+    await open(`/export?env=${preview}`);
+    for (const tab of ['Import', 'Export', 'DDEV']) {
+        await follow(page.getByRole('navigation', { name: 'Data and local development sections' }).getByRole('link', { name: tab, exact: true }));
+        await expectEnvironment(preview, tab);
+        await exportTarget();
+    }
 });
 
 await journey('An environment that does not exist is an error, not Production', async () => {
@@ -204,14 +213,15 @@ if (writes) {
     });
 
     await journey('An export and a DDEV token started on the preview belong to the preview', async () => {
-        await open(`/export?env=${preview}`);
+        await open(`/export?tab=export&env=${preview}`);
         await page.locator('main input[name=gdpr_acknowledged]').check();
         await follow(page.locator('main form:has(input[name=gdpr_acknowledged]) button[type=submit]'));
         await expectContext(preview, 'The prepared export');
         await open(`/export?tab=ddev&env=${preview}`);
-        await follow(page.locator('main form[action*="local-access"] button[type=submit]').first());
+        await follow(page.locator('main form[data-ddev-token] button[type=submit]'));
         assert((await page.locator('main').innerText()).includes(preview), 'the token page does not name the preview');
         await expectEnvironment(preview, 'DDEV after creating a token');
+        assert(await page.locator('[data-connection="verified"]').count() === 0, 'a new token is called a connection');
     });
 }
 

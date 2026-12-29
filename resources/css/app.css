@@ -15,3 +15,19 @@
 [data-lifna-table] {
     position: relative;
 }
+
+/* resources/js/lib/tab-row.js marks the sides with more tabs. */
+[data-lifna-tabs] {
+    --before: 0px;
+    --after: 0px;
+}
+[data-lifna-tabs][data-more-before] {
+    --before: 2.5rem;
+}
+[data-lifna-tabs][data-more-after] {
+    --after: 2.5rem;
+}
+[data-lifna-tabs]:is([data-more-before], [data-more-after]) {
+    -webkit-mask-image: linear-gradient(to right, transparent, #000 var(--before), #000 calc(100% - var(--after)), transparent);
+    mask-image: linear-gradient(to right, transparent, #000 var(--before), #000 calc(100% - var(--after)), transparent);
+}

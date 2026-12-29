@@ -186,7 +186,8 @@ class Action extends Model
         $this->update([
             'status' => 'success',
             'progress' => 100,
-            'message' => $message,
+            // An audit entry is over as soon as it starts, so what it says must stay what happened.
+            'message' => $this->type === 'audit' && $message === 'Done.' ? $this->message : $message,
             'steps' => $steps,
             'finished_at' => $finished,
             'duration_seconds' => $this->started_at ? (int) abs($this->started_at->diffInSeconds($finished)) : null,

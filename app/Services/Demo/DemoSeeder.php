@@ -5,11 +5,13 @@ declare(strict_types=1);
 namespace App\Services\Demo;
 
 use App\Enums\TeamRole;
+use App\Models\Action;
 use App\Models\Agency;
 use App\Models\BillingDeal;
 use App\Models\Environment;
 use App\Models\EnvironmentWorker;
 use App\Models\ErrorIssue;
+use App\Models\LocalAccessToken;
 use App\Models\PerformanceHour;
 use App\Models\PerformanceRoute;
 use App\Models\Server;
@@ -17,6 +19,7 @@ use App\Models\Site;
 use App\Models\Team;
 use App\Models\User;
 use App\Services\Billing\PlanCatalogue;
+use App\Services\LocalAccessTokenService;
 use App\Services\PerformanceService;
 use App\Services\PodSiteProvisioningService;
 use App\Services\TeamService;
@@ -247,6 +250,7 @@ class DemoSeeder
         $this->security($kestrel);
         $this->monitoring($main, true);
         $this->activity($kestrel, $main, $owner, $developer);
+        $this->localProjects($kestrel, $main, $develop, $owner, $developer);
 
         $bramble = $this->site($base + [
             'name' => 'Bramble and Loaf Bakery', 'slug' => 'bramble-and-loaf', 'billing_status' => 'active', 'billing_started_at' => $this->now->copy()->subDays(120),
@@ -708,6 +712,27 @@ class DemoSeeder
                 'duration_seconds' => 40, 'created_at' => $at, 'updated_at' => $at,
             ]);
         }
+    }
+
+    /** DDEV projects in every state the page can show. Their tokens are thrown away, so none of them works. */
+    private function localProjects(Site $site, Environment $production, Environment $develop, User $owner, User $developer): void
+    {
+        $tokens = app(LocalAccessTokenService::class);
+        $issue = fn (User $user, Environment $environment, string $name, int $days, array $abilities = []): LocalAccessToken => $tokens
+            ->issue($user, $site, $environment, $name, $tokens->projectAbilities($abilities), $this->now->copy()->addDays($days))[0];
+
+        $laptop = $issue($owner, $develop, 'Studio laptop', 62, ['push']);
+        $laptop->forceFill(['created_at' => $this->now->copy()->subDays(28), 'verified_at' => $this->now->copy()->subHours(3), 'last_used_at' => $this->now->copy()->subHours(3)])->save();
+        foreach (['data_pull' => 3, 'data_push' => 50] as $type => $hoursAgo) {
+            Action::create([
+                'site_id' => $site->id, 'environment_id' => $develop->id, 'user_id' => $owner->id, 'type' => $type, 'status' => 'success', 'progress' => 100,
+                'message' => $type === 'data_pull' ? 'Database and files pulled' : 'Database and files replaced', 'metadata' => ['local_access_token_id' => $laptop->id],
+                'started_at' => $this->now->copy()->subHours($hoursAgo), 'finished_at' => $this->now->copy()->subHours($hoursAgo),
+            ])->forceFill(['created_at' => $this->now->copy()->subHours($hoursAgo)])->save();
+        }
+        $issue($developer, $develop, 'Developer workstation', 80)->forceFill(['verified_at' => $this->now->copy()->subDay(), 'last_used_at' => $this->now->copy()->subDay()])->save();
+        $issue($owner, $develop, 'Old iMac', 90)->forceFill(['created_at' => $this->now->copy()->subDays(95), 'expires_at' => $this->now->copy()->subDays(5)])->save();
+        $issue($owner, $production, 'Studio laptop', 89);
     }
 
     private function agency(User $owner, User $client): void

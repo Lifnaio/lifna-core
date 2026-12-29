@@ -21,7 +21,7 @@ class DataUploadWindowController extends Controller
         $env = $this->production($slug, $environment);
         $this->transfers->allowUploads($env, $this->person($request));
 
-        return back()->with('success', "Uploads to {$env->name} are allowed for the next hour.");
+        return back()->with('success', "Uploads to {$env->label()} are allowed for the next hour.");
     }
 
     public function destroy(Request $request, string $slug, int $environment): RedirectResponse
@@ -29,7 +29,7 @@ class DataUploadWindowController extends Controller
         $env = $this->production($slug, $environment);
         $this->transfers->stopUploads($env, $this->person($request));
 
-        return back()->with('success', "Uploads to {$env->name} are off.");
+        return back()->with('success', "Uploads to {$env->label()} are off.");
     }
 
     private function production(string $slug, int $environment): Environment

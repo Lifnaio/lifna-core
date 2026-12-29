@@ -365,6 +365,9 @@ Route::middleware(['auth', 'not_blocked', 'password.safe', 'two_factor', 'terms'
     Route::delete('/sites/{slug}/email/domains/{domain}', [SiteEmailController::class, 'destroyDomain'])->name('sites.email.domains.destroy');
     Route::post('/sites/{slug}/access', [SiteController::class, 'setAccessSettings'])->name('sites.access.save');
     Route::post('/sites/{slug}/local-access-tokens', [LocalAccessTokenController::class, 'store'])->name('sites.local-access-tokens.store');
+    Route::get('/sites/{slug}/local-access-tokens/{token}', [LocalAccessTokenController::class, 'show'])->name('sites.local-access-tokens.show');
+    Route::patch('/sites/{slug}/local-access-tokens/{token}', [LocalAccessTokenController::class, 'update'])->name('sites.local-access-tokens.update');
+    Route::post('/sites/{slug}/local-access-tokens/{token}/replace', [LocalAccessTokenController::class, 'replace'])->name('sites.local-access-tokens.replace');
     Route::delete('/sites/{slug}/local-access-tokens/{token}', [LocalAccessTokenController::class, 'destroy'])->name('sites.local-access-tokens.destroy');
     Route::get('/sites/{slug}/env-vars', [SiteController::class, 'envVars'])->name('sites.env-vars');
     Route::post('/sites/{slug}/env-vars', [SiteController::class, 'setEnvVar'])->name('sites.set-env-var');

@@ -76,13 +76,13 @@ class DataTransferService
     public function allowUploads(Environment $env, User $user): void
     {
         $env->update(['data_uploads_allowed_until' => now()->addMinutes(self::UPLOAD_WINDOW_MINUTES)]);
-        $this->recorder->start('audit', $this->siteOf($env), $env, $user, "Allowed uploads to {$env->name} for an hour")->succeed('Allowed.');
+        $this->recorder->start('audit', $this->siteOf($env), $env, $user, "Allowed uploads to {$env->name} for an hour")->succeed("Allowed uploads to {$env->name} for an hour");
     }
 
     public function stopUploads(Environment $env, User $user): void
     {
         $env->update(['data_uploads_allowed_until' => null]);
-        $this->recorder->start('audit', $this->siteOf($env), $env, $user, "Turned off uploads to {$env->name}")->succeed('Off.');
+        $this->recorder->start('audit', $this->siteOf($env), $env, $user, "Turned off uploads to {$env->name}")->succeed("Turned off uploads to {$env->name}");
     }
 
     /**
@@ -365,7 +365,8 @@ class DataTransferService
         if (! $run['success']) {
             // Anything short of the Pod's word that it changed nothing means the backup goes back.
             if (($run['result']['changed'] ?? null) === false) {
-                $this->fail($transfer, 'The upload was refused and nothing was changed: ' . $run['error']);
+                $error = (string) $run['error'];
+                $this->fail($transfer, (str_contains($error, 'nothing was changed') ? 'The upload was refused: ' : 'The upload was refused and nothing was changed: ') . $error);
             } else {
                 $this->queueUndo($transfer, 'The import failed: ' . $run['error']);
             }

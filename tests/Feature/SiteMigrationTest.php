@@ -9,6 +9,7 @@ use App\Models\LocalAccessToken;
 use App\Models\Site;
 use App\Models\SiteDomain;
 use App\Models\User;
+use App\Services\LocalAccessTokenService;
 use App\Services\SiteCardSummary;
 use App\Services\SiteMigration;
 
@@ -94,8 +95,11 @@ test('the guide makes a short-lived token for that environment and shows the com
     $token = LocalAccessToken::query()->sole();
     expect($token->environment_id)->toBe($production->id)
         ->and($token->abilities)->toBe(['pull', 'push'])
-        ->and($token->expires_at?->isBefore(now()->addDays(8)))->toBeTrue()
-        ->and(app(SiteMigration::class)->hasUploadToken($production))->toBeTrue();
+        ->and($token->expires_at?->isBefore(now()->addDays(8)))->toBeTrue();
+
+    // A token on its own connects nothing. The step is done once the project has signed in with it.
+    $this->get($page)->assertSee('data-import-step="token" data-state="todo"', false);
+    app(LocalAccessTokenService::class)->recordVerified($token);
     $this->get($page)->assertSee('data-import-step="token" data-state="done"', false);
 });
 

@@ -84,7 +84,7 @@
                     <th scope="col" class="px-4 py-2.5 font-medium">Change</th>
                     <th scope="col" class="px-4 py-2.5 font-medium">Status</th>
                     <th scope="col" class="px-4 py-2.5 font-medium">Environment</th>
-                    <th scope="col" class="px-4 py-2.5 font-medium">Started by</th>
+                    <th scope="col" class="px-4 py-2.5 font-medium">Trigger</th>
                     <th scope="col" class="px-4 py-2.5 font-medium">Duration</th>
                     <th scope="col" class="px-4 py-2.5 font-medium">When</th>
                     <th scope="col" class="px-4 py-2.5 font-medium"><span class="sr-only">Log</span></th>
@@ -118,7 +118,7 @@
                         </td>
                         <td data-label="Environment" class="px-4 py-3">{{ $envName }}<span class="block max-w-40 truncate font-mono text-xs text-fg-muted"
                                 title="{{ $d->branch }}">{{ $d->branch }}</span></td>
-                        <td data-label="Started by" class="px-4 py-3 text-fg-muted">{{ $d->startedBy() }}</td>
+                        <td data-label="Trigger" class="px-4 py-3 text-fg-muted">{{ $d->startedBy() }}</td>
                         <td data-label="Duration" class="whitespace-nowrap px-4 py-3 font-mono text-xs text-fg-muted">
                             {{ $d->durationLabel() }}</td>
                         <td data-label="When" class="whitespace-nowrap px-4 py-3 text-fg-muted"><time datetime="{{ $d->created_at->toIso8601String() }}"

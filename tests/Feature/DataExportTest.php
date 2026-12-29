@@ -170,8 +170,8 @@ test('queued database exports are encrypted at rest and download only to the aut
         expect($response->streamedContent())->toContain('[MOCK database EXPORT]');
         $this->actingAs(User::factory()->create())->get($export->downloadUrl())->assertForbidden();
         Notification::assertSentTo($user, App\Notifications\DataExportReadyNotification::class);
-        $this->actingAs($user)->get(route('exports.create', $site->slug))->assertSee('Export history');
-        $this->actingAs($user)->delete(route('exports.destroy', $export))->assertRedirect(route('exports.create', [$site->slug, 'env' => $environment->slug]));
+        $this->actingAs($user)->get(route('exports.create', [$site->slug, 'tab' => 'export']))->assertSee('Export history');
+        $this->actingAs($user)->delete(route('exports.destroy', $export))->assertRedirect(route('exports.create', [$site->slug, 'tab' => 'export', 'env' => $environment->slug]));
         expect(file_exists($export->file_path))->toBeFalse();
         $this->assertDatabaseMissing('data_export_requests', ['id' => $export->id]);
     } finally {
@@ -314,7 +314,7 @@ test('site owner can request a local dev kit from the export form', function ():
 
     try {
         $this->actingAs($user)
-            ->get(route('exports.create', $site->slug))
+            ->get(route('exports.create', [$site->slug, 'tab' => 'export']))
             ->assertOk()
             ->assertSee('Local dev kit')
             ->assertDontSee('Waiting for a server update');
@@ -364,25 +364,33 @@ test('export page can preselect an environment from environment page links', fun
 
     $response = $this->actingAs($user)
         ->followingRedirects()
-        ->get(route('exports.create', [$site->slug, 'environment' => $develop->slug]))
+        ->get(route('exports.create', [$site->slug, 'tab' => 'export', 'environment' => $develop->slug]))
         ->assertOk()
-        ->assertSee('DDEV access token')
         ->assertSee('Prepare export');
 
-    expect(substr_count((string) $response->getContent(), 'name="environment_id" value="' . $develop->id . '"'))->toBe(2);
+    expect(substr_count((string) $response->getContent(), 'name="environment_id" value="' . $develop->id . '"'))->toBe(1);
 });
 
-test('the export page opens on the DDEV tab when asked, and links there from the uploads message', function (): void {
+test('the section opens on DDEV, keeps old addresses working and keeps the environment on every tab', function (): void {
     $user = User::factory()->create();
     $site = Site::factory()->for($user)->create(['slug' => 'demo']);
-    Environment::factory()->for($site)->create(['status' => 'active']);
-    $hidden = fn (string $url): array => array_map(
-        fn (string $panel): bool => preg_match('/data-export-panel="' . $panel . '"\s+class="[^"]*\bhidden\b/', (string) $this->actingAs($user)->get($url)->assertOk()->getContent()) === 1,
-        ['download', 'ddev'],
-    );
+    Environment::factory()->for($site)->create(['type' => 'production', 'slug' => 'main', 'status' => 'active']);
+    Environment::factory()->for($site)->create(['type' => 'development', 'slug' => 'develop', 'name' => 'develop', 'status' => 'active']);
+    $panels = function (array $query) use ($user): array {
+        $html = (string) $this->actingAs($user)->get(route('exports.create', ['demo', 'env' => 'develop', ...$query]))->assertOk()->getContent();
+        foreach (['ddev', 'import', 'export'] as $tab) {
+            expect($html)->toContain('href="' . e(route('exports.create', ['demo', 'tab' => $tab, 'env' => 'develop'])) . '"');
+        }
+        preg_match_all('/data-(?:data|export)-panel="([a-z]+)"/', $html, $found);
 
-    expect($hidden(route('exports.create', 'demo')))->toBe([false, true])
-        ->and($hidden(route('exports.create', ['demo', 'tab' => 'ddev'])))->toBe([true, false]);
+        return $found[1];
+    };
+
+    expect($panels([]))->toBe(['ddev'])
+        ->and($panels(['tab' => 'ddev']))->toBe(['ddev'])
+        ->and($panels(['tab' => 'import']))->toBe(['import'])
+        ->and($panels(['tab' => 'export']))->toHaveCount(1)
+        ->and($panels(['tab' => 'download']))->toBe($panels(['tab' => 'export']));
 });
 
 test('people who can only look at a site get no Export link', function (): void {
@@ -443,7 +451,7 @@ test('export history shows readable sizes and hides view links for expired expor
         'expires_at' => now()->addDay(),
     ]);
 
-    $this->actingAs($user)->get(route('exports.create', $site->slug))
+    $this->actingAs($user)->get(route('exports.create', [$site->slug, 'tab' => 'export']))
         ->assertOk()
         ->assertSee('39.4 MB')
         ->assertDontSee('40,374.1 KB')
@@ -481,9 +489,11 @@ test('a failed export records why, and the export page and status check show it'
             ->assertDontSee('Return to export history for details.');
         $this->actingAs($user)->getJson(route('exports.show', $export))
             ->assertJson(['status' => 'failed', 'failure_reason' => 'Could not export the database: mysqldump: Got error 2013: Lost connection']);
-        $this->actingAs($user)->get(route('exports.create', $site->slug))
+        $this->actingAs($user)->get(route('exports.create', [$site->slug, 'tab' => 'export']))
             ->assertSee('data-export-failure', false)
-            ->assertSee('Lost connection');
+            ->assertSee('Lost connection')
+            ->assertSee('Try again')
+            ->assertSee(e(route('exports.create', [$site->slug, 'tab' => 'export', 'type' => 'site_db', 'env' => $environment->slug])), false);
     } finally {
         File::deleteDirectory($exportsPath);
     }

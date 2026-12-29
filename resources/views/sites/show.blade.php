@@ -64,7 +64,7 @@
         </script>
     @endif
 
-    <x-page-header :title="$site->name" :breadcrumbs="[['label' => 'Sites', 'url' => route('sites.index')], ['label' => $site->name]]">
+    <x-page-header :title="$site->name" subtitle="The whole site, across all its environments." :breadcrumbs="[['label' => 'Sites', 'url' => route('sites.index')], ['label' => $site->name]]">
         <x-slot:meta>
             <span class="flex items-center gap-1.5" data-site-state><x-lifna::status-dot :tone="$card['health']['tone']"
                     :label="$card['health']['label']" />{{ $card['health']['label'] }}</span>
@@ -80,12 +80,12 @@
             @if ($site->status === 'active' && $prodEnv)
                 {{-- Nothing is served before a first successful deploy, so there is no site to visit yet. --}}
                 @unless ($notLive)
-                    <x-button variant="secondary" icon="lucide:external-link" :href="$openUrl" target="_blank" rel="noopener">Visit site</x-button>
+                    <x-button variant="secondary" icon="lucide:external-link" :href="$openUrl" target="_blank" rel="noopener">Visit Production</x-button>
                 @endunless
                 @if ($canDeploy)
                     <form method="POST" action="{{ route('deployments.deploy', [$site->slug, $prodEnv->slug]) }}" data-deploy-form>
                         @csrf
-                        <x-button type="submit" variant="secondary" icon="lucide:rocket" :disabled="$hasActiveAction">Deploy</x-button>
+                        <x-button type="submit" variant="secondary" icon="lucide:rocket" :disabled="$hasActiveAction">Deploy to Production</x-button>
                     </form>
                 @endif
             @endif
@@ -224,7 +224,7 @@
         <div class="min-w-0 space-y-6">
             <section aria-labelledby="perf-h" class="rounded-card border border-line bg-surface p-4" data-site-performance>
                 <div class="mb-3 flex items-center justify-between gap-3">
-                    <h2 id="perf-h" class="text-sm font-semibold text-fg">Performance, last 24 hours</h2>
+                    <h2 id="perf-h" class="text-sm font-semibold text-fg">Production, last 24 hours</h2>
                     @if (app(\App\Services\RadarService::class)->enabled())
                         <x-lifna::link :href="route('sites.radar', array_filter([$site->slug, 'env' => $prodEnv?->slug]))" :subtle="true">Monitoring</x-lifna::link>
                     @endif

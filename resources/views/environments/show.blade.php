@@ -158,7 +158,7 @@
             <x-lifna::badge :tone="$kindTone" :icon="$kindIcon">{{ $kindLabel }}</x-lifna::badge>
             @if (filled($envHost))
                 <span class="inline-flex min-w-0 items-center gap-1">
-                    <span class="break-all font-mono text-xs" data-environment-address>{{ $envHost }}</span>
+                    <x-host-name :host="$envHost" class="font-mono text-xs" data-environment-address />
                     <button type="button" data-copy-command="{{ $envAddress }}"
                         class="inline-flex shrink-0 rounded p-1 text-fg-muted hover:bg-subtle hover:text-fg focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent"
                         aria-label="Copy the address"><iconify-icon icon="lucide:copy"></iconify-icon></button>

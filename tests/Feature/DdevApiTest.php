@@ -581,7 +581,7 @@ test('an invalid token cannot tell a real site from a made-up one', function ():
         ->assertNotFound();
 });
 
-test('the export page lists active DDEV tokens with a way to revoke them', function (): void {
+test('the DDEV tab lists projects with a way to revoke the ones that still work', function (): void {
     [$user, $site, $env] = createDdevSite();
     $tokens = app(LocalAccessTokenService::class);
     [$active] = $tokens->issue($user, $site, $env, 'Work laptop', ['pull'], now()->addDays(30));
@@ -594,8 +594,8 @@ test('the export page lists active DDEV tokens with a way to revoke them', funct
         ->assertOk()
         ->assertSee('Work laptop')
         ->assertSee(route('sites.local-access-tokens.destroy', [$site->slug, $active]), false)
-        ->assertDontSee('Expired laptop')
-        ->assertDontSee('Lost laptop');
+        ->assertSeeInOrder(['Lost laptop', 'Revoked', 'Expired laptop', 'Expired'])
+        ->assertDontSee(route('sites.local-access-tokens.destroy', [$site->slug, $revoked]) . '"', false);
 });
 
 class DdevApiProvisioningSpy extends MockSiteProvisioningService

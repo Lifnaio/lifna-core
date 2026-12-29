@@ -108,8 +108,9 @@
                                             class="mt-1 flex min-h-7 items-center gap-1.5 rounded-control px-1 text-xs text-fg hover:underline hover:underline-offset-4 max-lg:min-h-9">
                                             <iconify-icon icon="{{ $workingOn['icon'] }}" class="flex-shrink-0 text-fg-muted"
                                                 aria-hidden="true"></iconify-icon>
-                                            <span class="sr-only">Working on environment</span>
-                                            <span class="truncate">{{ $workingOn['label'] }}</span>
+                                            <span class="sr-only">{{ $workingOn['remembered'] ? 'Last worked on' : 'Working on environment' }}</span>
+                                            <span
+                                                @class(['truncate', 'text-fg-muted' => $workingOn['remembered']])>{{ $workingOn['remembered'] ? 'Last on ' . $workingOn['label'] : $workingOn['label'] }}</span>
                                         </a>
                                     @endif
                                 </div>

@@ -6,7 +6,6 @@ namespace App\Services;
 
 use App\Models\Action;
 use App\Models\Environment;
-use App\Models\LocalAccessToken;
 use App\Models\Site;
 
 /**
@@ -38,15 +37,6 @@ class SiteMigration
     public function lastUpload(Environment $environment): ?Action
     {
         return Action::query()->where('environment_id', $environment->id)->where('type', 'data_push')->latest('id')->first();
-    }
-
-    /** Whether someone has a token that can send data to this environment. */
-    public function hasUploadToken(Environment $environment): bool
-    {
-        return LocalAccessToken::query()->where('site_id', $environment->site_id)->whereNull('revoked_at')
-            ->where(fn ($query) => $query->whereNull('environment_id')->orWhere('environment_id', $environment->id))
-            ->where(fn ($query) => $query->whereNull('expires_at')->orWhere('expires_at', '>', now()))
-            ->get()->contains(fn (LocalAccessToken $token): bool => in_array(LocalAccessTokenService::ABILITY_PUSH, (array) $token->abilities, true));
     }
 
     /** Production refuses a push that doesn't name it, so the command does. */

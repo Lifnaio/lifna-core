@@ -7,7 +7,7 @@ test('the migration guide lists only steps that work today', function (): void {
         ->get(route('sites.migrate'))
         ->assertOk()
         ->assertSee('Migrate a site')
-        ->assertSee('Add a database and files')
+        ->assertSee('Data and local development')
         ->assertDontSee('data-sites-moving', false)
         ->assertDontSee('Coming later')
         ->assertDontSee('planned')

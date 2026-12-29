@@ -78,9 +78,9 @@
         </div>
     @endunless
 
-    <x-lifna::card title="Backups and export" :level="2" padding="px-3 pb-3">
+    <x-lifna::card title="Backups and local development" :level="2" padding="px-3 pb-3">
         <ul class="text-sm">
-            @foreach ([['Backups and restore', 'lucide:archive', route('sites.backups', [$site->slug, 'env' => $env->slug])], ['Export ' . $env->label(), 'lucide:download', route('exports.create', [$site->slug, 'env' => $env->slug])]] as [$linkLabel, $linkIcon, $linkUrl])
+            @foreach ([['Backups and restore', 'lucide:archive', route('sites.backups', [$site->slug, 'env' => $env->slug])], ['Work locally with DDEV', 'lucide:laptop', route('exports.create', [$site->slug, 'tab' => 'ddev', 'env' => $env->slug])], ['Export ' . $env->label(), 'lucide:download', route('exports.create', [$site->slug, 'tab' => 'export', 'env' => $env->slug])]] as [$linkLabel, $linkIcon, $linkUrl])
                 <li><a href="{{ $linkUrl }}"
                         class="flex min-h-9 items-center gap-2 rounded-control px-2 text-fg hover:bg-subtle focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent"><iconify-icon
                             icon="{{ $linkIcon }}" class="text-fg-muted" aria-hidden="true"></iconify-icon>{{ $linkLabel }}</a></li>

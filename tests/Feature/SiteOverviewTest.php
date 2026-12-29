@@ -827,7 +827,7 @@ test('the overview says how a site is hosted without server detail for shared si
         ->assertDontSee('Figures are for the whole server');
 });
 
-test('a site that was never deployed offers no Visit site button', function (): void {
+test('a site that was never deployed offers no Visit Production button', function (): void {
     $user = User::factory()->create(['account_type' => 'customer']);
     $site = Site::factory()->for($user)->create(['status' => 'active']);
     Environment::factory()->for($site)->create(['type' => 'production', 'slug' => 'main', 'drupal_installed_at' => now()]);
@@ -835,7 +835,7 @@ test('a site that was never deployed offers no Visit site button', function (): 
 
     $this->actingAs($user)->get(route('sites.show', $site->slug))->assertOk()
         ->assertSee('Not live yet')
-        ->assertDontSee('Visit site');
+        ->assertDontSee('Visit Production');
 });
 
 test('a site on a pooled server handed to its owner is shown as on their server', function (): void {
@@ -849,4 +849,22 @@ test('a site on a pooled server handed to its owner is shown as on their server'
     $this->actingAs($user)->get(route('sites.show', $site->slug))->assertOk()
         ->assertSee('Your server · pool-7')
         ->assertSee('now in your account');
+});
+
+test('the overview is about the whole site and its buttons name Production', function (): void {
+    $user = User::factory()->create();
+    $site = Site::factory()->for($user)->create(['status' => 'active']);
+    Environment::factory()->for($site)->create(['type' => 'production', 'slug' => 'main', 'status' => 'active', 'health_ok' => true, 'drupal_installed_at' => now()]);
+    Environment::factory()->for($site)->create(['type' => 'development', 'slug' => 'develop', 'status' => 'active']);
+
+    // Someone who was on Test sees that it is only where they were.
+    $this->actingAs($user)->get(route('sites.show', [$site->slug, 'env' => 'develop']))->assertOk()
+        ->assertSee('Deploy to Production')->assertSee('across all its environments')->assertSee('Last on Test');
+    $this->get(route('sites.backups', [$site->slug, 'env' => 'develop']))->assertOk()->assertDontSee('Last on Test');
+});
+
+test('a long address wraps after a dot and is still escaped', function (): void {
+    $html = Illuminate\Support\Facades\Blade::render('<x-host-name :host="$host" />', ['host' => 'www.a<b>.example']);
+
+    expect($html)->toContain('www.<wbr>a&lt;b&gt;.<wbr>example');
 });
