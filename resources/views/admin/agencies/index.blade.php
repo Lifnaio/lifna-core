@@ -5,14 +5,14 @@
     <x-card padding="p-0">
         <div class="relative overflow-x-auto" tabindex="0" role="region" aria-label="Scrollable table">
             <table class="min-w-full divide-y divide-line">
-                <thead class="bg-subtle">
+                <thead>
                     <tr>
-                        <th class="px-5 py-2 text-left text-xs font-semibold text-fg-muted uppercase tracking-wider">Agency</th>
-                        <th class="px-5 py-2 text-left text-xs font-semibold text-fg-muted uppercase tracking-wider">Owner</th>
-                        <th class="px-5 py-2 text-left text-xs font-semibold text-fg-muted uppercase tracking-wider">Sites</th>
-                        <th class="px-5 py-2 text-left text-xs font-semibold text-fg-muted uppercase tracking-wider">Discount</th>
-                        <th class="px-5 py-2 text-left text-xs font-semibold text-fg-muted uppercase tracking-wider">Balance</th>
-                        <th class="px-5 py-2 text-left text-xs font-semibold text-fg-muted uppercase tracking-wider">Created</th>
+                        <th scope="col" class="px-5 py-2 text-left text-xs font-medium text-fg-muted">Agency</th>
+                        <th scope="col" class="px-5 py-2 text-left text-xs font-medium text-fg-muted">Owner</th>
+                        <th scope="col" class="px-5 py-2 text-left text-xs font-medium text-fg-muted">Sites</th>
+                        <th scope="col" class="px-5 py-2 text-left text-xs font-medium text-fg-muted">Discount</th>
+                        <th scope="col" class="px-5 py-2 text-left text-xs font-medium text-fg-muted">Balance</th>
+                        <th scope="col" class="px-5 py-2 text-left text-xs font-medium text-fg-muted">Created</th>
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-line">

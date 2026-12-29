@@ -4,16 +4,7 @@
         ->where('status', 'success')
         ->where('id', '<', $deployment->id)
         ->exists();
-    $tone = ['success' => 'success', 'failed' => 'danger', 'running' => 'info', 'pending' => 'info', 'queued' => 'warning'][$deployment->status] ?? 'neutral';
-    $label =
-        [
-            'success' => 'Succeeded',
-            'failed' => 'Failed',
-            'running' => 'Deploying',
-            'queued' => 'Waiting for release',
-            'pending' => 'Deploying',
-            'cancelled' => $deployment->replacedById() === null ? 'Cancelled' : 'Replaced',
-        ][$deployment->status] ?? ucfirst($deployment->status);
+    ['tone' => $tone, 'label' => $label] = $deployment->state($action);
     $title = $deployment->commit_message ? str($deployment->commit_message)->before("\n")->limit(80) : 'Deployment #' . $deployment->id;
     $stepStatus = ['ok' => 'done', 'failed' => 'failed', 'skipped' => 'skipped', 'running' => 'current'];
     $steps = collect($deployment->steps ?? []);
@@ -37,29 +28,18 @@
     $actionSteps = $steps->isEmpty() && $action ? collect($action->steps ?? []) : collect();
     $failedStep = $steps->firstWhere('status', 'failed');
     $envName = $deployment->environment ? app(\App\Services\SiteOverview::class)->environmentLabel($deployment->environment) : 'Environment removed';
-    $who = $deployment->trigger === 'auto' ? 'Push' : ucfirst(str_replace('_', ' ', (string) $deployment->trigger));
     $canDeploy = auth()->user()?->can('deploy', $site) ?? false;
 @endphp
 <x-app-layout :title="'Deployment #' . $deployment->id">
     <x-page-header :title="$title" :breadcrumbs="[
         ['label' => 'Sites', 'url' => route('sites.index')],
         ['label' => $site->name, 'url' => route('sites.show', $site->slug)],
-        ['label' => 'Deployments', 'url' => route('deployments.index', $site->slug)],
+        ['label' => 'Deployments', 'url' => route('deployments.index', array_filter([$site->slug, 'env' => $deployment->environment?->slug]))],
         ['label' => '#' . $deployment->id],
     ]">
         <x-slot:meta>
             <x-badge :tone="$tone">{{ $label }}</x-badge>
-            <span>{{ $envName }}</span>
-            @if ($deployment->commit_hash)
-                <span class="font-mono text-xs">{{ substr($deployment->commit_hash, 0, 7) }}</span>
-            @endif
-            <span>{{ $who }}@if ($deployment->triggeredBy)
-                    by {{ $deployment->triggeredBy->name }}
-                    @endif · {{ ($deployment->started_at ?? $deployment->created_at)->diffForHumans() }}@if ($deployment->duration_formatted)
-                        · {{ $deployment->duration_formatted }}
-                    @endif
-            </span>
-            <span>branch <span class="font-mono text-xs">{{ $deployment->branch }}</span></span>
+            <span>to {{ $envName }}</span>
         </x-slot:meta>
         @if ($deployment->status === 'failed' && $deployment->environment && $canDeploy)
             <x-slot:actions>
@@ -70,6 +50,59 @@
             </x-slot:actions>
         @endif
     </x-page-header>
+
+    @php
+        $commitUrl = $site->gitCommitUrl($deployment->commit_hash);
+        $moment = fn($at) => $at ? \Illuminate\Support\Carbon::parse($at) : null;
+        $started = $moment($deployment->started_at);
+        $finished = $moment($deployment->finished_at);
+    @endphp
+    <dl class="mb-6 grid grid-cols-2 gap-px overflow-hidden rounded-card border border-line bg-line text-sm sm:grid-cols-3 lg:grid-cols-6" data-deployment-facts>
+        <div class="min-w-0 bg-surface px-4 py-3">
+            <dt class="text-xs text-fg-muted">Environment</dt>
+            <dd class="mt-0.5 break-words text-fg">
+                @if ($deployment->environment && !$deployment->environment->trashed())
+                    <x-lifna::link :href="route('environments.show', [$site->slug, $deployment->environment->slug])" :subtle="true">{{ $envName }}</x-lifna::link>
+                @else
+                    {{ $envName }}
+                @endif
+            </dd>
+        </div>
+        <div class="min-w-0 bg-surface px-4 py-3">
+            <dt class="text-xs text-fg-muted">Commit</dt>
+            <dd class="mt-0.5 min-w-0 text-fg">
+                @if ($commitUrl)
+                    <x-lifna::link :href="$commitUrl" :external="true" :subtle="true"
+                        class="font-mono text-xs">{{ substr($deployment->commit_hash, 0, 7) }}</x-lifna::link>
+                @else
+                    <span class="font-mono text-xs">{{ substr((string) $deployment->commit_hash, 0, 7) ?: 'Not recorded' }}</span>
+                @endif
+                <span class="block truncate font-mono text-xs text-fg-muted" title="{{ $deployment->branch }}">{{ $deployment->branch }}</span>
+            </dd>
+        </div>
+        <div class="min-w-0 bg-surface px-4 py-3">
+            <dt class="text-xs text-fg-muted">Trigger</dt>
+            <dd class="mt-0.5 break-words text-fg">{{ $deployment->startedBy() }}</dd>
+        </div>
+        @foreach (['Started' => $started, 'Completed' => $finished] as $factLabel => $at)
+            <div class="min-w-0 bg-surface px-4 py-3">
+                <dt class="text-xs text-fg-muted">{{ $factLabel }}</dt>
+                <dd class="mt-0.5 text-fg">
+                    @if ($at)
+                        <time datetime="{{ $at->toIso8601String() }}">{{ $at->format('j M, H:i') }} UTC<span
+                                class="block text-xs text-fg-muted">{{ $at->diffForHumans() }}</span></time>
+                    @else
+                        {{ $deployment->isInProgress() && $factLabel === 'Completed' ? 'Still running' : ($deployment->status === 'queued' ? 'Not yet' : 'Not recorded') }}
+                    @endif
+                </dd>
+            </div>
+        @endforeach
+        <div class="min-w-0 bg-surface px-4 py-3">
+            <dt class="text-xs text-fg-muted">Duration</dt>
+            <dd class="mt-0.5 font-mono text-xs leading-5 text-fg">
+                {{ $deployment->durationLabel() }}</dd>
+        </div>
+    </dl>
 
     @if ($deployment->status === 'failed')
         <x-alert tone="danger" :title="$failedStep

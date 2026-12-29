@@ -532,7 +532,7 @@ test('code exports wait for the Pod to be updated', function (): void {
     $user = User::factory()->create();
     $env->site->update(['user_id' => $user->id]);
 
-    $this->actingAs($user)->get(route('exports.create', $env->site->slug))
+    $this->actingAs($user)->get(route('exports.create', [$env->site->slug, 'tab' => 'export']))
         ->assertOk()
         ->assertSee('Waiting for a server update');
     $this->actingAs($user)
@@ -554,7 +554,7 @@ test('a complete site export is cut from one copy of the site, which is then del
     $env->site->update(['user_id' => $user->id]);
 
     try {
-        $this->actingAs($user)->get(route('exports.create', $env->site->slug))->assertOk()->assertDontSee('Waiting for a server update');
+        $this->actingAs($user)->get(route('exports.create', [$env->site->slug, 'tab' => 'export']))->assertOk()->assertDontSee('Waiting for a server update');
         $export = app(DataExportService::class)->createExport($user, $env->site, $env, 'full_site', queue: false);
 
         expect($export->failure_reason)->toBeNull()

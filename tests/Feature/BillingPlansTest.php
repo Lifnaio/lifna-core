@@ -213,3 +213,32 @@ test('billing plans command creates missing monthly prices and reuses ones strip
         'lookup_key' => 'lifna_live_plan_monthly_2500',
     ]);
 });
+
+test('the check says where Stripe would charge something other than Lifna shows', function (): void {
+    config()->set('lifna.plans.prices_confirmed', true);
+    foreach (['starter' => 1500, 'professional' => 3500, 'agency' => 7500] as $key => $pence) {
+        config()->set("lifna.plans.tiers.{$key}.stripe_price_id", "price_{$key}_{$pence}_month");
+        config()->set("lifna.plans.tiers.{$key}.stripe_yearly_price_id", "price_{$key}_" . $pence * 10 . '_year');
+    }
+    $stripe = Mockery::mock(StripeClient::class);
+    // Only reading is allowed: anything else on this object is an error.
+    $stripe->prices = new class
+    {
+        public function retrieve(string $id): stdClass
+        {
+            [, , $pence, $interval] = explode('_', $id);
+
+            return (object) ['active' => true, 'currency' => 'gbp', 'unit_amount' => (int) $pence, 'recurring' => (object) ['interval' => $interval]];
+        }
+    };
+    app()->instance(StripeClient::class, $stripe);
+
+    $this->artisan('lifna:billing-plans', ['--check' => true, '--plans' => true])->expectsOutputToContain('Stripe charges what Lifna shows')->assertSuccessful();
+
+    config()->set('lifna.plans.tiers.starter.stripe_price_id', 'price_starter_1000_month');
+    config()->set('lifna.plans.tiers.agency.stripe_price_id');
+    $this->artisan('lifna:billing-plans', ['--check' => true, '--plans' => true])
+        ->expectsOutputToContain('Stripe charges GBP 10.00 a month, Lifna shows GBP 15.00 a month.')
+        ->expectsOutputToContain('LIFNA_PLAN_AGENCY_STRIPE_PRICE_ID is empty')
+        ->assertFailed();
+});

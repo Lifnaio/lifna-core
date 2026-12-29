@@ -53,9 +53,13 @@ class RadarService
     /**
      * @return list<array{env: Environment, open_issues: int}>
      */
-    public function overview(Site $site): array
+    public function overview(Site $site, ?Environment $opened = null): array
     {
         $environments = $this->environments($site);
+        // A security update's copy only shows while it is the one being looked at.
+        if ($opened instanceof Environment && ! $environments->contains('id', $opened->id)) {
+            $environments->push($opened);
+        }
         $trackErrors = config()->boolean('lifna.error_tracking.enabled');
 
         $issueCounts = $trackErrors
@@ -127,9 +131,9 @@ class RadarService
     }
 
     /**
-     * Open issues seen in the last day across the site, for the sidebar badge.
+     * Open issues seen in the last day, on one environment or across the site.
      */
-    public function activeIssueCount(Site $site): int
+    public function activeIssueCount(Site $site, ?Environment $environment = null): int
     {
         if (! config()->boolean('lifna.error_tracking.enabled')) {
             return 0;
@@ -137,9 +141,31 @@ class RadarService
 
         return ErrorIssue::query()
             ->whereHas('environment', fn ($query) => $query->where('site_id', $site->id)->where('type', '!=', 'update'))
+            ->when($environment instanceof Environment, fn ($query) => $query->where('environment_id', $environment?->id))
             ->where('status', ErrorIssue::STATUS_OPEN)
             ->where('last_seen_at', '>=', now()->subHours(self::SUMMARY_HOURS))
             ->count();
+    }
+
+    /**
+     * The same count for many environments at once.
+     *
+     * @param  array<int>  $environmentIds
+     * @return array<int, int> by environment id, with a zero for each one without errors
+     */
+    public function activeIssueCounts(array $environmentIds): array
+    {
+        $counts = array_fill_keys($environmentIds, 0);
+        if (! config()->boolean('lifna.error_tracking.enabled')) {
+            return $counts;
+        }
+        ErrorIssue::query()->whereIn('environment_id', $environmentIds)->where('status', ErrorIssue::STATUS_OPEN)
+            ->where('last_seen_at', '>=', now()->subHours(self::SUMMARY_HOURS))->get(['environment_id'])
+            ->each(function (ErrorIssue $issue) use (&$counts): void {
+                $counts[$issue->environment_id]++;
+            });
+
+        return $counts;
     }
 
     /** @return Collection<int, ErrorIssue> */

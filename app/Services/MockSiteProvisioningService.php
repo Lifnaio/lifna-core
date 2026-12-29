@@ -463,7 +463,7 @@ class MockSiteProvisioningService extends SiteProvisioningService
     public function dumpDatabase(Environment $env, string $outputPath): array
     {
         @mkdir(dirname($outputPath), 0755, true);
-        file_put_contents($outputPath, "[MOCK BACKUP] DB dump for {$env->site->slug}/{$env->slug}");
+        file_put_contents($outputPath, gzencode("-- [MOCK BACKUP] DB dump for {$env->site->slug}/{$env->slug}\n"));
 
         return ['success' => true, 'output' => '', 'exit_code' => 0];
     }
@@ -481,7 +481,11 @@ class MockSiteProvisioningService extends SiteProvisioningService
     public function dumpFiles(Environment $env, string $outputPath): array
     {
         @mkdir(dirname($outputPath), 0755, true);
-        file_put_contents($outputPath, "[MOCK BACKUP] Files for {$env->site->slug}/{$env->slug}");
+        // A real archive with one empty folder, so a mock backup passes the same checks as a real one.
+        $header = str_pad('files/', 100, "\0") . "0000755\0" . "0000000\0" . "0000000\0" . "00000000000\0" . "00000000000\0" . '        ' . '5' . str_repeat("\0", 100) . "ustar\0" . '00';
+        $header = str_pad($header, 512, "\0");
+        $header = substr_replace($header, sprintf("%06o\0 ", array_sum(array_map(ord(...), str_split($header)))), 148, 8);
+        file_put_contents($outputPath, gzencode($header . str_repeat("\0", 1024)));
 
         return ['success' => true, 'output' => '', 'exit_code' => 0];
     }

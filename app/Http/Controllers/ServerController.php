@@ -37,6 +37,7 @@ use App\Services\Infrastructure\ServerStack;
 use App\Services\PodEnrolmentService;
 use App\Services\ServerTransferService;
 use App\Services\ServerUsageService;
+use App\Services\SiteOverview;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -54,7 +55,10 @@ class ServerController extends Controller
         $workspace = $this->currentTeam->workspace($user);
         $byWorkspace = $this->billing->state($workspace) !== WorkspaceBillingState::NotApplied;
         $servers = ($byWorkspace ? $workspace->servers()->getQuery() : Server::ownedBy($user))
-            ->where('status', '!=', 'revoked')->withCount('environments')->orderBy('name')->get();
+            ->where('status', '!=', 'revoked')->withCount([
+                'environments' => fn ($query) => $query->where('type', '!=', 'update'),
+                'environments as update_copies_count' => fn ($query) => $query->where('type', 'update'),
+            ])->orderBy('name')->get();
         $serverIds = $servers->pluck('id');
 
         $siteCounts = Environment::query()
@@ -91,7 +95,7 @@ class ServerController extends Controller
             'canManage' => ! $byWorkspace || $workspace->roleOf($user)?->canManageMembers() === true,
             'movable' => $byWorkspace && $workspace->team instanceof Team ? $this->movableTo($workspace->team, $user) : new Collection,
             'team' => $workspace->team,
-            'prices' => $servers->mapWithKeys(fn (Server $server): array => [$server->id => $byWorkspace ? $this->prices->pence($server) : $server->monthly_price_pence])->all(),
+            'prices' => $servers->mapWithKeys(fn (Server $server): array => [$server->id => $this->prices->pence($server)])->all(),
         ]);
     }
 
@@ -195,7 +199,7 @@ class ServerController extends Controller
     }
 
     /** One server: how it is doing, how full it is, then the sites and environments it runs. */
-    public function show(Request $request, Server $server, ServerUsageService $usage, ServerTransferService $transfers, ServerInsights $insights, ServerStack $stack): View
+    public function show(Request $request, Server $server, ServerUsageService $usage, ServerTransferService $transfers, ServerInsights $insights, ServerStack $stack, SiteOverview $siteOverview): View
     {
         abort_unless($server->isVisibleTo($this->user($request)) && ! $server->isRevoked(), 404);
 
@@ -212,6 +216,8 @@ class ServerController extends Controller
             'canManage' => $server->isOwnedBy($this->user($request)),
             'canGive' => $transfers->canGive($server, $this->user($request)),
             'server' => $server,
+            'pricePence' => $this->prices->pence($server),
+            'siteOverview' => $siteOverview,
             'nextSpell' => $server->sizeSchedules()->open()->orderBy('starts_at')->first(),
             'updatePreviews' => Environment::query()->where('server_id', $server->id)->where('type', 'update')->count(),
             'sites' => $environments->groupBy('site_id')->sortBy(function ($group, int|string $siteId) use ($siteNames): string {

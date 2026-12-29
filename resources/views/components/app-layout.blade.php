@@ -103,6 +103,16 @@
                                             aria-hidden="true"></iconify-icon>
                                         <span class="truncate">{{ $hostingLabel }}</span>
                                     </p>
+                                    @if ($workingOn = $navigation->currentEnvironment($contextSite))
+                                        <a data-sidebar-hide href="{{ $workingOn['href'] }}" data-current-environment title="Open {{ $workingOn['label'] }}"
+                                            class="mt-1 flex min-h-7 items-center gap-1.5 rounded-control px-1 text-xs text-fg hover:underline hover:underline-offset-4 max-lg:min-h-9">
+                                            <iconify-icon icon="{{ $workingOn['icon'] }}" class="flex-shrink-0 text-fg-muted"
+                                                aria-hidden="true"></iconify-icon>
+                                            <span class="sr-only">{{ $workingOn['remembered'] ? 'Last worked on' : 'Working on environment' }}</span>
+                                            <span
+                                                @class(['truncate', 'text-fg-muted' => $workingOn['remembered']])>{{ $workingOn['remembered'] ? 'Last on ' . $workingOn['label'] : $workingOn['label'] }}</span>
+                                        </a>
+                                    @endif
                                 </div>
                             </div>
                         @elseif ($context === 'account')
@@ -198,7 +208,7 @@
             </x-lifna::app-sidebar>
         </x-slot:sidebar>
 
-        <div class="mx-auto min-w-0 max-w-6xl flex-1 px-4 pb-24 pt-6 md:px-8 md:pt-8">
+        <div class="mx-auto min-w-0 max-w-7xl flex-1 px-4 pb-24 pt-6 md:px-8 md:pt-8">
             @if ($supportGrant && !$onAdmin && !request()->routeIs('sites.support-access'))
                 @php
                     $isSupport = $user->isAdmin() && !$user->can('viewAsMember', $contextSite);
@@ -286,13 +296,14 @@
         ->merge(
             collect($siteNav)->map(fn($item) => ['label' => $item['label'], 'href' => $item['href'], 'group' => $contextSite?->name, 'icon' => $item['icon']]),
         )
+        ->merge($contextSite ? $navigation->siteShortcuts($contextSite) : [])
         ->merge(
             collect($siteList)->map(
                 fn($site) => ['label' => $site['name'], 'href' => $site['href'], 'group' => 'Sites', 'icon' => 'lucide:globe', 'hint' => $site['host']],
             ),
         )
         ->push(['label' => 'What\'s new', 'href' => route('whats-new'), 'group' => 'Lifna', 'icon' => 'lucide:megaphone'])
-        ->all()" placeholder="Search sites and pages" />
+        ->all()" placeholder="Search sites, environments and settings" />
 
     <script>
         (function() {

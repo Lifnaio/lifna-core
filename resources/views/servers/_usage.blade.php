@@ -9,6 +9,7 @@
     $latest = $series->reverse()->first(fn(array $point): bool => $point['cpu'] !== null);
     $peak = fn(string $key): string => ($series->max($key === 'disk' ? 'disk' : $key . '_max') ?? 0) . '%';
     $now = fn(string $key): string => $latest === null ? '–' : $latest[$key] . '%';
+    $average = fn(string $key): string => $latest === null ? '–' : round((float) $series->whereNotNull($key)->avg($key)) . '%';
     $cores = $server->capacity['cpu_cores'] ?? null;
     $labels = $series->map(fn(array $point): string => \Carbon\Carbon::parse($point['date'])->format($range === '24h' ? 'D H:i' : 'D j M'))->all();
     $charts = [['cpu', 'CPU', 'ink', $cores ? 'Load across ' . $cores . ' cores.' : null], ['memory', 'Memory', 'ink', null], ['disk', 'Disk', 'ink', null]];
@@ -42,7 +43,11 @@
         ])>
             @foreach ($charts as [$key, $title, $tone, $note])
                 <x-lifna::chart :title="$title" :level="4" height="h-32" :max="100" :axis="true" missing="No reading" :labels="$labels"
-                    :format="fn($value) => round($value) . '%'" :series="[['label' => $title, 'tone' => $tone, 'values' => $series->pluck($key)->all()]]" :stats="[['label' => 'Now', 'value' => $now($key)], ['label' => 'Peak', 'value' => $peak($key)]]" :description="$note" data-usage-panel="{{ $key }}" />
+                    :format="fn($value) => round($value) . '%'" :series="[['label' => $title, 'tone' => $tone, 'values' => $series->pluck($key)->all()]]" :stats="[
+                        ['label' => 'Now', 'value' => $now($key)],
+                        ['label' => 'Average', 'value' => $average($key)],
+                        ['label' => 'Peak', 'value' => $peak($key)],
+                    ]" :description="$note" data-usage-panel="{{ $key }}" />
             @endforeach
             @if ($hasNetwork)
                 <x-lifna::chart title="Network" :level="4" height="h-32" :axis="true" missing="No reading" :labels="$labels" :format="$speed"

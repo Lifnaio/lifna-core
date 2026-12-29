@@ -198,7 +198,7 @@ Route::middleware(['auth', 'not_blocked', 'password.safe', 'two_factor'])->group
 });
 
 // Authenticated user routes
-Route::middleware(['auth', 'not_blocked', 'password.safe', 'two_factor', 'terms'])->group(function (): void {
+Route::middleware(['auth', 'not_blocked', 'password.safe', 'two_factor', 'terms', 'environment'])->group(function (): void {
     // The routes that check the current password share one limit, so guesses can't be spread over them.
     Route::post('/account/two-factor/recovery-codes', [TwoFactorController::class, 'regenerateRecoveryCodes'])->middleware('throttle:6,1,account-password')->name('account.two-factor.recovery-codes.regenerate');
     Route::delete('/account/two-factor', [TwoFactorController::class, 'destroy'])->middleware('throttle:6,1,account-password')->name('account.two-factor.destroy');
@@ -311,7 +311,7 @@ Route::middleware(['auth', 'not_blocked', 'password.safe', 'two_factor', 'terms'
     // Sites
     Route::get('/sites', [SiteController::class, 'index'])->name('sites.index');
     Route::get('/sites/create', [SiteController::class, 'create'])->name('sites.create');
-    Route::view('/sites/migrate', 'sites.migrate')->name('sites.migrate');
+    Route::get('/sites/migrate', [SiteController::class, 'migrate'])->name('sites.migrate');
     Route::post('/sites', [SiteController::class, 'store'])->name('sites.store');
     // Site tasks are hidden until the feature is ready; flip LIFNA_SITE_TASKS_ENABLED to restore.
     Route::middleware('feature:site_tasks')->group(function (): void {
@@ -365,6 +365,9 @@ Route::middleware(['auth', 'not_blocked', 'password.safe', 'two_factor', 'terms'
     Route::delete('/sites/{slug}/email/domains/{domain}', [SiteEmailController::class, 'destroyDomain'])->name('sites.email.domains.destroy');
     Route::post('/sites/{slug}/access', [SiteController::class, 'setAccessSettings'])->name('sites.access.save');
     Route::post('/sites/{slug}/local-access-tokens', [LocalAccessTokenController::class, 'store'])->name('sites.local-access-tokens.store');
+    Route::get('/sites/{slug}/local-access-tokens/{token}', [LocalAccessTokenController::class, 'show'])->name('sites.local-access-tokens.show');
+    Route::patch('/sites/{slug}/local-access-tokens/{token}', [LocalAccessTokenController::class, 'update'])->name('sites.local-access-tokens.update');
+    Route::post('/sites/{slug}/local-access-tokens/{token}/replace', [LocalAccessTokenController::class, 'replace'])->name('sites.local-access-tokens.replace');
     Route::delete('/sites/{slug}/local-access-tokens/{token}', [LocalAccessTokenController::class, 'destroy'])->name('sites.local-access-tokens.destroy');
     Route::get('/sites/{slug}/env-vars', [SiteController::class, 'envVars'])->name('sites.env-vars');
     Route::post('/sites/{slug}/env-vars', [SiteController::class, 'setEnvVar'])->name('sites.set-env-var');

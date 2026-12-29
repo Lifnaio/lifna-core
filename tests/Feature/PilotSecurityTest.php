@@ -1011,7 +1011,7 @@ test('security page highlights the open run and collapses closed runs into histo
         ->assertSee('data-pilot-open-run="' . $open->id . '"', false)
         ->assertDontSee('data-pilot-open-run="' . $closed->id . '"', false)
         ->assertSee('data-pilot-history', false)
-        ->assertSee('1 merged, cancelled or superseded run')
+        ->assertSee('1 resolved, cancelled or superseded run')
         ->assertSee('data-poll-url', false);
 });
 
@@ -1029,7 +1029,7 @@ test('security page status reflects review, attention and secure states', functi
     $page()->assertSee('data-pilot-status="review"', false)->assertSee('View run #' . $task->id);
 
     $task->update(['state' => PilotTaskState::NeedsReview]);
-    $page()->assertSee('data-pilot-status="attention"', false)->assertSee('Needs your attention');
+    $page()->assertSee('data-pilot-status="attention"', false)->assertSee('An update is blocked')->assertDontSee('tested and ready');
 });
 
 test('a site Pilot has never audited explains what happens and offers the first audit', function (): void {
@@ -1594,13 +1594,13 @@ test('a failed attempt says why and that Lifna will try again, and nothing on th
 
     $this->actingAs($user)->get(route('security-updates.show', [$site->slug, $task]))
         ->assertOk()
-        ->assertSeeInOrder(['The last attempt failed', 'Lifna will try again by itself. 1 of ' . PilotTask::MAX_REPAIR_ATTEMPTS . ' attempts used.', 'Stopped at step 3 of 6', 'Why it stopped', 'Production data sync failed: no database yet.'])
+        ->assertSeeInOrder(['Failed, and will be tried again', 'Lifna will try again by itself. 1 of ' . PilotTask::MAX_REPAIR_ATTEMPTS . ' attempts used.', 'Stopped at step 3 of 6', 'Why it stopped', 'Production data sync failed: no database yet.'])
         ->assertSee('data-pilot-stage="stopped"', false)
         ->assertDontSee('data-state="current"', false);
 
     $this->actingAs($user)->get(route('security-updates.index', $site->slug))
         ->assertOk()
-        ->assertSee('Last attempt failed, Lifna will try again');
+        ->assertSee('Failed')->assertDontSee('Ready for review');
 });
 
 test('the security page lists each package once with its vulnerabilities folded inside', function (): void {
@@ -1615,11 +1615,24 @@ test('the security page lists each package once with its vulnerabilities folded 
 
     $html = (string) $this->actingAs($user)->get(route('security-updates.index', $site->slug))->assertOk()
         ->assertSee('in 2 packages')
-        ->assertSee('Fix being prepared in run #' . $task->id)
+        ->assertSee('Updates available in run #' . $task->id)
         ->assertSee('A fix starts after the next audit')
         ->getContent();
 
     expect(substr_count($html, 'data-pilot-package="twig/twig"'))->toBe(1)
         ->and($html)->toContain('3 vulnerabilities: 1 critical · 1 high · 1 moderate')
         ->and(strpos($html, 'data-pilot-package="twig/twig"'))->toBeLessThan(strpos($html, 'data-pilot-package="drupal/core"'));
+});
+
+test('a blocked update is never described as ready, wherever its state is shown', function (): void {
+    [$user, $site] = pilotSecurityOwner();
+    $task = pilotSecurityTask($site);
+    $task->update(['state' => PilotTaskState::NeedsReview]);
+
+    expect(app(App\Services\PilotSecurityStatus::class)->counts($site))->toMatchArray(['ready' => 0, 'blocked' => 1])
+        ->and(PilotTaskState::NeedsReview->label())->toBe('Blocked');
+
+    foreach ([route('sites.index'), route('sites.show', $site->slug), route('security-updates.index', $site->slug), route('security-updates.show', [$site->slug, $task])] as $page) {
+        $this->actingAs($user)->get($page)->assertOk()->assertSee('locked')->assertDontSee('ready for review')->assertDontSee('Ready for review');
+    }
 });

@@ -1,5 +1,6 @@
 @php
     $env = $settingsEnv;
+    $envName = app(\App\Services\SiteOverview::class)->environmentLabel($env);
     $canEdit = auth()->user()?->can('update', $site) ?? false;
     $isEveryQueue = fn($worker) => trim((string) $worker->command) === \App\Models\EnvironmentWorker::DRUPAL_QUEUES_COMMAND;
     $describe = fn($worker) => $worker->type === 'queue' || $isEveryQueue($worker) ? 'Drupal queue worker' : 'Custom process';
@@ -14,7 +15,7 @@
     $lifnaCronFailed = $lifnaCron && $lifnaCron['last']?->status === 'failed';
     $cronMissing = $env->isProduction()
         ? 'Lifna does not run cron on this server, so add it here.'
-        : 'Lifna only runs cron for you on Production. Add it here if ' . $env->label() . ' needs it.';
+        : 'Lifna only runs cron for you on Production. Add it here if ' . $envName . ' needs it.';
     $when = fn($job) => \App\Services\CronDescription::describe((string) $job->schedule) .
         ($job->scheduleTimezone() !== 'UTC' ? ' (' . $job->scheduleTimezone() . ')' : '');
     $problems = $stoppedWorkers
@@ -47,8 +48,60 @@
             ]),
         )
         ->values();
+    $lastCron = $lifnaCron ? $lifnaCron['last'] : null;
+    $running = $workers->sum(
+        fn($worker) => match ($workerStates[$worker->id]['key'] ?? null) {
+            'running' => $worker->processes,
+            'partial' => (int) $workerStates[$worker->id]['label'],
+            default => 0,
+        },
+    );
+    $jobsOn = $jobs->filter(fn($job) => $job->enabled)->count();
+    $runtime = [
+        [
+            'label' => 'Queue workers',
+            'value' => match (true) {
+                !$workersTab['supportsWorkers'] => 'Not available',
+                $workers->isEmpty() => 'None',
+                default => $running . ' of ' . $workers->sum('processes') . ' running',
+            },
+            'hint' => match (true) {
+                !$workersTab['supportsWorkers'] => 'this server does not run them yet',
+                $workers->isEmpty() => 'queues are worked through on cron',
+                default => $workers->count() . ' ' . Str::plural('worker', $workers->count()) . ', up to ' . $workersTab['processLimit'] . ' processes',
+            },
+        ],
+        [
+            'label' => 'Drupal cron',
+            'value' => match (true) {
+                $lifnaCronFailed => 'Last run failed',
+                $lifnaCron !== null && !$lifnaCron['next'] => 'Waiting',
+                $lifnaCron !== null => 'Every 15 minutes',
+                (bool) $workersTab['ownCron'] => 'Your own job',
+                default => 'Not running',
+            },
+            'hint' => match (true) {
+                $lifnaCron !== null && !$lifnaCron['next'] => 'starts when ' . $envName . ' is running',
+                $lifnaCron !== null => 'run by Lifna' . ($lastCron ? ', last ' . $lastCron->created_at->diffForHumans() : ', not run yet'),
+                (bool) $workersTab['ownCron'] => 'listed under scheduled jobs',
+                default => 'not scheduled on ' . $envName,
+            },
+        ],
+        [
+            'label' => 'Scheduled jobs',
+            'value' => $jobs->isEmpty() ? 'None' : $jobsOn . ' on',
+            'hint' => match (true) {
+                $jobs->isEmpty() => 'besides Drupal cron',
+                $failedJobs->isNotEmpty() => $failedJobs->count() . ' failed on ' . ($failedJobs->count() === 1 ? 'its' : 'their') . ' last run',
+                $jobsOn < $jobs->count() => $jobs->count() - $jobsOn . ' paused',
+                default => 'the last runs worked',
+            },
+        ],
+    ];
 @endphp
-<x-partials.environment-picker :environments="$settingsEnvironments" :env="$env" :keep="['tab' => 'workers']" />
+<x-partials.environment-picker :edits="true" :environments="$settingsEnvironments" :env="$env" :keep="['tab' => 'workers']" />
+
+<x-lifna::stats class="mb-6" :items="$runtime" data-workers-runtime />
 
 @if ($problems->isNotEmpty())
     <x-lifna::alert tone="danger" :live="false" class="mb-6" data-workers-attention :title="$problems->count() === 1 ? $problems[0]['title'] : $problems->count() . ' need attention'">
@@ -72,33 +125,32 @@
             <h2 id="workers-h" class="text-sm font-semibold text-fg">Workers</h2>
             <p class="text-xs text-fg-muted">Processes that keep running beside the site, such as working through Drupal queues.</p>
         </div>
-        @if ($canEdit && $workersTab['supportsWorkers'])
+        @if ($canEdit && $workersTab['supportsWorkers'] && $workers->isNotEmpty())
             <x-lifna::button size="sm" icon="lucide:plus" :href="route('sites.workers.create', [$site->slug, 'env' => $env->slug])" data-add-worker>Add worker</x-lifna::button>
         @endif
     </div>
     @unless ($workersTab['supportsWorkers'])
         <x-lifna::alert tone="info" :live="false" class="mb-3" data-workers-unsupported title="This server does not run workers yet">
-            Scheduled jobs still run on {{ $env->label() }}. Drupal works through its queues on cron until workers are available here.
+            Scheduled jobs still run on {{ $envName }}. Drupal works through its queues on cron until workers are available here.
         </x-lifna::alert>
     @endunless
     @if ($workers->isEmpty())
         @if ($workersTab['supportsWorkers'])
-            <x-lifna::card padding="p-0" data-workers-empty>
-                <x-lifna::empty-state :level="3" icon="lucide:cog" title="No workers on {{ $env->label() }}"
-                    description="Drupal works through its queues on cron. Add a worker when a queue needs to keep moving between cron runs.">
-                    @if ($canEdit)
-                        <x-slot:action>
-                            <div class="flex flex-wrap justify-center gap-2">
-                                <x-lifna::button size="sm" variant="secondary" :href="route('sites.workers.create', [$site->slug, 'env' => $env->slug, 'preset' => 'queue'])">Drupal queue worker</x-lifna::button>
-                                <x-lifna::button size="sm" variant="ghost" :href="route('sites.workers.create', [$site->slug, 'env' => $env->slug, 'preset' => 'custom'])">Custom process</x-lifna::button>
-                            </div>
-                        </x-slot:action>
-                    @endif
-                </x-lifna::empty-state>
-            </x-lifna::card>
+            <div class="flex flex-wrap items-center justify-between gap-3 rounded-card border border-line bg-surface p-4" data-workers-empty>
+                <div class="min-w-0 flex-1 basis-72">
+                    <p class="font-medium text-fg">No workers on {{ $envName }}</p>
+                    <p class="text-fg-muted">Drupal works through its queues on cron. Add a worker when a queue needs to keep moving between cron runs.</p>
+                </div>
+                @if ($canEdit)
+                    <div class="flex flex-wrap gap-2">
+                        <x-lifna::button size="sm" icon="lucide:plus" :href="route('sites.workers.create', [$site->slug, 'env' => $env->slug, 'preset' => 'queue'])" data-add-worker>Add queue worker</x-lifna::button>
+                        <x-lifna::button size="sm" variant="secondary" :href="route('sites.workers.create', [$site->slug, 'env' => $env->slug, 'preset' => 'custom'])">Custom process</x-lifna::button>
+                    </div>
+                @endif
+            </div>
         @endif
     @else
-        <x-lifna::table caption="Workers on {{ $env->label() }}">
+        <x-lifna::table caption="Workers on {{ $envName }}">
             <thead class="border-b border-line text-left text-xs text-fg-muted">
                 <tr>
                     <th scope="col" class="px-4 py-2.5 font-medium">Worker</th>
@@ -133,7 +185,7 @@
             </tbody>
         </x-lifna::table>
         <p class="mt-2 text-xs text-fg-muted">{{ $workersTab['processesInUse'] }} of {{ $workersTab['processLimit'] }} processes in use on
-            {{ $env->label() }}.</p>
+            {{ $envName }}.</p>
     @endif
 </section>
 
@@ -143,30 +195,33 @@
             <h2 id="jobs-h" class="text-sm font-semibold text-fg">Scheduled jobs</h2>
             <p class="text-xs text-fg-muted">Commands that run at set times. Times are in UTC unless a job says otherwise.</p>
         </div>
-        @if ($canEdit)
+        @if ($canEdit && ($jobs->isNotEmpty() || $lifnaCron))
             <x-lifna::button size="sm" icon="lucide:plus" :href="route('sites.jobs.create', [$site->slug, 'env' => $env->slug])" data-add-job>Add scheduled job</x-lifna::button>
         @endif
     </div>
     @if ($jobs->isEmpty() && !$lifnaCron)
-        <x-lifna::card padding="p-0" data-jobs-empty>
-            <x-lifna::empty-state :level="3" icon="lucide:calendar-clock" title="Drupal cron is not running on {{ $env->label() }}" :description="$cronMissing">
-                @if ($canEdit)
-                    <x-slot:action>
-                        <x-lifna::button size="sm" variant="secondary" :href="route('sites.jobs.create', [$site->slug, 'env' => $env->slug, 'preset' => 'cron'])">Add Drupal cron</x-lifna::button>
-                    </x-slot:action>
-                @endif
-            </x-lifna::empty-state>
-        </x-lifna::card>
+        <div class="flex flex-wrap items-center justify-between gap-3 rounded-card border border-line bg-surface p-4" data-jobs-empty>
+            <div class="min-w-0 flex-1 basis-72">
+                <p class="font-medium text-fg">Drupal cron is not running on {{ $envName }}</p>
+                <p class="text-fg-muted">{{ $cronMissing }}</p>
+            </div>
+            @if ($canEdit)
+                <div class="flex flex-wrap gap-2">
+                    <x-lifna::button size="sm" icon="lucide:plus" :href="route('sites.jobs.create', [$site->slug, 'env' => $env->slug, 'preset' => 'cron'])">Add Drupal cron</x-lifna::button>
+                    <x-lifna::button size="sm" variant="secondary" :href="route('sites.jobs.create', [$site->slug, 'env' => $env->slug])" data-add-job>Another job</x-lifna::button>
+                </div>
+            @endif
+        </div>
     @else
         @if (!$lifnaCron && !$workersTab['ownCron'])
-            <x-lifna::alert tone="info" title="Drupal cron is not running on {{ $env->label() }}" :live="false" class="mb-3" data-cron-missing>
+            <x-lifna::alert tone="info" title="Drupal cron is not running on {{ $envName }}" :live="false" class="mb-3" data-cron-missing>
                 {{ $cronMissing }}
                 @if ($canEdit)
                     <x-slot:actions><x-lifna::button size="sm" variant="secondary" :href="route('sites.jobs.create', [$site->slug, 'env' => $env->slug, 'preset' => 'cron'])">Add Drupal cron</x-lifna::button></x-slot:actions>
                 @endif
             </x-lifna::alert>
         @endif
-        <x-lifna::table caption="Scheduled jobs on {{ $env->label() }}">
+        <x-lifna::table caption="Scheduled jobs on {{ $envName }}">
             <thead class="border-b border-line text-left text-xs text-fg-muted">
                 <tr>
                     <th scope="col" class="px-4 py-2.5 font-medium">Job</th>
@@ -185,12 +240,12 @@
                                     class="font-medium text-fg underline-offset-2 hover:underline focus-visible:underline">Drupal cron</a>
                                 <x-lifna::badge>Run by Lifna</x-lifna::badge></span>
                             <code class="mt-0.5 block font-mono text-xs text-fg-muted">{{ \App\Services\LifnaManagedCron::COMMAND }}</code>
-                            <span class="mt-0.5 block text-xs text-fg-muted">Lifna runs this on {{ $env->label() }}. It stops by itself if you add your own
+                            <span class="mt-0.5 block text-xs text-fg-muted">Lifna runs this on {{ $envName }}. It stops by itself if you add your own
                                 Drupal cron job.</span>
                         </td>
                         <td data-label="When" class="px-4 py-3">Every 15 minutes</td>
                         <td data-label="Next run" class="whitespace-nowrap px-4 py-3 text-fg-muted">
-                            {{ $lifnaCron['next'] ? $lifnaCron['next']->format('H:i') . ' UTC' : 'When ' . $env->label() . ' is running' }}</td>
+                            {{ $lifnaCron['next'] ? $lifnaCron['next']->format('H:i') . ' UTC' : 'When ' . $envName . ' is running' }}</td>
                         <td data-label="Last run" class="whitespace-nowrap px-4 py-3">
                             @if (in_array($last?->status, ['running', 'pending'], true))
                                 <span class="text-fg-muted">Running now</span>
@@ -232,7 +287,7 @@
                         </td>
                         <td data-label="When" class="px-4 py-3">{{ $when($job) }}</td>
                         <td data-label="Next run" class="whitespace-nowrap px-4 py-3 text-fg-muted">
-                            {{ $next ? $next->format('j M, H:i') . ' ' . ($job->scheduleTimezone() === 'UTC' ? 'UTC' : $next->format('T')) : '—' }}</td>
+                            {{ $next ? $next->format('j M, H:i') . ' ' . ($job->scheduleTimezone() === 'UTC' ? 'UTC' : $next->format('T')) : 'Paused' }}</td>
                         <td data-label="Last run" class="whitespace-nowrap px-4 py-3">
                             @if ($job->last_run_at)
                                 <span class="flex items-center gap-1.5"><x-lifna::status-dot :tone="$job->last_run_ok ? 'success' : 'danger'"
@@ -251,7 +306,7 @@
             </tbody>
         </x-lifna::table>
         @if ($workersTab['lifnaCronReplaced'])
-            <p class="mt-2 text-xs text-fg-muted">Lifna's own Drupal cron is off on {{ $env->label() }} because one of these jobs runs drush cron.</p>
+            <p class="mt-2 text-xs text-fg-muted">Lifna's own Drupal cron is off on {{ $envName }} because one of these jobs runs drush cron.</p>
         @endif
     @endif
 </section>

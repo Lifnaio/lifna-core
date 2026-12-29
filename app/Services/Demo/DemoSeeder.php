@@ -5,11 +5,13 @@ declare(strict_types=1);
 namespace App\Services\Demo;
 
 use App\Enums\TeamRole;
+use App\Models\Action;
 use App\Models\Agency;
 use App\Models\BillingDeal;
 use App\Models\Environment;
 use App\Models\EnvironmentWorker;
 use App\Models\ErrorIssue;
+use App\Models\LocalAccessToken;
 use App\Models\PerformanceHour;
 use App\Models\PerformanceRoute;
 use App\Models\Server;
@@ -17,6 +19,7 @@ use App\Models\Site;
 use App\Models\Team;
 use App\Models\User;
 use App\Services\Billing\PlanCatalogue;
+use App\Services\LocalAccessTokenService;
 use App\Services\PerformanceService;
 use App\Services\PodSiteProvisioningService;
 use App\Services\TeamService;
@@ -230,11 +233,11 @@ class DemoSeeder
             'development' => "# Theme assets with source maps\ncd web/themes/custom/kestrel\nnpm ci\nnpm run build:dev",
             'inherit' => ['preview'],
         ]])->save();
-        $this->deployment($kestrel, $main, $owner, 'success', 'Update opening hours block', 300);
-        $this->deployment($kestrel, $main, $owner, 'success', 'Bump drupal/core to 11.2.4', 2900);
         $this->deployment($kestrel, $main, $developer, 'success', 'Add gift card product type', 9000);
-        $this->deployment($kestrel, $develop, $developer, 'success', 'Add wishlist to product page', 95, 'webhook');
+        $this->deployment($kestrel, $main, $owner, 'success', 'Bump drupal/core to 11.2.4', 2900);
+        $this->deployment($kestrel, $main, $owner, 'success', 'Update opening hours block', 300);
         $this->deployment($kestrel, $develop, $developer, 'failed', 'Wishlist view config', 160, 'webhook');
+        $this->deployment($kestrel, $develop, $developer, 'success', 'Add wishlist to product page', 95, 'webhook');
         $this->deployment($kestrel, $preview, $developer, 'success', 'Rewrite checkout help text', 55, 'webhook');
         // A change waiting for someone to release it to the manually deployed Production.
         $this->deployment($kestrel, $main, $developer, 'queued', 'Seasonal banner and shipping note', 40, 'webhook');
@@ -247,13 +250,15 @@ class DemoSeeder
         $this->security($kestrel);
         $this->monitoring($main, true);
         $this->activity($kestrel, $main, $owner, $developer);
+        $this->localProjects($kestrel, $main, $develop, $owner, $developer);
 
         $bramble = $this->site($base + [
             'name' => 'Bramble and Loaf Bakery', 'slug' => 'bramble-and-loaf', 'billing_status' => 'active', 'billing_started_at' => $this->now->copy()->subDays(120),
             'last_backup_at' => $this->now->copy()->subHours(9),
         ]);
         $wrenMain = $this->environment($bramble, 'main', 'production', 'main');
-        $this->environment($bramble, 'develop', 'development', 'develop', ['source_environment_id' => $wrenMain->id]);
+        // Paused, as when someone works on their own copy instead of this one.
+        $this->environment($bramble, 'develop', 'development', 'develop', ['source_environment_id' => $wrenMain->id, 'status' => 'paused', 'health_ok' => false, 'health_message' => 'Paused from DDEV.']);
         $this->deployment($bramble, $wrenMain, $owner, 'success', 'New autumn menu page', 60 * 26);
         $this->domains($bramble, [['brambleandloaf.example', true, true]]);
         $this->backups($bramble, $wrenMain, $owner);
@@ -278,9 +283,10 @@ class DemoSeeder
             'drupal_version' => '10.5.2',
         ]);
         $northMain = $this->environment($fernhill, 'main', 'production', 'main', ['server_id' => $server->id]);
-        $northDevelop = $this->environment($fernhill, 'develop', 'development', 'develop', ['server_id' => $server->id, 'source_environment_id' => $northMain->id]);
+        $northDevelop = $this->environment($fernhill, 'develop', 'development', 'develop', ['server_id' => $server->id, 'source_environment_id' => $northMain->id, 'status' => 'deploying']);
         $this->deployment($fernhill, $northMain, $owner, 'success', 'Appointment form validation', 1500);
         $this->deployment($fernhill, $northDevelop, $developer, 'success', 'New team page layout', 240, 'webhook');
+        $this->deployment($fernhill, $northDevelop, $developer, 'running', 'Opening hours by practice', 1, 'webhook');
         $this->domains($fernhill, [['fernhilldental.example', true, true]]);
         $this->backups($fernhill, $northMain, $owner);
         // The daily count missed two days while the server was being resized; those days stay empty.
@@ -325,7 +331,10 @@ class DemoSeeder
         if (! array_key_exists('server_id', $extra) && ! $site->isDedicated() && $this->pooled?->user_id === $site->user_id) {
             $extra['server_id'] = $this->pooled->id;
         }
+        // Lifna records where a copy lives once it has built it, and only offers Visit and Admin login from then on.
+        $built = ! in_array($extra['status'] ?? 'active', ['provisioning', 'failed'], true);
         $environment->forceFill($extra + [
+            'server_path' => $built ? 'demo-' . $site->slug . '-' . $slug . '-data' : null,
             'site_id' => $site->id, 'name' => $slug, 'slug' => $slug, 'type' => $type, 'branch' => $branch, 'status' => 'active',
             'is_primary' => $type === 'production', 'url' => 'https://' . $prefix . $site->slug . '.' . $site->siteDomain(),
             'health_ok' => true, 'last_health_check_at' => $this->now->copy()->subMinutes(2), 'php_version' => $site->php_version,
@@ -352,6 +361,9 @@ class DemoSeeder
         $add(9, 'Backup completed: database and files.');
         $add(1, "Resetting git checkout to {$branch}...");
         $add(3, 'Running composer install...');
+        if ($status === 'running') {
+            return implode("\n", $lines) . "\n";
+        }
         $add(28, 'Installing dependencies from lock file (including require-dev)');
         $add(1, 'Generating optimized autoload files');
         $add(1, 'Preparing Drupal runtime config...');
@@ -379,7 +391,7 @@ class DemoSeeder
     {
         $at = $this->now->copy()->subMinutes($minutesAgo);
         $hash = substr(hash('sha1', $site->slug . $message), 0, 40);
-        $finished = $status === 'queued' ? null : $at->copy()->addSeconds(74);
+        $finished = in_array($status, ['queued', 'running'], true) ? null : $at->copy()->addSeconds(74);
 
         DB::table('deployments')->insert([
             'site_id' => $site->id, 'environment_id' => $environment->id, 'triggered_by' => $user->id, 'branch' => $environment->branch,
@@ -393,10 +405,10 @@ class DemoSeeder
         if ($status !== 'queued') {
             DB::table('actions')->insert([
                 'site_id' => $site->id, 'environment_id' => $environment->id, 'user_id' => $trigger === 'manual' ? $user->id : null, 'type' => 'deploy',
-                'status' => $status === 'failed' ? 'failed' : 'success', 'progress' => 100,
-                'message' => "Deploy {$environment->branch} to {$environment->name}" . ($status === 'failed' ? ' failed.' : ' completed in 74s.'),
+                'status' => $status, 'progress' => $status === 'running' ? 45 : 100,
+                'message' => "Deploy {$environment->branch} to {$environment->name}" . (['failed' => ' failed.', 'running' => ' is running.'][$status] ?? ' completed in 74s.'),
                 'log' => 'Demo: simulated, nothing ran.', 'metadata' => json_encode(['branch' => $environment->branch, 'commit_hash' => $hash]),
-                'started_at' => $at, 'finished_at' => $finished, 'duration_seconds' => 74, 'created_at' => $at, 'updated_at' => $at,
+                'started_at' => $at, 'finished_at' => $finished, 'duration_seconds' => $finished ? 74 : null, 'created_at' => $at, 'updated_at' => $at,
             ]);
         }
     }
@@ -700,6 +712,27 @@ class DemoSeeder
                 'duration_seconds' => 40, 'created_at' => $at, 'updated_at' => $at,
             ]);
         }
+    }
+
+    /** DDEV projects in every state the page can show. Their tokens are thrown away, so none of them works. */
+    private function localProjects(Site $site, Environment $production, Environment $develop, User $owner, User $developer): void
+    {
+        $tokens = app(LocalAccessTokenService::class);
+        $issue = fn (User $user, Environment $environment, string $name, int $days, array $abilities = []): LocalAccessToken => $tokens
+            ->issue($user, $site, $environment, $name, $tokens->projectAbilities($abilities), $this->now->copy()->addDays($days))[0];
+
+        $laptop = $issue($owner, $develop, 'Studio laptop', 62, ['push']);
+        $laptop->forceFill(['created_at' => $this->now->copy()->subDays(28), 'verified_at' => $this->now->copy()->subHours(3), 'last_used_at' => $this->now->copy()->subHours(3)])->save();
+        foreach (['data_pull' => 3, 'data_push' => 50] as $type => $hoursAgo) {
+            Action::create([
+                'site_id' => $site->id, 'environment_id' => $develop->id, 'user_id' => $owner->id, 'type' => $type, 'status' => 'success', 'progress' => 100,
+                'message' => $type === 'data_pull' ? 'Database and files pulled' : 'Database and files replaced', 'metadata' => ['local_access_token_id' => $laptop->id],
+                'started_at' => $this->now->copy()->subHours($hoursAgo), 'finished_at' => $this->now->copy()->subHours($hoursAgo),
+            ])->forceFill(['created_at' => $this->now->copy()->subHours($hoursAgo)])->save();
+        }
+        $issue($developer, $develop, 'Developer workstation', 80)->forceFill(['verified_at' => $this->now->copy()->subDay(), 'last_used_at' => $this->now->copy()->subDay()])->save();
+        $issue($owner, $develop, 'Old iMac', 90)->forceFill(['created_at' => $this->now->copy()->subDays(95), 'expires_at' => $this->now->copy()->subDays(5)])->save();
+        $issue($owner, $production, 'Studio laptop', 89);
     }
 
     private function agency(User $owner, User $client): void

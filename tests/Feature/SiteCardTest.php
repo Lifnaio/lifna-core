@@ -61,10 +61,10 @@ test('a running deployment shows as building without asking for attention', func
 
     $card = siteCard($site);
 
-    expect($card['deploy']['label'])->toBe('Building now')->and($card['needs'])->toBe([]);
+    expect($card['deploy']['label'])->toBe('Deploying')->and($card['needs'])->toBe([]);
 });
 
-test('a dedicated site labels its usage as the whole server\'s figures', function (): void {
+test('a dedicated site names its server', function (): void {
     $user = User::factory()->create();
     $server = Server::factory()->create([
         'user_id' => $user->id,
@@ -78,8 +78,7 @@ test('a dedicated site labels its usage as the whole server\'s figures', functio
     $this->actingAs($user)->get(route('sites.index'))
         ->assertOk()
         ->assertSee('data-site-server', false)
-        ->assertSee('figures for the whole server')
-        ->assertSee('Your server');
+        ->assertSee('fernhill-01');
 });
 
 test('a trial site says how many days are left', function (): void {
@@ -139,7 +138,7 @@ test('a percent sign in the site search is matched literally', function (): void
     $this->actingAs($user)->get(route('sites.index', ['q' => '%']))->assertOk()->assertSee('No sites match');
 });
 
-test('a longer sites list switches between all sites and those that need you, and keeps the search', function (): void {
+test('the sites list filters to the sites that need attention and keeps the search', function (): void {
     $user = User::factory()->create();
     foreach (range(1, 6) as $number) {
         Site::factory()->for($user)->create(['name' => "Atlas {$number}", 'slug' => "atlas-{$number}", 'status' => 'failed']);
@@ -148,21 +147,19 @@ test('a longer sites list switches between all sites and those that need you, an
 
     $this->actingAs($user)->get(route('sites.index'))
         ->assertOk()
-        ->assertSee('data-site-show', false)
-        ->assertSeeText('All sites 7')
-        ->assertSeeText('Needs you 7')
-        ->assertDontSee('<select id="site-', false);
+        ->assertSee('data-site-filters', false)
+        ->assertSeeText('7 sites · 7 need attention');
 
     $this->actingAs($user)->get(route('sites.index', ['q' => 'acme', 'show' => 'attention']))
         ->assertOk()
-        ->assertSeeText('All sites 1')
-        ->assertSeeText('Needs you 1')
-        ->assertSee('<input type="hidden" name="show" value="attention">', false)
-        ->assertSee('href="' . route('sites.index', ['q' => 'acme']) . '"', false)
-        ->assertSee('href="' . route('sites.index', ['show' => 'attention']) . '"', false);
+        ->assertSeeText('1 site · 1 needs attention')
+        ->assertSee('value="acme"', false)
+        ->assertSee('<option value="attention" selected', false)
+        ->assertSee('data-site-card="acme"', false)
+        ->assertDontSee('data-site-card="atlas-1"', false);
 });
 
-test('a short sites list shows a count line and no search, as designed', function (): void {
+test('the sites list counts sites, and one site needs no filters', function (): void {
     $user = User::factory()->create();
     Site::factory()->for($user)->create(['name' => 'Calm Site', 'status' => 'active']);
     Site::factory()->for($user)->create(['name' => 'Broken Site', 'status' => 'failed']);
@@ -170,9 +167,11 @@ test('a short sites list shows a count line and no search, as designed', functio
     $this->actingAs($user)->get(route('sites.index'))
         ->assertOk()
         ->assertSee('data-site-count', false)
-        ->assertSeeText('2 sites · 1 needs you')
-        ->assertSeeText('Sites that need you are listed first.')
-        ->assertDontSee('data-site-filters', false);
+        ->assertSeeText('2 sites · 1 needs attention');
+
+    $alone = User::factory()->create();
+    Site::factory()->for($alone)->create(['status' => 'active']);
+    $this->actingAs($alone)->get(route('sites.index'))->assertOk()->assertDontSee('data-site-filters', false);
 });
 
 test('a live site says Working only after its health check answered, and Not responding when it did not', function (): void {

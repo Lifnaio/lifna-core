@@ -33,15 +33,21 @@ trait AuthorisesLocalAccessTokens
 
         $token = $this->tokens->findValidToken($plainToken, $site, $env, $ability);
         if (! $token instanceof LocalAccessToken) {
-            abort(401, 'Invalid Lifna local access token.');
+            abort(401, $this->tokens->refusal($plainToken, $site, $env, $ability));
         }
 
         // Pulling copies the site's data out, so it needs the same right as downloading a backup.
         $policy = $ability === LocalAccessTokenService::ABILITY_PULL ? 'update' : 'deploy';
-        if (! $token->user instanceof User || $token->user->isBlocked() || Gate::forUser($token->user)->denies($policy, $site)) {
-            abort(403);
+        $holder = $token->user;
+        if (! $holder instanceof User || $holder->isBlocked() || Gate::forUser($holder)->denies($policy, $site)) {
+            // Someone who may still pull has a working connection, even where this one thing is refused.
+            if ($ability === LocalAccessTokenService::ABILITY_PULL) {
+                $this->tokens->recordFailure($token, "The account behind it can no longer change {$site->name}.");
+            }
+            abort(403, 'Your Lifna account may not do this on this site. Nothing was changed.');
         }
+        $this->tokens->recordVerified($token);
 
-        return [$site, $env, $token, $token->user];
+        return [$site, $env, $token, $holder];
     }
 }

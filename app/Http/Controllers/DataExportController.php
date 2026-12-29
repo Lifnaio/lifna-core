@@ -4,12 +4,15 @@ namespace App\Http\Controllers;
 
 use App\Models\DataExportRequest;
 use App\Models\Environment;
-use App\Models\LocalAccessToken;
 use App\Models\Site;
+use App\Models\User;
 use App\Services\DataExportService;
 use App\Services\DataTransferService;
+use App\Services\DdevConnections;
 use App\Services\PodBackupService;
 use App\Services\PodSiteProvisioningService;
+use App\Services\SelectedEnvironment;
+use App\Services\SiteMigration;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\Request;
 
@@ -17,44 +20,42 @@ class DataExportController extends Controller
 {
     public function __construct(private readonly DataExportService $exportService) {}
 
-    public function create(Request $request, string $slug): View
+    public function create(string $slug, SelectedEnvironment $selected, SiteMigration $migration, DataTransferService $transfers, DdevConnections $connections): View
     {
         $site = Site::where('slug', $slug)->firstOrFail();
         $this->authorize('update', $site);
 
-        $requestedEnvironment = $request->query('environment');
-        $selectedEnvironment = null;
-
-        if ($requestedEnvironment) {
-            $selectedEnvironment = $site->environments()
-                ->where('status', 'active')
-                ->where(function ($query) use ($requestedEnvironment): void {
-                    $query->where('slug', $requestedEnvironment);
-
-                    if (ctype_digit((string) $requestedEnvironment)) {
-                        $query->orWhere('id', (int) $requestedEnvironment);
-                    }
-                })
-                ->first();
-        }
-
-        $selectedEnvironment ??= $site->environments()->where('status', 'active')->orderByRaw("type = 'production' desc")->first();
+        $selectedEnvironment = $selected->orProduction($site);
 
         $exports = DataExportRequest::where('site_id', $site->id)
             ->where('user_id', auth()->id())
             ->with(['user', 'environment'])
             ->latest()->paginate(15);
 
+        $user = auth()->user();
+        abort_unless($user instanceof User, 403);
+        $projects = $selectedEnvironment instanceof Environment ? $connections->for($site, $selectedEnvironment) : collect();
+
         return view('sites.export', [
             'site' => $site,
             'selectedEnvironment' => $selectedEnvironment,
+            'environments' => $selected->choices($site),
             'exports' => $exports,
-            'accessTokens' => LocalAccessToken::where('site_id', $site->id)
-                ->whereNull('revoked_at')
-                ->where(fn ($query) => $query->whereNull('expires_at')->orWhere('expires_at', '>', now()))
-                ->with(['user', 'environment'])
-                ->latest()->get(),
-            'liveEnvironment' => Environment::where('site_id', $site->id)->where('type', 'production')->get()->first(fn (Environment $env): bool => app(DataTransferService::class)->handles($env)),
+            'connections' => $connections,
+            'projects' => $projects,
+            'connection' => $connections->current($projects, $user),
+            'runtime' => $selectedEnvironment instanceof Environment ? $this->exportService->localRuntime($site, $selectedEnvironment) : null,
+            'troubleshooting' => $selectedEnvironment instanceof Environment ? $connections->troubleshooting($site, $selectedEnvironment, $connections->current($projects, $user), $user) : [],
+            'scrubbed' => $selectedEnvironment instanceof Environment && $transfers->handles($selectedEnvironment) && $transfers->scrubs($selectedEnvironment),
+            'liveEnvironment' => Environment::where('site_id', $site->id)->where('type', 'production')->get()->first(fn (Environment $env): bool => $transfers->handles($env)),
+            'import' => $selectedEnvironment instanceof Environment ? [
+                'last' => $migration->lastUpload($selectedEnvironment),
+                'connected' => $connections->canPush($site, $selectedEnvironment, $user),
+                'command' => $migration->pushCommand($site, $selectedEnvironment),
+                'recoveryProblem' => $transfers->recoveryProblem($selectedEnvironment),
+                'lastBackup' => $selectedEnvironment->backups()->where('status', 'complete')->where('type', '!=', 'export')->whereNotNull('verified_at')->latest('id')->first(),
+                'servesVisitors' => $migration->servesVisitors($site, $selectedEnvironment),
+            ] : null,
             'codeExportsUnavailable' => $selectedEnvironment instanceof Environment && $this->waitsForServerUpdate($selectedEnvironment),
         ]);
     }
@@ -96,6 +97,10 @@ class DataExportController extends Controller
             ])->header('Cache-Control', 'private, no-store');
         }
 
+        if ($export->environment instanceof Environment) {
+            app(SelectedEnvironment::class)->use($export->environment);
+        }
+
         return view('sites.export-show', ['export' => $export]);
     }
 
@@ -108,9 +113,10 @@ class DataExportController extends Controller
         app(\App\Services\ActionRecorder::class)
             ->start('audit', $site, $export->environment()->first(), auth()->user(), 'Deleted data export')
             ->succeed('Export deleted.');
+        $environment = $export->environment()->first();
         $export->delete();
 
-        return redirect()->route('exports.create', $site->slug)->with('success', 'Export deleted.');
+        return redirect()->route('exports.create', array_filter([$site->slug, 'tab' => 'export', 'env' => $environment?->slug]))->with('success', 'Export deleted.');
     }
 
     public function download(string $token)

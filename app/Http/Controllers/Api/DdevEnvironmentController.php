@@ -13,6 +13,7 @@ use App\Models\Site;
 use App\Services\ActionRecorder;
 use App\Services\DataExportService;
 use App\Services\DataTransferService;
+use App\Services\DirectDataPush;
 use App\Services\LocalAccessTokenService;
 use App\Services\SiteProvisioningService;
 use Illuminate\Http\JsonResponse;
@@ -33,6 +34,7 @@ class DdevEnvironmentController extends Controller
         private readonly SiteProvisioningService $provisioner,
         private readonly ActionRecorder $recorder,
         private readonly DataTransferService $transfers,
+        private readonly DirectDataPush $pushes,
     ) {}
 
     public function status(Request $request, string $siteSlug, string $envSlug): JsonResponse
@@ -90,7 +92,7 @@ class DdevEnvironmentController extends Controller
     public function pushDatabase(Request $request, string $siteSlug, string $envSlug): JsonResponse
     {
         [$site, $env, $token] = $this->authorise($request, $siteSlug, $envSlug, LocalAccessTokenService::ABILITY_PUSH);
-        $this->refusePushToPod($env);
+        $this->refusePush($env);
 
         if (! $site->usesMariadb()) {
             return response()->json([
@@ -106,35 +108,7 @@ class DdevEnvironmentController extends Controller
         $action = $this->recordDdevAccess($request, $site, $env, $token, 'push_database', $validated['database']->getSize(), 'sync');
 
         try {
-            $result = $this->provisioner->restoreDatabase($env, Storage::path($path));
-
-            if (! $result['success']) {
-                $action->fail($result['output'] ?: 'Database restore failed.');
-
-                return response()->json([
-                    'message' => 'Database restore failed.',
-                    'output' => $result['output'],
-                ], 422);
-            }
-
-            $env->update(['status' => 'active', 'health_message' => null]);
-            $finalize = $this->finalizeDatabaseRestore($env);
-            if (! $finalize['success']) {
-                $action->fail($finalize['output'] ?: 'Database restore completed, but Drupal could not bootstrap.');
-
-                return response()->json([
-                    'message' => 'Database restore completed, but Drupal could not bootstrap.',
-                    'output' => $finalize['output'],
-                ], 422);
-            }
-
-            $action->succeed('Database restored from DDEV.');
-
-            return response()->json([
-                'ok' => true,
-                'message' => 'Database restored from DDEV.',
-                'environment' => $this->environmentPayload($site, $env->refresh(), $token)['environment'],
-            ]);
+            return $this->replaceData($site, $env, $token, $action, 'db', $path);
         } finally {
             Storage::delete($path);
         }
@@ -143,7 +117,7 @@ class DdevEnvironmentController extends Controller
     public function pushDatabaseChunk(Request $request, string $siteSlug, string $envSlug): JsonResponse
     {
         [$site, $env] = $this->authorise($request, $siteSlug, $envSlug, LocalAccessTokenService::ABILITY_PUSH);
-        $this->refusePushToPod($env);
+        $this->refusePush($env);
 
         if (! $site->usesMariadb()) {
             return response()->json([
@@ -181,7 +155,7 @@ class DdevEnvironmentController extends Controller
     public function completeDatabasePush(Request $request, string $siteSlug, string $envSlug): JsonResponse
     {
         [$site, $env, $token] = $this->authorise($request, $siteSlug, $envSlug, LocalAccessTokenService::ABILITY_PUSH);
-        $this->refusePushToPod($env);
+        $this->refusePush($env);
 
         if (! $site->usesMariadb()) {
             return response()->json([
@@ -203,35 +177,7 @@ class DdevEnvironmentController extends Controller
             $bytes = Storage::size($assembledPath);
             $action = $this->recordDdevAccess($request, $site, $env, $token, 'push_database', $bytes, 'sync');
 
-            $result = $this->provisioner->restoreDatabase($env, Storage::path($assembledPath));
-
-            if (! $result['success']) {
-                $action->fail($result['output'] ?: 'Database restore failed.');
-
-                return response()->json([
-                    'message' => 'Database restore failed.',
-                    'output' => $result['output'],
-                ], 422);
-            }
-
-            $env->update(['status' => 'active', 'health_message' => null]);
-            $finalize = $this->finalizeDatabaseRestore($env);
-            if (! $finalize['success']) {
-                $action->fail($finalize['output'] ?: 'Database restore completed, but Drupal could not bootstrap.');
-
-                return response()->json([
-                    'message' => 'Database restore completed, but Drupal could not bootstrap.',
-                    'output' => $finalize['output'],
-                ], 422);
-            }
-
-            $action->succeed('Database restored from DDEV.');
-
-            return response()->json([
-                'ok' => true,
-                'message' => 'Database restored from DDEV.',
-                'environment' => $this->environmentPayload($site, $env->refresh(), $token)['environment'],
-            ]);
+            return $this->replaceData($site, $env, $token, $action, 'db', $assembledPath);
         } finally {
             Storage::deleteDirectory($directory);
         }
@@ -240,7 +186,7 @@ class DdevEnvironmentController extends Controller
     public function pushFiles(Request $request, string $siteSlug, string $envSlug): JsonResponse
     {
         [$site, $env, $token] = $this->authorise($request, $siteSlug, $envSlug, LocalAccessTokenService::ABILITY_PUSH);
-        $this->refusePushToPod($env);
+        $this->refusePush($env);
 
         $validated = $request->validate([
             'files' => ['required', 'file', 'max:5242880'],
@@ -257,25 +203,7 @@ class DdevEnvironmentController extends Controller
                 return response()->json(['message' => $tarError], 422);
             }
 
-            $result = $this->provisioner->restoreFiles($env, Storage::path($path));
-
-            if (! $result['success']) {
-                $action->fail($result['output'] ?: 'Files restore failed.');
-
-                return response()->json([
-                    'message' => 'Files restore failed.',
-                    'output' => $result['output'],
-                ], 422);
-            }
-
-            $env->update(['status' => 'active', 'health_message' => null]);
-            $action->succeed('Files restored from DDEV.');
-
-            return response()->json([
-                'ok' => true,
-                'message' => 'Files restored from DDEV.',
-                'environment' => $this->environmentPayload($site, $env->refresh(), $token)['environment'],
-            ]);
+            return $this->replaceData($site, $env, $token, $action, 'files', $path);
         } finally {
             Storage::delete($path);
         }
@@ -284,7 +212,7 @@ class DdevEnvironmentController extends Controller
     public function pushFilesChunk(Request $request, string $siteSlug, string $envSlug): JsonResponse
     {
         [$site, $env] = $this->authorise($request, $siteSlug, $envSlug, LocalAccessTokenService::ABILITY_PUSH);
-        $this->refusePushToPod($env);
+        $this->refusePush($env);
 
         $validated = $request->validate([
             'upload_id' => ['required', 'string', 'regex:/^[A-Za-z0-9_-]{16,80}$/'],
@@ -316,7 +244,7 @@ class DdevEnvironmentController extends Controller
     public function completeFilesPush(Request $request, string $siteSlug, string $envSlug): JsonResponse
     {
         [$site, $env, $token] = $this->authorise($request, $siteSlug, $envSlug, LocalAccessTokenService::ABILITY_PUSH);
-        $this->refusePushToPod($env);
+        $this->refusePush($env);
 
         $validated = $request->validate([
             'upload_id' => ['required', 'string', 'regex:/^[A-Za-z0-9_-]{16,80}$/'],
@@ -339,25 +267,7 @@ class DdevEnvironmentController extends Controller
                 return response()->json(['message' => $tarError], 422);
             }
 
-            $result = $this->provisioner->restoreFiles($env, Storage::path($assembledPath));
-
-            if (! $result['success']) {
-                $action->fail($result['output'] ?: 'Files restore failed.');
-
-                return response()->json([
-                    'message' => 'Files restore failed.',
-                    'output' => $result['output'],
-                ], 422);
-            }
-
-            $env->update(['status' => 'active', 'health_message' => null]);
-            $action->succeed('Files restored from DDEV.');
-
-            return response()->json([
-                'ok' => true,
-                'message' => 'Files restored from DDEV.',
-                'environment' => $this->environmentPayload($site, $env->refresh(), $token)['environment'],
-            ]);
+            return $this->replaceData($site, $env, $token, $action, 'files', $assembledPath);
         } finally {
             Storage::deleteDirectory($directory);
         }
@@ -457,11 +367,33 @@ class DdevEnvironmentController extends Controller
         return response()->json(['message' => $message], 409);
     }
 
-    private function refusePushToPod(Environment $env): void
+    /** Asked for every part as well as at the end, so nobody uploads a site only to be told no. */
+    private function refusePush(Environment $env): void
     {
         if ($this->transfers->handles($env)) {
             abort(409, 'Your copy of the DDEV add-on is too old to push to this environment. Update it with `ddev add-on get lifnaio/ddev-lifna`, then push again. Nothing was changed.');
         }
+        try {
+            $this->transfers->refuseLockedOrUnprotected($env);
+        } catch (DataTransferRefused $e) {
+            abort($e->status, $e->getMessage());
+        }
+    }
+
+    /** @param  'db'|'files'  $kind */
+    private function replaceData(Site $site, Environment $env, LocalAccessToken $token, \App\Models\Action $action, string $kind, string $path): JsonResponse
+    {
+        try {
+            $this->pushes->replace($env, $action, $kind, Storage::path($path));
+        } catch (DataTransferRefused $e) {
+            return response()->json(['message' => $e->getMessage()], $e->status);
+        }
+
+        return response()->json([
+            'ok' => true,
+            'message' => $kind === 'db' ? 'Database restored from DDEV.' : 'Files restored from DDEV.',
+            'environment' => $this->environmentPayload($site, $env->refresh(), $token)['environment'],
+        ]);
     }
 
     /**
@@ -596,39 +528,6 @@ class DdevEnvironmentController extends Controller
         }
     }
 
-    /**
-     * @return array{success: bool, output: string, exit_code: int}
-     */
-    private function finalizeDatabaseRestore(Environment $env): array
-    {
-        $this->provisioner->clearInstallPendingMarker($env);
-        $repair = $this->provisioner->repairRuntimeConfig($env);
-        if (! ($repair['success'] ?? false)) {
-            return [
-                'success' => false,
-                'output' => trim((string) ($repair['output'] ?? 'Runtime settings repair failed.')),
-                'exit_code' => (int) ($repair['exit_code'] ?? 1),
-            ];
-        }
-
-        $bootstrap = $this->provisioner->runDrushCommand($env, 'status --field=bootstrap');
-        if (! ($bootstrap['success'] ?? false) || ! str_contains((string) ($bootstrap['output'] ?? ''), 'Successful')) {
-            return [
-                'success' => false,
-                'output' => trim((string) ($bootstrap['output'] ?? 'Drush bootstrap check failed.')),
-                'exit_code' => (int) ($bootstrap['exit_code'] ?? 1),
-            ];
-        }
-
-        $cache = $this->provisioner->runDrushCommand($env, 'cr');
-
-        return [
-            'success' => (bool) ($cache['success'] ?? false),
-            'output' => trim((string) ($cache['output'] ?? '')),
-            'exit_code' => (int) ($cache['exit_code'] ?? 1),
-        ];
-    }
-
     private function environmentPayload(Site $site, Environment $env, LocalAccessToken $token): array
     {
         return [
@@ -648,6 +547,7 @@ class DdevEnvironmentController extends Controller
                 'url' => $env->url,
                 'transfers' => $this->transfers->handles($env),
                 'accepts_uploads' => $env->acceptsDataUploads(),
+                'backs_up_first' => $this->transfers->recoveryProblem($env) === null,
                 'status' => $env->status,
                 'php_version' => $env->php_version,
                 'health_ok' => $env->health_ok,

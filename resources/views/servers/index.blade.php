@@ -1,10 +1,10 @@
 <x-app-layout title="Servers">
     <x-page-header title="Servers" :subtitle="$allowance
-        ? 'Servers that run your websites, previews included. Several websites can share one.'
-        : 'Servers that run your sites, previews included. Sites on one of Lifna’s own servers are not listed here.'">
+        ? 'Servers that run your websites, with their Test and preview environments. Several websites can share one.'
+        : 'Servers that run your sites, with their Test and preview environments. Sites on one of Lifna’s own servers are not listed here.'">
         @if ($podsEnabled && $canManage)
             <x-slot:actions>
-                <x-button :href="route('servers.create')" variant="secondary" icon="lucide:plus">Add a server</x-button>
+                <x-button :href="route('servers.create')" icon="lucide:plus">Add a server</x-button>
             </x-slot:actions>
         @endif
     </x-page-header>
@@ -76,14 +76,7 @@
                             $siteCount = (int) ($siteCounts[$server->id] ?? 0);
                             $where = $server->provider === 'manual' ? ($server->agency_id ? 'Agency server' : 'Connected by you') : $server->providerLabel();
                             $spec = implode(' · ', array_filter([$where, $server->provider_location, $server->provider_server_type]));
-                            $sitesLabel =
-                                $siteCount .
-                                ' ' .
-                                str('site')->plural($siteCount) .
-                                ' · ' .
-                                $server->environments_count .
-                                ' ' .
-                                str('environment')->plural($server->environments_count);
+                            $environmentsLabel = $server->environments_count . ' ' . str('environment')->plural($server->environments_count);
                             $seen = $ordered
                                 ? 'Lifna is confirming your order'
                                 : ($server->last_heartbeat_at
@@ -92,6 +85,16 @@
                             $cpu = $latestCpu[$server->id] ?? null;
                             $memory = $server->usagePercent('memory');
                             $disk = $server->usagePercent('disk');
+                            $price = $prices[$server->id] ?? null;
+                            [$cost, $costNote] = match (true) {
+                                $price !== null => ['£' . number_format($price / 100, 2) . ' / month', 'billed through Lifna'],
+                                $server->provider === 'manual' && $server->own_cost_pence !== null => [
+                                    '£' . number_format($server->own_cost_pence / 100, 2) . ' / month',
+                                    'billed by your provider',
+                                ],
+                                $server->provider === 'manual' => ['Paid elsewhere', 'billed by your provider'],
+                                default => ['Not priced yet', 'nothing is billed for it'],
+                            };
                             $verb = $ordered ? 'Cancel order' : ($server->provider === 'manual' ? 'Disconnect' : 'Delete');
                             $confirmMessage = $ordered
                                 ? 'Nothing has been created yet, so there is nothing to pay.'
@@ -104,13 +107,17 @@
                         <tr class="max-sm:relative" data-server="{{ $server->slug }}" @if (($server->status === 'pending' && !$ordered) || $server->isResizing()) data-pending @endif>
                             <td data-primary class="px-4 py-3 max-sm:!pr-10">
                                 <a href="{{ route('servers.show', $server) }}"
-                                    class="font-mono text-xs font-medium text-fg hover:underline hover:underline-offset-4">{{ $server->name }}</a>
-                                <span class="mt-0.5 flex items-center gap-1.5 text-xs text-fg-muted" data-server-provider="{{ $server->provider }}">
+                                    class="whitespace-nowrap font-mono text-xs font-medium text-fg hover:underline hover:underline-offset-4">{{ $server->name }}</a>
+                                <span class="mt-0.5 flex items-center gap-1.5 whitespace-nowrap text-xs text-fg-muted"
+                                    data-server-provider="{{ $server->provider }}">
                                     @if ($server->provider !== 'manual')
                                         <x-lifna::brand-logo :brand="$server->provider" size="xs" />
                                     @endif
                                     {{ $spec }}
                                 </span>
+                                @if ($server->provider !== 'manual')
+                                    <span class="mt-0.5 block text-xs text-fg-muted">Created through Lifna</span>
+                                @endif
                                 @if ($server->isResizing())
                                     <span class="block text-xs text-fg-muted">Moving to <span class="font-mono">{{ $server->resizing_to }}</span></span>
                                 @elseif ($server->autoscale_enabled)
@@ -118,15 +125,26 @@
                                 @endif
                             </td>
                             <td data-label="Status" class="px-4 py-3">
-                                <x-server-state :server="$server" />
-                                <span class="mt-1 block text-xs text-fg-muted">{{ $seen }}</span>
+                                <div><x-server-state :server="$server" />
+                                    <span class="mt-1 block text-xs text-fg-muted sm:whitespace-nowrap">{{ $seen }}</span>
+                                </div>
                             </td>
-                            <td data-label="Sites" class="px-4 py-3">{{ $sitesLabel }}</td>
-                            <td data-label="CPU" class="px-4 py-3"><span class="font-mono text-xs">{{ $cpu === null ? '–' : $cpu . '%' }}</span></td>
-                            <td data-label="Memory" class="px-4 py-3"><span class="font-mono text-xs">{{ $memory === null ? '–' : $memory . '%' }}</span></td>
-                            <td data-label="Disk" class="px-4 py-3"><span class="font-mono text-xs">{{ $disk === null ? '–' : $disk . '%' }}</span></td>
+                            <td data-label="Sites" class="px-4 py-3">
+                                <div><span class="whitespace-nowrap">{{ $siteCount . ' ' . str('site')->plural($siteCount) }}</span>
+                                    <span class="mt-0.5 block whitespace-nowrap text-xs text-fg-muted">{{ $environmentsLabel }}</span>
+                                    @if ($server->update_copies_count > 0)
+                                        <span
+                                            class="mt-0.5 block text-xs text-fg-muted">{{ 'plus ' . $server->update_copies_count . ' security update ' . str('copy')->plural($server->update_copies_count) }}</span>
+                                    @endif
+                                </div>
+                            </td>
+                            <td data-label="CPU" class="px-4 py-3">@include('servers._capacity', ['percent' => $cpu, 'of' => $server->capacityLabel('cpu')])</td>
+                            <td data-label="Memory" class="px-4 py-3">@include('servers._capacity', ['percent' => $memory, 'of' => $server->capacityLabel('memory')])</td>
+                            <td data-label="Disk" class="px-4 py-3">@include('servers._capacity', ['percent' => $disk, 'of' => $server->capacityLabel('disk')])</td>
                             <td data-label="Cost" class="px-4 py-3 text-fg-muted">
-                                {{ $prices[$server->id] ?? null ? '£' . number_format($prices[$server->id] / 100, 2) . ' / month' : ($server->provider === 'manual' ? 'Billed by your provider' : '–') }}
+                                <div><span class="text-fg">{{ $cost }}</span>
+                                    <span class="mt-0.5 block text-xs">{{ $costNote }}</span>
+                                </div>
                             </td>
                             <td data-actions class="px-4 py-3 max-sm:absolute max-sm:right-2 max-sm:top-2 max-sm:!w-auto sm:text-right">
                                 <x-lifna::dropdown :id="'server-menu-' . $server->id" icon="lucide:ellipsis" :ariaLabel="'Actions for ' . $server->name" align="right" size="sm" variant="ghost">

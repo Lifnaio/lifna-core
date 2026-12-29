@@ -56,7 +56,7 @@ test('environment settings list the environment\'s own settings as rows', functi
         ], false)
         ->assertSee('PHP 8.4')
         ->assertDontSee('Ends soon')
-        ->assertSee('goes live straight away.')
+        ->assertSee('is deployed straight away.')
         ->assertSee('name="deploy_mode" value="manual"', false)
         ->assertSee(route('environments.parent', [$site->slug, 'staging']), false)
         ->assertSee('<option value="main" selected>Production</option>', false)

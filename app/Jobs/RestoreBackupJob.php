@@ -47,7 +47,11 @@ class RestoreBackupJob implements ShouldQueue
         try {
             $action?->progress(10, 'Backing up target before overwrite (rollback safety)...');
             // Take a fresh pre-restore backup of the target so the user can roll back
-            $backups->createPreSyncBackup($this->target->site, $this->target);
+            // A site that is broken may not back up, and that must not stand in the way of repairing it.
+            $safety = $backups->createPreSyncBackup($this->target->site, $this->target);
+            if ($safety->status !== 'complete') {
+                $action?->appendLog('The data being replaced could not be backed up first: ' . ($safety->failure_reason ?? 'unknown reason') . "\n");
+            }
 
             $action?->progress(35, 'Verifying restore archives...');
             $backups->verifyBackupIntegrity($this->backup);

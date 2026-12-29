@@ -22,6 +22,8 @@ Everything here ships switched off. Prices stay off public pages and nobody can 
 
 ## The catalogue
 
+Approved by the owner on 24 December 2026 and again on 29 December: £15, £35 and £75 a month, by number of servers and never by person. `php artisan lifna:billing-plans --plans --check` compares these with the prices Stripe would charge. It only reads.
+
 `config('lifna.plans.tiers')`, read only by `App\Services\Billing\PlanCatalogue`.
 
 | Plan | Servers | A month | Launch price | A year | Variables |

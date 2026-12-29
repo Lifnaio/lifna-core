@@ -227,3 +227,24 @@ test('a data sync onto a pod restores the source snapshot through the pod and th
 
     expect($site->actions()->where('type', 'sync')->latest('id')->value('status'))->toBe('success');
 });
+
+test('nothing is copied into Production when the backup before it fails', function (): void {
+    $user = User::factory()->create();
+    $site = Site::factory()->create(['user_id' => $user->id]);
+    $main = Environment::factory()->create(['site_id' => $site->id, 'type' => 'production', 'slug' => 'main', 'status' => 'syncing']);
+    $dev = Environment::factory()->create(['site_id' => $site->id, 'type' => 'development', 'slug' => 'develop']);
+    app()->instance(App\Services\BackupService::class, Mockery::mock(App\Services\BackupService::class, function ($mock) use ($site, $main): void {
+        $mock->shouldReceive('createPreSyncBackup')->once()->andReturn($site->backups()->create([
+            'environment_id' => $main->id, 'type' => 'pre_sync', 'status' => 'failed', 'storage_disk' => 'local', 'notes' => 'The disk is full.',
+        ]));
+        $mock->shouldNotReceive('createManualBackup');
+        $mock->shouldNotReceive('restore');
+    }));
+
+    app(SyncService::class)->runSync($dev, $main, $user, 'data');
+
+    $action = $site->actions()->where('type', 'sync')->latest('id')->firstOrFail();
+    expect($action->status)->toBe('failed')
+        ->and($action->message)->toStartWith('The backup taken before the copy failed, so nothing was changed')
+        ->and($main->fresh()->status)->toBe('active');
+});

@@ -324,6 +324,30 @@ class DataExportService
         }
     }
 
+    /** @return array{php_version: string, database_label: string, yaml: string} the versions a local copy should run */
+    public function localRuntime(Site $site, Environment $env): array
+    {
+        $version = $this->localDatabaseVersion();
+
+        return [
+            'php_version' => $env->phpVersion(),
+            'database_label' => "MariaDB {$version}",
+            'yaml' => trim(Yaml::dump([
+                'type' => $this->ddevProjectType($site, $env),
+                'php_version' => $env->phpVersion(),
+                'database' => ['type' => 'mariadb', 'version' => $version],
+            ], 4, 2)),
+        ];
+    }
+
+    /** DDEV names a minor release, while the image Lifna runs may follow a whole major. */
+    private function localDatabaseVersion(): string
+    {
+        $tag = str(config()->string('lifna.mariadb.image'))->afterLast(':')->match('/^\d+(?:\.\d+)?/')->toString();
+
+        return $tag === '' || $tag === '11' ? '11.8' : $tag;
+    }
+
     private function generateDdevConfig(Site $site, Environment $env): string
     {
         $config = [
@@ -337,7 +361,7 @@ class DataExportService
             'additional_fqdns' => [],
             'database' => [
                 'type' => 'mariadb',
-                'version' => '10.11',
+                'version' => $this->localDatabaseVersion(),
             ],
             'use_dns_when_possible' => true,
             'composer_version' => '2',
@@ -471,7 +495,7 @@ Lifna is the source of truth for the environment; DDEV is the local runner gener
 
 ## Lifna DDEV commands
 
-Create a DDEV access token on the site's Export page in Lifna (under Work locally with DDEV), run the `ddev lifna connect` command it shows, and then:
+Create a DDEV access token on the site's Data and local development page in Lifna, run the `ddev lifna connect` command it shows, and then:
 
 - `ddev pull lifna` pulls the Lifna environment database and user files into DDEV.
 - `ddev push lifna` pushes local database and user files back to the linked Lifna environment.

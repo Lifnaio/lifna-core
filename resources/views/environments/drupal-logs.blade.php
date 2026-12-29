@@ -39,7 +39,11 @@
             'keep' => array_filter(['log' => $source === 'drupal' ? null : $source]),
         ])
 
-        @include('sites.partials.monitoring-tabs', ['view' => 'logs'])
+        @include('sites.partials.monitoring-tabs', [
+            'view' => 'logs',
+            'openIssues' => collect(app(\App\Services\RadarService::class)->overview($site))->firstWhere('env.id', $env->id)['open_issues'] ?? 0,
+            'showUptime' => $env->isProduction() && app(\App\Services\UptimeMonitorService::class)->enabled(),
+        ])
 
         <section aria-labelledby="logs-h" data-environment-logs>
             <div class="mb-3 flex flex-wrap items-center justify-between gap-3">

@@ -21,7 +21,7 @@ use Illuminate\Support\Facades\Gate;
  */
 class SiteStatusSummary
 {
-    public function __construct(private readonly RadarService $radar, private readonly EndOfLifeService $endOfLife) {}
+    public function __construct(private readonly RadarService $radar, private readonly EndOfLifeService $endOfLife, private readonly PilotSecurityStatus $securityStatus) {}
 
     /** @return list<array<string, mixed>> */
     public function for(Site $site): array
@@ -72,13 +72,13 @@ class SiteStatusSummary
             $checkedAt = Carbon::parse($production->last_health_check_at);
             if ($checkedAt->lt(now()->subHour()) && ! DemoMode::enabled()) {
                 return ['name' => 'Site', 'icon' => 'lucide:globe', 'status' => 'warning', 'state' => 'No recent check',
-                    'detail' => 'Last checked ' . $checkedAt->diffForHumans(), 'href' => route('sites.radar', $site->slug)];
+                    'detail' => 'Last checked ' . $checkedAt->diffForHumans(), 'href' => route('sites.radar', array_filter([$site->slug, 'env' => $this->productionSlug($site)]))];
             }
 
             return $production->health_ok
                 ? ['name' => 'Site', 'icon' => 'lucide:globe', 'status' => 'success', 'state' => 'Working']
                 : ['name' => 'Site', 'icon' => 'lucide:globe', 'status' => 'danger', 'state' => 'Not responding',
-                    'note' => $production->health_message ?: 'The live site did not answer its last health check.', 'href' => route('sites.radar', $site->slug)];
+                    'note' => $production->health_message ?: 'The live site did not answer its last health check.', 'href' => route('sites.radar', array_filter([$site->slug, 'env' => $this->productionSlug($site)]))];
         }
 
         [$status, $state] = match ($site->status) {
@@ -99,7 +99,11 @@ class SiteStatusSummary
     /** @return array<string, mixed> */
     private function deployment(Site $site, ?Deployment $deployment, bool $everDeployed): array
     {
-        $item = ['name' => $everDeployed || ! $deployment instanceof Deployment ? 'Last deployment' : 'First deployment', 'icon' => 'lucide:rocket'];
+        $item = ['name' => match (true) {
+            $everDeployed && $deployment?->status === 'queued' => 'Next deployment',
+            $everDeployed || ! $deployment instanceof Deployment => 'Last deployment',
+            default => 'First deployment',
+        }, 'icon' => 'lucide:rocket'];
 
         if (! $deployment instanceof Deployment) {
             return $item + ['status' => 'pending', 'state' => 'None yet'];
@@ -117,12 +121,12 @@ class SiteStatusSummary
                     : 'The first deployment to Production failed, so nothing is live yet.',
                 'href' => route('deployments.show', [$site->slug, $deployment->id]),
             ],
-            'running' => ['status' => 'running', 'state' => 'Building now', 'detail' => $when],
-            'pending' => ['status' => 'running', 'state' => 'Starting', 'detail' => $when],
+            'running' => ['status' => 'running', 'state' => 'Deploying', 'detail' => $when],
+            'pending' => ['status' => 'running', 'state' => 'Queued', 'detail' => $when],
             'queued' => [
                 'status' => 'warning', 'state' => 'Waiting for release', 'detail' => $when,
                 'note' => 'A change is waiting to be released to Production.',
-                'href' => route('deployments.index', $site->slug),
+                'href' => route('deployments.index', array_filter([$site->slug, 'env' => $this->productionSlug($site)])),
             ],
             default => ['status' => 'neutral', 'state' => ucfirst((string) $deployment->status), 'detail' => $when],
         };
@@ -153,9 +157,9 @@ class SiteStatusSummary
     /** @return array<string, mixed> */
     private function security(Site $site, bool $everDeployed): array
     {
-        $open = $site->openPilotTasks()->count();
+        $runs = $this->securityStatus->counts($site);
         $item = ['name' => 'Security', 'icon' => 'lucide:shield-check'];
-        if ($open === 0) {
+        if (array_sum($runs) === 0) {
             // Green only when a scan actually ran and passed: no scan, a running one or a failed one is not "secure".
             $audit = $site->securityAudits()->whereNotNull('completed_at')->latest('completed_at')->first();
 
@@ -177,12 +181,17 @@ class SiteStatusSummary
             };
         }
 
-        return $item + [
-            'status' => 'warning',
-            'state' => $open . ' ' . str('update')->plural($open) . ' to review',
-            'note' => $open . ' security ' . str('update')->plural($open) . ' ' . ($open === 1 ? 'is' : 'are') . ' waiting for review.',
-            'href' => route('security-updates.index', $site->slug),
-        ];
+        $href = route('security-updates.index', $site->slug);
+        $updates = fn (int $count): string => $count . ' ' . str('update')->plural($count);
+
+        return $item + match (true) {
+            $runs['blocked'] > 0 => ['status' => 'warning', 'state' => $updates($runs['blocked']) . ' blocked', 'href' => $href,
+                'detail' => $runs['ready'] > 0 ? $runs['ready'] . ' more ready for review' : null,
+                'note' => 'Lifna stopped ' . ($runs['blocked'] === 1 ? 'a security update' : $runs['blocked'] . ' security updates') . ' and needs someone to look at ' . ($runs['blocked'] === 1 ? 'it.' : 'them.')],
+            $runs['ready'] > 0 => ['status' => 'warning', 'state' => $updates($runs['ready']) . ' to review', 'href' => $href,
+                'note' => $runs['ready'] . ' security ' . str('update')->plural($runs['ready']) . ' ' . ($runs['ready'] === 1 ? 'is' : 'are') . ' ready for review.'],
+            default => ['status' => 'running', 'state' => $updates($runs['working']) . ' being prepared', 'href' => $href],
+        };
     }
 
     /** Only people who can edit the site can open its Domains page. */
@@ -230,11 +239,16 @@ class SiteStatusSummary
             return $item + ['status' => 'neutral', 'state' => $needsInstaller ? 'After setup' : 'After the first deploy'];
         }
 
-        $issues = $this->radar->activeIssueCount($site);
+        $issues = $this->radar->activeIssueCount($site, $site->productionEnvironment instanceof Environment ? $site->productionEnvironment : null);
 
         return $item + ($issues === 0
-            ? ['status' => 'success', 'state' => 'No open errors', 'href' => route('sites.radar', $site->slug)]
-            : ['status' => 'warning', 'state' => $issues . ' open ' . str('error')->plural($issues), 'href' => route('sites.radar', ['slug' => $site->slug, 'view' => 'errors']),
-                'note' => $issues . ' ' . str('error')->plural($issues) . ' seen in the last day ' . ($issues === 1 ? 'is' : 'are') . ' still open.']);
+            ? ['status' => 'success', 'state' => 'No open errors', 'href' => route('sites.radar', array_filter([$site->slug, 'env' => $this->productionSlug($site)]))]
+            : ['status' => 'warning', 'state' => $issues . ' open ' . str('error')->plural($issues), 'href' => route('sites.radar', array_filter([$site->slug, 'env' => $this->productionSlug($site)])),
+                'note' => $issues . ' ' . str('error')->plural($issues) . ' seen on Production in the last day ' . ($issues === 1 ? 'is' : 'are') . ' still open.']);
+    }
+
+    private function productionSlug(Site $site): ?string
+    {
+        return $site->productionEnvironment instanceof Environment ? $site->productionEnvironment->slug : null;
     }
 }

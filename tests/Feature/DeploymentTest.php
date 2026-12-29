@@ -43,7 +43,7 @@ test('deployment index labels environment branch and trigger details clearly', f
         ->assertOk()
         ->assertSee('Change')
         ->assertSee('Environment')
-        ->assertSee('Started by')
+        ->assertSee('Trigger')
         ->assertSee('Push to main')
         ->assertSee('Succeeded')
         ->assertSee('8s');
