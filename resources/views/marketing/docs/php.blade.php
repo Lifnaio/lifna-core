@@ -63,7 +63,7 @@
         <li>Check the site, then do the same for production.</li>
     </ol>
     <p>
-        To move every environment at once, open the site's <strong>Settings</strong>, then <strong>Services</strong>. An environment that leaves PHP
+        To move every environment at once, open the site's <strong>Settings</strong>, then <strong>Runtime</strong>. An environment that leaves PHP
         8.3 can't go back to it.
     </p>
 

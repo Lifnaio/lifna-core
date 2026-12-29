@@ -56,7 +56,7 @@
     <h2 id="administrators">What Lifna administrators can open</h2>
     <p>
         Lifna administrators can’t open your site’s settings, variables, logs, console, database or files in the dashboard until you give them access. You do
-        that from the site’s <strong>Settings</strong>, under <strong>Access</strong>. It covers one site, lasts between 1 hour and 7 days, and you can end it
+        that from the site’s <strong>Settings</strong>, under <strong>Access and security</strong>. It covers one site, lasts between 1 hour and 7 days, and you can end it
         early.
     </p>
     <p>

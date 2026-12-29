@@ -104,7 +104,7 @@
                         <tr class="max-sm:relative" data-server="{{ $server->slug }}" @if (($server->status === 'pending' && !$ordered) || $server->isResizing()) data-pending @endif>
                             <td data-primary class="px-4 py-3 max-sm:!pr-10">
                                 <a href="{{ route('servers.show', $server) }}"
-                                    class="font-mono text-xs font-medium text-fg hover:underline hover:underline-offset-4">{{ $server->name }}</a>
+                                    class="whitespace-nowrap font-mono text-xs font-medium text-fg hover:underline hover:underline-offset-4">{{ $server->name }}</a>
                                 <span class="mt-0.5 flex items-center gap-1.5 text-xs text-fg-muted" data-server-provider="{{ $server->provider }}">
                                     @if ($server->provider !== 'manual')
                                         <x-lifna::brand-logo :brand="$server->provider" size="xs" />

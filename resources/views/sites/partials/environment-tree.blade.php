@@ -82,7 +82,8 @@
                                     class="min-w-0 break-words">{{ $label }}</span>
                             </a>
                             @if ($host)
-                                <span class="mt-0.5 block max-w-[22rem] truncate font-mono text-xs text-fg-muted"
+                                <span
+                                    class="mt-0.5 block max-w-[22rem] truncate sm:max-w-[10rem] lg:max-w-[12rem] xl:max-w-[22rem] font-mono text-xs text-fg-muted"
                                     title="{{ $host }}">{{ preg_replace('#^https?://#', '', $host) }}</span>
                             @endif
                             @if ($note)
@@ -100,12 +101,13 @@
                         </td>
                         <td data-label="Branch" class="px-4 py-3">
                             <span class="min-w-0">
-                                <span class="block max-w-[14rem] truncate font-mono text-xs text-fg" title="{{ $env->branch }}">{{ $env->branch }}</span>
+                                <span class="block max-w-[14rem] truncate sm:max-w-[7rem] lg:max-w-[9rem] xl:max-w-[14rem] font-mono text-xs text-fg"
+                                    title="{{ $env->branch }}">{{ $env->branch }}</span>
                                 <span
                                     class="block text-xs text-fg-muted">{{ $env->isManualDeploy() ? 'Deploys when released' : 'Deploys on every push' }}</span>
                             </span>
                         </td>
-                        <td data-label="Last deploy" class="whitespace-nowrap px-4 py-3 text-fg-muted">
+                        <td data-label="Last deploy" class="px-4 xl:whitespace-nowrap py-3 text-fg-muted">
                             {{ $env->last_deploy_at?->diffForHumans() ?? 'Not yet' }}
                         </td>
                         <td data-actions class="px-4 py-3 text-right max-sm:absolute max-sm:right-2 max-sm:top-2 max-sm:!w-auto">

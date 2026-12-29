@@ -230,11 +230,11 @@ class DemoSeeder
             'development' => "# Theme assets with source maps\ncd web/themes/custom/kestrel\nnpm ci\nnpm run build:dev",
             'inherit' => ['preview'],
         ]])->save();
-        $this->deployment($kestrel, $main, $owner, 'success', 'Update opening hours block', 300);
-        $this->deployment($kestrel, $main, $owner, 'success', 'Bump drupal/core to 11.2.4', 2900);
         $this->deployment($kestrel, $main, $developer, 'success', 'Add gift card product type', 9000);
-        $this->deployment($kestrel, $develop, $developer, 'success', 'Add wishlist to product page', 95, 'webhook');
+        $this->deployment($kestrel, $main, $owner, 'success', 'Bump drupal/core to 11.2.4', 2900);
+        $this->deployment($kestrel, $main, $owner, 'success', 'Update opening hours block', 300);
         $this->deployment($kestrel, $develop, $developer, 'failed', 'Wishlist view config', 160, 'webhook');
+        $this->deployment($kestrel, $develop, $developer, 'success', 'Add wishlist to product page', 95, 'webhook');
         $this->deployment($kestrel, $preview, $developer, 'success', 'Rewrite checkout help text', 55, 'webhook');
         // A change waiting for someone to release it to the manually deployed Production.
         $this->deployment($kestrel, $main, $developer, 'queued', 'Seasonal banner and shipping note', 40, 'webhook');

@@ -72,10 +72,12 @@
                             <span class="mt-0.5 block text-xs text-fg-muted">{{ $host }}</span>
                         </td>
                         <td data-label="Server" class="px-4 py-3">
-                            @include('sites._servers')
-                            @unless ($onServer)
-                                <x-lifna::badge class="mt-1" :tone="$badgeTone[$row['plan_tone']] ?? 'neutral'">{{ $planLabel }}</x-lifna::badge>
-                            @endunless
+                            <span class="flex min-w-0 flex-col items-start gap-1">
+                                @include('sites._servers')
+                                @unless ($onServer)
+                                    <x-lifna::badge :tone="$badgeTone[$row['plan_tone']] ?? 'neutral'">{{ $planLabel }}</x-lifna::badge>
+                                @endunless
+                            </span>
                         </td>
                         <td data-label="Visitors this month" class="px-4 py-3">
                             <span @class([

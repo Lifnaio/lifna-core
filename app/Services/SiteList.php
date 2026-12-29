@@ -18,7 +18,7 @@ class SiteList
     public const array SHOW = ['all' => 'All statuses', 'attention' => 'Needs attention', 'working' => 'Working', 'not-live' => 'Not live'];
 
     /** The first is the default. */
-    public const array SORT = ['attention' => 'Needs attention first', 'name' => 'Name', 'deployed' => 'Last deployed', 'newest' => 'Newest'];
+    public const array SORT = ['attention' => 'Attention first', 'name' => 'Name', 'deployed' => 'Last deployed', 'newest' => 'Newest'];
 
     public const int GRID_UP_TO = 8;
 

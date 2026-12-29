@@ -25,7 +25,7 @@
 </ol>
 
 <h2>Move a site into a team</h2>
-<p>In the site's <strong>Settings</strong>, under <strong>Plan and details</strong>, choose the new owner and <strong>Move site</strong>. You need to own the
+<p>In the site's <strong>Settings</strong>, under <strong>General</strong>, choose the new owner and <strong>Move site</strong>. You need to own the
     site, or be an
     owner or admin of the team.</p>
 

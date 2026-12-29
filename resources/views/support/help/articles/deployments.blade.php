@@ -22,7 +22,7 @@
         is empty) and <code>drush cr</code>.</li>
     <li>It checks the site responds.</li>
 </ol>
-<p>Change the commands in the site's <strong>Settings</strong>, under <strong>Build and deploy</strong>. A test or preview environment can use Production's
+<p>Change the commands in the site's <strong>Settings</strong>, under <strong>Deployment</strong>. A test or preview environment can use Production's
     commands or its own, separately for build and for deploy. That never changes when it releases or which variables it gets. Each line runs on its own. Lines
     starting with <code>#</code> are comments. The first line that fails stops the deploy. <strong>Restore defaults</strong> puts Lifna's commands back.</p>
 

@@ -33,7 +33,7 @@ composer update --dry-run</code></pre>
 
 <h2>Test it on Lifna</h2>
 <ol>
-    <li>Open <strong>Environments</strong> and choose <strong>Activate</strong> beside the branch to start a test environment with a copy of Production's data.
+    <li>Open <strong>Environments</strong> and choose <strong>Create preview</strong> beside the branch to start a test environment with a copy of Production's data.
     </li>
     <li>Check the pages, forms, logins and editing screens that matter most, and read the Drupal logs.</li>
 </ol>

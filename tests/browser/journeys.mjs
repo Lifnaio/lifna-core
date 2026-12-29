@@ -184,10 +184,10 @@ await journey('Sites list searches, narrows to sites that need you, and clears',
     await Promise.all([page.waitForNavigation(), page.locator('[data-site-no-matches] a').click()]);
     assert(await page.locator('[data-site-card]').count() === total, 'clearing did not restore the list');
     await go(page, '/sites?show=attention');
-    const current = page.locator('[data-site-show] [aria-current="true"]');
-    assert((await current.textContent()).includes('Needs you'), 'Needs you is not marked as chosen');
-    await Promise.all([page.waitForNavigation(), page.locator('[data-site-show] a').first().click()]);
-    assert(await page.locator('[data-site-card]').count() === total, 'All sites did not restore the list');
+    const status = page.locator('[data-site-filters] [name=show]');
+    assert(await status.inputValue() === 'attention', 'Needs attention is not the chosen status');
+    await status.selectOption('all');
+    await page.waitForFunction((count) => document.querySelectorAll('[data-site-card]').length === count, total, { timeout: 10000 });
 });
 
 await journey('Migration guide leads to the new site form with a repository chosen', async () => {
@@ -592,7 +592,7 @@ await journey('Deep links open the right section, tab and environment', async ()
     const slug = sharedSlug();
     await go(page, `/sites/${slug}/settings?tab=build`);
     assert((await page.locator('[data-site-nav] a[aria-current="page"]').innerText()).trim() === 'Settings', 'Settings not current');
-    assert(await page.locator('[role="tab"][aria-selected="true"], a[aria-current="page"]').filter({ hasText: /Build/ }).count() > 0, 'build tab not selected');
+    assert(await page.locator('[role="tab"][aria-selected="true"], a[aria-current="page"]').filter({ hasText: /Deployment/ }).count() > 0, 'Deployment tab not selected');
     await go(page, `/sites/${slug}/export`);
     assert((await page.locator('[data-site-nav] a[aria-current="page"]').innerText()).trim() === 'Settings', 'export is not under Settings');
 });
