@@ -193,7 +193,7 @@
         </div>
         <div data-settings-panel="export" @class(['max-w-4xl space-y-4', 'hidden' => $activeTab !== 'export'])>
             <x-lifna::card id="export" class="scroll-mt-6" title="Export a copy" :level="2"
-                subtitle="Download the database and files, for local development or to keep your own copy.">
+                subtitle="Download the database, files and code, to keep your own copy or work on the site locally.">
                 <x-lifna::button variant="secondary" icon="lucide:download" :href="route('exports.create', $site->slug)">Export the site</x-lifna::button>
             </x-lifna::card>
             <x-lifna::card id="delete" class="scroll-mt-6" title="Delete this site" :level="2" tone="danger"

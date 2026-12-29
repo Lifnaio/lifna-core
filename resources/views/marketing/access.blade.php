@@ -100,10 +100,11 @@
 
     <h2>Copies of your site</h2>
     <p>
-        When production is copied to a test environment, or pulled to a computer with DDEV, Lifna removes Drupal account emails and passwords, sessions, logs,
+        When production is copied to a test environment, pulled to a computer with DDEV or exported as a Local dev kit, Lifna removes Drupal account emails and
+        passwords, sessions, logs,
         Webform submissions and
-        contact messages. Personal data in other fields stays. A database downloaded from the <strong>Export</strong> page is a full copy and still contains
-        personal data.
+        contact messages. Personal data in other fields stays. The <strong>Database</strong> and <strong>Complete site</strong> exports are full
+        copies and still contain personal data.
     </p>
 
     <h2>Questions</h2>
