@@ -161,9 +161,7 @@
                             <x-lifna::dropdown-item :href="route('account.show', ['tab' => 'connected'])" icon="lucide:plug">Integrations</x-lifna::dropdown-item>
                             <x-lifna::dropdown-item :href="route('workspace.billing')" icon="lucide:credit-card">Billing</x-lifna::dropdown-item>
                             <x-lifna::dropdown-item :href="route('support.index')" icon="lucide:life-buoy">Help and support</x-lifna::dropdown-item>
-                            @if (app(\App\Services\Feedback\FeatureBacklog::class)->enabled())
-                                <x-lifna::dropdown-item :href="route('feature-requests.index')" icon="lucide:lightbulb">Feature requests</x-lifna::dropdown-item>
-                            @endif
+                            <x-lifna::dropdown-item :href="route('whats-new')" icon="lucide:megaphone">What's new</x-lifna::dropdown-item>
                             @if (config('lifna.uptime.status_page_url'))
                                 <x-lifna::dropdown-item :href="config('lifna.uptime.status_page_url')" icon="lucide:radio-tower" target="_blank" rel="noopener">Lifna
                                     status</x-lifna::dropdown-item>
@@ -188,10 +186,10 @@
                             @endif
                             <x-lifna::dropdown-separator />
                             <x-lifna::dropdown-item icon="lucide:log-out" data-submit-form="sign-out">Sign out</x-lifna::dropdown-item>
-                            @if (filled(config('lifna.app_version')))
-                                <x-lifna::dropdown-separator />
-                                <a href="{{ config('lifna.app_version_url') ?: '#' }}" target="_blank" rel="noopener" data-app-version
-                                    class="block px-2.5 py-1.5 text-xs text-fg-muted hover:text-fg">Lifna {{ config('lifna.app_version') }}, release notes</a>
+                            @if ($release = app(\App\Services\Feedback\CurrentRelease::class)->keptTag())
+                                <x-slot:footer>
+                                    <p class="px-2.5 py-1 text-xs text-fg-muted" data-app-version>Lifna {{ $release }}</p>
+                                </x-slot:footer>
                             @endif
                         </x-lifna::dropdown>
                         <x-lifna::theme-toggle data-sidebar-hide class="flex-shrink-0" />
@@ -293,6 +291,7 @@
                 fn($site) => ['label' => $site['name'], 'href' => $site['href'], 'group' => 'Sites', 'icon' => 'lucide:globe', 'hint' => $site['host']],
             ),
         )
+        ->push(['label' => 'What\'s new', 'href' => route('whats-new'), 'group' => 'Lifna', 'icon' => 'lucide:megaphone'])
         ->all()" placeholder="Search sites and pages" />
 
     <script>

@@ -15,12 +15,12 @@ use Illuminate\Validation\ValidationException;
 
 class FeatureRequestService
 {
-    public function __construct(private readonly FeatureBacklog $backlog) {}
+    public function __construct(private readonly FeedbackRepository $repository) {}
 
     /** @return list<array{number: int, title: string, summary: string, url: string, votes: int, voted: bool}>|null Most votes first. Null when the list can't be read. */
     public function ranked(User $user): ?array
     {
-        $features = $this->backlog->features();
+        $features = $this->repository->features();
         if ($features === null) {
             return null;
         }
@@ -66,10 +66,10 @@ class FeatureRequestService
     public function linkToIssue(FeatureRequest $request, int $issue, ?string $reply): void
     {
         // An issue written a moment ago isn't in the cached list yet.
-        if (! $this->backlog->has($issue)) {
-            $this->backlog->refresh();
+        if (! $this->repository->hasFeature($issue)) {
+            $this->repository->forgetFeatures();
         }
-        if (! $this->backlog->has($issue)) {
+        if (! $this->repository->hasFeature($issue)) {
             throw ValidationException::withMessages([
                 'issue_number' => "Issue {$issue} isn't an open issue labelled \"" . config()->string('lifna.feedback.label') . '", or GitHub did not answer.',
             ]);
