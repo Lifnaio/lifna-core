@@ -9,7 +9,7 @@ use Illuminate\Console\Command;
 
 class ProcessDeletionsCommand extends Command
 {
-    protected $signature = 'lifna:process-deletions {--waiting : Only try deletions again that a server held up}';
+    protected $signature = 'lifna:process-deletions {--waiting : Only try deletions again that a server or a provider held up}';
 
     protected $description = 'Process scheduled deletion requests after retention period';
 

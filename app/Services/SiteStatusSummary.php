@@ -55,7 +55,7 @@ class SiteStatusSummary
     {
         $waiting = $site->deletionWaitingReason();
         if ($waiting !== null) {
-            return ['name' => 'Site', 'icon' => 'lucide:globe', 'status' => 'warning', 'state' => 'Deletion waiting for a server', 'note' => $waiting];
+            return ['name' => 'Site', 'icon' => 'lucide:globe', 'status' => 'warning', 'state' => 'Deletion not finished', 'note' => $waiting];
         }
 
         if ($needsInstaller) {

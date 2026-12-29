@@ -3,6 +3,7 @@
 namespace App\Console\Commands;
 
 use App\Models\Site;
+use App\Services\SiteProviderCleaner;
 use App\Services\SiteProvisioningService;
 use App\Services\SiteStorageCleaner;
 use Illuminate\Console\Command;
@@ -18,7 +19,7 @@ class WipeSiteCommand extends Command
 
     protected $description = 'Force-delete a site and all related records (dev/testing only)';
 
-    public function handle(SiteProvisioningService $provisioner, SiteStorageCleaner $storage): int
+    public function handle(SiteProvisioningService $provisioner, SiteStorageCleaner $storage, SiteProviderCleaner $providers): int
     {
         $slug = $this->argument('slug');
 
@@ -36,6 +37,13 @@ class WipeSiteCommand extends Command
             $provisioner->deleteSite($site);
         } catch (\Throwable $e) {
             $this->warn("  Provisioner cleanup failed: {$e->getMessage()} (continuing)");
+        }
+
+        $log = '';
+        if ($providers->cleanSite($site, $log) !== null) {
+            $this->error('  Its Bunny or Resend settings could not be removed, so the site was kept: ' . trim($log));
+
+            return self::FAILURE;
         }
 
         try {

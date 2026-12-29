@@ -75,6 +75,24 @@ class BunnyCdnService
         return $site;
     }
 
+    /** Removes the pull zone with its cache, hostnames and rules. A zone that is already gone counts as removed. */
+    public function deletePullZone(Site $site): void
+    {
+        $this->assertConfigured();
+
+        $response = $this->request()->delete($this->url("/pullzone/{$site->bunny_pull_zone_id}"));
+        if (! $response->successful() && $response->status() !== 404) {
+            throw new RuntimeException($this->errorMessage($response, 'Bunny pull zone removal failed.'));
+        }
+
+        $site->update([
+            'bunny_cdn_enabled' => false,
+            'bunny_pull_zone_id' => null,
+            'bunny_pull_zone_name' => null,
+            'bunny_cdn_hostname' => null,
+        ]);
+    }
+
     public function purge(Site $site): void
     {
         $this->assertConfigured();
