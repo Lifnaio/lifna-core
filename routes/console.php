@@ -45,6 +45,10 @@ Schedule::command('lifna:cleanup-pilot-environments')->dailyAt('05:00')->without
 // Catches merged pull requests whose GitHub webhook never arrived, so their test sites still go.
 Schedule::command('lifna:cleanup-merged-previews')->hourlyAt(20)->withoutOverlapping(120)->onOneServer()->when($servesSites);
 
+// Previews stop after the site's time limit (1 hour unless the customer chose longer).
+Schedule::command('lifna:stop-expired-previews')->everyFiveMinutes()->withoutOverlapping(30)->onOneServer()
+    ->when(static fn (): bool => LocalDocker::enabled() || (bool) config('lifna.pod.enabled'));
+
 // Hourly usage collection — keeps the storage panel fresh enough that the
 // "Measured X ago" label is at most ~1 hour stale on its own.
 // withoutOverlapping prevents pile-up if a previous run is still measuring
@@ -103,6 +107,7 @@ Schedule::command('lifna:expire-billing-deals')->hourlyAt(5)->withoutOverlapping
 
 // Email site owners whose trial ends in 7 days, then again 1 day before
 Schedule::command('lifna:notify-trial-ending')->dailyAt('08:00')->withoutOverlapping(720);
+Schedule::command('lifna:notify-expiring-ai-connections')->dailyAt('08:15')->withoutOverlapping(60);
 
 // Re-check DNS on sites with pending custom domains every 30 minutes
 Schedule::command('lifna:verify-domains')->everyThirtyMinutes()->withoutOverlapping(60);

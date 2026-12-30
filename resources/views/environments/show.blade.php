@@ -32,6 +32,9 @@
     $showCurrentError = filled($currentErrorMessage);
     $showLastErrorLink = (bool) $lastError;
     $lastErrorUrl = $lastError ? route('actions.show', [$site->slug, $lastError->id]) : '#';
+    $latestDeployment = $showCurrentError ? \App\Models\Deployment::where('environment_id', $env->id)->latest('id')->first() : null;
+    $pilotFixLink =
+        $latestDeployment && auth()->user()?->can('update', $site) ? app(\App\Services\PilotApi\PilotLinks::class)->fixDeployment($latestDeployment) : null;
     $syncWarning = session('sync_warning');
     $syncSource = session('sync_source');
     $syncMode = session('sync_mode', 'full');
@@ -164,6 +167,10 @@
                         aria-label="Copy the address"><iconify-icon icon="lucide:copy"></iconify-icon></button>
                 </span>
             @endif
+            @if ($env->autoStopsAt())
+                <span class="inline-flex items-center gap-1" data-preview-stops-at><iconify-icon icon="lucide:timer" aria-hidden="true"></iconify-icon> stops at
+                    {{ $env->autoStopsAt()->format('H:i M j') }}</span>
+            @endif
         </x-slot:meta>
         <x-slot:actions>
             {{-- Every kind of environment gets the same actions. Until it has a running copy they are shown but off, with the reason. --}}
@@ -176,12 +183,21 @@
                 <x-lifna::button variant="secondary" type="submit" icon="lucide:log-in" form="admin-login-{{ $env->slug }}" :disabled="!$env->server_path"
                     :title="$env->server_path ? null : $notReady">{{ $adminLoginLabel }}</x-lifna::button>
             @endif
-            @can('deploy', $site)
-                <form method="POST" action="{{ route('deployments.deploy', [$site->slug, $env->slug]) }}" data-deploy-form data-primary-deploy-form>
-                    @csrf
-                    <x-lifna::button type="submit" :variant="$queued->isNotEmpty() ? 'secondary' : 'primary'" :icon="$hasActiveAction ? 'lucide:loader-2' : 'lucide:rocket'" :disabled="$hasActiveAction">{{ $primaryActionLabel }}</x-lifna::button>
-                </form>
-            @endcan
+            @if ($env->isPreview() && $env->status === 'paused')
+                @can('update', $site)
+                    <form method="POST" action="{{ route('environments.start', [$site->slug, $env->slug]) }}">
+                        @csrf
+                        <x-lifna::button type="submit" icon="lucide:play">Start preview</x-lifna::button>
+                    </form>
+                @endcan
+            @else
+                @can('deploy', $site)
+                    <form method="POST" action="{{ route('deployments.deploy', [$site->slug, $env->slug]) }}" data-deploy-form data-primary-deploy-form>
+                        @csrf
+                        <x-lifna::button type="submit" :variant="$queued->isNotEmpty() ? 'secondary' : 'primary'" :icon="$hasActiveAction ? 'lucide:loader-2' : 'lucide:rocket'" :disabled="$hasActiveAction">{{ $primaryActionLabel }}</x-lifna::button>
+                    </form>
+                @endcan
+            @endif
             @if ($canEdit)
                 <x-lifna::dropdown id="env-more" icon="lucide:ellipsis" :ariaLabel="'More actions for ' . $env->label()" align="right" variant="secondary">
                     <x-lifna::dropdown-item icon="lucide:terminal" href="#console">Open console</x-lifna::dropdown-item>
@@ -201,8 +217,16 @@
     @if ($showCurrentError)
         <x-lifna::alert tone="danger" title="Something needs fixing" :live="false" class="mb-6">
             {{ $currentErrorMessage }}
-            @if ($showLastErrorLink)
-                <x-slot:actions><x-lifna::button size="sm" variant="secondary" :href="$lastErrorUrl">View the log</x-lifna::button></x-slot:actions>
+            @if ($showLastErrorLink || $pilotFixLink)
+                <x-slot:actions>
+                    @if ($showLastErrorLink)
+                        <x-lifna::button size="sm" variant="secondary" :href="$lastErrorUrl">View the log</x-lifna::button>
+                    @endif
+                    @if ($pilotFixLink)
+                        <x-lifna::button size="sm" variant="secondary" icon="lucide:sparkles" :href="$pilotFixLink" target="_blank"
+                            rel="noopener">{{ __('Fix with Pilot') }}</x-lifna::button>
+                    @endif
+                </x-slot:actions>
             @endif
         </x-lifna::alert>
     @endif

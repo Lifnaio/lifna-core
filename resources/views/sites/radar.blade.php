@@ -344,6 +344,10 @@
                         </x-lifna::select>
                     </div>
                     <x-lifna::button variant="secondary" type="submit" data-auto-submit-fallback>Show</x-lifna::button>
+                    @if ($canUpdate && ($pilotLink = app(\App\Services\PilotApi\PilotLinks::class)->analysePerformance($env, $hours)))
+                        <x-lifna::button variant="secondary" icon="lucide:sparkles" :href="$pilotLink" target="_blank"
+                            rel="noopener">{{ __('Analyse with Pilot') }}</x-lifna::button>
+                    @endif
                 </div>
             </form>
             @include('components.partials.auto-submit')

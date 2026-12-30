@@ -588,8 +588,18 @@ return [
         'enabled' => (bool) env('LIFNA_MCP_ENABLED', true),
         'access_token_ttl_minutes' => (int) env('LIFNA_MCP_ACCESS_TOKEN_TTL_MINUTES', 60),
         'refresh_token_ttl_days' => (int) env('LIFNA_MCP_REFRESH_TOKEN_TTL_DAYS', 30),
+        // A connection ends this many days after the customer approves it, however often it refreshes. Never more than a year.
+        'grant_lifetime_days' => min(365, max(1, (int) env('LIFNA_MCP_GRANT_LIFETIME_DAYS', 365))),
         'reads_per_minute' => (int) env('LIFNA_MCP_READS_PER_MINUTE', 60),
         'writes_per_minute' => (int) env('LIFNA_MCP_WRITES_PER_MINUTE', 10),
+    ],
+
+    // Lifna Pilot connects through the MCP OAuth grants above (docs/pilot-api.md).
+    'pilot' => [
+        // Blank hides the "Fix with Pilot" and "Analyse with Pilot" buttons.
+        'url' => rtrim((string) env('LIFNA_PILOT_URL', ''), '/'),
+        // Pull requests opened by these GitHub logins get a preview on sites connected to Pilot.
+        'github_logins' => array_values(array_filter(array_map(trim(...), explode(',', (string) env('LIFNA_PILOT_GITHUB_LOGINS', 'lifna-pilot[bot]'))))),
     ],
 
     // Web Push (docs/PUSH-NOTIFICATIONS.md). Without all three VAPID values push is off; the count on an installed app's icon still works.

@@ -271,18 +271,22 @@
                                     ' · production ' .
                                     ($mcpGrant->allow_production ? 'changes allowed' : 'read-only') .
                                     ' · last used ' .
-                                    ($mcpGrant->last_used_at?->diffForHumans() ?? 'never');
+                                    ($mcpGrant->last_used_at?->diffForHumans() ?? 'never') .
+                                    ($mcpGrant->expires_at ? ' · ends ' . $mcpGrant->expires_at->toFormattedDateString() : '');
                             @endphp
                             <li class="flex items-center justify-between gap-4 py-2.5">
                                 <div class="min-w-0">
                                     <p class="truncate font-medium text-fg">{{ $mcpGrant->client?->name ?? 'AI assistant' }}</p>
                                     <p class="text-xs text-fg-muted">{{ $grantMeta }}</p>
                                 </div>
-                                <form method="POST" action="{{ route('account.mcp-grants.destroy', $mcpGrant) }}">
-                                    <x-lifna::button variant="secondary" size="sm">Disconnect</x-lifna::button>
-                                    @csrf
-                                    @method('DELETE')
-                                </form>
+                                <div class="flex shrink-0 items-center gap-2">
+                                    <x-lifna::button variant="ghost" size="sm" :href="route('account.mcp-grants.show', $mcpGrant)">Activity</x-lifna::button>
+                                    <form method="POST" action="{{ route('account.mcp-grants.destroy', $mcpGrant) }}">
+                                        <x-lifna::button variant="secondary" size="sm">Disconnect</x-lifna::button>
+                                        @csrf
+                                        @method('DELETE')
+                                    </form>
+                                </div>
                             </li>
                         @endforeach
                     </ul>

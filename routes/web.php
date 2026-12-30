@@ -288,6 +288,7 @@ Route::middleware(['auth', 'not_blocked', 'password.safe', 'two_factor', 'terms'
     // AI assistants send people here to approve an MCP connection.
     Route::get('/oauth/authorize', [App\Http\Controllers\Mcp\McpOAuthController::class, 'show'])->name('mcp.oauth.authorize');
     Route::post('/oauth/authorize', [App\Http\Controllers\Mcp\McpOAuthController::class, 'decide'])->middleware('throttle:20,1')->name('mcp.oauth.authorize.decide');
+    Route::get('/account/ai-connections/{grant}', [AccountController::class, 'mcpGrantActivity'])->name('account.mcp-grants.show');
     Route::delete('/account/ai-connections/{grant}', [AccountController::class, 'revokeMcpGrant'])->name('account.mcp-grants.destroy');
 
     // `lifna login` sends people here to approve the CLI's device code.
@@ -324,6 +325,7 @@ Route::middleware(['auth', 'not_blocked', 'password.safe', 'two_factor', 'terms'
     Route::get('/sites/{slug}', [SiteController::class, 'show'])->name('sites.show');
     Route::get('/sites/{slug}/settings', [SiteController::class, 'settings'])->name('sites.settings');
     Route::patch('/sites/{slug}/settings/name', [SiteController::class, 'updateName'])->name('sites.name.update');
+    Route::post('/sites/{slug}/settings/previews', [SiteController::class, 'updatePreviewSettings'])->name('sites.previews.save');
     Route::patch('/sites/{slug}/settings/staging-server', [SiteStagingServerController::class, 'update'])->name('sites.staging-server.update');
     Route::patch('/sites/{slug}/settings/team', [Teams\SiteTeamController::class, 'update'])->name('sites.team.update');
     Route::post('/sites/{slug}/settings/repository', [SiteRepositoryController::class, 'store'])->name('sites.repository.connect');
@@ -395,6 +397,7 @@ Route::middleware(['auth', 'not_blocked', 'password.safe', 'two_factor', 'terms'
     Route::post('/sites/{slug}/environments/{envSlug}/parent', [EnvironmentController::class, 'setParent'])->name('environments.parent');
     Route::post('/sites/{slug}/environments/{envSlug}/php', [EnvironmentController::class, 'setPhpVersion'])->name('environments.php');
     Route::post('/sites/{slug}/environments/{envSlug}/sync', [EnvironmentController::class, 'sync'])->name('environments.sync');
+    Route::post('/sites/{slug}/environments/{envSlug}/start', [EnvironmentController::class, 'start'])->name('environments.start');
     Route::post('/sites/{slug}/environments/{envSlug}/clear-cache', [EnvironmentController::class, 'clearCache'])->name('environments.clear-cache');
     Route::post('/sites/{slug}/environments/{envSlug}/sanitize', [EnvironmentController::class, 'sanitize'])->name('environments.sanitize');
     Route::post('/sites/{slug}/environments/{envSlug}/admin-login', [EnvironmentController::class, 'adminLogin'])->name('environments.admin-login');

@@ -261,7 +261,7 @@ class GitHubService
     /**
      * Pull requests opened from $branch in the site's own repository (not forks), newest first.
      *
-     * @return list<array{number: int, state: string, merged_at: ?string, head_sha: ?string}>
+     * @return list<array{number: int, state: string, merged_at: ?string, closed_at: ?string, head_sha: ?string}>
      */
     public function pullRequestsForBranch(Site $site, string $branch, ?string $token = null): array
     {
@@ -291,6 +291,7 @@ class GitHubService
                 'number' => $pull['number'],
                 'state' => (string) ($pull['state'] ?? ''),
                 'merged_at' => is_string($pull['merged_at'] ?? null) ? $pull['merged_at'] : null,
+                'closed_at' => is_string($pull['closed_at'] ?? null) ? $pull['closed_at'] : null,
                 'head_sha' => is_string(data_get($pull, 'head.sha')) ? data_get($pull, 'head.sha') : null,
             ])
             ->all());

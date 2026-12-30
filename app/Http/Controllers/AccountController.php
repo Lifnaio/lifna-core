@@ -47,6 +47,17 @@ class AccountController extends Controller
         ]);
     }
 
+    public function mcpGrantActivity(Request $request, McpGrant $grant): View
+    {
+        $user = $request->user();
+        abort_unless($user instanceof User && $grant->user_id === $user->id, 404);
+
+        return view('account.ai-connection', [
+            'grant' => $grant->load('client'),
+            'calls' => $grant->toolCalls()->with('site')->latest('id')->limit(200)->get(),
+        ]);
+    }
+
     public function revokeMcpGrant(Request $request, McpGrant $grant, McpOAuthService $oauth): RedirectResponse
     {
         $user = $request->user();

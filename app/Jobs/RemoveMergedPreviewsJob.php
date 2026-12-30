@@ -29,10 +29,15 @@ class RemoveMergedPreviewsJob implements ShouldQueue
             return;
         }
 
+        if (! $site->preview_cleanup_on_close) {
+            return;
+        }
+
         foreach ($cleanup->removablePreviews($site) as $env) {
-            $number = $cleanup->findMergedPullRequest($site, $env);
-            if ($number !== null) {
-                DeletePreviewEnvironmentJob::dispatch($env->id, $number)->onQueue('provisioning');
+            $closed = $cleanup->findClosedPullRequest($site, $env);
+            // Only merges: a pull request closed without merging is handled by its own webhook and the nightly sweep.
+            if ($closed !== null && $closed['merged']) {
+                DeletePreviewEnvironmentJob::dispatch($env->id, $closed['number'])->onQueue('provisioning');
             }
         }
     }
