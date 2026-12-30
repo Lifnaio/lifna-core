@@ -54,7 +54,7 @@
 
     @if ($biggerSizes === [])
         <p class="text-sm text-fg-muted" data-no-bigger-size>
-            {{ $current === null ? 'This server\'s size is no longer sold, so it couldn\'t come back to it. Resize it to one of the sizes above first.' : 'This server is already the biggest size it can be.' }}
+            {{ $current === null ? 'This server\'s size is no longer sold, so it couldn\'t come back to it. Resize it to one of the sizes above first.' : ($growsDisk ? 'The bigger sizes here grow the disk, so the server couldn\'t come back down afterwards. You can still resize it above.' : 'This server is already the biggest size it can be.') }}
         </p>
     @else
         <form method="POST" action="{{ route('servers.size-schedules.store', $server) }}" class="space-y-4"

@@ -83,7 +83,7 @@ Database: Laravel MySQL Flex with scale to zero on, idle timeout 5 minutes. With
 | `STRIPE_KEY`, `STRIPE_SECRET` | Leave unset. Demo mode ignores them |
 | `LIFNA_DOMAIN`, `LIFNA_POD_DOMAIN` | `lifna.test` (never `lifna.io` or `lifna.site`) |
 
-Leave everything else unset: no GitHub App, Bunny, Hetzner, DigitalOcean, Resend, OpenAI or New Relic credentials, and no production signing or encryption keys.
+Leave everything else unset: no GitHub App, Bunny, Hetzner, DigitalOcean, OVHcloud, Resend, OpenAI or New Relic credentials, and no production signing or encryption keys.
 
 ### First deployment
 
@@ -170,7 +170,7 @@ A preview that shares anything below with production can change real customer si
 | `STRIPE_KEY`, `STRIPE_SECRET`, price ids | Stripe **test mode** values | No real payments. Use Stripe's test cards. |
 | `LIFNA_DOMAIN`, `LIFNA_POD_DOMAIN` | A test domain, never `lifna.io` or `lifna.site` | Site addresses and DNS records are built from these. |
 | `LIFNA_BUNNY_API_KEY`, `LIFNA_POD_DNS` | Unset and `none`, unless the test domain has its own Bunny zone | With production's key the preview could add or remove production DNS records. |
-| `LIFNA_HETZNER_API_TOKEN`, `LIFNA_DIGITALOCEAN_API_TOKEN` | Unset, or a token for a separate test project | With production's token "Add a server" orders real machines in the production project. |
+| `LIFNA_HETZNER_API_TOKEN`, `LIFNA_DIGITALOCEAN_API_TOKEN`, `LIFNA_OVHCLOUD_CLIENT_SECRET` | Unset, or a token for a separate test project | With production's token "Add a server" orders real machines in the production project. |
 | GitHub App and webhooks, Stripe webhooks | Leave pointing at production | The preview does not need them to create sites from a starter. Repository sites need a test GitHub App. |
 | Mail | `MAIL_MAILER=log`, or a Resend test key | Sign-up links then appear in the log instead of reaching real inboxes. |
 

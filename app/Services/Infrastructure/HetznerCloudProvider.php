@@ -158,6 +158,11 @@ class HetznerCloudProvider implements ServerProvider
         }
     }
 
+    public function resizeGrowsDisk(): bool
+    {
+        return false;
+    }
+
     private function waitForStatus(string $path, string $status, int $attempts): bool
     {
         for ($i = 0; $i < $attempts; $i++) {

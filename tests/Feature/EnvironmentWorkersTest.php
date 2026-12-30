@@ -161,7 +161,7 @@ test('Lifna\'s own cron shows as a row in the jobs list when Lifna runs it', fun
 test('Lifna\'s own cron shows for a site on a Pod, where the scheduler runs it too', function (): void {
     [$user, $site, $env] = workersSite();
     config(['lifna.docker.enabled' => false, 'lifna.pod.enabled' => true]);
-    $pod = Server::create(['name' => 'Pod One', 'slug' => 'pod-one', 'provider' => 'pod', 'status' => 'active']);
+    $pod = Server::create(['name' => 'Pod One', 'slug' => 'pod-one', 'provider' => 'manual', 'status' => 'active']);
     $env->update(['server_id' => $pod->id]);
     $page = route('sites.settings', [$site->slug, 'tab' => 'workers', 'env' => $env->slug]);
     Action::create(['site_id' => $site->id, 'environment_id' => $env->id, 'type' => 'cron', 'status' => 'success', 'message' => 'Cron ran.']);
@@ -185,7 +185,7 @@ test('Lifna\'s own cron shows for a site on a Pod, where the scheduler runs it t
 test('the Workers pages and Run now still answer while the Pod is offline', function (): void {
     [$user, $site, $env] = workersSite();
     config(['lifna.docker.enabled' => false, 'lifna.pod.enabled' => true]);
-    $pod = Server::create(['name' => 'Pod One', 'slug' => 'pod-one', 'provider' => 'pod', 'status' => 'offline']);
+    $pod = Server::create(['name' => 'Pod One', 'slug' => 'pod-one', 'provider' => 'manual', 'status' => 'offline']);
     $env->update(['server_id' => $pod->id]);
     $worker = EnvironmentWorker::factory()->for($env)->create(['name' => 'Mail queue']);
     $local = new RealSiteProvisioningService;
@@ -207,7 +207,7 @@ test('the Workers pages and Run now still answer while the Pod is offline', func
 test('Drupal cron is only claimed where the server can run it', function (): void {
     [, , $env] = workersSite();
     $cron = app(LifnaManagedCron::class);
-    $pod = Server::create(['name' => 'Pod One', 'slug' => 'pod-one', 'provider' => 'pod', 'status' => 'active']);
+    $pod = Server::create(['name' => 'Pod One', 'slug' => 'pod-one', 'provider' => 'manual', 'status' => 'active']);
 
     config(['lifna.docker.enabled' => false, 'lifna.pod.enabled' => true]);
     expect($cron->covers($env))->toBeFalse();

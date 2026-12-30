@@ -12,7 +12,7 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Sleep;
 
-class DigitalOceanProvider implements ServerProvider
+class DigitalOceanProvider implements AssignsAddressLater, ServerProvider
 {
     // DigitalOcean region slugs carry no country, so map the city prefix to one for the picker.
     private const array COUNTRIES = [
@@ -142,6 +142,11 @@ class DigitalOceanProvider implements ServerProvider
         } finally {
             $this->waitForAction($this->client()->post($path, ['type' => 'power_on']), 'power the droplet on');
         }
+    }
+
+    public function resizeGrowsDisk(): bool
+    {
+        return false;
     }
 
     private function waitForAction(Response $started, string $what): void

@@ -28,7 +28,7 @@ class PodSshReenrolment
     /** Only servers Lifna created at a provider carry Lifna's key; a customer's own server never does. */
     public function canRun(Server $server): bool
     {
-        return in_array($server->provider, ['hetzner', 'digitalocean'], true)
+        return in_array($server->provider, ['hetzner', 'digitalocean', 'ovhcloud'], true)
             && $server->public_ipv4 !== null
             && ! $server->isRevoked()
             && ! $server->isAwaitingApproval();

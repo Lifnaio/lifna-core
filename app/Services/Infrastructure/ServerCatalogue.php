@@ -20,6 +20,7 @@ class ServerCatalogue
     public const PROVIDERS = [
         'hetzner' => ['label' => 'Hetzner Cloud', 'icon' => 'lucide:cloud', 'blurb' => 'Low-cost, fast servers in Germany, Finland and the US.', 'driver' => HetznerCloudProvider::class],
         'digitalocean' => ['label' => 'DigitalOcean', 'icon' => 'lucide:droplet', 'blurb' => 'Droplets in London, Amsterdam, Frankfurt, New York and more.', 'driver' => DigitalOceanProvider::class],
+        'ovhcloud' => ['label' => 'OVHcloud', 'icon' => 'lucide:server', 'blurb' => 'Public Cloud servers in London, France, Germany, Poland, Canada and more.', 'driver' => OvhCloudProvider::class],
     ];
 
     public function __construct(
@@ -102,8 +103,12 @@ class ServerCatalogue
         $catalogue = $this->driver($provider)->catalogue();
         $sizes = [];
         foreach ($catalogue['server_types'] as $type) {
-            $currency = isset($type['monthly_usd']) ? 'USD' : 'EUR';
-            $prices = $type['monthly_usd'] ?? $type['monthly_eur'] ?? [];
+            $currency = match (true) {
+                isset($type['monthly_usd']) => 'USD',
+                isset($type['monthly_gbp']) => 'GBP',
+                default => 'EUR',
+            };
+            $prices = $type['monthly_usd'] ?? $type['monthly_gbp'] ?? $type['monthly_eur'] ?? [];
             $rate = $this->rates->toGbp($currency);
             // Lifna can't reclaim the VAT providers charge it, so that is part of what a server costs.
             $vatPercent = config('lifna.dedicated.provider_vat_percent');
@@ -122,7 +127,9 @@ class ServerCatalogue
             foreach ($prices as $region => $price) {
                 $list = (float) str_replace(',', '', $price) * 100;
                 $serverMinor = ($list + $ipv4 * 100) * $vat;
-                $backupsMinor = $list * $vat * $this->backupSurchargePercent($provider) / 100;
+                $backupsMinor = $vat * (isset($type['monthly_backups'])
+                    ? (config('lifna.dedicated.provider_backups') ? $type['monthly_backups'] * 100 : 0)
+                    : $list * $this->backupSurchargePercent($provider) / 100);
                 $providerCost[$region] = ['minor' => (int) round($serverMinor + $backupsMinor), 'currency' => $currency];
                 $server = (int) round($serverMinor * $rate);
                 $backups = (int) round($backupsMinor * $rate);
@@ -177,6 +184,7 @@ class ServerCatalogue
         return ['providers' => $providers, 'options' => $options, 'catalogueError' => $error, 'defaults' => [
             'hetzner' => ['location' => config('lifna.hetzner.default_location'), 'server_type' => config('lifna.hetzner.default_server_type')],
             'digitalocean' => ['location' => config('lifna.digitalocean.default_region'), 'server_type' => config('lifna.digitalocean.default_size')],
+            'ovhcloud' => ['location' => config('lifna.ovhcloud.default_region'), 'server_type' => config('lifna.ovhcloud.default_size')],
         ]];
     }
 

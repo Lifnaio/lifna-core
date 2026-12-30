@@ -37,10 +37,10 @@ class ServerSizeScheduleService
 
     /**
      * The sizes it makes sense to go up to: at least as many cores and as much memory as now, and dearer.
-     * Empty when the current size is no longer sold, because the server could never come back to it.
+     * One that grows the disk is left out, and it is empty when the current size is no longer sold, because the server could never come back to it.
      *
-     * @param  list<array{name: string, label: string, family: string, cores: int, memory_gb: float, disk_gb: int, price_pence: int, current: bool}>  $sizes
-     * @return list<array{name: string, label: string, family: string, cores: int, memory_gb: float, disk_gb: int, price_pence: int, current: bool}>
+     * @param  list<array{name: string, label: string, family: string, cores: int, memory_gb: float, disk_gb: int, price_pence: int, current: bool, grows_disk?: bool}>  $sizes
+     * @return list<array{name: string, label: string, family: string, cores: int, memory_gb: float, disk_gb: int, price_pence: int, current: bool, grows_disk?: bool}>
      */
     public function biggerSizes(array $sizes): array
     {
@@ -50,7 +50,7 @@ class ServerSizeScheduleService
         }
 
         return array_values(array_filter($sizes, fn (array $size): bool => $size['price_pence'] > $current['price_pence']
-            && $size['cores'] >= $current['cores'] && $size['memory_gb'] >= $current['memory_gb']));
+            && $size['cores'] >= $current['cores'] && $size['memory_gb'] >= $current['memory_gb'] && ! ($size['grows_disk'] ?? false)));
     }
 
     /**

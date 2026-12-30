@@ -28,8 +28,9 @@
                         <x-alert tone="warning">{{ $catalogueError }}</x-alert>
                     </div>
                 @else
-                    <p class="border-b border-line px-5 pb-4 text-sm text-fg-muted" data-size-note>Going up never grows the disk, so you can come back to
-                        today's size whenever you like. Sizes with a smaller disk than this server's aren't listed, because a disk can't shrink. To use one, add
+                    <p class="border-b border-line px-5 pb-4 text-sm text-fg-muted" data-size-note>
+                        {{ $growsDisk ? 'Going up can grow the disk. When it does, the server can\'t come back to a smaller size.' : 'Going up never grows the disk, so you can come back to today\'s size whenever you like.' }}
+                        Sizes with a smaller disk than this server's aren't listed, because a disk can't shrink. To use one, add
                         a
                         new server and move the sites to it.</p>
                     <form method="POST" action="{{ route('servers.resize', $server) }}">

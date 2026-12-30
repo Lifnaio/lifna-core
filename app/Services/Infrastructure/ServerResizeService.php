@@ -28,9 +28,10 @@ class ServerResizeService
 
     /**
      * Sizes the server can move to in its region, smallest first, with the current one marked. Sizes
-     * with a smaller disk than the server already has are left out, because a disk never shrinks.
+     * with a smaller disk than the server already has are left out, because a disk never shrinks. grows_disk
+     * marks a size the server could not come back down from.
      *
-     * @return list<array{name: string, label: string, family: string, cores: int, memory_gb: float, disk_gb: int, price_pence: int, current: bool}>
+     * @return list<array{name: string, label: string, family: string, cores: int, memory_gb: float, disk_gb: int, price_pence: int, current: bool, grows_disk?: bool}>
      *
      * @throws ServerProviderException
      */
@@ -55,6 +56,11 @@ class ServerResizeService
         }
 
         $diskGb = $this->currentDiskGb($server, $all);
+        if ($this->catalogue->driver($server->provider)->resizeGrowsDisk()) {
+            // The new disk is there straight after a resize, before the agent next reports it.
+            $diskGb = max($diskGb, collect($all)->firstWhere('current', true)['disk_gb'] ?? 0);
+            $all = array_map(fn (array $size): array => [...$size, 'grows_disk' => $size['disk_gb'] > $diskGb], $all);
+        }
         $sizes = array_values(array_filter($all, fn (array $size): bool => $size['current'] || $size['disk_gb'] >= $diskGb));
         usort($sizes, fn (array $a, array $b): int => [$a['price_pence'], $a['memory_gb']] <=> [$b['price_pence'], $b['memory_gb']]);
 
@@ -64,7 +70,7 @@ class ServerResizeService
     /**
      * The next size up in the same family, capped at the customer's limit; null at the top.
      *
-     * @return array{name: string, label: string, family: string, cores: int, memory_gb: float, disk_gb: int, price_pence: int, current: bool}|null
+     * @return array{name: string, label: string, family: string, cores: int, memory_gb: float, disk_gb: int, price_pence: int, current: bool, grows_disk?: bool}|null
      *
      * @throws ServerProviderException
      */

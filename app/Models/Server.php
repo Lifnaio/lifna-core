@@ -63,7 +63,7 @@ class Server extends Model
 
     public const POOLS = ['production', 'preview', 'build', 'shared', 'dedicated'];
 
-    public const PROVIDERS = ['local', 'manual', 'hetzner', 'digitalocean'];
+    public const PROVIDERS = ['local', 'manual', 'hetzner', 'digitalocean', 'ovhcloud'];
 
     public const STATUSES = ['pending', 'active', 'degraded', 'offline', 'revoked'];
 
@@ -192,7 +192,7 @@ class Server extends Model
     /** A server Lifna rents from a provider can be moved to another size through the provider's API. */
     public function canResize(): bool
     {
-        return in_array($this->provider, ['hetzner', 'digitalocean'], true)
+        return in_array($this->provider, ['hetzner', 'digitalocean', 'ovhcloud'], true)
             && $this->provider_server_id !== null
             && in_array($this->status, ['active', 'degraded'], true)
             && ! $this->isRevoked()
@@ -237,6 +237,7 @@ class Server extends Model
             'manual' => 'Own server',
             'digitalocean' => 'DigitalOcean',
             'hetzner' => 'Hetzner',
+            'ovhcloud' => 'OVHcloud',
             default => ucfirst($this->provider),
         };
     }

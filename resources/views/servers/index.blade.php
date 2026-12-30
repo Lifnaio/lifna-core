@@ -102,7 +102,10 @@
                                     ? 'Lifna stops sending it work. The machine keeps running until you shut it down.'
                                     : 'The server and everything on it are deleted, and its billing stops.');
                             $canResize =
-                                $canManage && !$ordered && in_array($server->provider, ['hetzner', 'digitalocean'], true) && $server->provider_server_id;
+                                $canManage &&
+                                !$ordered &&
+                                in_array($server->provider, ['hetzner', 'digitalocean', 'ovhcloud'], true) &&
+                                $server->provider_server_id;
                         @endphp
                         <tr class="max-sm:relative" data-server="{{ $server->slug }}" @if (($server->status === 'pending' && !$ordered) || $server->isResizing()) data-pending @endif>
                             <td data-primary class="px-4 py-3 max-sm:!pr-10">

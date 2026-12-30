@@ -268,6 +268,7 @@ class ServerController extends Controller
             'server' => $server,
             'sizes' => $sizes,
             'catalogueError' => $error,
+            'growsDisk' => collect($sizes)->contains(fn (array $size): bool => $size['grows_disk'] ?? false),
             'biggerSizes' => $schedules->biggerSizes($sizes),
             'schedules' => $server->sizeSchedules()
                 ->where(fn ($query) => $query->open()->orWhere('updated_at', '>=', now()->subDays(14)))

@@ -4,7 +4,20 @@
 --}}
 @php
     $forAdmin = $mode === 'admin';
-    $countries = ['DE' => 'Germany', 'FI' => 'Finland', 'US' => 'United States', 'SG' => 'Singapore', 'GB' => 'United Kingdom', 'NL' => 'Netherlands'];
+    $countries = [
+        'DE' => 'Germany',
+        'FI' => 'Finland',
+        'US' => 'United States',
+        'SG' => 'Singapore',
+        'GB' => 'United Kingdom',
+        'NL' => 'Netherlands',
+        'FR' => 'France',
+        'PL' => 'Poland',
+        'CA' => 'Canada',
+        'AU' => 'Australia',
+        'IN' => 'India',
+        'IT' => 'Italy',
+    ];
     $firstAvailable = collect($providers)->filter(fn($p, $key) => isset($options[$key]))->keys()->first();
     $allowConnect = $allowConnect ?? false;
     $selectedProvider = old('provider', $selectedProvider ?? null);
@@ -101,8 +114,9 @@
                     @if ($catalogueError)
                         <x-alert tone="danger" title="The provider isn't reachable" class="mt-3">{{ $catalogueError }}</x-alert>
                     @elseif ($forAdmin && $firstAvailable === null)
-                        <p class="mt-3 text-xs text-fg-muted">Set <code class="font-mono">LIFNA_HETZNER_API_TOKEN</code> or <code
-                                class="font-mono">LIFNA_DIGITALOCEAN_API_TOKEN</code> to create servers from here.</p>
+                        <p class="mt-3 text-xs text-fg-muted">Set <code class="font-mono">LIFNA_HETZNER_API_TOKEN</code>, <code
+                                class="font-mono">LIFNA_DIGITALOCEAN_API_TOKEN</code> or the <code class="font-mono">LIFNA_OVHCLOUD_*</code> settings to create
+                            servers from here.</p>
                     @elseif (!$forAdmin && $firstAvailable === null && !$allowConnect)
                         <p class="mt-3 text-xs text-fg-muted">Servers can't be ordered at the moment. Please try again later, or contact support.</p>
                     @endif

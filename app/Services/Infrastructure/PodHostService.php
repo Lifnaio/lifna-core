@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Infrastructure;
 
+use App\Jobs\FinishOvhServerJob;
 use App\Models\Server;
 use App\Models\Site;
 use App\Services\PodAgentUpgradeService;
@@ -31,6 +32,7 @@ class PodHostService
         return match ($provider) {
             'hetzner' => app(HetznerCloudProvider::class),
             'digitalocean' => app(DigitalOceanProvider::class),
+            'ovhcloud' => app(OvhCloudProvider::class),
             default => throw new ServerProviderException("Lifna cannot create servers at provider {$provider}; install the agent by hand instead."),
         };
     }
@@ -126,6 +128,9 @@ class PodHostService
             'public_ipv4' => $created->ipv4,
             'public_ipv6' => $created->ipv6,
         ]);
+        if ($server->provider === 'ovhcloud') {
+            FinishOvhServerJob::dispatch($server, $options['backups'])->delay(now()->addMinute());
+        }
         Log::info('Pod host created', ['server' => $server->slug, 'provider' => $server->provider, 'provider_id' => $created->providerServerId]);
     }
 
@@ -145,14 +150,18 @@ class PodHostService
         return ['server' => $server, 'command' => $this->cloudInit->installCommand($coreUrl, $token, $this->agentVersion())];
     }
 
-    /** Droplets have no address until they boot, so fill it in from the provider once they have one. */
+    /** Some providers give a server its address only once it boots, so fill it in when it has one. */
     public function refreshAddresses(Server $server): void
     {
-        if ($server->public_ipv4 !== null || $server->provider_server_id === null || $server->provider !== 'digitalocean') {
+        if ($server->public_ipv4 !== null || $server->provider_server_id === null || $server->provider === 'manual' || $server->isLocal()) {
             return;
         }
         try {
-            $addresses = app(DigitalOceanProvider::class)->addresses($server);
+            $provider = $this->providerFor($server->provider);
+            if (! $provider instanceof AssignsAddressLater) {
+                return;
+            }
+            $addresses = $provider->addresses($server);
         } catch (ServerProviderException) {
             return;
         }
