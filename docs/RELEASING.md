@@ -1,16 +1,16 @@
 # Releasing Lifna Cloud
 
-Merging to `main` does not change cloud.lifna.io. Publishing a GitHub Release does, and only the release manager, GitHub user `c-archer`, can publish and approve one. People who host Lifna themselves can use the releases, but not the deploy part of this page.
+Merging to `main` does not change cloud.lifna.io. Publishing a GitHub Release does, and only the release managers, GitHub users `c-archer` and `chris-archer-whisky`, can publish one. Each release then waits for `c-archer` to approve it. People who host Lifna themselves can use the releases, but not the deploy part of this page.
 
-Lifna Pilot is released the same way.
+Lifna Pilot is released the same way, but by `c-archer` only.
 
 ## Make a release
 
-1. Open [Draft a new release](https://github.com/lifnaio/lifna-core/releases/new), signed in as `c-archer`. Any other account is refused, including your own second one.
+1. Open [Draft a new release](https://github.com/lifnaio/lifna-core/releases/new), signed in as `c-archer` or `chris-archer-whisky`. Any other account is refused.
 2. Type a new tag, such as `v1.2.0`, with `main` as the target.
 3. Press **Generate release notes**. They list every pull request merged since the last release. Say at the top if people who host Lifna themselves must do anything, such as set a new environment variable or upgrade their Pods first.
 4. Press **Publish release**. The **Deploy** workflow checks that the tag is on `main` and that CI passed there for that commit. It doesn't run the tests again. If CI is still running, wait for it and re-run the workflow.
-5. Open the run under Actions, press **Review deployments** and approve `production`. Laravel Cloud then builds that exact commit. The workflow only reports that Laravel Cloud accepted it, so watch the build there.
+5. Open the run under Actions, signed in as `c-archer`, press **Review deployments** and approve `production`. Laravel Cloud then builds that exact commit. The workflow only reports that Laravel Cloud accepted it, so watch the build there.
 
 A release marked as a pre-release is not deployed.
 
@@ -40,13 +40,13 @@ The workflow can't enforce these by itself. Set them once, in this order. Until 
 ### GitHub
 
 1. **Settings › Environments**, `production` (create it if it isn't there):
-   - Required reviewers: `c-archer` only. Leave **Prevent self-review** off, because the same person publishes and approves.
+   - Required reviewers: `c-archer` only. Leave **Prevent self-review** off, so `c-archer` can also approve a release they published. Coding agents work through `chris-archer-whisky`, so making it a reviewer would let an agent approve its own release.
    - Untick **Allow administrators to bypass configured protection rules**.
    - Deployment branches and tags: **Selected branches and tags**, with one *tag* rule, `v*`.
    - Environment secret `LARAVEL_CLOUD_DEPLOY_HOOK`: turn **Deploy hook** on under **Settings › Deployments** in Laravel Cloud and copy its URL. Never add it as a repository or organisation secret, where any workflow could read it.
 2. **Settings › Rules › Rulesets › New ruleset › Import a ruleset**, once for each file in `.github/rulesets/`:
    - `main.json`: changes to `main` need a pull request and passing checks, with no exceptions, and nobody can force-push or delete it.
-   - `release-tags.json`: only `c-archer` can create, move or delete `v*` tags.
+   - `release-tags.json`: only `c-archer` and `chris-archer-whisky` can create, move or delete `v*` tags.
 
    GitHub does not read these files by itself. After changing one, import it again and delete the old ruleset.
 3. **Settings › General › Releases**: turn on release immutability, so a published release and its tag can't be changed.

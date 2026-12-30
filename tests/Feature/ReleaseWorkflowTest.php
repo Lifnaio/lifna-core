@@ -37,12 +37,16 @@ test('only the deploy job reads the deploy hook, and no workflow deploys over SS
         ->and($everywhere)->not->toContain('PRODUCTION_SSH');
 });
 
-test('only the release manager can start a deploy', function (string $actors, int $exitCode): void {
-    expect(runReleaseStep('Only the release manager deploys', ['ACTORS' => $actors]))->toBe($exitCode);
+test('only a release manager can start a deploy', function (string $actor, string $triggeringActor, int $exitCode): void {
+    expect(runReleaseStep('Only release managers deploy', ['ACTOR' => $actor, 'TRIGGERING_ACTOR' => $triggeringActor]))->toBe($exitCode);
 })->with([
-    'the release manager' => ['c-archer c-archer', 0],
-    'someone else' => ['mallory mallory', 1],
-    'someone else re-running their run' => ['c-archer mallory', 1],
+    'the first release manager' => ['c-archer', 'c-archer', 0],
+    'the second release manager' => ['chris-archer-whisky', 'chris-archer-whisky', 0],
+    'one re-running the other\'s run' => ['chris-archer-whisky', 'c-archer', 0],
+    'someone else' => ['mallory', 'mallory', 1],
+    'someone else re-running their run' => ['c-archer', 'mallory', 1],
+    'a similar name' => ['c-archer-2', 'c-archer-2', 1],
+    'nobody' => ['', '', 1],
 ]);
 
 test('only version tags can be deployed', function (string $ref, int $exitCode): void {
