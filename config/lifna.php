@@ -488,10 +488,6 @@ return [
         'default_size' => env('LIFNA_OVHCLOUD_SIZE', 'b3-8'),
         'default_region' => env('LIFNA_OVHCLOUD_REGION', 'UK1'),
         'image' => env('LIFNA_OVHCLOUD_IMAGE', 'Ubuntu 24.04'),
-        // Charged apart from the hourly price, a GB a month before VAT, in the account's currency: the local disk of the
-        // b3 and c3 sizes, and the space backups take up. From ovhcloud.com/en-gb/public-cloud/prices, December 2026.
-        'disk_gb_monthly' => (float) env('LIFNA_OVHCLOUD_DISK_GB_MONTHLY', 0.0916),
-        'backup_gb_monthly' => (float) env('LIFNA_OVHCLOUD_BACKUP_GB_MONTHLY', 0.0081),
     ],
     // Daily ECB reference rates for pricing provider servers in pounds; empty uses the fixed rates below.
     'exchange_rates_url' => env('LIFNA_EXCHANGE_RATES_URL', 'https://api.frankfurter.dev/v1'),
@@ -507,15 +503,15 @@ return [
         'usd_to_gbp' => (float) env('LIFNA_DEDICATED_USD_TO_GBP', 0.79),
         // Every server Lifna creates gets the provider's daily whole-server backups, and every price
         // shown includes them: Hetzner charges 20% of the server price, DigitalOcean daily backups 30%. OVHcloud
-        // charges for the space they use instead (backup_gb_monthly above).
+        // charges for the space they use instead, priced from its own list.
         'provider_backups' => (bool) env('LIFNA_PROVIDER_BACKUPS', true),
         'backup_surcharge_percent' => ['hetzner' => 20, 'digitalocean' => 30],
         // The providers add UK VAT to their list prices. Lifna passes it on while it can't reclaim it; 0 once it is VAT
         // registered.
         'provider_vat_percent' => (float) env('LIFNA_PROVIDER_VAT_PERCENT', 20),
-        // Hetzner bills a server's IPv4 address on its own, in euros before VAT, and OVHcloud in the account's currency.
-        // DigitalOcean includes it.
-        'ipv4_monthly' => ['hetzner' => (float) env('LIFNA_HETZNER_IPV4_MONTHLY_EUR', 0.50), 'ovhcloud' => (float) env('LIFNA_OVHCLOUD_IPV4_MONTHLY', 1.70)],
+        // Hetzner bills a server's IPv4 address on its own, in euros before VAT. DigitalOcean includes it,
+        // and OVHcloud's prices are loaded with it.
+        'ipv4_monthly' => ['hetzner' => (float) env('LIFNA_HETZNER_IPV4_MONTHLY_EUR', 0.50)],
         // Orders from a workspace with a plan, or a trial with a card on file, are created without an admin while all its
         // servers together cost no more than this a month. 0 means an admin confirms every order.
         'auto_create_limit_pence' => (int) env('LIFNA_SERVER_AUTO_CREATE_LIMIT_PENCE', 0),

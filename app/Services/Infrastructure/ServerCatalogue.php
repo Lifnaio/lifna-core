@@ -128,7 +128,7 @@ class ServerCatalogue
                 $list = (float) str_replace(',', '', $price) * 100;
                 $serverMinor = ($list + $ipv4 * 100) * $vat;
                 $backupsMinor = $vat * (isset($type['monthly_backups'])
-                    ? (config('lifna.dedicated.provider_backups') ? $type['monthly_backups'] * 100 : 0)
+                    ? (config('lifna.dedicated.provider_backups') ? ($type['monthly_backups'][$region] ?? 0) * 100 : 0)
                     : $list * $this->backupSurchargePercent($provider) / 100);
                 $providerCost[$region] = ['minor' => (int) round($serverMinor + $backupsMinor), 'currency' => $currency];
                 $server = (int) round($serverMinor * $rate);

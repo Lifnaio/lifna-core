@@ -23,9 +23,6 @@ class OvhCloudProvider implements AssignsAddressLater, ServerProvider
     // Shared "Discovery" instances, and the current general purpose and compute ranges. The number is the memory in GB.
     private const string SIZES = '/^(d2|b3|c3)-(\d+)$/';
 
-    // Since October 2026 these ranges are charged for their local disk on top of the hourly price; d2 still includes it.
-    private const array DISK_CHARGED_APART = ['b3', 'c3'];
-
     private const int HOURS_A_MONTH = 730;
 
     private const int BACKUPS_KEPT = 7;
@@ -139,14 +136,10 @@ class OvhCloudProvider implements AssignsAddressLater, ServerProvider
         foreach (PodFirewall::inbound() as $rule) {
             foreach ($rule['sources'] as $source) {
                 $ipv6 = str_contains($source, ':');
-                // The ICMPv6 messages IPv6 depends on are always let in, so only IPv4 needs a ping rule.
-                if ($rule['protocol'] === 'icmp' && $ipv6) {
-                    continue;
-                }
                 $rules[] = [
                     'direction' => 'INGRESS',
                     'ethernetType' => $ipv6 ? 'IPV6' : 'IPV4',
-                    'protocol' => strtoupper($rule['protocol']),
+                    'protocol' => $ipv6 && $rule['protocol'] === 'icmp' ? 'ICMPV6' : strtoupper($rule['protocol']),
                     ...($rule['port'] !== null ? ['portRangeMin' => (int) $rule['port'], 'portRangeMax' => (int) $rule['port']] : []),
                     'remoteIpPrefix' => $source,
                     'description' => $rule['description'],
@@ -224,7 +217,7 @@ class OvhCloudProvider implements AssignsAddressLater, ServerProvider
 
         // The server is gone by now, so a backup that can't be removed is logged rather than failing the whole deletion.
         try {
-            foreach ($this->pages($this->v2('/compute/snapshot'), [], 'list the server backups') as $snapshot) {
+            foreach ($this->pages($this->v2('/compute/snapshot'), ['instanceId' => $server->provider_server_id], 'list the server backups') as $snapshot) {
                 $name = data_get($snapshot, 'currentState.name') ?? data_get($snapshot, 'targetSpec.name');
                 if (is_string($name) && str_starts_with($name, $this->backupName($server->provider_server_id)) && is_string($snapshot['id'] ?? null)) {
                     $this->assertGone($this->client()->delete($this->v2('/compute/snapshot/' . rawurlencode($snapshot['id']))), 'delete a server backup');
@@ -357,9 +350,11 @@ class OvhCloudProvider implements AssignsAddressLater, ServerProvider
         return Cache::remember('lifna.ovhcloud.catalogue', now()->addHour(), function (): array {
             $flavors = $this->client()->get($this->v1('/flavor'));
             $this->assertOk($flavors, 'list the server sizes');
-            [$currency, $hourly] = $this->prices();
+            [$currency, $hourly, $diskHourly] = $this->prices();
+            $regions = $this->regions();
+            $offered = array_column($regions, 'name');
 
-            $types = $monthly = [];
+            $types = $monthly = $backups = [];
             foreach ((array) $flavors->json() as $flavor) {
                 if (! is_array($flavor)) {
                     continue;
@@ -373,6 +368,9 @@ class OvhCloudProvider implements AssignsAddressLater, ServerProvider
                 if (($flavor['available'] ?? false) !== true) {
                     continue;
                 }
+                if (! in_array($flavor['region'], $offered, true)) {
+                    continue;
+                }
                 if (preg_match(self::SIZES, $flavor['name'], $parts) !== 1) {
                     continue;
                 }
@@ -384,7 +382,13 @@ class OvhCloudProvider implements AssignsAddressLater, ServerProvider
                     continue;
                 }
                 $disk = is_numeric($flavor['disk'] ?? null) ? (int) $flavor['disk'] : 0;
-                $price = $hourly[$plan] * self::HOURS_A_MONTH + (in_array($parts[1], self::DISK_CHARGED_APART, true) ? $disk * $this->rate('disk_gb_monthly') : 0.0);
+                // Local zones and three-zone regions end their plan codes in their own suffix, and price extras apart.
+                $zone = (string) preg_replace('/^.*?\.consumption/', '', $plan);
+                $address = $hourly['publicip.ip.hour.consumption' . $zone] ?? $hourly['publicip.ip.hour.consumption'] ?? null;
+                $backup = $hourly['snapshot.consumption' . $zone] ?? $hourly['snapshot.consumption'] ?? null;
+                if ($address === null || $backup === null) {
+                    throw new ServerProviderException('OVHcloud\'s price list no longer says what an IPv4 address or a backup costs.');
+                }
                 $types[$flavor['name']] ??= [
                     'name' => $flavor['name'],
                     'label' => strtoupper($flavor['name']),
@@ -397,14 +401,15 @@ class OvhCloudProvider implements AssignsAddressLater, ServerProvider
                         'c3' => 'Compute, more vCPU for the memory',
                         default => 'General purpose',
                     },
-                    // Charged by the space backups take up, which nobody knows in advance, so this is the most it can be.
-                    'monthly_backups' => $disk * self::BACKUPS_KEPT * $this->rate('backup_gb_monthly'),
                 ];
-                $monthly[$flavor['name']][$flavor['region']] = number_format($price, 2, '.', '');
+                $monthly[$flavor['name']][$flavor['region']] = number_format(($hourly[$plan] + $disk * ($diskHourly[$plan] ?? 0.0) + $address) * self::HOURS_A_MONTH, 2, '.', '');
+                // Charged by the space backups take up, which nobody knows in advance, so this is the most it can be.
+                $backups[$flavor['name']][$flavor['region']] = $disk * self::BACKUPS_KEPT * $backup * self::HOURS_A_MONTH;
             }
             $priced = [];
             foreach ($types as $name => $type) {
                 $byRegion = $monthly[$name] ?? [];
+                $type['monthly_backups'] = $backups[$name] ?? [];
                 $priced[] = match ($currency) {
                     'GBP' => [...$type, 'monthly_gbp' => $byRegion],
                     'USD' => [...$type, 'monthly_usd' => $byRegion],
@@ -413,16 +418,21 @@ class OvhCloudProvider implements AssignsAddressLater, ServerProvider
             }
             usort($priced, fn (array $a, array $b): int => [$a['cores'], $a['memory_gb']] <=> [$b['cores'], $b['memory_gb']]);
 
-            return ['locations' => $this->regions(), 'server_types' => $priced];
+            return ['locations' => $regions, 'server_types' => $priced];
         });
     }
 
-    /** @return list<array{name: string, city: string, country: string}> */
+    /**
+     * The project's regions, without local zones: OVHcloud can't schedule backups there.
+     *
+     * @return list<array{name: string, city: string, country: string}>
+     */
     private function regions(): array
     {
         $regions = [];
         foreach ($this->pages($this->v2('/reference/region'), [], 'list the regions') as $region) {
-            if (is_string($region['name'] ?? null) && ($region['status'] ?? null) === 'ENABLED') {
+            if (is_string($region['name'] ?? null) && ($region['status'] ?? null) === 'ENABLED'
+                && ($region['activated'] ?? true) !== false && ($region['type'] ?? null) !== 'LOCAL-ZONE') {
                 $regions[] = [
                     'name' => $region['name'],
                     'city' => is_string($region['datacenterName'] ?? null) && $region['datacenterName'] !== '' ? $region['datacenterName'] : $region['name'],
@@ -435,9 +445,10 @@ class OvhCloudProvider implements AssignsAddressLater, ServerProvider
     }
 
     /**
-     * Hourly prices before VAT by plan code, from OVHcloud's public price list, in the account's currency.
+     * Hourly prices before VAT by plan code, from OVHcloud's public price list, in the account's currency. Then what each
+     * server plan is charged for a GB of its local disk, which some ranges include for free.
      *
-     * @return array{string, array<string, float>}
+     * @return array{string, array<string, float>, array<string, float>}
      */
     private function prices(): array
     {
@@ -448,13 +459,19 @@ class OvhCloudProvider implements AssignsAddressLater, ServerProvider
             throw new ServerProviderException('OVHcloud gave prices in a currency Lifna can\'t convert. Check LIFNA_OVHCLOUD_SUBSIDIARY.');
         }
 
-        $prices = [];
+        $prices = $diskPlans = [];
         foreach ((array) $list->json('addons', []) as $addon) {
             if (! is_array($addon)) {
                 continue;
             }
             if (! is_string($addon['planCode'] ?? null)) {
                 continue;
+            }
+            foreach ((array) ($addon['addonFamilies'] ?? []) as $family) {
+                $diskPlan = data_get($family, 'addons.0');
+                if (data_get($family, 'name') === 'local-storage' && is_string($diskPlan)) {
+                    $diskPlans[$addon['planCode']] = $diskPlan;
+                }
             }
             foreach ((array) ($addon['pricings'] ?? []) as $pricing) {
                 if (is_array($pricing) && in_array('consumption', (array) ($pricing['capacities'] ?? []), true) && is_numeric($pricing['price'] ?? null) && $pricing['price'] > 0) {
@@ -465,14 +482,7 @@ class OvhCloudProvider implements AssignsAddressLater, ServerProvider
             }
         }
 
-        return [$currency, $prices];
-    }
-
-    private function rate(string $key): float
-    {
-        $rate = config("lifna.ovhcloud.{$key}");
-
-        return is_numeric($rate) ? (float) $rate : 0.0;
+        return [$currency, $prices, array_map(fn (string $plan): float => $prices[$plan] ?? 0.0, $diskPlans)];
     }
 
     private function instance(Server $server): Response

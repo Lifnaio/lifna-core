@@ -42,7 +42,7 @@ interface ServerProvider
      * currency (monthly_eur, monthly_usd or monthly_gbp), before VAT. monthly_backups is set
      * where backups aren't charged as a share of the price.
      *
-     * @return array{locations: list<array{name: string, city: string, country: string}>, server_types: list<array{name: string, label?: string, family?: string, cores: int, memory_gb: float, disk_gb: int, architecture: string, monthly_eur?: array<string, string>, monthly_usd?: array<string, string>, monthly_gbp?: array<string, string>, monthly_backups?: float}>}
+     * @return array{locations: list<array{name: string, city: string, country: string}>, server_types: list<array{name: string, label?: string, family?: string, cores: int, memory_gb: float, disk_gb: int, architecture: string, monthly_eur?: array<string, string>, monthly_usd?: array<string, string>, monthly_gbp?: array<string, string>, monthly_backups?: array<string, float>}>}
      *
      * @throws ServerProviderException
      */

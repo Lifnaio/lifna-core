@@ -32,9 +32,6 @@ beforeEach(function (): void {
         'lifna.ovhcloud.project_id' => 'proj1',
         'lifna.ovhcloud.api_url' => 'https://api.ovh.test',
         'lifna.ovhcloud.token_url' => 'https://auth.ovh.test/token',
-        'lifna.ovhcloud.disk_gb_monthly' => 0.1,
-        'lifna.ovhcloud.backup_gb_monthly' => 0.01,
-        'lifna.dedicated.ipv4_monthly' => ['ovhcloud' => 2.0],
         'lifna.dedicated.provider_vat_percent' => 0,
         'lifna.dedicated.provider_backups' => true,
     ]);
@@ -49,20 +46,23 @@ beforeEach(function (): void {
     $this->groups = [];
     $this->schedules = [];
     $flavor = fn (string $name, string $region, int $cpus, int $disk, bool $available = true): array => ['id' => "v1-{$name}", 'name' => $name, 'region' => $region,
-        'vcpus' => $cpus, 'ram' => 8000, 'disk' => $disk, 'available' => $available, 'osType' => 'linux', 'planCodes' => ['hourly' => "{$name}.consumption", 'monthly' => null]];
-    $addon = fn (string $plan, int $price): array => ['planCode' => $plan, 'pricings' => [['capacities' => ['consumption'], 'price' => $price]]];
+        'vcpus' => $cpus, 'ram' => 8000, 'disk' => $disk, 'available' => $available, 'osType' => 'linux', 'planCodes' => ['hourly' => $name . '.consumption' . ($region === 'EU-WEST-PAR' ? '.3AZ' : ''), 'monthly' => null]];
+    $addon = fn (string $plan, int $price, ?string $disk = null): array => ['planCode' => $plan, 'addonFamilies' => $disk === null ? [] : [['name' => 'local-storage', 'addons' => [$disk]]], 'pricings' => [['capacities' => ['consumption'], 'price' => $price]]];
 
     Http::fake([
         'auth.ovh.test/token' => Http::response(['access_token' => 'token-1', 'expires_in' => 3599]),
         'api.ovh.test/v1/order/catalog/public/cloud*' => Http::response(['locale' => ['currencyCode' => 'GBP'], 'addons' => [
-            $addon('b3-8.consumption', 4000000), $addon('b3-16.consumption', 8000000), $addon('d2-8.consumption', 3000000), $addon('win-b3-8.consumption', 9000000),
+            $addon('b3-8.consumption', 4000000, 'disk.gen3'), $addon('b3-16.consumption', 8000000, 'disk.gen3'), $addon('d2-8.consumption', 3000000, 'disk.free'),
+            $addon('b3-8.consumption.3AZ', 4000000, 'disk.gen3'), $addon('disk.gen3', 10000), $addon('disk.free', 0), $addon('publicip.ip.hour.consumption', 200000),
+            $addon('snapshot.consumption', 1000), $addon('snapshot.consumption.3AZ', 2000), $addon('win-b3-8.consumption', 9000000),
         ]]),
         'api.ovh.test/v1/cloud/project/proj1/flavor*' => Http::response([
-            $flavor('b3-8', 'UK1', 2, 50), $flavor('b3-8', 'GRA11', 2, 50), $flavor('b3-16', 'UK1', 4, 100), $flavor('d2-8', 'UK1', 4, 50),
+            $flavor('b3-8', 'UK1', 2, 50), $flavor('b3-8', 'GRA11', 2, 50), $flavor('b3-8', 'EU-WEST-PAR', 2, 50), $flavor('b3-8', 'EU-WEST-LZ-MAD-A', 2, 50), $flavor('b3-8', 'SBG5', 2, 50), $flavor('b3-16', 'UK1', 4, 100), $flavor('d2-8', 'UK1', 4, 50),
             $flavor('b3-8', 'WAW1', 2, 50, false), $flavor('win-b3-8', 'UK1', 2, 50), $flavor('b3-8-flex', 'UK1', 2, 50), $flavor('b3-32', 'UK1', 8, 200),
         ]),
         'api.ovh.test/v2/publicCloud/project/proj1/reference/region' => fn (Request $request) => $request->hasHeader('X-Pagination-Cursor', 'p2')
-            ? Http::response([['name' => 'GRA11', 'status' => 'ENABLED', 'country' => 'fr', 'datacenterName' => 'Gravelines'], ['name' => 'WAW1', 'status' => 'ENABLED', 'country' => 'pl', 'datacenterName' => 'Warsaw']])
+            ? Http::response([['name' => 'GRA11', 'status' => 'ENABLED', 'country' => 'fr', 'datacenterName' => 'Gravelines'], ['name' => 'EU-WEST-PAR', 'status' => 'ENABLED', 'country' => 'fr', 'datacenterName' => 'Paris', 'type' => 'REGION-3-AZ'],
+                ['name' => 'EU-WEST-LZ-MAD-A', 'status' => 'ENABLED', 'country' => 'es', 'datacenterName' => 'Madrid', 'type' => 'LOCAL-ZONE'], ['name' => 'SBG5', 'status' => 'ENABLED', 'country' => 'fr', 'activated' => false], ['name' => 'WAW1', 'status' => 'ENABLED', 'country' => 'pl', 'datacenterName' => 'Warsaw']])
             : Http::response([['name' => 'UK1', 'status' => 'ENABLED', 'country' => 'gb', 'datacenterName' => 'London'], ['name' => 'OLD1', 'status' => 'DISABLED', 'country' => 'fr']], 200, ['X-Pagination-Cursor-Next' => 'p2']),
         'api.ovh.test/v2/publicCloud/project/proj1/reference/instance/flavor*' => Http::response([['id' => 'f-b3-8-uk', 'name' => 'b3-8'], ['id' => 'f-b3-16-uk', 'name' => 'b3-16']]),
         'api.ovh.test/v2/publicCloud/project/proj1/reference/instance/image*' => Http::response([['id' => 'img-other', 'name' => 'Debian 12'], ['id' => 'img-uk', 'name' => 'Ubuntu 24.04']]),
@@ -77,7 +77,7 @@ beforeEach(function (): void {
             return Http::response($this->instance);
         },
         'api.ovh.test/v2/publicCloud/project/proj1/compute/snapshot/*' => Http::response([]),
-        'api.ovh.test/v2/publicCloud/project/proj1/compute/snapshot' => Http::response([
+        'api.ovh.test/v2/publicCloud/project/proj1/compute/snapshot?*' => Http::response([
             ['id' => 'snap-ours', 'currentState' => ['name' => 'lifna-backup-inst-1 2026-12-30']],
             ['id' => 'snap-other', 'currentState' => ['name' => 'lifna-backup-inst-2 2026-12-30']],
             ['id' => 'snap-by-hand', 'currentState' => ['name' => 'before upgrade', 'instance' => ['id' => 'inst-1']]],
@@ -95,15 +95,18 @@ function ovhServer(array $attributes = []): Server
 test('ovhcloud offers its sizes with the disk, address and backups it charges for separately', function (): void {
     $options = app(ServerCatalogue::class)->options('ovhcloud');
 
-    // b3-8: 730 hours at £0.04 and 50 GB of disk at 10p, plus £2 for the address. Backups: seven copies of 50 GB at 1p.
+    // b3-8, an hour: 4p, 50 GB of disk at 0.01p and 0.2p for the address. Backups: seven copies of 50 GB at 0.001p, or 0.002p in Paris.
     expect(array_column($options['sizes'], 'name'))->toBe(['d2-8', 'b3-8', 'b3-16'])
-        ->and($options['sizes'][1]['cost_breakdown'])->toBe(['UK1' => ['server' => 3620, 'backups' => 350], 'GRA11' => ['server' => 3620, 'backups' => 350]])
-        ->and($options['sizes'][1]['provider_cost']['UK1'])->toBe(['minor' => 3970, 'currency' => 'GBP'])
-        ->and($options['sizes'][0]['cost_breakdown']['UK1']['server'])->toBe(2390)
-        ->and($options['regions'])->toBe([['name' => 'UK1', 'city' => 'London', 'country' => 'GB'], ['name' => 'GRA11', 'city' => 'Gravelines', 'country' => 'FR']]);
+        ->and($options['sizes'][1]['cost_breakdown'])->toBe([
+            'UK1' => ['server' => 3431, 'backups' => 256], 'GRA11' => ['server' => 3431, 'backups' => 256], 'EU-WEST-PAR' => ['server' => 3431, 'backups' => 511],
+        ])
+        ->and($options['sizes'][1]['provider_cost']['UK1'])->toBe(['minor' => 3687, 'currency' => 'GBP'])
+        ->and($options['sizes'][0]['cost_breakdown']['UK1']['server'])->toBe(2336)
+        ->and(array_column($options['regions'], 'name'))->toBe(['UK1', 'GRA11', 'EU-WEST-PAR'])
+        ->and($options['regions'][0])->toBe(['name' => 'UK1', 'city' => 'London', 'country' => 'GB']);
 
     config(['lifna.dedicated.provider_backups' => false]);
-    expect(app(ServerCatalogue::class)->options('ovhcloud')['sizes'][1]['cost_pence']['UK1'])->toBe(3620);
+    expect(app(ServerCatalogue::class)->options('ovhcloud')['sizes'][1]['cost_pence']['UK1'])->toBe(3431);
 });
 
 test('ovhcloud can be picked by admins but not by customers', function (): void {

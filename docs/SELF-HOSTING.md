@@ -74,7 +74,7 @@ Running a Pod against a local Core is **Planned** as a documented setup. The age
 
 Core can also create Pods for you at Hetzner, DigitalOcean or OVHcloud (`lifna:pod-create`, or from the admin area) when `LIFNA_HETZNER_API_TOKEN`, `LIFNA_DIGITALOCEAN_API_TOKEN` or the OVHcloud settings below are set. Servers are created in the location you choose. The defaults are `fsn1` for Hetzner, `lon1` for DigitalOcean and `UK1` for OVHcloud. Other providers are **Planned**: register those servers by hand instead.
 
-For OVHcloud, create a Public Cloud project, then a service account under Identity and Access Management, and a policy that lets that account manage the project. Set `LIFNA_OVHCLOUD_CLIENT_ID`, `LIFNA_OVHCLOUD_CLIENT_SECRET` and `LIFNA_OVHCLOUD_PROJECT_ID`, and `LIFNA_OVHCLOUD_SUBSIDIARY` to the country your account is in. OVHcloud charges for disks, IPv4 addresses and backups separately, so check `LIFNA_OVHCLOUD_DISK_GB_MONTHLY`, `LIFNA_OVHCLOUD_IPV4_MONTHLY` and `LIFNA_OVHCLOUD_BACKUP_GB_MONTHLY` against its price list. Backup costs shown are the most they can be.
+For OVHcloud, create a Public Cloud project, then a service account under Identity and Access Management, and a policy that lets that account manage the project. Set `LIFNA_OVHCLOUD_CLIENT_ID`, `LIFNA_OVHCLOUD_CLIENT_SECRET` and `LIFNA_OVHCLOUD_PROJECT_ID`, and `LIFNA_OVHCLOUD_SUBSIDIARY` to the country your account is in. Prices come from OVHcloud's own list for that country. Backup costs shown are the most they can be.
 
 On a Pod-only install, the scheduler runs the site tasks (security audits, Drupal cron, preview cleanup) and skips the tasks that need Docker on Core itself. `docs/LARAVEL-CLOUD.md` lists them.
 
