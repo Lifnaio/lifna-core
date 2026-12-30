@@ -1,0 +1,292 @@
+name: CI
+
+# Merging to main never deploys from here. deploy.yml deploys a published release, once this has passed on main for its commit.
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - develop
+      - main
+
+# Every commit on main gets its own run: a release needs one, and a shared group drops waiting runs when several merge at once.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'push' && github.sha || github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+
+jobs:
+  standards:
+    name: Check coding standards
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Set up PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: bcmath, curl, dom, gd, intl, mbstring, pdo_sqlite, redis, simplexml, sqlite3, zip
+          coverage: none
+          tools: composer:v2
+
+      - name: Install PHP dependencies
+        run: composer install --no-interaction --prefer-dist
+
+      - name: Set up Node
+        uses: actions/setup-node@v5
+        with:
+          node-version: '20'
+          cache: npm
+
+      - name: Install Node dependencies
+        run: npm ci
+
+      - name: Check PHP coding standards
+        run: composer lint
+
+      - name: Check automated refactors
+        run: composer rector
+
+      - name: Run static analysis
+        run: composer analyse
+
+      - name: Check frontend coding standards
+        run: npm run lint
+
+  # One runner takes over 20 minutes for the whole suite, so four take a quarter of the test files each.
+  tests:
+    name: Tests (part ${{ matrix.part }} of 4)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4]
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Set up PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: bcmath, curl, dom, gd, intl, mbstring, pdo_sqlite, redis, simplexml, sqlite3, zip
+          coverage: pcov
+          tools: composer:v2
+
+      - name: Install PHP dependencies
+        run: composer install --no-interaction --prefer-dist
+
+      - name: Set up Node
+        uses: actions/setup-node@v5
+        with:
+          node-version: '20'
+          cache: npm
+
+      - name: Build frontend assets
+        run: |
+          npm ci
+          npm run build
+
+      - name: Run tests
+        run: |
+          scripts/ci/test-files.sh ${{ matrix.part }} 4 > test-files.txt
+          mkdir -p coverage
+          xargs -a test-files.txt vendor/bin/pest --coverage-php=coverage/part-${{ matrix.part }}.cov
+
+      - name: Keep this part's coverage
+        uses: actions/upload-artifact@v5
+        with:
+          name: coverage-part-${{ matrix.part }}
+          path: coverage/
+
+  # The branch rule requires this one name, so the parts above can change without editing the rule.
+  test:
+    name: Test application
+    runs-on: ubuntu-24.04
+    needs:
+      - standards
+      - tests
+    # Without always(), a failed part would skip this job, and a skipped required check counts as passed.
+    if: always()
+    timeout-minutes: 10
+
+    steps:
+      - name: Every part passed
+        env:
+          RESULTS: ${{ needs.standards.result }} ${{ needs.tests.result }}
+        run: |
+          if [ "$RESULTS" != "success success" ]; then
+            echo "::error::Coding standards and tests finished as: $RESULTS"
+            exit 1
+          fi
+
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Set up PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: bcmath, curl, dom, gd, intl, mbstring, pdo_sqlite, redis, simplexml, sqlite3, zip
+          coverage: pcov
+          tools: composer:v2
+
+      - name: Install PHP dependencies
+        run: composer install --no-interaction --prefer-dist
+
+      - name: Download each part's coverage
+        uses: actions/download-artifact@v5
+        with:
+          pattern: coverage-part-*
+          path: coverage
+          merge-multiple: true
+
+      - name: Check coverage of the whole suite
+        run: php scripts/ci/merge-coverage.php coverage 20
+
+      - name: Upload coverage report
+        uses: actions/upload-artifact@v5
+        with:
+          name: coverage-report
+          path: |
+            coverage/clover.xml
+            coverage/coverage.txt
+
+  build-runner:
+    name: Build Drupal runner
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Build runner image
+        run: docker/drupal-runner/build.sh
+
+      - name: Verify runner tools
+        run: |
+          for version in 8.3 8.4 8.5; do
+            docker run --rm --entrypoint php "lifna/drupal-runner:${version}" -r '
+              exit(extension_loaded("redis") && class_exists("Redis") && phpversion("redis") === "6.3.0" && extension_loaded("Zend OPcache") ? 0 : 1);
+            '
+          done
+          docker run --rm --entrypoint php lifna/drupal-runner:8.3 -r "exit(str_starts_with(PHP_VERSION, \"8.3.\") ? 0 : 1);"
+          docker run --rm --entrypoint sh lifna/drupal-runner:8.4 -lc '
+            php -v
+            php -r "exit(version_compare(PHP_VERSION, \"8.4.1\", \">=\") ? 0 : 1);"
+            php -m | grep -E "^(bcmath|pdo_mysql|mysqli|pdo_sqlite|gd|intl|mbstring|zip)$"
+            composer --version
+            git --version
+            node --version
+            npm --version
+            command -v lifna-heal
+            command -v lifna-sqlite3mysql
+          '
+          docker run --rm --entrypoint sh lifna/drupal-runner:8.5 -lc '
+            php -v
+            php -r "exit(str_starts_with(PHP_VERSION, \"8.5.\") ? 0 : 1);"
+            php -m | grep -E "^(bcmath|pdo_mysql|mysqli|pdo_sqlite|gd|intl|mbstring|zip)$"
+            php -r "exit(function_exists(\"imageavif\") && function_exists(\"imagewebp\") ? 0 : 1);"
+            composer --version
+            git --version
+            node --version
+            npm --version
+            command -v lifna-heal
+            command -v lifna-sqlite3mysql
+          '
+          docker run --rm --entrypoint sh lifna/drupal-runner:8.3 -lc '
+            php -m | grep -E "^(bcmath|pdo_mysql|mysqli|pdo_sqlite|gd|intl|mbstring|zip)$"
+            composer --version
+            command -v lifna-heal
+          '
+
+  build-shell-broker:
+    name: Verify shell broker Docker access
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+      - name: Build shell broker
+        run: |
+          docker/drupal-runner/pull-official.sh docker:27.3.1-cli node:20-bookworm-slim
+          docker build -t lifna/shell-broker:ci services/shell-broker
+      - name: Verify non-root Docker access and shell connection
+        run: bash services/shell-broker/smoke-test.sh lifna/shell-broker:ci
+
+  browser:
+    name: Browser regression tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      APP_ENV: local
+      APP_URL: http://127.0.0.1:8000
+      DB_CONNECTION: sqlite
+      DB_DATABASE: ${{ github.workspace }}/database/browser.sqlite
+      CACHE_STORE: file
+      SESSION_DRIVER: file
+      QUEUE_CONNECTION: database
+      LIFNA_PROVISIONING_DRIVER: mock
+      LIFNA_DEMO_ENABLED: 'true'
+      # Signs in to a throwaway database that lasts as long as this job.
+      LIFNA_DEMO_PASSWORD: browser-tests-only-1234
+      DEMO_PASSWORD: browser-tests-only-1234
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Set up PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: bcmath, curl, dom, gd, intl, mbstring, pdo_sqlite, redis, simplexml, sqlite3, zip
+          coverage: none
+          tools: composer:v2
+
+      - name: Set up Node
+        uses: actions/setup-node@v5
+        with:
+          node-version: '20'
+          cache: npm
+
+      - name: Install and build
+        run: |
+          composer install --no-interaction --prefer-dist
+          npm ci
+          npm run build
+          npm install --no-save --no-package-lock playwright@1.63.0
+          npx playwright install --with-deps chromium
+
+      - name: Start Lifna with demonstration data
+        run: |
+          cp .env.example .env
+          touch "$DB_DATABASE"
+          php artisan key:generate --force
+          php artisan migrate --force
+          php artisan lifna:demo:seed
+          cd public
+          PHP_CLI_SERVER_WORKERS=4 nohup php -S 127.0.0.1:8000 ../vendor/laravel/framework/src/Illuminate/Foundation/resources/server.php > ../storage/logs/server.log 2>&1 &
+          curl --retry 20 --retry-connrefused --retry-delay 1 -fsS -o /dev/null http://127.0.0.1:8000/login
+
+      - name: The chosen environment is kept, and operations act on it
+        env:
+          CONTEXT_WRITES: '1'
+        run: node tests/browser/environment-context.mjs
+
+      - name: Show the server log
+        if: failure()
+        run: tail -n 100 storage/logs/*.log
