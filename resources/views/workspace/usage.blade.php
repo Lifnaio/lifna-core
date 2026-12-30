@@ -28,6 +28,7 @@
     // Same days and the same daily counts as "This month" on each site's own usage page.
     $monthRange = now()->day === 1 ? now()->format('j M') : '1 to ' . now()->format('j M');
     $goneLive = $summary['rows']->where('gone_live', true)->count();
+    $measuredSites = $summary['rows']->whereNotNull('storage_mb')->count();
     $storage = $summary['storage_mb'] >= 1024 ? number_format($summary['storage_mb'] / 1024, 1) . ' GB' : number_format($summary['storage_mb'], 0) . ' MB';
 @endphp
 <x-app-layout title="Usage and billing">
@@ -55,7 +56,14 @@
                 'value' => $summary['unique_visitors'] === null ? 'Not counted' : number_format($summary['unique_visitors']),
                 'hint' => $monthRange . ' · ' . $summary['counted_sites'] . ' of ' . $siteCount . ' ' . str('site')->plural($siteCount) . ' counted',
             ],
-            ['label' => 'Storage now', 'value' => $storage, 'hint' => 'databases and files'],
+            [
+                'label' => 'Storage now',
+                'value' => $measuredSites === 0 ? 'Not measured' : $storage,
+                'hint' =>
+                    $measuredSites === 0
+                        ? 'no daily measurement yet'
+                        : 'databases and files · ' . $measuredSites . ' of ' . $siteCount . ' ' . str('site')->plural($siteCount) . ' measured',
+            ],
         ]" />
 
         @include('workspace._spend_table', [

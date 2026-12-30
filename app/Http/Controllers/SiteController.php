@@ -14,9 +14,9 @@ use App\Models\Site;
 use App\Models\SiteDomain;
 use App\Models\Team;
 use App\Models\User;
-use App\Models\Workspace;
 use App\Rules\AvailableCustomDomain;
 use App\Rules\TypedName;
+use App\Services\Billing\ServerMonthlyPrice;
 use App\Services\Billing\Workspaces\WorkspaceBilling;
 use App\Services\BillingService;
 use App\Services\BunnyCdnService;
@@ -30,22 +30,20 @@ use App\Services\EnvVariableBulkEditor;
 use App\Services\EnvVariableOverview;
 use App\Services\GitHubService;
 use App\Services\LifnaManagedCron;
-use App\Services\LocalDocker;
 use App\Services\PodPlacementService;
 use App\Services\RepositoryConnectionService;
+use App\Services\SelectedEnvironment;
 use App\Services\SiteBuildStepService;
-use App\Services\SiteCardSummary;
 use App\Services\SiteCdnSetup;
+use App\Services\SiteList;
+use App\Services\SiteMigration;
 use App\Services\SiteProvisioningService;
 use App\Services\StagingServerService;
 use App\Services\WorkspaceBillingService;
 use Illuminate\Contracts\View\View;
-use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\Rule;
 use RuntimeException;
@@ -66,94 +64,64 @@ class SiteController extends Controller
             ->with(['currentUsage', 'environments.server', 'user', 'agency', 'server', 'primaryDomain'])
             ->withCount(['environments', 'queuedDeployments', 'openPilotTasks']);
 
-        $filters = [
-            'q' => trim($request->string('q')->toString()),
-            'show' => in_array($request->query('show'), ['attention', 'shared', 'dedicated'], true) ? (string) $request->query('show') : 'all',
-            'sort' => in_array($request->query('sort'), ['name', 'newest'], true) ? (string) $request->query('sort') : 'attention',
-        ];
+        $team = $currentTeam->for($user);
         $hasSites = (clone $sites)->exists();
         $total = (clone $sites)->count();
-        $team = $currentTeam->for($user);
+        $filters = [
+            'q' => trim($request->string('q')->toString()),
+            'show' => $this->oneOf($request->query('show'), array_keys(SiteList::SHOW)),
+            'sort' => $this->oneOf($request->query('sort'), array_keys(SiteList::SORT)),
+            'view' => $this->siteListView($request, $total),
+        ];
 
         if ($filters['q'] !== '') {
             $term = '%' . str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $filters['q']) . '%';
-            $sites->where(fn ($query) => $query->where('name', 'like', $term)->orWhere('slug', 'like', $term)->orWhere('custom_domain', 'like', $term));
+            $sites->where(fn ($query) => $query->where('name', 'like', $term)->orWhere('slug', 'like', $term)->orWhere('custom_domain', 'like', $term)
+                ->orWhereHas('domains', fn ($domains) => $domains->where('domain', 'like', $term)));
         }
 
-        if ($filters['show'] === 'shared') {
-            $sites->where(fn ($query) => $query->where('hosting', '!=', 'dedicated')->orWhereNull('hosting'));
-        } elseif ($filters['show'] === 'dedicated') {
-            $sites->where('hosting', 'dedicated');
-        }
-
-        if ($filters['sort'] === 'name') {
-            $sites->orderBy('name');
-        }
-        $sites->latest();
-
-        [$page, $needYou] = $this->customerSites($request, $sites, $filters);
+        $list = app(SiteList::class)->page($sites->latest()->get(), $filters, max(1, $request->integer('page', 1)));
 
         return view('sites.index', [
-            'sites' => $page,
+            ...$list,
+            'sites' => $list['sites']->setPath($request->url())->appends($request->query()),
             'filters' => $filters,
             'hasSites' => $hasSites,
             'total' => $total,
-            'needYou' => $needYou,
             'spaceName' => $team instanceof Team ? $team->name : null,
         ]);
     }
 
-    /**
-     * A workspace's sites, counted, filtered and ordered by what each card itself says needs a person, so the
-     * "N need you" line, the Needs you filter and the order always agree with the cards.
-     *
-     * @param  Builder<Site>  $sites
-     * @param  array{q: string, show: string, sort: string}  $filters
-     * @return array{0: LengthAwarePaginator<int, Site>, 1: int}
-     */
-    private function customerSites(Request $request, Builder $sites, array $filters): array
+    /** Cards suit a few sites and rows suit many, so that decides the first view. Picking one is remembered. */
+    private function siteListView(Request $request, int $total): string
     {
-        $cards = app(SiteCardSummary::class);
-        $ranked = $sites->get()->values()->map(function (Site $site, int $index) use ($cards): array {
-            $needs = $cards->for($site)['needs'] ?? [];
-            $keys = collect(is_array($needs) ? $needs : [])->pluck('key');
-            $rank = match (true) {
-                $keys->intersect(['setup-failed', 'deploy-failed'])->isNotEmpty() => 0,
-                $keys->isNotEmpty() => 1,
-                default => 2,
-            };
+        $asked = $request->query('view');
+        if (in_array($asked, ['list', 'grid'], true)) {
+            $request->session()->put('sites.view', $asked);
 
-            return ['site' => $site, 'rank' => $rank, 'index' => $index];
-        });
-        $needYou = $ranked->where('rank', '<', 2)->count();
-
-        if ($filters['show'] === 'attention') {
-            $ranked = $ranked->where('rank', '<', 2);
+            return $asked;
         }
-        if ($filters['sort'] === 'attention') {
-            $ranked = $ranked->sortBy([['rank', 'asc'], ['index', 'asc']]);
-        }
+        $remembered = $request->session()->get('sites.view');
 
-        $perPage = 12;
-        $current = max(1, $request->integer('page', 1));
-        /** @var \Illuminate\Support\Collection<int, Site> $items */
-        $items = $ranked->pluck('site')->slice(($current - 1) * $perPage, $perPage)->values();
-        /** @var LengthAwarePaginator<int, Site> $page */
-        $page = new LengthAwarePaginator(
-            $items,
-            $ranked->count(),
-            $perPage,
-            $current,
-            ['path' => $request->url(), 'query' => $request->query()],
-        );
-
-        // Icons are only read for the cards on this page.
-        (new EloquentCollection($items->all()))->load('favicon');
-
-        return [$page, $needYou];
+        return in_array($remembered, ['list', 'grid'], true) ? $remembered : ($total > SiteList::GRID_UP_TO ? 'list' : 'grid');
     }
 
-    public function create(Request $request, CurrentTeam $currentTeam): View
+    public function migrate(Request $request, CurrentTeam $currentTeam, SiteMigration $migration): View
+    {
+        return view('sites.migrate', [
+            'migration' => $migration,
+            'moving' => $currentTeam->sites($this->signedInUser($request))->where('type', '!=', 'new')->with('productionEnvironment')->latest()->get()
+                ->filter(fn (Site $site): bool => $migration->isMovingIn($site))->take(5),
+        ]);
+    }
+
+    /** @param  list<string>  $allowed  The first is what an unknown value falls back to. */
+    private function oneOf(mixed $value, array $allowed): string
+    {
+        return is_string($value) && in_array($value, $allowed, true) ? $value : $allowed[0];
+    }
+
+    public function create(Request $request, CurrentTeam $currentTeam, ServerMonthlyPrice $prices): View
     {
         $user = $this->signedInUser($request);
         $workspace = $currentTeam->workspace($user);
@@ -186,7 +154,9 @@ class SiteController extends Controller
             'starters' => Site::starters(),
             'podsEnabled' => (bool) config('lifna.pod.enabled'),
             'needsOwnServer' => $this->placement->needsOwnServer(),
+            'siteDomain' => $this->placement->newSiteDomain(),
             'dedicatedServers' => $dedicatedServers,
+            'serverPrices' => $dedicatedServers->merge($stagingServers)->mapWithKeys(fn (Server $server): array => [$server->id => $prices->pence($server)])->all(),
             'hasPreviewServers' => $hasPreviewServers,
             'stagingServers' => $stagingServers,
             'githubReadyServerIds' => $dedicatedServers
@@ -379,13 +349,6 @@ class SiteController extends Controller
     public function environments(Request $request, string $slug): View|RedirectResponse
     {
         $site = $this->getSiteForUser($slug);
-        // The environment picker on an environment's own page submits here, so it works without JavaScript.
-        if ($request->filled('env')) {
-            $picked = Environment::query()->whereBelongsTo($site)->where('slug', $request->string('env')->toString())->first();
-            if ($picked instanceof Environment) {
-                return redirect()->route('environments.show', [$site->slug, $picked->slug]);
-            }
-        }
         $site->load(['environments']);
         $this->refreshInstallStateIfStale($site);
 
@@ -439,19 +402,18 @@ class SiteController extends Controller
         return $branches;
     }
 
-    public function settings(string $slug, EnvVariableOverview $overview, EnvVariableBulkEditor $editor, LifnaManagedCron $cron, EnvironmentWorkerService $workers, RepositoryConnectionService $connections, StagingServerService $staging): View
+    public function settings(string $slug, EnvVariableOverview $overview, EnvVariableBulkEditor $editor, LifnaManagedCron $cron, EnvironmentWorkerService $workers, RepositoryConnectionService $connections, StagingServerService $staging, SelectedEnvironment $selected): View
     {
         $site = $this->getSiteForUser($slug);
         $this->authorize('update', $site);
         $site->load(['domains', 'primaryDomain', 'integrations', 'environments']);
         $this->allowCardCheckoutRedirect($site);
 
-        $environments = $overview->environments($site)->reject(fn (Environment $env): bool => $env->type === 'update')->values();
         $tab = request()->string('tab')->toString();
-        // Older links name the variables scope with ?vars=; "site" is the site-wide scope, which only variables have.
-        $envKey = request()->string('env')->toString() ?: request()->string('vars')->toString();
-        $siteWide = $envKey === 'site' && in_array($tab, ['', 'variables'], true);
-        $settingsEnv = $siteWide ? null : ($environments->firstWhere('slug', $envKey) ?? $environments->first());
+        // "site" is the site-wide scope, which only variables have.
+        $siteWide = request()->query('env') === 'site' && $tab === 'variables';
+        $settingsEnv = $siteWide ? null : $selected->orProduction($site);
+        $environments = $selected->choices($site);
 
         return view('sites.settings', [
             'site' => $site,
@@ -514,6 +476,7 @@ class SiteController extends Controller
                 'count' => count($site->getEnvVarsDecrypted()),
                 'inherited' => [],
                 'inheritedFrom' => (object) [],
+                'overrides' => [],
                 'overriddenIn' => (object) $overview->overriddenIn($site),
                 'pending' => null,
                 'bulkUrl' => route('sites.bulk-env-vars', $site->slug),
@@ -527,12 +490,14 @@ class SiteController extends Controller
         $pending = $env->getPendingEnvVarsDecrypted() !== null ? $env->envVarPendingDiff() : null;
 
         $inherited = $overview->environmentRows($site, $env)['inherited'];
+        $sources = $editor->inheritedSources($site, $env);
 
         return [
             'text' => $editor->maskedText($baseline),
             'count' => count($baseline),
             'inherited' => $inherited,
-            'inheritedFrom' => (object) $editor->inheritedSources($site, $env),
+            'inheritedFrom' => (object) $sources,
+            'overrides' => array_intersect_key($sources, $baseline),
             'overriddenIn' => (object) $overview->overriddenIn($site, $env),
             'pending' => $pending !== null && array_merge(...array_values($pending)) !== [] ? $pending : null,
             'bulkUrl' => route('environments.bulk-env-vars', [$site->slug, $env->slug]),
@@ -562,8 +527,8 @@ class SiteController extends Controller
             'supportsWorkers' => app(SiteProvisioningService::class)->supportsWorkers($env),
             'processesInUse' => array_sum($continuous->filter(fn (EnvironmentWorker $worker): bool => $worker->enabled)->map(fn (EnvironmentWorker $worker): int => (int) $worker->processes)->all()),
             'processLimit' => EnvironmentWorker::MAX_PROCESSES_PER_ENVIRONMENT,
-            'lifnaCron' => $cron->covers($env) ? ['next' => $cron->nextRunAt(), 'last' => $cron->lastRun($env)] : null,
-            'lifnaCronReplaced' => $env->isProduction() && (LocalDocker::enabled() || DemoMode::enabled()) && $cron->replacedByOwnJob($env),
+            'lifnaCron' => $cron->covers($env) ? ['next' => $cron->waiting($env) ? null : $cron->nextRunAt(), 'last' => $cron->lastRun($env)] : null,
+            'lifnaCronReplaced' => $cron->runsFor($env) && $cron->replacedByOwnJob($env),
             'ownCron' => $all->contains(fn (EnvironmentWorker $worker): bool => $worker->isSchedule() && $worker->enabled && $worker->runsDrupalCron()),
         ];
     }
@@ -1140,7 +1105,7 @@ class SiteController extends Controller
         $site = $this->getSiteForUser($slug);
         $this->authorize('update', $site);
 
-        return redirect()->route('sites.settings', $site->slug);
+        return redirect()->route('sites.settings', [$site->slug, 'tab' => 'email']);
     }
 
     public function setAccessSettings(Request $request, string $slug)

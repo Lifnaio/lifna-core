@@ -35,7 +35,7 @@ test('environment tools call the browser terminal Console', function (): void {
     $this->actingAs($user)
         ->get(route('environments.show', [$site->slug, $env->slug]))
         ->assertOk()
-        ->assertSeeInOrder(['data-shell-open', 'Open console', 'id="shell-title"', 'Console'], false)
+        ->assertSeeInOrder(['Open console', 'data-shell-open', 'id="shell-title"', 'Console'], false)
         ->assertDontSee('Close and reopen Shell', false);
 
     expect((new Action(['type' => 'shell']))->type_label)->toBe('Console session');
@@ -108,7 +108,7 @@ test('environment page groups controls and keeps active health copy calm', funct
         ->assertSee('form="admin-login-main"', false)
         ->assertSee(route('environments.admin-login', [$site->slug, $env->slug]), false)
         ->assertSee('Recent activity')
-        ->assertSee('Pushes wait for you')
+        ->assertSee('wait until someone releases them.')
         ->assertSee('icon="lucide:file-text"', false)
         ->assertSee('icon="lucide:rotate-cw"', false)
         ->assertSee('View technical log')
@@ -418,7 +418,8 @@ test('menu items submit their form so page scripts can handle it', function (): 
     $this->actingAs($user)
         ->get(route('environments.show', [$site->slug, $env->slug]))
         ->assertOk()
-        ->assertSee('data-submit-form="admin-login-develop"', false)
+        ->assertSeeInOrder(['type="submit"', 'form="admin-login-develop"'], false)
+        ->assertSee('data-submit-form="run-cron-develop"', false)
         ->assertSee('?.requestSubmit();', false)
         ->assertDontSee('?.submit();', false);
 });
@@ -682,7 +683,7 @@ test('connection info lists a labelled clone command for GitHub sites', function
         ->assertSee('aria-label="Copy the clone the repository command"', false);
 });
 
-test('the database console is a section of the environment page and its old address goes there', function (): void {
+test('the database console opens in a popup on the environment page and its old address goes there', function (): void {
     $user = User::factory()->create(['account_type' => 'customer']);
     $site = Site::factory()->for($user)->create();
     $env = Environment::factory()->for($site)->create(['status' => 'active']);
@@ -690,7 +691,7 @@ test('the database console is a section of the environment page and its old addr
     $this->actingAs($user)
         ->get(route('environments.show', [$site->slug, $env->slug]))
         ->assertOk()
-        ->assertSeeInOrder(['id="database"', 'Database console', 'Run query'], false);
+        ->assertSeeInOrder(['id="database"', 'data-lifna-open="database-dialog"', 'Database console', '<dialog id="database-dialog"', 'Run query'], false);
 
     $this->actingAs($user)
         ->get(route('environments.db-console', [$site->slug, $env->slug]))
@@ -817,7 +818,7 @@ test('a preview filled by a copy says where its code came from and that producti
     $main = Environment::factory()->for($site)->create(['name' => 'main', 'slug' => 'main', 'type' => 'production', 'runtime_versions' => ['drupal' => '10.6.24']]);
     $preview = Environment::factory()->for($site)->create([
         'name' => 'drupal-11-upgrade', 'slug' => 'drupal-11-upgrade', 'type' => 'preview', 'branch' => 'drupal-11-upgrade', 'status' => 'active',
-        'health_ok' => true, 'health_message' => 'Health checks passed (HTTP 200, Drupal bootstrap ok).', 'deploy_mode' => 'auto',
+        'health_ok' => true, 'last_health_check_at' => '2026-12-28 00:00:00', 'health_message' => 'Health checks passed (HTTP 200, Drupal bootstrap ok).', 'deploy_mode' => 'auto',
     ]);
     Action::create([
         'site_id' => $site->id, 'environment_id' => $preview->id, 'type' => 'sync', 'status' => 'success',
@@ -831,7 +832,7 @@ test('a preview filled by a copy says where its code came from and that producti
         ->assertSee('Production still needs upgrading to Drupal 11')
         ->assertSee('Not deployed yet')
         ->assertSee('Copied from Production')
-        ->assertSee('Every push goes live')
+        ->assertSee('is deployed straight away.')
         ->assertSee('Health checks passing')
         ->assertDontSee('HTTP 200');
 

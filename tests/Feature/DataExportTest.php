@@ -102,7 +102,7 @@ test('queued exports do not run after the requester loses access', function (): 
     $environment = Environment::factory()->for($site)->create();
     $provisioner = Mockery::mock(SiteProvisioningService::class);
     $provisioner->shouldNotReceive('streamExportComponent');
-    $service = new DataExportService($provisioner);
+    $service = app()->makeWith(DataExportService::class, ['provisioner' => $provisioner]);
     $export = $service->createExport($user, $site, $environment, 'site_db');
     $site->update(['user_id' => User::factory()->create()->id]);
 
@@ -170,8 +170,8 @@ test('queued database exports are encrypted at rest and download only to the aut
         expect($response->streamedContent())->toContain('[MOCK database EXPORT]');
         $this->actingAs(User::factory()->create())->get($export->downloadUrl())->assertForbidden();
         Notification::assertSentTo($user, App\Notifications\DataExportReadyNotification::class);
-        $this->actingAs($user)->get(route('exports.create', $site->slug))->assertSee('Export history');
-        $this->actingAs($user)->delete(route('exports.destroy', $export))->assertRedirect(route('exports.create', $site->slug));
+        $this->actingAs($user)->get(route('exports.create', [$site->slug, 'tab' => 'export']))->assertSee('Export history');
+        $this->actingAs($user)->delete(route('exports.destroy', $export))->assertRedirect(route('exports.create', [$site->slug, 'tab' => 'export', 'env' => $environment->slug]));
         expect(file_exists($export->file_path))->toBeFalse();
         $this->assertDatabaseMissing('data_export_requests', ['id' => $export->id]);
     } finally {
@@ -185,7 +185,7 @@ test('failed full site export removes temporary database files', function (): vo
     $environment = Environment::factory()->for($site)->create();
     $exportsPath = storage_path('framework/testing/exports-' . Str::random(8));
     config()->set('lifna.exports_path', $exportsPath);
-    $provisioner = Mockery::mock(SiteProvisioningService::class);
+    $provisioner = Mockery::mock(SiteProvisioningService::class)->makePartial();
     $provisioner->shouldReceive('streamExportComponent')->once()->withArgs(function ($env, $type, $write): bool {
         $write('sensitive database fixture');
 
@@ -194,7 +194,7 @@ test('failed full site export removes temporary database files', function (): vo
     $provisioner->shouldReceive('streamExportComponent')->once()->withArgs(fn ($env, $type): bool => $type === 'files')->andReturn(['success' => false, 'output' => 'failed']);
 
     Queue::fake();
-    $service = new DataExportService($provisioner);
+    $service = app()->makeWith(DataExportService::class, ['provisioner' => $provisioner]);
     $export = $service->createExport($user, $site, $environment, 'full_site');
     $service->runExport($export);
     $export->refresh();
@@ -314,9 +314,10 @@ test('site owner can request a local dev kit from the export form', function ():
 
     try {
         $this->actingAs($user)
-            ->get(route('exports.create', $site->slug))
+            ->get(route('exports.create', [$site->slug, 'tab' => 'export']))
             ->assertOk()
-            ->assertSee('Lifna local dev kit');
+            ->assertSee('Local dev kit')
+            ->assertDontSee('Waiting for a server update');
 
         $this->actingAs($user)
             ->post(route('exports.store', $site->slug), [
@@ -362,12 +363,52 @@ test('export page can preselect an environment from environment page links', fun
     ]);
 
     $response = $this->actingAs($user)
-        ->get(route('exports.create', [$site->slug, 'environment' => $develop->slug]))
+        ->followingRedirects()
+        ->get(route('exports.create', [$site->slug, 'tab' => 'export', 'environment' => $develop->slug]))
         ->assertOk()
-        ->assertSee('DDEV access token')
         ->assertSee('Prepare export');
 
-    expect(substr_count((string) $response->getContent(), 'value="' . $develop->id . '" selected'))->toBe(2);
+    expect(substr_count((string) $response->getContent(), 'name="environment_id" value="' . $develop->id . '"'))->toBe(1);
+});
+
+test('the section opens on DDEV, keeps old addresses working and keeps the environment on every tab', function (): void {
+    $user = User::factory()->create();
+    $site = Site::factory()->for($user)->create(['slug' => 'demo']);
+    Environment::factory()->for($site)->create(['type' => 'production', 'slug' => 'main', 'status' => 'active']);
+    Environment::factory()->for($site)->create(['type' => 'development', 'slug' => 'develop', 'name' => 'develop', 'status' => 'active']);
+    $panels = function (array $query) use ($user): array {
+        $html = (string) $this->actingAs($user)->get(route('exports.create', ['demo', 'env' => 'develop', ...$query]))->assertOk()->getContent();
+        foreach (['ddev', 'import', 'export'] as $tab) {
+            expect($html)->toContain('href="' . e(route('exports.create', ['demo', 'tab' => $tab, 'env' => 'develop'])) . '"');
+        }
+        preg_match_all('/data-(?:data|export)-panel="([a-z]+)"/', $html, $found);
+
+        return $found[1];
+    };
+
+    expect($panels([]))->toBe(['ddev'])
+        ->and($panels(['tab' => 'ddev']))->toBe(['ddev'])
+        ->and($panels(['tab' => 'import']))->toBe(['import'])
+        ->and($panels(['tab' => 'export']))->toHaveCount(1)
+        ->and($panels(['tab' => 'download']))->toBe($panels(['tab' => 'export']));
+});
+
+test('people who can only look at a site get no Export link', function (): void {
+    $viewer = User::factory()->create();
+    $team = App\Models\Team::factory()->create();
+    $team->members()->attach($viewer, ['role' => App\Enums\TeamRole::Viewer]);
+    $site = Site::factory()->create(['team_id' => $team->id]);
+
+    $this->actingAs($viewer)->get(route('sites.show', $site->slug))->assertOk()
+        ->assertDontSee(route('exports.create', $site->slug));
+});
+
+test('a dev kit matches the environment it was made from', function (): void {
+    $site = Site::factory()->create(['php_version' => '8.3', 'drupal_version' => '10.4.0', 'db_driver' => 'mariadb']);
+    $env = Environment::factory()->for($site)->create(['php_version' => '8.4', 'runtime_versions' => ['drupal' => '11.2.3']]);
+    $config = (new ReflectionMethod(DataExportService::class, 'generateDdevConfig'))->invoke(app(DataExportService::class), $site, $env);
+
+    expect($config)->toContain('type: drupal11')->toContain("php_version: '8.4'");
 });
 
 test('export requests describe their size, type and status for display', function (): void {
@@ -410,7 +451,7 @@ test('export history shows readable sizes and hides view links for expired expor
         'expires_at' => now()->addDay(),
     ]);
 
-    $this->actingAs($user)->get(route('exports.create', $site->slug))
+    $this->actingAs($user)->get(route('exports.create', [$site->slug, 'tab' => 'export']))
         ->assertOk()
         ->assertSee('39.4 MB')
         ->assertDontSee('40,374.1 KB')
@@ -432,7 +473,7 @@ test('a failed export records why, and the export page and status check show it'
     $provisioner->shouldReceive('streamExportComponent')->once()->andReturn(['success' => false, 'output' => 'mysqldump: Got error 2013: Lost connection']);
 
     try {
-        $service = new DataExportService($provisioner);
+        $service = app()->makeWith(DataExportService::class, ['provisioner' => $provisioner]);
         $export = $service->createExport($user, $site, $environment, 'site_db');
         $service->runExport($export);
         $export->refresh();
@@ -448,9 +489,11 @@ test('a failed export records why, and the export page and status check show it'
             ->assertDontSee('Return to export history for details.');
         $this->actingAs($user)->getJson(route('exports.show', $export))
             ->assertJson(['status' => 'failed', 'failure_reason' => 'Could not export the database: mysqldump: Got error 2013: Lost connection']);
-        $this->actingAs($user)->get(route('exports.create', $site->slug))
+        $this->actingAs($user)->get(route('exports.create', [$site->slug, 'tab' => 'export']))
             ->assertSee('data-export-failure', false)
-            ->assertSee('Lost connection');
+            ->assertSee('Lost connection')
+            ->assertSee('Try again')
+            ->assertSee(e(route('exports.create', [$site->slug, 'tab' => 'export', 'type' => 'site_db', 'env' => $environment->slug])), false);
     } finally {
         File::deleteDirectory($exportsPath);
     }
@@ -467,7 +510,7 @@ test('a failed export hides error details Lifna did not write', function (): voi
     $provisioner->shouldReceive('streamExportComponent')->once()->andThrow(new PDOException('SQLSTATE[HY000] secret-db-host.internal'));
 
     try {
-        $service = new DataExportService($provisioner);
+        $service = app()->makeWith(DataExportService::class, ['provisioner' => $provisioner]);
         $export = $service->createExport($user, $site, $environment, 'site_db');
         $service->runExport($export);
 

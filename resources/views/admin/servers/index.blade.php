@@ -94,15 +94,15 @@
                 @else
                     <div class="relative overflow-x-auto" tabindex="0" role="region" aria-label="{{ $heading }}">
                         <table class="min-w-full divide-y divide-line">
-                            <thead class="bg-subtle">
+                            <thead>
                                 <tr>
-                                    <th class="px-5 py-2 text-left text-xs font-semibold text-fg-muted uppercase tracking-wider">Pod</th>
-                                    <th class="px-5 py-2 text-left text-xs font-semibold text-fg-muted uppercase tracking-wider">
+                                    <th scope="col" class="px-5 py-2 text-left text-xs font-medium text-fg-muted">Pod</th>
+                                    <th scope="col" class="px-5 py-2 text-left text-xs font-medium text-fg-muted">
                                         {{ $isShared ? 'Role' : 'Customer' }}</th>
-                                    <th class="px-5 py-2 text-left text-xs font-semibold text-fg-muted uppercase tracking-wider">Status</th>
-                                    <th class="px-5 py-2 text-left text-xs font-semibold text-fg-muted uppercase tracking-wider">Load</th>
-                                    <th class="px-5 py-2 text-left text-xs font-semibold text-fg-muted uppercase tracking-wider">Environments</th>
-                                    <th class="px-5 py-2"><span class="sr-only">Actions</span></th>
+                                    <th scope="col" class="px-5 py-2 text-left text-xs font-medium text-fg-muted">Status</th>
+                                    <th scope="col" class="px-5 py-2 text-left text-xs font-medium text-fg-muted">Load</th>
+                                    <th scope="col" class="px-5 py-2 text-left text-xs font-medium text-fg-muted">Environments</th>
+                                    <th scope="col" class="px-5 py-2"><span class="sr-only">Actions</span></th>
                                 </tr>
                             </thead>
                             <tbody class="divide-y divide-line">
@@ -188,7 +188,8 @@
                                                 <button type="button" data-usage-toggle="{{ $server->slug }}" aria-expanded="false"
                                                     aria-controls="usage-{{ $server->slug }}" data-usage-url="{{ route('admin.servers.usage', $server) }}"
                                                     class="mt-1.5 inline-flex items-center gap-1 font-medium text-accent-fg hover:text-accent-fg">
-                                                    <iconify-icon icon="lucide:chart-line" aria-hidden="true"></iconify-icon><span data-usage-toggle-label>Show
+                                                    <iconify-icon icon="lucide:chart-line" aria-hidden="true"></iconify-icon><span
+                                                        data-usage-toggle-label>Show
                                                         graphs</span>
                                                 </button>
                                             @endif

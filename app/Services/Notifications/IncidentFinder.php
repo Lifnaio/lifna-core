@@ -171,7 +171,7 @@ class IncidentFinder
                 // A failed deployment also marks the environment unhealthy. That is one problem, not two.
                 $add("deployment:{$deployment->id}", IncidentCategory::Deployments, 'Production deployment failed', 'The last deployment did not finish.', route('deployments.show', [$site->slug, $deployment->id], false));
             } elseif ($this->isDown($production, $deployed->has($production->id))) {
-                $add("down:{$production->id}", IncidentCategory::Availability, 'Site not responding', 'Production did not answer its last health check.', route('sites.radar', $site->slug, false));
+                $add("down:{$production->id}", IncidentCategory::Availability, 'Site not responding', 'Production did not answer its last health check.', route('sites.radar', [$site->slug, 'env' => $production->slug], false));
             } else {
                 $broken = false;
             }

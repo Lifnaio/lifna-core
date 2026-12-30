@@ -95,6 +95,57 @@ class Deployment extends Model
         return (int) $match[1];
     }
 
+    /** Whether it failed and put the code back to the version before it. The log is the only record of that. */
+    public function wasRolledBack(): bool
+    {
+        return $this->status === 'failed'
+            && str_contains((string) $this->log, 'Rolling code back to commit')
+            && ! str_contains((string) $this->log, 'Code rollback failed');
+    }
+
+    /**
+     * The one word every page uses for where this deployment is. Pass the action running it to tell building from deploying.
+     *
+     * @return array{tone: 'success'|'danger'|'warning'|'info'|'neutral', label: string}
+     */
+    public function state(?Action $action = null): array
+    {
+        return match ($this->status) {
+            'success' => ['tone' => 'success', 'label' => 'Succeeded'],
+            'failed' => ['tone' => 'danger', 'label' => $this->wasRolledBack() ? 'Failed, rolled back' : 'Failed'],
+            'pending' => ['tone' => 'info', 'label' => 'Queued'],
+            'running' => ['tone' => 'info', 'label' => in_array($action?->currentStepKey(), ['prepare_release', 'build'], true) ? 'Building' : 'Deploying'],
+            'queued' => ['tone' => 'warning', 'label' => 'Waiting for release'],
+            'cancelled' => ['tone' => 'neutral', 'label' => $this->replacedById() === null ? 'Cancelled' : 'Replaced'],
+            default => ['tone' => 'neutral', 'label' => ucfirst((string) $this->status)],
+        };
+    }
+
+    /** Who or what began it, in words that are true now: a change still waiting has been pushed or queued, not released. */
+    public function startedBy(): string
+    {
+        $who = $this->triggeredBy instanceof User ? $this->triggeredBy->name : null;
+
+        return match (true) {
+            $this->trigger === 'auto' => $who === null ? "Push to {$this->branch}" : "Pushed by {$who}",
+            $who === null => 'Lifna',
+            $this->status === 'queued', $this->replacedById() !== null => "Queued by {$who}",
+            $this->environment?->isProduction() === true => "Released by {$who}",
+            default => "Started by {$who}",
+        };
+    }
+
+    /** A duration, or why there isn't one. Nothing recorded is not the same as no time at all. */
+    public function durationLabel(): string
+    {
+        return $this->duration_formatted ?? match (true) {
+            $this->isInProgress() => 'Still running',
+            $this->status === 'queued' => 'Not started',
+            $this->replacedById() !== null => 'Did not run',
+            default => 'Not recorded',
+        };
+    }
+
     public function shortCommit(): string
     {
         return substr((string) $this->commit_hash, 0, 7) ?: '#' . $this->id;
@@ -111,7 +162,7 @@ class Deployment extends Model
 
     public function getDurationFormattedAttribute(): ?string
     {
-        if (! $this->duration_seconds) {
+        if ($this->duration_seconds === null) {
             return null;
         }
         $mins = intdiv($this->duration_seconds, 60);

@@ -84,9 +84,9 @@ test('the security page says when a fix is on the default branch but not deploye
     $this->actingAs($user)->get(route('security-updates.index', $site->slug))
         ->assertOk()
         ->assertSee('data-pilot-status="awaiting_deploy"', false)
-        ->assertSee('Fixes are waiting for a deploy')
+        ->assertSee('Approved, waiting for deployment')
         ->assertSee('Go to deployments')
-        ->assertSee('Fixed on trunk, not deployed yet')
+        ->assertSee('Approved, fixed on trunk, not deployed yet')
         ->assertSee('in 2 packages')
         ->assertDontSee('A fix starts after the next audit');
 
@@ -133,3 +133,16 @@ test('a production deploy audits again only while findings are open', function (
     'production without findings' => ['production', false, false],
     'staging with findings' => ['staging', true, false],
 ]);
+
+test('merged fixes show as being deployed while Production is deploying', function (): void {
+    $user = User::factory()->create();
+    $site = Site::factory()->for($user)->create(['slug' => 'atlas', 'pilot_security_updates_enabled' => true]);
+    $environment = Environment::factory()->for($site)->create(['type' => 'production', 'slug' => 'main', 'branch' => 'main']);
+    $status = fn (): bool => app(App\Services\PilotSecurityStatus::class)->deploying($site);
+
+    expect($status())->toBeFalse();
+    $deployment = App\Models\Deployment::create(['site_id' => $site->id, 'environment_id' => $environment->id, 'branch' => 'main', 'status' => 'queued', 'steps' => []]);
+    expect($status())->toBeFalse();
+    $deployment->update(['status' => 'running']);
+    expect($status())->toBeTrue();
+});

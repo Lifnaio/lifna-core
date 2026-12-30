@@ -1,5 +1,5 @@
 {{-- Inner content shared by /db-console page (full) and the env-show modal. --}}
-<div class="space-y-4">
+<div class="flex min-h-full flex-col gap-4">
     @if ($env->isProduction())
         <x-lifna::alert tone="danger" title="You are on the live Production database">
             UPDATE, DELETE, DROP and TRUNCATE here affect real visitors straight away. Take a backup first if in doubt.
@@ -10,8 +10,8 @@
     <div class="space-y-3">
         <div class="flex flex-wrap items-center justify-between gap-2">
             <div class="flex items-center gap-2">
-                <label for="sql-template" class="text-xs font-medium text-fg-muted">Common queries:</label>
-                <select id="sql-template" class="rounded-lg border-line-control py-1.5 text-xs shadow-sm focus:border-accent focus:ring-accent">
+                <label for="sql-template" class="shrink-0 text-xs font-medium text-fg-muted">Common queries:</label>
+                <select id="sql-template" class="min-w-0 rounded-lg border-line-control py-1.5 text-xs shadow-sm focus:border-accent focus:ring-accent">
                     <option value="">Pick a query</option>
                     <option value="SHOW TABLES;">List tables</option>
                     <option value="SELECT COUNT(*) AS users FROM users_field_data WHERE uid > 0;">Count active users</option>
@@ -24,7 +24,8 @@
                     </option>
                 </select>
             </div>
-            <kbd class="rounded border border-line bg-surface px-1.5 py-0.5 font-mono text-[10px] text-fg-muted shadow-sm">⌘ / Ctrl + ↵ to run</kbd>
+            <kbd class="hidden rounded border border-line bg-surface px-1.5 py-0.5 font-mono text-[10px] text-fg-muted shadow-sm sm:block">⌘ / Ctrl + ↵ to
+                run</kbd>
         </div>
 
         <div
@@ -35,8 +36,8 @@
                     class="pointer-events-none absolute inset-y-0 left-0 w-12 select-none overflow-hidden py-3 pr-4 text-right text-terminal-muted">
                     <div>1</div>
                 </div>
-                <textarea id="sql-input" aria-label="SQL query" spellcheck="false" autocomplete="off" placeholder="SELECT * FROM users_field_data LIMIT 10;"
-                    class="block h-40 w-full resize-y border-0 bg-transparent py-3 pl-16 pr-4 font-mono text-sm leading-6 text-terminal-fg caret-terminal-fg selection:bg-accent-solid/40 placeholder:text-terminal-muted focus:outline-none focus:ring-0"></textarea>
+                <textarea id="sql-input" autofocus aria-label="SQL query" spellcheck="false" autocomplete="off" placeholder="SELECT * FROM users_field_data LIMIT 10;"
+                    class="block h-32 w-full resize-y border-0 bg-transparent py-3 pl-16 pr-4 font-mono text-sm leading-6 text-terminal-fg caret-terminal-fg selection:bg-accent-solid/40 placeholder:text-terminal-muted focus:outline-none focus:ring-0"></textarea>
             </div>
         </div>
 
@@ -52,8 +53,8 @@
         </div>
     </div>
 
-    <x-lifna::log-viewer id="sql-result" :log="null" source="Result" filename="query-result.txt" maxHeight="max-h-[50vh]" emptyMessage="No query run yet."
-        highlight="none" :wrap="false" />
+    <x-lifna::log-viewer id="sql-result" :log="null" source="Result" filename="query-result.txt" maxHeight="min-h-0 flex-1"
+        emptyMessage="No query run yet." highlight="none" :wrap="false" :expandable="false" class="flex min-h-48 flex-1 basis-0 flex-col" />
 
     <x-lifna::dialog id="sql-confirm" title="This looks destructive" size="sm">
         <p class="text-fg-muted" id="sql-confirm-text"></p>

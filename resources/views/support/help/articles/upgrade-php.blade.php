@@ -48,7 +48,7 @@ ddev drush cr</code></pre>
 <p>Production's version is also the one new environments and exports start from.</p>
 
 <h2>Change every environment at once</h2>
-<p>In the site's <strong>Settings</strong>, open <strong>Services</strong>. The PHP version you pick there moves every environment, Production included, and
+<p>In the site's <strong>Settings</strong>, open <strong>Runtime</strong>. The PHP version you pick there moves every environment, Production included, and
     restarts them all. It suits a small site you have already tested locally.</p>
 
 <h2>If something goes wrong</h2>

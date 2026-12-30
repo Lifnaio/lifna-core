@@ -10,6 +10,7 @@ use App\Models\Site;
 use App\Models\User;
 use App\Services\ActionRecorder;
 use App\Services\DeploymentService;
+use App\Services\SelectedEnvironment;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -19,14 +20,12 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class DeploymentController extends Controller
 {
-    public function index(Request $request, string $slug): View
+    public function index(Request $request, string $slug, SelectedEnvironment $selected): View
     {
         $site = $this->getSiteForUser($slug);
-        $environments = $site->selectableEnvironments();
         // Deployments open on Production, like every other page with the picker; "all" lists every environment.
-        $env = $request->query('env') === 'all'
-            ? null
-            : ($environments->firstWhere('slug', $request->query('env')) ?? $environments->firstWhere('type', 'production'));
+        $env = $request->query('env') === 'all' ? null : $selected->orProduction($site);
+        $environments = $selected->choices($site);
         $query = Deployment::query()->where('site_id', $site->id)->latest();
         if ($env instanceof Environment) {
             $query->where('environment_id', $env->id);
@@ -60,11 +59,14 @@ class DeploymentController extends Controller
         ]);
     }
 
-    public function show(string $slug, Deployment $deployment): View
+    public function show(string $slug, Deployment $deployment, SelectedEnvironment $selected): View
     {
         $site = $this->getSiteForUser($slug);
         abort_unless($deployment->site_id === $site->id, 404);
         $deployment->load(['environment', 'triggeredBy']);
+        if ($deployment->environment instanceof Environment) {
+            $selected->use($deployment->environment);
+        }
 
         $replacedById = $deployment->replacedById();
 

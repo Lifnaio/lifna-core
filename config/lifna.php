@@ -150,7 +150,7 @@ return [
     'support' => [
         'notification_email' => env('LIFNA_SUPPORT_NOTIFICATION_EMAIL', 'admin@lifna.io'),
     ],
-    // Members vote on this public repository's open issues. Blank turns the feature requests page off.
+    // The What's new page: this public repository's releases, and its open issues with the label to vote on. Blank turns votes and requests off.
     'feedback' => [
         'repository' => env('LIFNA_FEEDBACK_REPOSITORY', 'lifnaio/lifna-core'),
         'label' => env('LIFNA_FEEDBACK_LABEL', 'enhancement'),
@@ -377,6 +377,8 @@ return [
     // Written by the production deploy from the GitHub Release tag; empty in dev.
     'app_version' => env('LIFNA_APP_VERSION'),
     'app_version_url' => env('LIFNA_APP_VERSION_URL'),
+    // With no version set, the release is the one whose tag points at this commit.
+    'app_commit' => App\Services\Feedback\BuildCommit::read(dirname(__DIR__)),
 
     // Build-once, deploy-many release artifacts. Off until the artifact deploy path is verified.
     'releases' => [

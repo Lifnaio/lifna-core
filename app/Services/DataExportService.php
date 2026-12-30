@@ -20,7 +20,17 @@ use Symfony\Component\Yaml\Yaml;
 
 class DataExportService
 {
-    public function __construct(private readonly SiteProvisioningService $provisioner) {}
+    public function __construct(
+        private readonly SiteProvisioningService $provisioner,
+        private readonly DataTransferService $transfers,
+        private readonly DatabaseSanitizerService $sanitizer,
+    ) {}
+
+    /** A dev kit is for a developer's computer, so it follows the same rule as `ddev pull lifna`. */
+    private function scrubs(string $type, Environment $env): bool
+    {
+        return $type === 'local_dev_kit' && $this->transfers->handles($env) && $this->transfers->scrubs($env);
+    }
 
     public function createExport(User $user, Site $site, Environment $env, string $type, bool $queue = true): DataExportRequest
     {
@@ -81,7 +91,8 @@ class DataExportService
             return;
         }
 
-        app(ActionRecorder::class)->start('audit', $site, $env, $user, 'Data export completed')->succeed('Export ready.');
+        app(ActionRecorder::class)->start('audit', $site, $env, $user, 'Data export completed')
+            ->succeed($this->scrubs($request->type, $env) ? 'Export ready, with personal data removed.' : 'Export ready.');
         // A DDEV or CLI pull downloads the export in the same request, so there is nothing to come back for.
         if (! $notify) {
             return;
@@ -239,32 +250,40 @@ class DataExportService
 
     private function writeEncryptedBundle(DataExportRequest $request, Site $site, Environment $env, string $basePath, string $key, EncryptedExportWriter $writer): void
     {
+        $scrubbed = $this->scrubs($request->type, $env);
         $parts = [];
+        $outputs = [];
         try {
             $databaseName = $site->usesMariadb() ? 'database.sql.gz' : 'database.sqlite.gz';
-            foreach (['database' => $databaseName, 'files' => 'files.tar.gz', 'code' => 'code.tar.gz'] as $type => $name) {
+            $names = ['database' => $databaseName, 'files' => 'files.tar.gz', 'code' => 'code.tar.gz'];
+            $writers = [];
+            $sizes = [];
+            $consumers = [];
+            foreach (array_keys($names) as $type) {
                 $path = $basePath . '/export-' . $request->id . '-' . $type . '-' . bin2hex(random_bytes(16)) . '.part';
-                $parts[] = $path;
+                $parts[$type] = $path;
                 $output = fopen($path, 'x+b');
                 if ($output === false) {
                     throw new \RuntimeException('Unable to prepare export.');
                 }
+                $outputs[$type] = $output;
                 chmod($path, 0600);
-                try {
-                    $partWriter = new EncryptedExportWriter($output, $key);
-                    $size = 0;
-                    $result = $this->provisioner->streamExportComponent($env, $type, function (string $chunk) use ($partWriter, &$size): void {
-                        $size += strlen($chunk);
-                        $partWriter->push($chunk);
-                    });
-                    if (! $result['success']) {
-                        throw $this->componentFailure($type, $result);
-                    }
-                    $partWriter->finish();
-                } finally {
-                    fclose($output);
-                }
-                $entries[$name] = ['path' => $path, 'size' => $size];
+                $writers[$type] = new EncryptedExportWriter($output, $key);
+                $sizes[$type] = 0;
+                $consumers[$type] = function (string $chunk) use ($type, $writers, &$sizes): void {
+                    $sizes[$type] += strlen($chunk);
+                    $writers[$type]->push($chunk);
+                };
+            }
+            // Asked for together, so a Pod can cut all of it from one copy of the site.
+            $result = $this->provisioner->streamExportComponents($env, $consumers, $scrubbed ? $this->sanitizer->resolveRules($env) : null);
+            if (! $result['success']) {
+                throw $this->componentFailure($result['component'] ?? 'site', $result);
+            }
+            foreach ($names as $type => $name) {
+                $writers[$type]->finish();
+                fclose($outputs[$type]);
+                $entries[$name] = ['path' => $parts[$type], 'size' => $sizes[$type]];
             }
             $request->update(['stage' => 'packaging']);
             $tar = new ExportTarStream($writer);
@@ -272,7 +291,7 @@ class DataExportService
                 $metadata = [
                     '.lifna/environment.json' => $this->generateLifnaManifest($site, $env, 'database.sql.gz'),
                     '.ddev/config.yaml' => $this->generateDdevConfig($site, $env),
-                    'README.md' => $this->generateLocalDevReadme($site, $env, 'database.sql.gz'),
+                    'README.md' => $this->generateLocalDevReadme($site, $env, 'database.sql.gz', $scrubbed),
                     'CLAUDE.md' => $this->generateAgentContext($site, $env),
                     'AGENTS.md' => $this->generateAgentContext($site, $env),
                     'lifna-local-setup.sh' => $this->generateLocalSetupScript($site, 'database.sql.gz'),
@@ -292,28 +311,57 @@ class DataExportService
                     } finally {
                         fclose($input);
                     }
+                    // Queue workers have small disks, and the archive now holds this part too.
+                    File::delete($entry['path']);
                 });
             }
             $tar->finish();
         } finally {
-            File::delete($parts);
+            foreach (array_filter($outputs, is_resource(...)) as $output) {
+                fclose($output);
+            }
+            File::delete(array_values($parts));
         }
+    }
+
+    /** @return array{php_version: string, database_label: string, yaml: string} the versions a local copy should run */
+    public function localRuntime(Site $site, Environment $env): array
+    {
+        $version = $this->localDatabaseVersion();
+
+        return [
+            'php_version' => $env->phpVersion(),
+            'database_label' => "MariaDB {$version}",
+            'yaml' => trim(Yaml::dump([
+                'type' => $this->ddevProjectType($site, $env),
+                'php_version' => $env->phpVersion(),
+                'database' => ['type' => 'mariadb', 'version' => $version],
+            ], 4, 2)),
+        ];
+    }
+
+    /** DDEV names a minor release, while the image Lifna runs may follow a whole major. */
+    private function localDatabaseVersion(): string
+    {
+        $tag = str(config()->string('lifna.mariadb.image'))->afterLast(':')->match('/^\d+(?:\.\d+)?/')->toString();
+
+        return $tag === '' || $tag === '11' ? '11.8' : $tag;
     }
 
     private function generateDdevConfig(Site $site, Environment $env): string
     {
         $config = [
             'name' => $this->ddevProjectName($site),
-            'type' => $this->ddevProjectType($site),
+            'type' => $this->ddevProjectType($site, $env),
             'docroot' => 'web',
-            'php_version' => (string) ($site->php_version ?: config('lifna.default_php_version', '8.4')),
+            'php_version' => $env->phpVersion(),
             'webserver_type' => 'nginx-fpm',
             'xdebug_enabled' => false,
             'additional_hostnames' => [],
             'additional_fqdns' => [],
             'database' => [
                 'type' => 'mariadb',
-                'version' => '10.11',
+                'version' => $this->localDatabaseVersion(),
             ],
             'use_dns_when_possible' => true,
             'composer_version' => '2',
@@ -350,8 +398,8 @@ class DataExportService
             ],
             'runtime' => [
                 'docroot' => 'web',
-                'php_version' => (string) ($site->php_version ?: config('lifna.default_php_version', '8.4')),
-                'drupal_version' => $site->drupal_version,
+                'php_version' => $env->phpVersion(),
+                'drupal_version' => $this->drupalVersion($site, $env),
                 'drupal_package' => $site->drupal_package,
             ],
             'database' => [
@@ -414,9 +462,12 @@ echo "Local copy ready: \$(ddev describe -j | sed -n 's/.*"primary_url":"\\([^"]
 SH;
     }
 
-    private function generateLocalDevReadme(Site $site, Environment $env, string $dbFile): string
+    private function generateLocalDevReadme(Site $site, Environment $env, string $dbFile, bool $scrubbed): string
     {
         $dbDriver = 'MariaDB';
+        $personalData = $scrubbed
+            ? 'Lifna removed account emails and passwords, sessions, logs, Webform submissions and contact messages from this database. Sign in with `ddev drush uli`. Other fields and uploaded files can still hold personal data, so keep this archive private,'
+            : 'This archive can contain personal data. Keep it private,';
         $repo = $this->safeGitRemote($site->git_remote_url) ?: 'Not connected to an external Git remote';
 
         return <<<MD
@@ -444,7 +495,7 @@ Lifna is the source of truth for the environment; DDEV is the local runner gener
 
 ## Lifna DDEV commands
 
-Create a DDEV access token on the site's Export page in Lifna, run the `ddev lifna connect` command it shows, and then:
+Create a DDEV access token on the site's Data and local development page in Lifna, run the `ddev lifna connect` command it shows, and then:
 
 - `ddev pull lifna` pulls the Lifna environment database and user files into DDEV.
 - `ddev push lifna` pushes local database and user files back to the linked Lifna environment.
@@ -457,14 +508,14 @@ Code remains Git-first. These commands do not deploy local code.
 
 Git remote: `{$repo}`
 
-This archive can contain personal data. Keep it private, do not commit the export files, and delete it when you no longer need the local copy.
+{$personalData} do not commit the export files, and delete it when you no longer need the local copy.
 MD;
     }
 
     private function generateAgentContext(Site $site, Environment $env): string
     {
         $repo = $this->safeGitRemote($site->git_remote_url) ?: 'No external Git remote is connected in Lifna.';
-        $phpVersion = $site->php_version ?: config('lifna.default_php_version', '8.4');
+        $phpVersion = $env->phpVersion();
 
         return <<<MD
 # {$site->name} - Lifna local Drupal development
@@ -507,9 +558,17 @@ MD;
         return $name !== '' ? $name : 'lifna-site';
     }
 
-    private function ddevProjectType(Site $site): string
+    private function ddevProjectType(Site $site, Environment $env): string
     {
-        return str_starts_with((string) $site->drupal_version, '11') ? 'drupal11' : 'drupal10';
+        return str_starts_with((string) $this->drupalVersion($site, $env), '11') ? 'drupal11' : 'drupal10';
+    }
+
+    /** What the environment last reported, since a site can be upgraded after Lifna created it. */
+    private function drupalVersion(Site $site, Environment $env): ?string
+    {
+        $reported = $env->runtime_versions['drupal'] ?? null;
+
+        return is_string($reported) && $reported !== '' ? $reported : $site->drupal_version;
     }
 
     private function shellQuote(string $value): string

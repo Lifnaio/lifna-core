@@ -39,9 +39,9 @@ class FeatureRequest extends Model
     public function statusBadge(): array
     {
         return match ($this->status) {
-            self::STATUS_LISTED => ['On the list', 'success'],
+            self::STATUS_LISTED => ['Added', 'success'],
             self::STATUS_DECLINED => ['Not planned', 'neutral'],
-            default => ['Waiting for Lifna', 'info'],
+            default => ['Waiting for review', 'info'],
         };
     }
 }

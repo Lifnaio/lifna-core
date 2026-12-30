@@ -52,7 +52,7 @@
                     'label' => 'Last successful backup',
                     'value' => $summary['last'] ? $when($summary['last']->created_at) : 'None yet',
                     'hint' => $summary['last']
-                        ? trim($summary['last']->size_formatted . ($summary['last']->verified_at ? ' · verified' : ' · not checked yet'))
+                        ? trim($summary['last']->size_formatted . ($summary['last']->verified_at ? ' · checksum verified' : ' · not checked yet'))
                         : null,
                 ],
                 [
@@ -106,7 +106,7 @@
                     <x-lifna::table :caption="'Restore points for ' . $overview->environmentLabel($env)" data-backup-table>
                         <thead class="border-b border-line text-left text-xs text-fg-muted">
                             <tr>
-                                <th scope="col" class="px-4 py-2.5 font-medium">Taken</th>
+                                <th scope="col" class="px-4 py-2.5 font-medium">Taken ({{ $summary['timezone'] ?? 'UTC' }})</th>
                                 <th scope="col" class="px-4 py-2.5 font-medium">Kept as</th>
                                 <th scope="col" class="px-4 py-2.5 font-medium">Size</th>
                                 <th scope="col" class="px-4 py-2.5 font-medium">Check</th>
@@ -120,7 +120,7 @@
                                     [$checkTone, $check] = match (true) {
                                         $backup->status === 'failed' => ['danger', 'Failed'],
                                         $backup->status === 'running' => ['running', 'Running'],
-                                        $backup->verified_at !== null => ['success', 'Verified'],
+                                        $backup->verified_at !== null => ['success', 'Checksum verified'],
                                         default => ['neutral', 'Not checked yet'],
                                     };
                                     $taken = $when($backup->created_at);
@@ -162,7 +162,7 @@
                                                 <x-confirm-modal :id="($target->id === $env->id ? 'confirm-restore-' : 'confirm-restore-test-') . $backup->id" :title="'Restore ' . $overview->environmentLabel($target) . ' from this backup?'" :message="$overview->environmentLabel($target) .
                                                     '\'s database and files are replaced with the copy taken ' .
                                                     $taken .
-                                                    '.'" confirmLabel="Restore"
+                                                    '. Anything added or changed there since then is lost.'" confirmLabel="Restore"
                                                     :confirmTone="$target->isProduction() ? 'danger' : 'warning'" :action="route('backups.restore', [$site->slug, $backup->id])">
                                                     <x-slot:form>
                                                         <input type="hidden" name="target_environment_id" value="{{ $target->id }}">
@@ -201,8 +201,11 @@
                     </dl>
                 </x-lifna::card>
                 <x-lifna::card title="Verification" :level="2">
-                    <p class="text-fg-muted">Each backup is checked against its checksum as soon as it is taken. A backup that fails the check is marked here.
+                    <p class="text-fg-muted">Each backup is checked against its checksum as soon as it is taken, so a damaged or incomplete copy is marked here.
                     </p>
+                    <p class="mt-2 text-fg-muted" data-backup-not-restored>Lifna does not restore it to try it out. To be sure the site works from a backup,
+                        restore it to
+                        {{ $testEnv ? 'Test' : 'a test environment' }}.</p>
                 </x-lifna::card>
                 @if ($env->isProduction())
                     <x-lifna::card title="Restoring Production" :level="2">

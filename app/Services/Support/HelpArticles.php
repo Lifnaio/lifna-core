@@ -210,7 +210,7 @@ class HelpArticles
             'keywords' => 'ai assistant mcp claude connector chatgpt',
         ],
         'feature-requests' => [
-            'title' => 'Feature requests and releases',
+            'title' => 'What\'s new: releases and feature requests',
             'summary' => 'See which release of Lifna you are on, vote for ideas and ask for new ones.',
             'icon' => 'lucide:lightbulb',
             'category' => 'tools',

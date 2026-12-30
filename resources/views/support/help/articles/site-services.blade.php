@@ -1,4 +1,4 @@
-<p>Services run beside your site and connect to it by themselves. Turn them on in the site's <strong>Settings</strong>, under <strong>Services</strong>.
+<p>Services run beside your site and connect to it by themselves. Turn them on in the site's <strong>Settings</strong>, under <strong>Runtime</strong>.
     MariaDB,
     the database, is always on.</p>
 <dl>
@@ -12,7 +12,7 @@
 
 <h2>Turn a service on or off</h2>
 <ol>
-    <li>Open <strong>Settings</strong>, then <strong>Services</strong>.</li>
+    <li>Open <strong>Settings</strong>, then <strong>Runtime</strong>.</li>
     <li>Choose <strong>Turn on</strong> or <strong>Turn off</strong> beside the service and confirm. Every environment restarts.</li>
     <li>Add the Drupal module for the service, as shown below. </li>
 </ol>

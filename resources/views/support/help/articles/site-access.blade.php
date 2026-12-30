@@ -1,5 +1,5 @@
 <p>Keep a site out of search engines, or let only certain addresses open it, while you build it. Both are in the site's <strong>Settings</strong>, under
-    <strong>Access</strong>, and apply to every environment.
+    <strong>Access and security</strong>, and apply to every environment.
 </p>
 
 <h2>Hide it from search engines</h2>

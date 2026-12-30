@@ -4,20 +4,20 @@
     $failed = $export->status === 'failed';
     $icon = $export->status === 'ready' ? 'lucide:check-circle-2' : ($inProgress ? 'lucide:loader-2' : ($failed ? 'lucide:circle-x' : 'lucide:circle'));
     $failureReason = $export->failure_reason ?: 'No reason was recorded for this export. Try again, and contact support if it keeps failing.';
-    $typeLabel =
-        [
-            'site_db' => 'Database only',
-            'site_files' => 'Uploaded files',
-            'site_code' => 'Code only',
-            'full_site' => 'Full site',
-            'local_dev_kit' => 'Lifna local dev kit',
-        ][$export->type] ?? ucfirst(str_replace('_', ' ', $export->type));
 @endphp
-<x-app-layout title="Data export">
-    <x-page-header title="Data export" />
+<x-app-layout title="Export" :currentSite="$export->site">
+    <x-lifna::page-header :title="$export->typeLabel() . ' export'" :subtitle="$export->environment?->name" :breadcrumbs="[
+        ['label' => 'Sites', 'url' => route('sites.index')],
+        ['label' => $export->site->name, 'url' => route('sites.show', $export->site->slug)],
+        [
+            'label' => 'Data and local development',
+            'url' => route('exports.create', array_filter([$export->site->slug, 'tab' => 'export', 'env' => $export->environment?->slug])),
+        ],
+        ['label' => $export->typeLabel()],
+    ]" />
 
     <div class="max-w-xl">
-        <x-card>
+        <x-lifna::card>
             <div class="flex items-start gap-3 mb-4">
                 <div data-export-icon-container
                     class="w-10 h-10 flex-shrink-0 rounded-full flex items-center justify-center
@@ -26,18 +26,18 @@
                 </div>
                 <div>
                     @if ($export->status === 'ready')
-                        <h3 class="text-base font-semibold text-fg">Export ready</h3>
+                        <h2 class="text-base font-semibold text-fg">Export ready</h2>
                         <p class="text-xs text-fg-muted">Expires {{ $export->expires_at?->diffForHumans() }} ({{ $export->expires_at?->format('d M Y H:i') }})
                         </p>
                     @elseif($inProgress)
-                        <h3 class="text-base font-semibold text-fg" data-export-status role="status">
-                            {{ $export->status === 'pending' ? 'Export queued' : 'Preparing export…' }}</h3>
+                        <h2 class="text-base font-semibold text-fg" data-export-status role="status">
+                            {{ $export->status === 'pending' ? 'Export queued' : 'Preparing export…' }}</h2>
                         <p class="text-xs text-fg-muted" data-export-hint>This page updates automatically.</p>
                     @elseif ($failed)
-                        <h3 class="text-base font-semibold text-fg">Export failed</h3>
+                        <h2 class="text-base font-semibold text-fg">Export failed</h2>
                         <p class="text-sm text-fg-muted break-words" data-export-failure>{{ $failureReason }}</p>
                     @else
-                        <h3 class="text-base font-semibold text-fg">Export {{ $export->status }}</h3>
+                        <h2 class="text-base font-semibold text-fg">Export {{ $export->status }}</h2>
                     @endif
                 </div>
             </div>
@@ -45,11 +45,11 @@
             <dl class="space-y-2 text-sm mb-5 border-t border-line pt-4">
                 <div class="flex justify-between">
                     <dt class="text-fg-muted">Type</dt>
-                    <dd class="font-medium text-fg">{{ $typeLabel }}</dd>
+                    <dd class="font-medium text-fg">{{ $export->typeLabel() }}</dd>
                 </div>
                 <div class="flex justify-between">
                     <dt class="text-fg-muted">Status</dt>
-                    <dd><x-badge :tone="$tone" data-export-badge>{{ ucfirst($export->status) }}</x-badge></dd>
+                    <dd><x-lifna::badge :tone="$tone" data-export-badge>{{ ucfirst($export->status) }}</x-lifna::badge></dd>
                 </div>
                 @if ($export->file_size)
                     <div class="flex justify-between">
@@ -60,7 +60,7 @@
             </dl>
 
             @if ($export->isReady())
-                <x-button variant="primary" iconRight="lucide:download" class="w-full justify-center" :href="$export->downloadUrl()">Download export</x-button>
+                <x-lifna::button variant="primary" iconRight="lucide:download" class="w-full justify-center" :href="$export->downloadUrl()">Download export</x-lifna::button>
                 <p class="text-xs text-fg-muted text-center mt-2">This download link is valid for 10 minutes. Reopen this page for a new link until the export
                     expires.</p>
             @endif
@@ -121,7 +121,7 @@
                                     const link = document.createElement('a');
                                     link.href = data.download_url;
                                     link.className =
-                                        'inline-flex rounded-control bg-accent-solid px-4 py-2 text-sm font-semibold text-accent-on hover:bg-accent-solid-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent';
+                                        'inline-flex rounded-control bg-fg px-3 py-1.5 text-sm font-medium text-fg-inverse hover:bg-ink-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent';
                                     link.textContent = 'Download export';
                                     document.querySelector('[data-export-result]').append(link);
                                 }
@@ -133,6 +133,6 @@
                     })();
                 </script>
             @endif
-        </x-card>
+        </x-lifna::card>
     </div>
 </x-app-layout>

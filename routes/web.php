@@ -39,7 +39,6 @@ use App\Http\Controllers\EnvironmentController;
 use App\Http\Controllers\EnvironmentPerformanceController;
 use App\Http\Controllers\EnvironmentWorkerController;
 use App\Http\Controllers\ErrorIssueController;
-use App\Http\Controllers\FeatureRequestController;
 use App\Http\Controllers\GitHubController;
 use App\Http\Controllers\HelpArticleController;
 use App\Http\Controllers\InterestRegistrationController;
@@ -62,6 +61,7 @@ use App\Http\Controllers\SupportTicketController;
 use App\Http\Controllers\Teams;
 use App\Http\Controllers\TermsController;
 use App\Http\Controllers\TwoFactorController;
+use App\Http\Controllers\WhatsNewController;
 use App\Http\Controllers\WorkspaceController;
 use App\Http\Controllers\Workspaces;
 use App\Services\MarketingPages;
@@ -198,7 +198,7 @@ Route::middleware(['auth', 'not_blocked', 'password.safe', 'two_factor'])->group
 });
 
 // Authenticated user routes
-Route::middleware(['auth', 'not_blocked', 'password.safe', 'two_factor', 'terms'])->group(function (): void {
+Route::middleware(['auth', 'not_blocked', 'password.safe', 'two_factor', 'terms', 'environment'])->group(function (): void {
     // The routes that check the current password share one limit, so guesses can't be spread over them.
     Route::post('/account/two-factor/recovery-codes', [TwoFactorController::class, 'regenerateRecoveryCodes'])->middleware('throttle:6,1,account-password')->name('account.two-factor.recovery-codes.regenerate');
     Route::delete('/account/two-factor', [TwoFactorController::class, 'destroy'])->middleware('throttle:6,1,account-password')->name('account.two-factor.destroy');
@@ -312,7 +312,7 @@ Route::middleware(['auth', 'not_blocked', 'password.safe', 'two_factor', 'terms'
     // Sites
     Route::get('/sites', [SiteController::class, 'index'])->name('sites.index');
     Route::get('/sites/create', [SiteController::class, 'create'])->name('sites.create');
-    Route::view('/sites/migrate', 'sites.migrate')->name('sites.migrate');
+    Route::get('/sites/migrate', [SiteController::class, 'migrate'])->name('sites.migrate');
     Route::post('/sites', [SiteController::class, 'store'])->name('sites.store');
     // Site tasks are hidden until the feature is ready; flip LIFNA_SITE_TASKS_ENABLED to restore.
     Route::middleware('feature:site_tasks')->group(function (): void {
@@ -367,6 +367,9 @@ Route::middleware(['auth', 'not_blocked', 'password.safe', 'two_factor', 'terms'
     Route::delete('/sites/{slug}/email/domains/{domain}', [SiteEmailController::class, 'destroyDomain'])->name('sites.email.domains.destroy');
     Route::post('/sites/{slug}/access', [SiteController::class, 'setAccessSettings'])->name('sites.access.save');
     Route::post('/sites/{slug}/local-access-tokens', [LocalAccessTokenController::class, 'store'])->name('sites.local-access-tokens.store');
+    Route::get('/sites/{slug}/local-access-tokens/{token}', [LocalAccessTokenController::class, 'show'])->name('sites.local-access-tokens.show');
+    Route::patch('/sites/{slug}/local-access-tokens/{token}', [LocalAccessTokenController::class, 'update'])->name('sites.local-access-tokens.update');
+    Route::post('/sites/{slug}/local-access-tokens/{token}/replace', [LocalAccessTokenController::class, 'replace'])->name('sites.local-access-tokens.replace');
     Route::delete('/sites/{slug}/local-access-tokens/{token}', [LocalAccessTokenController::class, 'destroy'])->name('sites.local-access-tokens.destroy');
     Route::get('/sites/{slug}/env-vars', [SiteController::class, 'envVars'])->name('sites.env-vars');
     Route::post('/sites/{slug}/env-vars', [SiteController::class, 'setEnvVar'])->name('sites.set-env-var');
@@ -472,11 +475,13 @@ Route::middleware(['auth', 'not_blocked', 'password.safe', 'two_factor', 'terms'
     Route::delete('/exports/{export}', [DataExportController::class, 'destroy'])->name('exports.destroy');
     Route::get('/exports/download/{token}', [DataExportController::class, 'download'])->middleware('signed')->name('exports.download');
 
-    // Feature requests and votes
-    Route::get('/feature-requests', [FeatureRequestController::class, 'index'])->name('feature-requests.index');
-    Route::post('/feature-requests', [FeatureRequestController::class, 'store'])->middleware('throttle:feature-requests')->name('feature-requests.store');
-    Route::post('/feature-requests/{issue}/vote', [FeatureRequestController::class, 'vote'])->whereNumber('issue')->name('feature-requests.vote');
-    Route::delete('/feature-requests/{issue}/vote', [FeatureRequestController::class, 'withdrawVote'])->whereNumber('issue')->name('feature-requests.withdraw-vote');
+    // Releases, votes on features and requests for new ones
+    Route::get('/whats-new', [WhatsNewController::class, 'index'])->name('whats-new');
+    Route::post('/whats-new/features/{issue}/vote', [WhatsNewController::class, 'vote'])->whereNumber('issue')->name('whats-new.vote');
+    Route::delete('/whats-new/features/{issue}/vote', [WhatsNewController::class, 'withdrawVote'])->whereNumber('issue')->name('whats-new.vote.destroy');
+    Route::get('/whats-new/request', [WhatsNewController::class, 'create'])->name('whats-new.request');
+    Route::post('/whats-new/request', [WhatsNewController::class, 'store'])->middleware('throttle:feature-requests')->name('whats-new.request.store');
+    Route::redirect('/feature-requests', '/whats-new');
 
     // Support tickets
     Route::get('/support', [SupportTicketController::class, 'index'])->name('support.index');

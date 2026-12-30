@@ -28,7 +28,7 @@ function bulkEnvSite(): array
 test('both scopes edit variables in one editor', function (): void {
     [$user, $site] = bulkEnvSite();
 
-    $this->actingAs($user)->get(route('sites.settings', [$site->slug, 'vars' => 'site']))
+    $this->actingAs($user)->followingRedirects()->get(route('sites.settings', [$site->slug, 'vars' => 'site']))
         ->assertOk()
         ->assertSee('data-env-form', false)
         ->assertSee(route('sites.preview-bulk-env-vars', $site->slug), false)
@@ -161,10 +161,11 @@ test('a paste with errors saves nothing and does not flash the pasted text', fun
 
 test('an auto environment applies a bulk edit with one restart and one action', function (): void {
     [$user, $site, , $staging] = bulkEnvSite();
+    $staging->update(['server_path' => 'lifna-kayak-staging-data']);
 
     $this->actingAs($user)->post(route('environments.bulk-env-vars', [$site->slug, 'staging']), [
         'env_text' => "STAGING_ONLY=new-value\nADDED=1",
-    ])->assertRedirect()->assertSessionHas('success', fn (string $m): bool => str_contains($m, 'restarted staging'));
+    ])->assertRedirect()->assertSessionHas('success', fn (string $m): bool => str_contains($m, 'staging is restarting'));
 
     expect($staging->fresh()->getEnvVarsDecrypted())->toBe(['STAGING_ONLY' => 'new-value', 'DEBUG' => 'true', 'ADDED' => '1'])
         ->and(Action::where('environment_id', $staging->id)->where('type', 'env_var_change')->count())->toBe(1);

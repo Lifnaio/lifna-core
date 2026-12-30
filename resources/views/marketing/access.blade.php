@@ -56,8 +56,8 @@
     <h2 id="administrators">What Lifna administrators can open</h2>
     <p>
         Lifna administrators can’t open your site’s settings, variables, logs, console, database or files in the dashboard until you give them access. You do
-        that from the site’s <strong>Settings</strong>, under <strong>Access</strong>. It covers one site, lasts between 1 hour and 7 days, and you can end it
-        early.
+        that from the site’s <strong>Settings</strong>, under <strong>Access and security</strong>. It covers one site, lasts between 1 hour and 7 days, and you
+        can end it early.
     </p>
     <p>
         Ending access stops anything new. It doesn’t recall a file already downloaded, close a console or Drupal session already open, or undo changes made
@@ -100,10 +100,11 @@
 
     <h2>Copies of your site</h2>
     <p>
-        When production is copied to a test environment, or pulled to a computer with DDEV, Lifna removes Drupal account emails and passwords, sessions, logs,
+        When production is copied to a test environment, pulled to a computer with DDEV or exported as a Local dev kit, Lifna removes Drupal account emails and
+        passwords, sessions, logs,
         Webform submissions and
-        contact messages. Personal data in other fields stays. A database downloaded from the <strong>Export</strong> page is a full copy and still contains
-        personal data.
+        contact messages. Personal data in other fields stays. The <strong>Database</strong> and <strong>Complete site</strong> exports are full
+        copies and still contain personal data.
     </p>
 
     <h2>Questions</h2>

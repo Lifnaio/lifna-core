@@ -19,7 +19,7 @@
     <li><strong>Capacity</strong> shows memory, processor and disk use, with graphs over time.</li>
     <li><strong>Hetzner backups</strong> lists the daily copies of the whole server, kept for 7 days. They are separate from each site's own <a
             href="{{ route('docs.guides.show', 'backups') }}">backups</a>, which are the ones you restore from.</li>
-    <li><strong>Tech stack</strong> lists the versions it runs, and <strong>What runs here</strong> lists its sites and environments.</li>
+    <li><strong>Tech stack</strong> lists the versions it runs, and <strong>Sites on this server</strong> lists its sites and environments.</li>
 </ul>
 
 <h2>When a server is getting full</h2>
@@ -32,7 +32,7 @@
 <h2>Keep staging on its own server</h2>
 <p>Test and preview copies run on the live site's server unless you choose another. With a second server, they never use the live site's memory.</p>
 <ol>
-    <li>In the site's <strong>Settings</strong>, open <strong>Plan and details</strong> and find <strong>Staging and previews</strong>.</li>
+    <li>In the site's <strong>Settings</strong>, open <strong>General</strong> and find <strong>Staging and previews</strong>.</li>
     <li>Pick the <strong>Server for staging and previews</strong>.</li>
     <li>To take the copies you already have, leave <strong>Move the copies you already have</strong> ticked. Each one shows its maintenance page while it is
         copied. The live site isn't touched.</li>

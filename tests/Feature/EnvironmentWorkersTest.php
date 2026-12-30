@@ -6,12 +6,18 @@ use App\Models\Agency;
 use App\Models\AgencyMembership;
 use App\Models\Environment;
 use App\Models\EnvironmentWorker;
+use App\Models\Server;
 use App\Models\Site;
 use App\Models\User;
 use App\Services\DeploymentService;
 use App\Services\EnvironmentWorkerService;
+use App\Services\ExecutionTargetResolver;
+use App\Services\LifnaManagedCron;
 use App\Services\MockSiteProvisioningService;
+use App\Services\PodPlacementService;
+use App\Services\PodSiteProvisioningService;
 use App\Services\RealSiteProvisioningService;
+use App\Services\RoutingSiteProvisioningService;
 use App\Services\SiteProvisioningService;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\File;
@@ -150,6 +156,78 @@ test('Lifna\'s own cron shows as a row in the jobs list when Lifna runs it', fun
         ->assertDontSee('data-lifna-cron', false)
         ->assertSee('My cron')
         ->assertSee('Every 30 minutes');
+});
+
+test('Lifna\'s own cron shows for a site on a Pod, where the scheduler runs it too', function (): void {
+    [$user, $site, $env] = workersSite();
+    config(['lifna.docker.enabled' => false, 'lifna.pod.enabled' => true]);
+    $pod = Server::create(['name' => 'Pod One', 'slug' => 'pod-one', 'provider' => 'pod', 'status' => 'active']);
+    $env->update(['server_id' => $pod->id]);
+    $page = route('sites.settings', [$site->slug, 'tab' => 'workers', 'env' => $env->slug]);
+    Action::create(['site_id' => $site->id, 'environment_id' => $env->id, 'type' => 'cron', 'status' => 'success', 'message' => 'Cron ran.']);
+
+    $this->actingAs($user)->get($page)->assertOk()
+        ->assertSee('data-lifna-cron', false)
+        ->assertSee('Every 15 minutes')
+        ->assertDontSee('Drupal cron is not running');
+    $this->actingAs($user)->get(route('sites.jobs.lifna-cron', [$site->slug, 'env' => $env->slug]))->assertOk()
+        ->assertDontSee('Lifna is not running cron');
+    $this->actingAs($user)->get(route('sites.jobs.create', [$site->slug, 'env' => $env->slug, 'preset' => 'cron']))->assertOk()
+        ->assertSee('Lifna stops its own cron run');
+
+    EnvironmentWorker::factory()->for($env)->schedule('*/30 * * * *', 'drush cron')->create(['name' => 'My cron']);
+
+    $this->actingAs($user)->get($page)->assertOk()
+        ->assertDontSee('data-lifna-cron', false)
+        ->assertSee('own Drupal cron is off on Production');
+});
+
+test('the Workers pages and Run now still answer while the Pod is offline', function (): void {
+    [$user, $site, $env] = workersSite();
+    config(['lifna.docker.enabled' => false, 'lifna.pod.enabled' => true]);
+    $pod = Server::create(['name' => 'Pod One', 'slug' => 'pod-one', 'provider' => 'pod', 'status' => 'offline']);
+    $env->update(['server_id' => $pod->id]);
+    $worker = EnvironmentWorker::factory()->for($env)->create(['name' => 'Mail queue']);
+    $local = new RealSiteProvisioningService;
+    app()->instance(SiteProvisioningService::class, new RoutingSiteProvisioningService(
+        $local, new ExecutionTargetResolver($local), app(PodSiteProvisioningService::class), app(PodPlacementService::class),
+    ));
+    $page = route('sites.settings', [$site->slug, 'tab' => 'workers', 'env' => $env->slug]);
+
+    $this->actingAs($user)->get($page)->assertOk()
+        ->assertSee('This server does not run workers yet')
+        ->assertSee('Mail queue');
+    $this->actingAs($user)->get(route('sites.workers.show', [$site->slug, $worker->id]))->assertOk();
+
+    $this->actingAs($user)->from($page)->post(route('environments.run-cron', [$site->slug, $env->slug]))
+        ->assertRedirect($page)->assertSessionHasErrors('error');
+    expect(Action::where('type', 'cron')->sole()->status)->toBe('failed');
+});
+
+test('Drupal cron is only claimed where the server can run it', function (): void {
+    [, , $env] = workersSite();
+    $cron = app(LifnaManagedCron::class);
+    $pod = Server::create(['name' => 'Pod One', 'slug' => 'pod-one', 'provider' => 'pod', 'status' => 'active']);
+
+    config(['lifna.docker.enabled' => false, 'lifna.pod.enabled' => true]);
+    expect($cron->covers($env))->toBeFalse();
+
+    $env->update(['server_id' => $pod->id]);
+    expect($cron->covers($env->fresh()))->toBeTrue();
+
+    config(['lifna.pod.enabled' => false]);
+    expect($cron->covers($env->fresh()))->toBeFalse();
+});
+
+test('Lifna\'s own cron gives no next run while production is not running', function (): void {
+    [$user, $site, $env] = workersSite();
+    config(['lifna.docker.enabled' => true]);
+    $env->update(['status' => 'failed']);
+
+    $this->actingAs($user)->get(route('sites.settings', [$site->slug, 'tab' => 'workers', 'env' => $env->slug]))->assertOk()
+        ->assertSee('When Production is running');
+    $this->actingAs($user)->get(route('sites.jobs.lifna-cron', [$site->slug, 'env' => $env->slug]))->assertOk()
+        ->assertSee('When Production is running');
 });
 
 test('the add worker form offers a Drupal queue worker or a custom process with advanced settings tucked away', function (): void {
@@ -518,6 +596,7 @@ test('a job queued before its environment stopped or it was paused does not run'
 test('Lifna\'s own Drupal cron skips environments that schedule drush cron themselves', function (): void {
     [, $site, $env] = workersSite();
     $site->update(['status' => 'active']);
+    $env->update(['drupal_installed_at' => now()]);
     $provisioner = new class extends MockSiteProvisioningService
     {
         public array $drush = [];
@@ -662,7 +741,7 @@ test('an environment cannot run Drupal cron from two scheduled jobs at once', fu
 test('Lifna\'s own Drupal cron carries on past an environment it cannot reach', function (): void {
     $sites = collect(['offline', 'online'])->map(function (string $slug): Site {
         $site = Site::factory()->create(['slug' => $slug, 'status' => 'active']);
-        Environment::factory()->for($site)->create(['type' => 'production', 'slug' => 'main', 'status' => 'active']);
+        Environment::factory()->for($site)->create(['type' => 'production', 'slug' => 'main', 'status' => 'active', 'drupal_installed_at' => now()]);
 
         return $site;
     });

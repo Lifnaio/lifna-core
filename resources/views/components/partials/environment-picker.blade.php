@@ -1,21 +1,30 @@
-@props(['environments', 'env' => null, 'all' => false, 'keep' => [], 'siteWide' => false, 'label' => 'Environment', 'note' => null])
+@props(['environments', 'env' => null, 'all' => false, 'keep' => [], 'siteWide' => false, 'label' => 'Environment', 'note' => null, 'edits' => false])
 {{--
     The one environment selector every environment-specific page of a site shares. It is a plain GET form, so the
-    choice travels in the address (?env=) and the site navigation carries it to the next page. Production is first
-    and is marked as the live site, so it is never mistaken for a test or preview environment.
+    choice travels in the address (?env=) and the site navigation carries it to the next page. Pages where saving
+    changes the environment pass edits, and only those warn about visitors.
 --}}
 @php
-    $labels = ['production' => 'Production', 'development' => 'Test', 'preview' => 'Preview'];
-    $name = fn($environment) => ($labels[$environment->type] ?? ucfirst($environment->type)) .
-        ($environment->type === 'production' ? '' : ': ' . $environment->name);
+    $name = fn($environment) => app(\App\Services\SiteOverview::class)->environmentLabel($environment);
+    [$scopeIcon, $scope, $scopeNote] = match (true) {
+        !$env && $siteWide => ['lucide:layers', 'Site-wide', 'Every environment gets these unless it sets its own.'],
+        !$env => ['lucide:layers', null, null],
+        $env->isProduction() => ['lucide:globe', 'Live site', $edits ? 'Changes here reach your visitors.' : null],
+        $env->type === 'preview' => ['lucide:git-pull-request', 'Preview', 'A temporary copy for one branch.'],
+        $env->type === 'update' => ['lucide:shield-check', 'Security update', 'A temporary copy for testing.'],
+        default => ['lucide:flask-conical', 'Test', 'Follows the ' . $env->branch . ' branch.'],
+    };
+    $scopeNote = $note ?? $scopeNote;
 @endphp
-<form method="GET" class="mb-5 flex flex-wrap items-end gap-x-4 gap-y-2 rounded-card border border-line bg-surface p-3" data-environment-picker>
+<form method="GET" autocomplete="off" class="mb-5 flex flex-wrap items-center gap-x-3 gap-y-2" data-environment-picker
+    data-scope="{{ $env?->type ?? ($siteWide ? 'site' : 'all') }}">
     @foreach ($keep ?? [] as $keepName => $keepValue)
         <input type="hidden" name="{{ $keepName }}" value="{{ $keepValue }}">
     @endforeach
-    <div class="w-full sm:w-64">
-        <x-lifna::label for="environment-picker">{{ $label }}</x-lifna::label>
-        <x-lifna::select id="environment-picker" name="env" data-auto-submit>
+    <label for="environment-picker" class="text-sm font-medium text-fg-muted">{{ $label }}</label>
+    <div class="min-w-0 flex-1 basis-48 sm:max-w-72">
+        <x-lifna::select id="environment-picker" name="env" autocomplete="off" data-auto-submit
+            data-shown="{{ $env?->slug ?? ($siteWide ? 'site' : 'all') }}">
             @if ($all)
                 <option value="all" @selected(!$env)>All environments</option>
             @endif
@@ -28,19 +37,28 @@
         </x-lifna::select>
     </div>
     <x-lifna::button variant="secondary" type="submit" data-auto-submit-fallback>Show</x-lifna::button>
-    <p class="flex min-h-9 flex-1 flex-wrap items-center gap-2 text-fg-muted">
-        @if (!$env && $siteWide)
-            <x-lifna::badge icon="lucide:layers">Site-wide</x-lifna::badge> {{ $note ?? 'Every environment gets these unless it sets its own.' }}
-        @elseif (!$env)
-            {{ $note ?? 'Showing every environment.' }}
-        @elseif ($env->isProduction())
-            <x-lifna::badge icon="lucide:globe">Live site</x-lifna::badge> {{ $note ?? 'Changes here reach your visitors.' }}
-        @elseif ($env->type === 'preview')
-            <x-lifna::badge tone="info" icon="lucide:git-pull-request">Preview</x-lifna::badge>
-            {{ $note ?? 'Safe to change. A temporary copy for one branch.' }}
-        @else
-            <x-lifna::badge icon="lucide:flask-conical">Test</x-lifna::badge> {{ $note ?? 'Safe to change. Follows the ' . $env->branch . ' branch.' }}
-        @endif
-    </p>
+    @if ($scope)
+        <p class="flex items-center gap-1.5 text-sm text-fg-muted max-sm:basis-full" data-environment-scope>
+            <iconify-icon icon="{{ $scopeIcon }}" aria-hidden="true"></iconify-icon>
+            <span><span class="text-fg">{{ $scope }}</span>{{ $scopeNote ? ' · ' . $scopeNote : '' }}</span>
+        </p>
+    @endif
 </form>
 @include('components.partials.auto-submit')
+@if ($env)
+    <script @if (\Illuminate\Support\Facades\Vite::cspNonce()) nonce="{{ \Illuminate\Support\Facades\Vite::cspNonce() }}" @endif>
+        (() => {
+            // An address that names no environment opened Production. Name it, so a refresh or a copied link stays there.
+            const url = new URL(location.href);
+            if (!url.searchParams.has('env') && !url.pathname.includes('/environments/')) {
+                url.searchParams.set('env', @json($env->slug));
+                history.replaceState(history.state, '', url);
+            }
+            // Browsers put an old choice back in the box when you go back, which would name one environment and show another.
+            addEventListener('pageshow', () => {
+                const picker = document.getElementById('environment-picker');
+                if (picker) picker.value = picker.dataset.shown;
+            });
+        })();
+    </script>
+@endif

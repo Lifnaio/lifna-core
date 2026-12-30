@@ -2,23 +2,16 @@
     $accessAllowedIps = $site->accessAllowedIps();
     $accessAllowedIpsText = old('access_allowed_ips', implode("\n", $accessAllowedIps));
     $accessRestricted = count($accessAllowedIps) > 0;
-    $settingsTabs = [
-        'variables' => 'Variables and secrets',
-        'workers' => 'Workers and jobs',
-        'build' => 'Build and deploy',
-        'services' => 'Services',
-        'email' => 'Email',
-        'access' => 'Access',
-        'plan' => 'Plan and details',
-        'export' => 'Export and delete',
-    ];
+    $settingsTabs = \App\Services\AppNavigation::SETTINGS_SECTIONS;
     // Older links point at a section by its anchor, so each anchor knows which tab holds it.
     $sectionTabs = [
         'variables' => 'variables',
         'runtime' => 'services',
         'add-ons' => 'services',
-        'logs' => 'services',
-        'performance' => 'services',
+        'logs' => 'email',
+        'performance' => 'email',
+        'new-relic' => 'email',
+        'github' => 'email',
         'build-commands' => 'build',
         'previews' => 'build',
         'repository' => 'build',
@@ -35,7 +28,7 @@
         'export' => 'export',
         'delete' => 'export',
     ];
-    $activeTab = array_key_exists((string) request('tab'), $settingsTabs) ? (string) request('tab') : 'variables';
+    $activeTab = array_key_exists((string) request('tab'), $settingsTabs) ? (string) request('tab') : (request()->has('vars') ? 'variables' : 'plan');
 @endphp
 
 <x-app-layout :title="$site->name . ' settings'" :currentSite="$site">
@@ -47,33 +40,47 @@
 
     <x-lifna::tabs label="Settings sections" :select="true" class="mb-6" data-settings-nav>
         @foreach ($settingsTabs as $tabKey => $tabLabel)
-            <x-lifna::tab :href="route(
-                'sites.settings',
-                array_filter([$site->slug, 'tab' => $tabKey, 'env' => in_array($tabKey, ['variables', 'workers', 'build'], true) ? $settingsEnv?->slug : null]),
-            )" :active="$activeTab === $tabKey" data-settings-tab="{{ $tabKey }}">{{ $tabLabel }}</x-lifna::tab>
+            <x-lifna::tab :href="route('sites.settings', [$site->slug, 'tab' => $tabKey, ...app(\App\Services\SelectedEnvironment::class)->parameters($site)])" :active="$activeTab === $tabKey" data-settings-tab="{{ $tabKey }}">{{ $tabLabel }}</x-lifna::tab>
         @endforeach
     </x-lifna::tabs>
 
-    <div class="min-w-0">
+    @php $managedCopy = $settingsEnv?->type === 'update' && in_array($activeTab, ['build', 'variables', 'workers'], true); @endphp
+    @if ($managedCopy)
+        <x-partials.environment-picker :environments="$settingsEnvironments" :env="$settingsEnv" :keep="['tab' => $activeTab]" />
+        <x-lifna::empty-state :level="2" icon="lucide:shield-check" title="Lifna sets this copy up itself" data-managed-copy
+            description="It uses the settings of the environment it was copied from and is removed when the update is finished, so there is nothing to change here. Choose another environment to edit its settings." />
+    @endif
+    @if (in_array($activeTab, ['plan', 'services', 'email', 'access', 'export', 'build'], true) && !$managedCopy)
+        <div class="mb-5">
+            @include('sites.partials.settings-scope', [
+                'note' => match ($activeTab) {
+                    'services' => 'Every environment uses these. One environment can run a different PHP version, set on its own page.',
+                    'build' => 'The repository is shared by every environment. The commands below it belong to the environment you choose.',
+                    'export' => 'Exports are made from one environment. Deleting removes all of them.',
+                    default => null,
+                },
+            ])
+        </div>
+    @endif
+    <div @class(['min-w-0', 'hidden' => $managedCopy])>
         <div data-settings-panel="variables" @class(['hidden' => $activeTab !== 'variables'])>
-            @if ($activeTab === 'variables')
+            @if ($activeTab === 'variables' && !$managedCopy)
                 @include('sites.partials.settings-variables')
             @endif
         </div>
         <div data-settings-panel="workers" @class(['hidden' => $activeTab !== 'workers'])>
-            @if ($activeTab === 'workers' && $workersTab !== null)
+            @if ($activeTab === 'workers' && $workersTab !== null && !$managedCopy)
                 @include('sites.partials.settings-workers')
             @endif
         </div>
-        <div data-settings-panel="services" @class(['space-y-4', 'hidden' => $activeTab !== 'services'])>
+        <div data-settings-panel="services" @class(['max-w-4xl space-y-4', 'hidden' => $activeTab !== 'services'])>
             @include('sites.partials.services-list')
-            @include('sites._monitoring_cards')
         </div>
         <div data-settings-panel="build" @class(['space-y-4', 'hidden' => $activeTab !== 'build'])>
             @if ($activeTab === 'build')
                 @include('sites.partials.repository-card', ['site' => $site, 'repository' => $repository])
             @endif
-            @if ($activeTab === 'build' && $settingsEnv !== null)
+            @if ($activeTab === 'build' && $settingsEnv !== null && !$managedCopy)
                 @include('sites.partials.settings-build')
             @endif
             <x-card :level="2" id="previews" class="scroll-mt-6" title="Previews"
@@ -112,10 +119,10 @@
                 </form>
             </x-card>
         </div>
-        <div data-settings-panel="email" @class(['hidden' => $activeTab !== 'email'])>
-            @include('sites.partials.settings-email')
+        <div data-settings-panel="email" @class(['max-w-4xl', 'hidden' => $activeTab !== 'email'])>
+            @include('sites.partials.settings-integrations')
         </div>
-        <div data-settings-panel="access" @class(['space-y-4', 'hidden' => $activeTab !== 'access'])>
+        <div data-settings-panel="access" @class(['max-w-4xl space-y-4', 'hidden' => $activeTab !== 'access'])>
             <x-card :level="2" id="support-access" class="scroll-mt-6" title="Support access"
                 subtitle="Lifna can't open this site unless you allow it. You choose for how long and can see what they opened.">
                 <x-button variant="secondary" size="sm" icon="lucide:life-buoy" :href="route('sites.support-access', $site->slug)">Manage support access</x-button>
@@ -141,7 +148,7 @@
                 </form>
             </x-card>
             <x-card :level="2" id="access" class="scroll-mt-6" title="Access and search visibility"
-                subtitle="Control crawler indexing and restrict who can view tenant sites.">
+                subtitle="Keep the site out of search engines, or limit who can open it.">
                 <x-slot:actions>
                     <x-badge :tone="$accessRestricted ? 'warning' : 'neutral'" :icon="$accessRestricted ? 'lucide:lock' : 'lucide:globe'">
                         {{ $accessRestricted ? 'Restricted' : 'Public' }}</x-badge>
@@ -175,16 +182,7 @@
                 </form>
             </x-card>
         </div>
-        <div data-settings-panel="plan" @class(['space-y-4', 'hidden' => $activeTab !== 'plan'])>
-            <section id="plan" class="scroll-mt-6" aria-label="Plan">
-                @include('sites.partials.plan', [
-                    'site' => $site,
-                    'billingDeal' => app(\App\Services\BillingDealResolver::class)->effectiveFor($site),
-                ])
-            </section>
-            @if ($site->isDedicated())
-                @include('sites.partials.settings-staging-server')
-            @endif
+        <div data-settings-panel="plan" @class(['max-w-4xl space-y-4', 'hidden' => $activeTab !== 'plan'])>
             <x-card :level="2" id="site-details" class="scroll-mt-6" title="Site details"
                 subtitle="Change the display name shown in Lifna. The site URL stays the same.">
                 <form method="POST" action="{{ route('sites.name.update', $site->slug) }}" class="flex flex-col gap-3 sm:flex-row sm:items-end">
@@ -233,11 +231,20 @@
                     <p class="text-sm text-fg-muted">{{ $site->team?->name ?? 'Personal' }}</p>
                 @endcan
             </x-card>
+            <section id="plan" class="scroll-mt-6" aria-label="Plan">
+                @include('sites.partials.plan', [
+                    'site' => $site,
+                    'billingDeal' => app(\App\Services\BillingDealResolver::class)->effectiveFor($site),
+                ])
+            </section>
+            @if ($site->isDedicated())
+                @include('sites.partials.settings-staging-server')
+            @endif
         </div>
-        <div data-settings-panel="export" @class(['space-y-4', 'hidden' => $activeTab !== 'export'])>
+        <div data-settings-panel="export" @class(['max-w-4xl space-y-4', 'hidden' => $activeTab !== 'export'])>
             <x-lifna::card id="export" class="scroll-mt-6" title="Export a copy" :level="2"
-                subtitle="Download the database and files, for local development or to keep your own copy.">
-                <x-lifna::button variant="secondary" icon="lucide:download" :href="route('exports.create', $site->slug)">Export the site</x-lifna::button>
+                subtitle="Download the database, files and code, to keep your own copy or work on the site locally.">
+                <x-lifna::button variant="secondary" icon="lucide:download" :href="route('exports.create', array_filter([$site->slug, 'tab' => 'export', 'env' => $settingsEnv?->slug]))">Export the site</x-lifna::button>
             </x-lifna::card>
             <x-lifna::card id="delete" class="scroll-mt-6" title="Delete this site" :level="2" tone="danger"
                 subtitle="Removes the site, its environments, containers and database. This cannot be undone." data-site-delete>
@@ -266,6 +273,8 @@
                 url.searchParams.set('tab', tabs[id]);
                 location.replace(url.toString());
             }
+            // Saving, and links from other pages, come back to one integration, so its form opens again.
+            target?.querySelector(':scope > details')?.setAttribute('open', '');
         })();
     </script>
 

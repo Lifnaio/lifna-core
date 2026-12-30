@@ -1,6 +1,6 @@
 # Lifna — Simple Drupal Hosting Platform
 
-A Laravel 13 SaaS MVP for hosting small Drupal CMS sites with automatic security updates, branch preview environments, and agency reseller billing.
+A Laravel 13 SaaS MVP for hosting small Drupal CMS sites with automatic security updates, branch preview environments and workspace plans.
 
 **EU-hosted · GDPR-aware · Drupal-first**
 
@@ -328,23 +328,9 @@ develop.my-site.lifna.io  → develop/test
 {branch}.my-site.lifna.io → preview environments
 ```
 
-### Free Trial Logic
+### Billing
 
-- Free for 60 days from site creation
-- Billing activates when a custom domain is added
-- Sites over 60 days without billing show "billing required" state
-- Sites are **not** automatically deleted — user can request extension via support ticket
-
-### Agency Billing
-
-```
-Client pays Lifna: £45/month
-Lifna keeps base: £25/month
-Agency markup accrued: £20/month
-Monthly payout calculated to agency
-```
-
-Agencies with 10+ active paying sites can apply for a 10% volume discount.
+One subscription per personal or team workspace: £15, £35 or £75 a month for up to 1, 5 or 15 servers, with a 14-day trial of the Lifna plan. People, sites and environments are not charged for, and servers are paid for separately. Sites on the earlier per-site plan keep it until their owner moves. See [docs/WORKSPACE-BILLING.md](docs/WORKSPACE-BILLING.md).
 
 ### GDPR/UK GDPR
 

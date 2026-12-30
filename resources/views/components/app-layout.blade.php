@@ -103,6 +103,16 @@
                                             aria-hidden="true"></iconify-icon>
                                         <span class="truncate">{{ $hostingLabel }}</span>
                                     </p>
+                                    @if ($workingOn = $navigation->currentEnvironment($contextSite))
+                                        <a data-sidebar-hide href="{{ $workingOn['href'] }}" data-current-environment title="Open {{ $workingOn['label'] }}"
+                                            class="mt-1 flex min-h-7 items-center gap-1.5 rounded-control px-1 text-xs text-fg hover:underline hover:underline-offset-4 max-lg:min-h-9">
+                                            <iconify-icon icon="{{ $workingOn['icon'] }}" class="flex-shrink-0 text-fg-muted"
+                                                aria-hidden="true"></iconify-icon>
+                                            <span class="sr-only">{{ $workingOn['remembered'] ? 'Last worked on' : 'Working on environment' }}</span>
+                                            <span
+                                                @class(['truncate', 'text-fg-muted' => $workingOn['remembered']])>{{ $workingOn['remembered'] ? 'Last on ' . $workingOn['label'] : $workingOn['label'] }}</span>
+                                        </a>
+                                    @endif
                                 </div>
                             </div>
                         @elseif ($context === 'account')
@@ -161,9 +171,7 @@
                             <x-lifna::dropdown-item :href="route('account.show', ['tab' => 'connected'])" icon="lucide:plug">Integrations</x-lifna::dropdown-item>
                             <x-lifna::dropdown-item :href="route('workspace.billing')" icon="lucide:credit-card">Billing</x-lifna::dropdown-item>
                             <x-lifna::dropdown-item :href="route('support.index')" icon="lucide:life-buoy">Help and support</x-lifna::dropdown-item>
-                            @if (app(\App\Services\Feedback\FeatureBacklog::class)->enabled())
-                                <x-lifna::dropdown-item :href="route('feature-requests.index')" icon="lucide:lightbulb">Feature requests</x-lifna::dropdown-item>
-                            @endif
+                            <x-lifna::dropdown-item :href="route('whats-new')" icon="lucide:megaphone">What's new</x-lifna::dropdown-item>
                             @if (config('lifna.uptime.status_page_url'))
                                 <x-lifna::dropdown-item :href="config('lifna.uptime.status_page_url')" icon="lucide:radio-tower" target="_blank" rel="noopener">Lifna
                                     status</x-lifna::dropdown-item>
@@ -188,10 +196,10 @@
                             @endif
                             <x-lifna::dropdown-separator />
                             <x-lifna::dropdown-item icon="lucide:log-out" data-submit-form="sign-out">Sign out</x-lifna::dropdown-item>
-                            @if (filled(config('lifna.app_version')))
-                                <x-lifna::dropdown-separator />
-                                <a href="{{ config('lifna.app_version_url') ?: '#' }}" target="_blank" rel="noopener" data-app-version
-                                    class="block px-2.5 py-1.5 text-xs text-fg-muted hover:text-fg">Lifna {{ config('lifna.app_version') }}, release notes</a>
+                            @if ($release = app(\App\Services\Feedback\CurrentRelease::class)->keptTag())
+                                <x-slot:footer>
+                                    <p class="px-2.5 py-1 text-xs text-fg-muted" data-app-version>Lifna {{ $release }}</p>
+                                </x-slot:footer>
                             @endif
                         </x-lifna::dropdown>
                         <x-lifna::theme-toggle data-sidebar-hide class="flex-shrink-0" />
@@ -200,7 +208,7 @@
             </x-lifna::app-sidebar>
         </x-slot:sidebar>
 
-        <div class="mx-auto min-w-0 max-w-6xl flex-1 px-4 pb-24 pt-6 md:px-8 md:pt-8">
+        <div class="mx-auto min-w-0 max-w-7xl flex-1 px-4 pb-24 pt-6 md:px-8 md:pt-8">
             @if ($supportGrant && !$onAdmin && !request()->routeIs('sites.support-access'))
                 @php
                     $isSupport = $user->isAdmin() && !$user->can('viewAsMember', $contextSite);
@@ -288,12 +296,14 @@
         ->merge(
             collect($siteNav)->map(fn($item) => ['label' => $item['label'], 'href' => $item['href'], 'group' => $contextSite?->name, 'icon' => $item['icon']]),
         )
+        ->merge($contextSite ? $navigation->siteShortcuts($contextSite) : [])
         ->merge(
             collect($siteList)->map(
                 fn($site) => ['label' => $site['name'], 'href' => $site['href'], 'group' => 'Sites', 'icon' => 'lucide:globe', 'hint' => $site['host']],
             ),
         )
-        ->all()" placeholder="Search sites and pages" />
+        ->push(['label' => 'What\'s new', 'href' => route('whats-new'), 'group' => 'Lifna', 'icon' => 'lucide:megaphone'])
+        ->all()" placeholder="Search sites, environments and settings" />
 
     <script>
         (function() {

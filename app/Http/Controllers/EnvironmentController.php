@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Exceptions\ServerExecutionUnavailableException;
 use App\Models\Environment;
 use App\Models\Site;
 use App\Models\User;
@@ -81,15 +82,21 @@ class EnvironmentController extends Controller
         $action = app(\App\Services\ActionRecorder::class)
             ->start('cron', $site, $env, $request->user(), "Run Drupal cron on {$env->name}");
 
-        if ($this->provisioner->browserInstallPending($env)) {
-            $message = "Drupal is not installed yet. Complete the browser installer at {$env->url} before running cron.";
-            $action->appendLog($message);
-            $action->fail($message);
+        try {
+            if ($this->provisioner->browserInstallPending($env)) {
+                $message = "Drupal is not installed yet. Complete the browser installer at {$env->url} before running cron.";
+                $action->appendLog($message);
+                $action->fail($message);
 
-            return back()->withErrors(['error' => $message]);
+                return back()->withErrors(['error' => $message]);
+            }
+
+            $result = $this->provisioner->runDrushCommand($env, 'cron');
+        } catch (ServerExecutionUnavailableException $e) {
+            $action->fail("Cron could not run: {$e->getMessage()}");
+
+            return back()->withErrors(['error' => "Cron could not run because {$env->label()}'s server is not available. Try again when it is back."]);
         }
-
-        $result = $this->provisioner->runDrushCommand($env, 'cron');
         $action->update(['log' => ($action->log ?? '') . trim((string) $result['output']) . "\n"]);
 
         if ($result['success']) {
@@ -262,7 +269,7 @@ class EnvironmentController extends Controller
     {
         $site = $this->getSiteForUser($slug);
         $this->authorize('update', $site);
-        $env = $site->environments()->where('slug', $envSlug)->firstOrFail();
+        $env = Environment::query()->whereBelongsTo($site)->where('slug', $envSlug)->firstOrFail();
 
         $validated = $request->validate([
             'key' => ['required', 'string', 'max:100', 'regex:/^[A-Z][A-Z0-9_]*$/'],
@@ -279,37 +286,16 @@ class EnvironmentController extends Controller
         if ($env->envVarsAreStaged()) {
             $pending = $env->getPendingEnvVarsDecrypted() ?? $env->getEnvVarsDecrypted();
             $pending[$validated['key']] = $validated['value'];
-            $env->pending_env_vars = $pending;
+            $env->setPendingEnvVarsAttribute($pending);
             $env->save();
 
             return back()->with('success', "{$verb} {$validated['key']} (staged — click Apply on the env page to restart and activate).");
         }
 
-        $action = app(\App\Services\ActionRecorder::class)
-            ->start('env_var_change', $site, $env, $request->user(), "{$verb} env variable {$validated['key']} on {$env->name}");
-
         $vars = $env->getEnvVarsDecrypted();
         $vars[$validated['key']] = $validated['value'];
-        $env->env_vars = $vars;
-        $env->save();
-        $action->progress(50, 'Recreating container to expose new variable...');
 
-        $ok = $this->provisioner->createEnvironment($site, $env);
-
-        if ($ok) {
-            $env->update(['status' => 'active', 'health_message' => null]);
-            if (! $site->environments()->where('status', 'failed')->exists()) {
-                $site->update(['status' => 'active']);
-            }
-            $action->succeed("{$verb} {$validated['key']} and restarted {$env->name}.");
-
-            return back()->with('success', "{$verb} {$validated['key']} and restarted {$env->name}.");
-        }
-
-        $env->refresh();
-        $action->fail($env->health_message ?: 'Container restart failed.');
-
-        return back()->with('error', "Saved {$validated['key']} but container restart failed.");
+        return $this->changeVariables($request, $env, $vars, "{$verb} {$validated['key']}");
     }
 
     public function exportEnvVars(string $slug, string $envSlug, EnvFileParser $parser): JsonResponse
@@ -407,27 +393,27 @@ class EnvironmentController extends Controller
             return back()->with('success', "Staged {$summary} on {$env->name}. Click Apply to restart and activate.{$sharingNote}");
         }
 
-        $action = app(\App\Services\ActionRecorder::class)
-            ->start('env_var_change', $site, $env, $request->user(), "Bulk edited env variables on {$env->name} ({$summary})");
+        return $this->changeVariables($request, $env, $plan['result'], "Saved {$summary}", $sharingNote);
+    }
 
-        $env->setEnvVarsAttribute($plan['result'] ?: null);
-        $env->save();
-        $action->progress(50, 'Recreating container to expose new variables...');
+    /**
+     * The restart takes minutes on a Pod, longer than a page request may last, so it always goes to the queue.
+     *
+     * @param  array<string, string>  $variables
+     */
+    private function changeVariables(Request $request, Environment $env, array $variables, string $label, string $note = ''): RedirectResponse
+    {
+        try {
+            $action = $this->environmentService->changeVariables($env, $variables, $request->user(), $label);
+        } catch (\Throwable $e) {
+            report($e);
 
-        if ($this->provisioner->createEnvironment($site, $env)) {
-            $env->update(['status' => 'active', 'health_message' => null]);
-            if (! $site->environments()->where('status', 'failed')->exists()) {
-                $site->update(['status' => 'active']);
-            }
-            $action->succeed("Saved {$summary} and restarted {$env->name}.");
-
-            return back()->with('success', "Saved {$summary} and restarted {$env->name}.{$sharingNote}");
+            return back()->with('error', "Lifna couldn't start the restart, so {$env->name} keeps its current variables. Try again in a minute.{$note}");
         }
 
-        $env->refresh();
-        $action->fail($env->health_message ?: 'Container restart failed.');
-
-        return back()->with('error', "Saved {$summary} but the container restart failed.");
+        return back()->with('success', $action instanceof \App\Models\Action
+            ? "{$label}. {$env->name} is restarting to use the new values, which can take a few minutes.{$note}"
+            : "{$label}. {$env->name} gets them when it is set up.{$note}");
     }
 
     /**
@@ -446,42 +432,21 @@ class EnvironmentController extends Controller
     {
         $site = $this->getSiteForUser($slug);
         $this->authorize('update', $site);
-        $env = $site->environments()->where('slug', $envSlug)->firstOrFail();
+        $env = Environment::query()->whereBelongsTo($site)->where('slug', $envSlug)->firstOrFail();
 
         if ($env->envVarsAreStaged()) {
             $pending = $env->getPendingEnvVarsDecrypted() ?? $env->getEnvVarsDecrypted();
             unset($pending[$key]);
-            $env->pending_env_vars = $pending ?: [];   // empty marker so diff shows "removed"
+            $env->setPendingEnvVarsAttribute($pending);   // empty marker so diff shows "removed"
             $env->save();
 
             return back()->with('success', "Staged removal of {$key} (click Apply on the env page to restart and activate).");
         }
 
-        $action = app(\App\Services\ActionRecorder::class)
-            ->start('env_var_change', $site, $env, $request->user(), "Removed env variable {$key} on {$env->name}");
-
         $vars = $env->getEnvVarsDecrypted();
         unset($vars[$key]);
-        $env->env_vars = $vars ?: null;
-        $env->save();
-        $action->progress(50, 'Recreating container...');
 
-        $ok = $this->provisioner->createEnvironment($site, $env);
-
-        if ($ok) {
-            $env->update(['status' => 'active', 'health_message' => null]);
-            if (! $site->environments()->where('status', 'failed')->exists()) {
-                $site->update(['status' => 'active']);
-            }
-            $action->succeed("Removed {$key} and restarted {$env->name}.");
-
-            return back()->with('success', "Removed {$key} and restarted {$env->name}.");
-        }
-
-        $env->refresh();
-        $action->fail($env->health_message ?: 'Container restart failed.');
-
-        return back()->with('error', "Removed {$key} but container restart failed.");
+        return $this->changeVariables($request, $env, $vars, "Removed {$key}");
     }
 
     /**
@@ -492,7 +457,7 @@ class EnvironmentController extends Controller
     {
         $site = $this->getSiteForUser($slug);
         $this->authorize('update', $site);
-        $env = $site->environments()->where('slug', $envSlug)->firstOrFail();
+        $env = Environment::query()->whereBelongsTo($site)->where('slug', $envSlug)->firstOrFail();
 
         $pending = $env->getPendingEnvVarsDecrypted();
         if ($pending === null) {
@@ -500,37 +465,11 @@ class EnvironmentController extends Controller
         }
 
         $diff = $env->envVarPendingDiff();
-        $action = app(\App\Services\ActionRecorder::class)->start(
-            'env_var_change',
-            $site,
-            $env,
-            $request->user(),
-            sprintf(
-                'Applied %d added, %d changed, %d removed env vars on %s',
-                count($diff['added']), count($diff['changed']), count($diff['removed']), $env->name,
-            ),
-        );
 
-        $env->env_vars = $pending ?: null;
-        $env->pending_env_vars = null;
-        $env->save();
-
-        $action->progress(50, 'Recreating container with applied variables...');
-        $ok = $this->provisioner->createEnvironment($site, $env);
-        if ($ok) {
-            $env->update(['status' => 'active', 'health_message' => null]);
-            if (! $site->environments()->where('status', 'failed')->exists()) {
-                $site->update(['status' => 'active']);
-            }
-            $action->succeed("Applied env var changes and restarted {$env->name}.");
-
-            return back()->with('success', "Applied env var changes and restarted {$env->name}.");
-        }
-
-        $env->refresh();
-        $action->fail($env->health_message ?: 'Container restart failed after apply.');
-
-        return back()->with('error', "Applied {$env->name} but container restart failed.");
+        return $this->changeVariables($request, $env, $pending, sprintf(
+            'Applied %d added, %d changed, %d removed variables',
+            count($diff['added']), count($diff['changed']), count($diff['removed']),
+        ));
     }
 
     public function discardPendingEnvVars(Request $request, string $slug, string $envSlug)
@@ -705,7 +644,7 @@ class EnvironmentController extends Controller
         $validated = $request->validate([
             'branch' => ['required', 'string', 'max:100', 'regex:/^[a-zA-Z0-9_\-\/\.]+$/'],
             'source' => ['nullable', 'string', 'max:63'],
-        ]);
+        ], ['branch.required' => 'Choose a branch from the list.']);
 
         if ($site->environments()->where('branch', $validated['branch'])->exists()) {
             return back()->withErrors(['branch' => 'That branch already has an active environment.']);
@@ -719,6 +658,10 @@ class EnvironmentController extends Controller
         $sourceEnv = $site->environments()->where('slug', $sourceSlug)->first();
         if (! $sourceEnv) {
             return back()->withErrors(['source' => 'Choose an existing parent environment.']);
+        }
+
+        if ($this->environmentService->branchIsMissing($site, $validated['branch'])) {
+            return back()->withInput()->withErrors(['branch' => "GitHub has no branch called '{$validated['branch']}'. Push it to GitHub first, then choose it from the list."]);
         }
 
         try {

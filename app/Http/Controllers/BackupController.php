@@ -11,6 +11,7 @@ use App\Services\BackupStorageProvider;
 use App\Services\Demo\DemoMode;
 use App\Services\LocalDocker;
 use App\Services\PodBackupService;
+use App\Services\SelectedEnvironment;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -28,11 +29,11 @@ class BackupController extends Controller
     }
 
     /** Backups as a section of the site: one page, with the environment chosen on it. Production is the default. */
-    public function site(Request $request, string $slug): View
+    public function site(string $slug, SelectedEnvironment $selected): View
     {
         $site = $this->getSiteForUser($slug);
-        $environments = $site->selectableEnvironments();
-        $env = $environments->firstWhere('slug', $request->query('env')) ?? $environments->first();
+        $env = $selected->orProduction($site);
+        $environments = $selected->choices($site);
 
         if (! $env instanceof Environment) {
             return view('backups.site', ['site' => $site, 'environments' => $environments, 'env' => null, 'backups' => null, 'summary' => null]);

@@ -12,6 +12,7 @@ use App\Models\EnvironmentWorkerRun;
 use App\Models\Site;
 use App\Services\EnvironmentWorkerService;
 use App\Services\LifnaManagedCron;
+use App\Services\SelectedEnvironment;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -58,12 +59,11 @@ class SiteWorkerController extends Controller
         ]);
     }
 
-    public function lifnaCron(Request $request, string $slug): View
+    public function lifnaCron(Request $request, string $slug, SelectedEnvironment $selected): View
     {
         $site = Site::where('slug', $slug)->firstOrFail();
         $this->authorize('update', $site);
-        $env = Environment::query()->whereBelongsTo($site)->where('slug', $request->string('env')->toString())->first()
-            ?? $site->productionEnvironment;
+        $env = $selected->orProduction($site);
         abort_unless($env instanceof Environment, 404);
 
         $runs = Action::query()->where('environment_id', $env->id)->where('type', 'cron')->latest('id')->limit(EnvironmentWorkerRun::KEEP_PER_WORKER)->get();
@@ -72,8 +72,8 @@ class SiteWorkerController extends Controller
             'site' => $site,
             'env' => $env,
             'covers' => $this->cron->covers($env),
-            'replaced' => $env->isProduction() && $this->cron->replacedByOwnJob($env),
-            'next' => $this->cron->nextRunAt(),
+            'replaced' => $this->cron->runsFor($env) && $this->cron->replacedByOwnJob($env),
+            'next' => $this->cron->waiting($env) ? null : $this->cron->nextRunAt(),
             'runs' => $runs,
             'selected' => $runs->firstWhere('id', $request->integer('run')) ?? $runs->first(),
         ]);
@@ -107,6 +107,7 @@ class SiteWorkerController extends Controller
             ->firstOrFail();
         $env = $model->environment;
         abort_unless($env instanceof Environment, 404);
+        app(SelectedEnvironment::class)->use($env);
 
         return [$site, $model, $env];
     }

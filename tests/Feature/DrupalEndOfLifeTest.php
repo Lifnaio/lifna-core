@@ -190,7 +190,7 @@ test('the sites list and dashboard ask for the upgrade', function (): void {
     foreach (['sites.index', 'dashboard'] as $route) {
         $this->actingAs($site->user)->get(route($route))->assertOk()
             ->assertSee('data-site-drupal-end-of-life', false)
-            ->assertSee('Upgrade to Drupal 11.');
+            ->assertSee('Drupal 10 is out of support');
     }
 
     expect(collect(app(SiteCardSummary::class)->for(drupalSite('11.5.1'))['needs'])->pluck('key'))->not->toContain('drupal-end-of-life');

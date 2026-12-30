@@ -153,7 +153,7 @@ test('the sites list counts and orders sites by what their cards say needs a per
 
     $this->actingAs($user)->get(route('sites.index'))
         ->assertOk()
-        ->assertSee('1 needs you')
+        ->assertSee('1 needs attention')
         ->assertSeeInOrder(['data-site-card="setup"', 'data-site-card="quiet"'], false);
 
     $this->actingAs($user)->get(route('sites.index', ['show' => 'attention']))
@@ -192,4 +192,42 @@ test('error pages are branded, theme-aware and offer a way back', function (): v
         ->assertSee('Page not found')
         ->assertSee('Go to your sites')
         ->assertSee('lifnaSetTheme', false);
+});
+
+test('the environment picked on one page carries to the other sections, but not to the whole-site pages', function (): void {
+    $user = User::factory()->create();
+    $site = Site::factory()->for($user)->create(['slug' => 'acme']);
+    Environment::factory()->for($site)->create(['type' => 'production', 'slug' => 'main']);
+    Environment::factory()->for($site)->create(['type' => 'preview', 'slug' => 'pr-7', 'name' => 'pr-7']);
+
+    foreach ([route('sites.radar', ['acme', 'env' => 'pr-7']), route('environments.show', ['acme', 'pr-7'])] as $page) {
+        $this->actingAs($user)->get($page)->assertOk()
+            ->assertSee('href="' . route('sites.backups', ['acme', 'env' => 'pr-7']) . '"', false)
+            ->assertSee('href="' . route('deployments.index', ['acme', 'env' => 'pr-7']) . '"', false)
+            ->assertSee('href="' . route('sites.show', 'acme') . '"', false);
+    }
+});
+
+test('the command search reaches environments, and settings only for people who can change them', function (): void {
+    $user = User::factory()->create();
+    $site = Site::factory()->for($user)->create(['slug' => 'acme']);
+    Environment::factory()->for($site)->create(['type' => 'preview', 'slug' => 'pr-7', 'name' => 'pr-7']);
+    $this->actingAs($user);
+    request()->setUserResolver(fn () => $user);
+
+    $labels = array_column(app(App\Services\AppNavigation::class)->siteShortcuts($site), 'label');
+    expect($labels)->toContain('Preview: pr-7')->toContain('Variables and secrets');
+
+    request()->setUserResolver(fn () => User::factory()->create());
+    expect(array_column(app(App\Services\AppNavigation::class)->siteShortcuts($site), 'group'))->not->toContain('Settings');
+});
+
+test('the latest deployment on the site overview is always one of Production', function (): void {
+    $site = Site::factory()->for(User::factory())->create();
+    $production = Environment::factory()->for($site)->create(['type' => 'production', 'slug' => 'main']);
+    $test = Environment::factory()->for($site)->create(['type' => 'development', 'slug' => 'develop']);
+    Deployment::create(['site_id' => $site->id, 'environment_id' => $production->id, 'branch' => 'main', 'commit_message' => 'Live change', 'status' => 'success', 'trigger' => 'manual', 'steps' => []]);
+    Deployment::create(['site_id' => $site->id, 'environment_id' => $test->id, 'branch' => 'develop', 'commit_message' => 'Try something', 'status' => 'failed', 'trigger' => 'auto', 'steps' => []]);
+
+    expect(app(SiteOverview::class)->latestDeployment($site))->toMatchArray(['title' => 'Live change', 'environment' => 'Production']);
 });

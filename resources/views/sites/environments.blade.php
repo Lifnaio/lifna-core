@@ -27,7 +27,11 @@
     ]">
         @can('update', $site)
             <x-slot:actions>
-                <x-button icon="lucide:plus" :href="$site->canAddTestEnvironment() ? '#new-preview-branch' : '#test-slots'">Add environment</x-button>
+                @if ($site->canAddTestEnvironment())
+                    <x-button icon="lucide:plus" type="button" data-lifna-open="add-environment">Add environment</x-button>
+                @else
+                    <x-button icon="lucide:plus" href="#test-slots">Add environment</x-button>
+                @endif
             </x-slot:actions>
         @endcan
     </x-page-header>

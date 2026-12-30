@@ -170,3 +170,9 @@ Schedule::command('lifna:refresh-runner-containers', $runnerRollout())
     ->everyMinute()->name('runner-rollout-now')->withoutOverlapping()->onOneServer()->runInBackground()
     ->when(static fn (): bool => app(App\Services\RunnerRolloutService::class)->isRequested() && ! app(App\Services\RunnerRolloutService::class)->isRunning())
     ->before(static fn () => app(App\Services\RunnerRolloutService::class)->takeRequest());
+
+// Keeps the release number in the account menu and the list on What's new current, so no visitor waits for GitHub.
+Schedule::call(static function (App\Services\Feedback\FeedbackRepository $repository): void {
+    $repository->releases();
+    $repository->features();
+})->name('refresh-feedback-repository')->everyTenMinutes()->withoutOverlapping(10)->onOneServer();

@@ -11,8 +11,9 @@
 <h2>Add an environment</h2>
 <ol>
     <li>Open <strong>Environments</strong> in the site sidebar.</li>
-    <li>For a test copy, choose <strong>Create Test</strong>. For a branch that isn't running yet, choose <strong>Activate</strong> beside it.</li>
-    <li>To type a branch name, or to start from somewhere other than Production, open <strong>Add an environment another way</strong>.</li>
+    <li>For a branch that isn't running yet, choose <strong>Create Test</strong> or <strong>Create preview</strong> beside it.</li>
+    <li>To start from somewhere other than Production, choose <strong>Add environment</strong> at the top, then pick the branch and the environment to copy
+        from. The list shows the branches on GitHub that have no environment yet. If yours is missing, push it first.</li>
 </ol>
 <p>A new environment starts as a full copy of Production's code, database and files, on the same PHP version. Lifna removes personal data from the copy. A site
     can have up to 5 test and preview environments, and a branch can run in only one of them. Delete one to make room.</p>

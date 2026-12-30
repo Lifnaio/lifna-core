@@ -45,6 +45,12 @@ class DataTransferService
 
     private const int POD_TIMEOUT_SECONDS = 1200;
 
+    /** Short enough that what Lifna did about it still fits in the activity message. */
+    public const int REASON_LENGTH = 200;
+
+    /** How long after a database push its files push is still taken for the same `ddev push`. */
+    private const int SAME_PUSH_MINUTES = 30;
+
     public function __construct(
         private readonly PodBackupService $pods,
         private readonly PodJobRunner $runner,
@@ -73,16 +79,42 @@ class DataTransferService
         return $env->isProduction();
     }
 
+    /** Why this environment's data can't be replaced safely, or null when a backup can be taken and put back. */
+    public function recoveryProblem(Environment $env): ?string
+    {
+        foreach ([PodBackupService::BACKUP_CAPABILITY, PodBackupService::RESTORE_CAPABILITY] as $capability) {
+            if ($this->pods->blockerFor($env, $capability) !== null) {
+                return "Lifna can't back up {$env->label()} at the moment, so its data can't be replaced. Its Backups page says why.";
+            }
+        }
+
+        return null;
+    }
+
+    /** The two things every push needs, whichever way the environment is hosted. */
+    public function refuseLockedOrUnprotected(Environment $env): void
+    {
+        if (! $env->acceptsDataUploads()) {
+            throw new DataTransferRefused($this->lockedMessage($env), 403);
+        }
+        if (($problem = $this->recoveryProblem($env)) !== null) {
+            throw new DataTransferRefused($problem);
+        }
+    }
+
     public function allowUploads(Environment $env, User $user): void
     {
+        if (($problem = $this->recoveryProblem($env)) !== null) {
+            throw new DataTransferRefused($problem);
+        }
         $env->update(['data_uploads_allowed_until' => now()->addMinutes(self::UPLOAD_WINDOW_MINUTES)]);
-        $this->recorder->start('audit', $this->siteOf($env), $env, $user, "Allowed uploads to {$env->name} for an hour")->succeed('Allowed.');
+        $this->recorder->start('audit', $this->siteOf($env), $env, $user, "Allowed uploads to {$env->name} for an hour")->succeed("Allowed uploads to {$env->name} for an hour");
     }
 
     public function stopUploads(Environment $env, User $user): void
     {
         $env->update(['data_uploads_allowed_until' => null]);
-        $this->recorder->start('audit', $this->siteOf($env), $env, $user, "Turned off uploads to {$env->name}")->succeed('Off.');
+        $this->recorder->start('audit', $this->siteOf($env), $env, $user, "Turned off uploads to {$env->name}")->succeed("Turned off uploads to {$env->name}");
     }
 
     /**
@@ -93,6 +125,7 @@ class DataTransferService
     {
         $site = $this->siteOf($env);
         $this->refuseUnlessReady($env, self::IMPORT_CAPABILITY);
+        $this->refuseLockedOrUnprotected($env);
         $this->refuseUnconfirmedProduction($site, $env, $confirmation);
 
         $disk = config()->string('lifna.backup_offsite.disk');
@@ -108,7 +141,7 @@ class DataTransferService
             $transfer->update(['archives' => $stored]);
         }
         $action = $this->recorder->start('data_push', $site, $env, $user, 'Waiting for the upload from DDEV...');
-        $action->update(['status' => 'pending', 'metadata' => [...$metadata, 'data_transfer_id' => $transfer->id]]);
+        $action->update(['status' => 'pending', 'metadata' => [...$metadata, 'data_transfer_id' => $transfer->id, 'ddev_kind' => implode(',', array_keys($archives))]]);
         $action->setSteps([
             ['key' => 'upload', 'label' => 'Uploading'],
             ['key' => 'backup', 'label' => "Backing up {$env->name}"],
@@ -151,9 +184,7 @@ class DataTransferService
         }
         $env = $transfer->environment;
         $this->refuseUnlessReady($env, self::IMPORT_CAPABILITY);
-        if (! $env->acceptsDataUploads()) {
-            throw new DataTransferRefused($this->lockedMessage($env), 403);
-        }
+        $this->refuseLockedOrUnprotected($env);
 
         $archives = $transfer->archives;
         foreach ($archives as $kind => $archive) {
@@ -347,6 +378,7 @@ class DataTransferService
             return;
         }
         $transfer->update(['backup_id' => $backup->id]);
+        $transfer->action?->update(['metadata' => [...($transfer->action->metadata ?? []), 'backup_id' => $backup->id]]);
         $this->queue($transfer, 'import');
     }
 
@@ -365,9 +397,10 @@ class DataTransferService
         if (! $run['success']) {
             // Anything short of the Pod's word that it changed nothing means the backup goes back.
             if (($run['result']['changed'] ?? null) === false) {
-                $this->fail($transfer, 'The upload was refused and nothing was changed: ' . $run['error']);
+                $error = (string) $run['error'];
+                $this->fail($transfer, (str_contains($error, 'nothing was changed') ? 'The upload was refused: ' : 'The upload was refused and nothing was changed: ') . $error);
             } else {
-                $this->queueUndo($transfer, 'The import failed: ' . $run['error']);
+                $this->queueUndo($transfer, 'The import failed: ' . Str::limit((string) $run['error'], self::REASON_LENGTH));
             }
 
             return;
@@ -387,7 +420,8 @@ class DataTransferService
         $this->deleteArchives($transfer);
     }
 
-    private function drupalProblem(Environment $env): ?string
+    /** Why the site doesn't work with the data it was just given, or null when it does. */
+    public function drupalProblem(Environment $env): ?string
     {
         $bootstrap = $this->provisioner->runDrushCommand($env, 'status --field=bootstrap');
         if (! ($bootstrap['success'] ?? false) || ! str_contains((string) ($bootstrap['output'] ?? ''), 'Successful')) {
@@ -396,7 +430,7 @@ class DataTransferService
         foreach (['updb -y' => 'run the database updates its code needs', 'cache:rebuild' => 'rebuild its caches'] as $command => $purpose) {
             $run = $this->provisioner->runDrushCommand($env, $command);
             if (! ($run['success'] ?? false)) {
-                return "Drupal could not {$purpose} with this data: " . Str::limit(trim((string) ($run['output'] ?? '')), 500);
+                return "Drupal could not {$purpose} with this data: " . Str::limit(trim((string) ($run['output'] ?? '')), self::REASON_LENGTH);
             }
         }
         $status = $this->provisioner->runHealthCheck($env)['http_status'] ?? 0;
@@ -431,8 +465,29 @@ class DataTransferService
         return "{$transfer->error} Putting the site back also failed: {$reason} Restore backup #{$transfer->backup_id} from the Backups page.";
     }
 
+    /**
+     * DDEV sends the database and then the files, as two pushes. When the files fail, the database from the same
+     * run is already in place, so the site has new content without its files. Says so, and how to put it right.
+     */
+    public function databaseLeftBehind(Action $filesPush): string
+    {
+        $before = Action::query()->where('environment_id', $filesPush->environment_id)->where('id', '<', $filesPush->id)
+            ->whereIn('type', ['data_push', 'sync', 'restore'])
+            ->latest('id')->first();
+        $backupId = $before?->metadata['backup_id'] ?? null;
+        if (! $before instanceof Action || ! is_int($backupId) || $before->status !== 'success' || $before->user_id !== $filesPush->user_id
+            || ($before->metadata['ddev_kind'] ?? null) !== 'db' || $before->finished_at?->isBefore(($filesPush->started_at ?? now())->copy()->subMinutes(self::SAME_PUSH_MINUTES)) === true) {
+            return '';
+        }
+
+        return " The database you pushed just before is still in place, so it may not match the files. Run `ddev push lifna --skip-db` to send the files again, or restore backup #{$backupId} from the Backups page to undo both.";
+    }
+
     private function fail(DataTransfer $transfer, string $message): void
     {
+        if ($transfer->direction === DataTransfer::PUSH && $transfer->action instanceof Action && array_keys($transfer->archives) === ['files']) {
+            $message .= $this->databaseLeftBehind($transfer->action);
+        }
         $transfer->update(['status' => 'failed', 'error' => Str::limit($message, 4000)]);
         $transfer->action?->fail($message);
         if ($transfer->direction === DataTransfer::PUSH) {
@@ -471,20 +526,14 @@ class DataTransferService
 
     private function refuseUnconfirmedProduction(Site $site, Environment $env, ?string $confirmation): void
     {
-        if (! $env->isProduction()) {
-            return;
-        }
-        if (! $env->acceptsDataUploads()) {
-            throw new DataTransferRefused($this->lockedMessage($env), 403);
-        }
-        if ($confirmation !== "{$site->slug}/{$env->slug}") {
+        if ($env->isProduction() && $confirmation !== "{$site->slug}/{$env->slug}") {
             throw new DataTransferRefused("{$env->name} is production. Confirm the push by naming {$site->slug}/{$env->slug}.", 422);
         }
     }
 
     private function lockedMessage(Environment $env): string
     {
-        return "Uploads to {$env->name} are off because it is production. The site's owner can allow them for an hour at " . route('exports.create', $this->siteOf($env)->slug) . '.';
+        return "Uploads to {$env->label()} are off, so nothing was changed. The site's owner can allow them for an hour at " . route('exports.create', [$this->siteOf($env)->slug, 'tab' => 'import', 'env' => $env->slug]) . '.';
     }
 
     /** @return array<int, int> bytes by part number */

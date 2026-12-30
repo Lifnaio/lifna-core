@@ -13,7 +13,8 @@
     $inheritedCount = count($variables['inherited']);
     $mask = \App\Services\EnvVariableBulkEditor::MASK;
 @endphp
-<x-partials.environment-picker :environments="$settingsEnvironments" :env="$env" :keep="['tab' => 'variables']" :siteWide="true" label="Variables for" :note="$staged ? 'Releases are manual, so saved changes wait for the next one.' : null" />
+<x-partials.environment-picker :edits="true" :environments="$settingsEnvironments" :env="$env" :keep="['tab' => 'variables']" :siteWide="true" label="Variables for"
+    :note="$staged ? 'Releases are manual, so saved changes wait for the next one.' : null" />
 
 @if ($env && $pendingCount > 0)
     <x-lifna::alert tone="warning" :title="$pendingCount . ' ' . Str::plural('change', $pendingCount) . ' waiting for the next release'" :live="false" class="mb-5" data-env-pending>
@@ -90,6 +91,24 @@
                     @endif
                 </p>
             </div>
+
+            @if ($variables['overrides'] !== [])
+                <div class="border-t border-line px-5 py-4" data-env-overrides>
+                    <h3 class="text-sm font-semibold text-fg">Overrides</h3>
+                    <p class="mt-0.5 text-xs text-fg-muted">{{ $env->label() }} uses its own value for these. Going back to the shared value removes the line
+                        above, and applies when you save.</p>
+                    <ul class="mt-2 divide-y divide-line">
+                        @foreach ($variables['overrides'] as $key => $from)
+                            <li class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 py-2">
+                                <span class="min-w-0 break-all font-mono text-xs text-fg">{{ $key }}</span>
+                                <x-lifna::button size="sm" variant="ghost" type="button"
+                                    data-env-restore="{{ $key }}">{{ $from === 'project' ? 'Use the site-wide value' : 'Use ' . $from . '’s value' }}<span
+                                        class="sr-only"> for {{ $key }}</span></x-lifna::button>
+                            </li>
+                        @endforeach
+                    </ul>
+                </div>
+            @endif
 
             @if ($inheritedCount > 0)
                 <x-lifna::disclosure :framed="false" :level="3" :open="$inheritedCount <= 5" title="Inherited variables"
