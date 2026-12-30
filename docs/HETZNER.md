@@ -39,8 +39,7 @@ The cloud-init file calls `scripts/deploy-hetzner.sh`, so there is still one can
 It also enables fail2ban for SSH and configures UFW to allow only SSH, HTTP, and HTTPS inbound.
 
 If you intentionally move SSH off port 22, set `SSH_PORT` in `/etc/lifna/bootstrap.env`
-before first boot or before re-running `scripts/deploy-hetzner.sh`, and update the
-GitHub Actions `PRODUCTION_SSH_PORT` secret to match.
+before first boot or before re-running `scripts/deploy-hetzner.sh`.
 
 ## 2. DNS
 
@@ -171,7 +170,7 @@ in composer + `SENTRY_LARAVEL_DSN`.
 
 ## 10. Updates
 
-Normal app updates are deployed by GitHub Actions when a GitHub Release is published (merging to `main` runs CI only; see README, "Releasing to production"). Do not use cloud-init or `scripts/deploy-hetzner.sh` for day-to-day deploys.
+GitHub Actions doesn't deploy to a Hetzner server. Update the app on the server by hand, as [Upgrades](SELF-HOSTING.md#upgrades) in the self-hosting guide describes. Do not use cloud-init or `scripts/deploy-hetzner.sh` for day-to-day updates.
 
 Use `scripts/deploy-hetzner.sh` only when:
 

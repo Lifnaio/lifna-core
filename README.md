@@ -513,99 +513,15 @@ supervisorctl restart lifna-queue:*
 
 ## Git workflow and production deploy
 
-Feature branches are created from `develop` and merge back into `develop` by
-pull request. CI runs for every pull request into `develop`. When a release is
-ready, open a release pull request from `develop` into `main`; CI runs again on
-that pull request and on the merge. **Merging into `main` never deploys.**
-Production deploys only when a GitHub Release is published.
+Work happens on a branch and reaches `main` by pull request. CI runs on every
+pull request and again on `main`. Lifna Cloud is released from a GitHub Release
+that the maintainer approves: see [docs/RELEASING.md](docs/RELEASING.md).
 
-CI runs through `.github/workflows/deploy-production.yml`.
-The workflow installs PHP dependencies, builds frontend assets, runs Pint,
-Rector, Larastan/PHPStan, ESLint, Blade formatting checks, and the Pest suite
-with a 20% minimum coverage threshold. It uploads the coverage artifact and
-builds the Drupal runner image.
-
-### Releasing to production
-
-1. Merge the release pull request into `main` and wait for CI to pass.
-2. In GitHub, **Releases → Draft a new release**, create a tag such as
-   `v1.4.0` on `main`, write or generate the release notes, and publish it.
-   Pre-releases never deploy.
-3. Publishing runs the same checks on the tagged commit, then deploys it. The
-   deploy job SSHes into the Hetzner server, resets `/home/lifna/app` to the
-   tagged commit, installs Composer dependencies, appends any new keys from
-   `.env.production.example` into `.env` without overwriting existing values,
-   records the tag in `LIFNA_APP_VERSION` (shown in the sidebar, linked to the
-   release notes), writes the production edge routes, creates a timestamped
-   MySQL backup under `/home/lifna/deploy-backups`, runs migrations, rebuilds
-   the Drupal runner image, refreshes Laravel caches, restarts the queue
-   workers, and smoke-checks `https://app.lifna.io/login` and `https://lifna.io`.
-
-Only one production deploy runs at a time; a second release waits for the first.
-
-### Hotfixes
-
-Create a `hotfix/…` branch from the live release tag, open a pull request, and
-once CI passes publish a release (for example `v1.4.1`) targeting that branch.
-That deploys the hotfix without shipping anything else merged to `main`. Then
-merge the hotfix back into `main` and `develop`.
-
-### Rollback
-
-If any remote deploy step fails after the previous app SHA has been captured,
-the workflow automatically resets `/home/lifna/app` back to that SHA, restores
-the previous version label, refreshes Composer/autoload/cache state, restarts
-queues, and reruns the smoke checks. The database backup path is printed in the
-failed workflow log. Database restores are manual by design, because a failed
-deploy may have run migrations that need operator review before data is
-restored.
-
-To roll back manually, run **CI and deploy production** from the Actions tab
-with **Use workflow from** set to the earlier release tag (for example
-`v1.3.2`). That redeploys that release. To go to a commit that has no release,
-pick any release tag and set `rollback_sha` to the known good commit. A manual
-run started from a branch instead of a tag runs CI but never deploys.
-
-Enable branch protection for both `develop` and `main` in GitHub:
-
-- Require a pull request before merging
-- Require status checks to pass
-- Select `Test application` and `Build Drupal runner`
-- Require branches to be up to date before merging
-
-Use `develop` as the integration branch: feature PRs target `develop`; release
-PRs target `main`. Do not merge feature branches directly into `main`.
-
-Required repository or environment secrets:
-
-```text
-PRODUCTION_SSH_HOST            # server hostname or IP
-PRODUCTION_SSH_PRIVATE_KEY     # private key allowed to SSH to the server
-```
-
-Optional secrets:
-
-```text
-PRODUCTION_SSH_USER            # defaults to lifna
-PRODUCTION_SSH_PORT            # defaults to 22
-PRODUCTION_APP_DIR             # defaults to /home/lifna/app
-```
-
-The SSH user needs passwordless sudo for Supervisor queue restarts. For the
-default `lifna` user, add this sudoers rule on the server:
-
-```bash
-sudo visudo -f /etc/sudoers.d/lifna-deploy
-```
-
-```text
-lifna ALL=(root) NOPASSWD: /usr/bin/supervisorctl
-```
-
-Deploy env syncing is additive only. When new production environment variables
-are added to `.env.production.example`, `scripts/sync-env-defaults.sh` appends
-missing keys to the server `.env`; it never changes existing production values
-or secrets.
+CI is `.github/workflows/ci.yml`. It checks the coding standards (Pint, Rector,
+Larastan/PHPStan, ESLint and Blade formatting), runs the Pest suite in four
+parts with a 20% minimum coverage threshold, and builds the Drupal runner image
+and the shell broker. A helper used by more than one test file belongs in
+`tests/Support/helpers.php`, because the parts run separately.
 
 ---
 
@@ -646,16 +562,7 @@ test, so the suite never touches Docker / external services.
 
 ## Contributing
 
-This is an MVP codebase. Key areas for extension:
-
-- [ ] Real `RealSiteProvisioningService` using Docker + Nginx
-- [ ] Stripe webhook handling for subscription lifecycle
-- [ ] Email notifications for deploy success/failure, update approvals
-- [ ] Real Drupal security advisory API integration
-- [ ] Full DNS automation for custom domains
-- [ ] Two-factor authentication
-- [ ] API for CI/CD integration
-- [ ] Terraform/Ansible for Hetzner provisioning
+See [CONTRIBUTING.md](CONTRIBUTING.md). The backlog is in [GitHub Issues](https://github.com/lifnaio/lifna-core/issues). Report security problems privately, as [SECURITY.md](SECURITY.md) explains.
 
 ---
 

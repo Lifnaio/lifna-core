@@ -95,13 +95,3 @@ test('domain smoke check is scheduled', function (): void {
     expect($schedule)
         ->toContain("Schedule::command('lifna:smoke-check-domains')->everyThirtyMinutes()->withoutOverlapping(");
 });
-
-test('production deploy smoke checks live domains after domain sync', function (): void {
-    $workflow = file_get_contents(base_path('.github/workflows/deploy-production.yml'));
-
-    expect($workflow)
-        ->toContain('php artisan lifna:verify-domains')
-        ->toContain('php artisan lifna:smoke-check-domains')
-        ->and(strpos($workflow, 'php artisan lifna:verify-domains'))
-        ->toBeLessThan(strpos($workflow, 'php artisan lifna:smoke-check-domains'));
-});

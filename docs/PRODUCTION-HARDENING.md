@@ -24,13 +24,13 @@ Use this before hosting live customer Drupal sites.
 
 - `scripts/deploy-hetzner.sh` enables fail2ban for SSH and UFW on the production host
 - Inbound UFW rules are limited to SSH (`SSH_PORT`, default `22`), HTTP `80`, and HTTPS `443`
-- Do not disable root SSH or move SSH to a custom port until a non-root deploy/login user has been verified and GitHub Actions `PRODUCTION_SSH_USER` / `PRODUCTION_SSH_PORT` secrets have been updated
+- Do not disable root SSH or move SSH to a custom port until a non-root deploy/login user has been verified
 - If SSH is moved off `22`, set `SSH_PORT` before re-running `scripts/deploy-hetzner.sh`
 
 ## Secrets
 
 - Production `.env` is never committed
-- GitHub Actions uses a dedicated deploy SSH key
+- GitHub Actions holds no server SSH key
 - `LIFNA_SHELL_TOKEN_SECRET` and `LIFNA_SHELL_WEBHOOK_SECRET` are generated with `openssl rand -hex 48`
 - Tenant env vars, Git tokens, database passwords, and SMTP passwords are encrypted at rest
 
