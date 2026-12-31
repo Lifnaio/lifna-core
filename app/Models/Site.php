@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\IntegrationProvider;
+use App\Enums\ResourcePreset;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -13,6 +14,9 @@ use Illuminate\Database\Eloquent\Relations\MorphMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Facades\Crypt;
 
+/**
+ * @property ResourcePreset $resource_preset
+ */
 class Site extends Model
 {
     use HasFactory, SoftDeletes;
@@ -29,7 +33,7 @@ class Site extends Model
     public const array BUILD_STEP_TYPES = ['production' => 'Production', 'development' => 'Development', 'preview' => 'Preview'];
 
     protected $fillable = [
-        'user_id', 'agency_id', 'team_id', 'name', 'slug', 'type', 'hosting', 'server_id', 'staging_server_id',
+        'user_id', 'agency_id', 'team_id', 'name', 'slug', 'type', 'hosting', 'server_id', 'staging_server_id', 'resource_preset',
         'git_repo_path', 'git_remote_url', 'git_provider', 'git_token', 'github_installation_id',
         'git_default_branch', 'git_develop_branch', 'github_webhook_checked_at', 'status', 'custom_domain',
         'custom_domain_verified', 'domain_status', 'ssl_status', 'domain_last_checked_at', 'domain_check_error',
@@ -69,6 +73,7 @@ class Site extends Model
             'auto_deploy_updates' => 'boolean',
             'agency_markup' => 'array',
             'sanitize_overrides' => 'array',
+            'resource_preset' => ResourcePreset::class,
             'redis_enabled' => 'boolean',
             'meilisearch_enabled' => 'boolean',
             'rabbitmq_enabled' => 'boolean',

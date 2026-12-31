@@ -25,6 +25,7 @@ use App\Services\Demo\DemoMode;
 use App\Services\DomainVerifier;
 use App\Services\EnvFileParser;
 use App\Services\EnvironmentCommandService;
+use App\Services\EnvironmentMemoryService;
 use App\Services\EnvironmentWorkerService;
 use App\Services\EnvVariableBulkEditor;
 use App\Services\EnvVariableOverview;
@@ -402,7 +403,7 @@ class SiteController extends Controller
         return $branches;
     }
 
-    public function settings(string $slug, EnvVariableOverview $overview, EnvVariableBulkEditor $editor, LifnaManagedCron $cron, EnvironmentWorkerService $workers, RepositoryConnectionService $connections, StagingServerService $staging, SelectedEnvironment $selected): View
+    public function settings(string $slug, EnvVariableOverview $overview, EnvVariableBulkEditor $editor, LifnaManagedCron $cron, EnvironmentWorkerService $workers, RepositoryConnectionService $connections, StagingServerService $staging, SelectedEnvironment $selected, EnvironmentMemoryService $memory): View
     {
         $site = $this->getSiteForUser($slug);
         $this->authorize('update', $site);
@@ -422,6 +423,7 @@ class SiteController extends Controller
             'variables' => $this->variablesTabData($site, $settingsEnv instanceof Environment ? $settingsEnv : null, $overview, $editor),
             'workersTab' => $settingsEnv instanceof Environment ? $this->workersTabData($settingsEnv, $cron, $workers) : null,
             'phpVersions' => $site->phpVersionChoices(),
+            'resourcePresets' => $memory->presetsFor($site),
             'needsCardToActivate' => $this->billingService->needsCardToActivate($site, $this->signedInUser(request())),
             'repository' => $this->repositoryCard($site, $connections),
             'stagingChoices' => $staging->choices($site, $this->signedInUser(request())),

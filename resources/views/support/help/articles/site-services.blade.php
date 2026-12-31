@@ -24,6 +24,17 @@
     {{ \Illuminate\Support\Number::fileSize(\App\Services\RealSiteProvisioningService::memoryBytes(config('lifna.rabbitmq.memory'))) }} for RabbitMQ in every
     environment. See <a href="{{ route('pricing') }}">pricing</a> for what servers and plans cost.</p>
 
+<h2>Share memory between services</h2>
+<p>On a server with memory to spare, live sites get more than the standard amount. <strong>Settings</strong>, <strong>Runtime</strong>, <strong>Memory and
+        CPU</strong> decides how a site's share is split. If the site doesn't show it, its server doesn't support it yet.</p>
+<ul>
+    <li><strong>Balanced</strong> suits most sites.</li>
+    <li><strong>Database-heavy</strong> gives MariaDB more. Choose it for big catalogues and complex listings.</li>
+    <li><strong>Traffic-heavy</strong> gives PHP more. Choose it for lots of visitors at once.</li>
+</ul>
+<p>Changing it takes a few minutes and nothing restarts. If several sites are on the server, each live site gets the same share, and a choice only moves
+    memory within that site. When Valkey reaches its limit it drops the cache entries used least.</p>
+
 <h2>Use Valkey</h2>
 <p>Valkey is an open-source fork of Redis, so Drupal's <a href="https://www.drupal.org/project/redis" target="_blank" rel="noopener">Redis module</a> works with
     it unchanged. Drupal uses Valkey once the module is in your code:</p>
