@@ -24,7 +24,7 @@ class TermsController extends Controller
 
         return view('account.terms', [
             'version' => $this->terms->version(),
-            'deadline' => $this->terms->deadline(),
+            'deadline' => $this->terms->deadline($user),
             'returning' => $user->hasAcceptedTerms(),
             'levels' => $commitments->serviceLevels(),
         ]);

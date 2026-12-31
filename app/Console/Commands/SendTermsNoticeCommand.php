@@ -19,11 +19,11 @@ class SendTermsNoticeCommand extends Command
     public function handle(TermsAcceptance $terms): int
     {
         $version = $terms->version();
-        $deadline = $terms->deadline();
+        $deadline = $terms->deadlineFrom(now());
         $told = ConsentRecord::query()->where('type', 'terms_notice')->where('version', $version)->pluck('user_id');
         $users = User::query()->whereNull('blocked_at')->whereNotIn('id', $told)->get()->filter($terms->isOutstanding(...));
 
-        $this->line("Terms {$version}, to be accepted by {$deadline->toDateString()} (" . max(0, (int) now()->startOfDay()->diffInDays($deadline)) . ' days from today).');
+        $this->line("Terms {$version}. Customers emailed today have until {$deadline->toDateString()} to agree.");
         if (! $this->option('send')) {
             $this->info("{$users->count()} customer(s) would be emailed. Add --send to email them.");
 

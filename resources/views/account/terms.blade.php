@@ -1,7 +1,8 @@
 <x-app-layout title="Terms">
     <x-page-header :title="$returning ? 'Our terms have changed' : 'Agree to the terms'" :subtitle="$returning
-        ? ($deadline->isFuture()
-            ? 'Please agree by ' . $deadline->format('j M Y') . '. Your sites keep running either way.'
+        ? ($deadline === null || $deadline->isFuture()
+            ? ($deadline === null ? 'Please read and agree to them.' : 'Please agree by ' . $deadline->format('j M Y') . '.') .
+                ' Your sites keep running either way.'
             : 'Agree to make changes in Lifna again. Your sites are still running.')
         : 'This is the last step before you can use Lifna.'" />
 

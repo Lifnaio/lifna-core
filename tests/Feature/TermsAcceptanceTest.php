@@ -72,7 +72,12 @@ test('agreeing needs the tick and the version now in force', function (): void {
 });
 
 test('an existing customer is asked during the notice period without being stopped', function (): void {
-    $this->actingAs(customerOnEarlierTerms())->get(route('sites.create'))->assertOk()->assertSee('data-terms-prompt', false)->assertSee('31 Mar 2030');
+    Notification::fake();
+    $this->actingAs(customerOnEarlierTerms())->get(route('sites.create'))->assertOk()->assertSee('Please read and agree to them.');
+
+    $this->artisan('lifna:terms-notice --send');
+    $this->get(route('sites.create'))->assertOk()->assertSee('Please agree by 9 Apr 2030.');
+    $this->get(route('terms.review'))->assertOk()->assertSee('Please agree by 9 Apr 2030.');
 
     $this->post(route('terms.accept'), $this->agreeing);
     $this->get(route('sites.create'))->assertOk()->assertDontSee('data-terms-prompt', false);
@@ -85,8 +90,12 @@ test('buying a server needs the current terms even during the notice period', fu
 });
 
 test('after the notice period changes wait, but leaving never does', function (): void {
+    Notification::fake();
     $this->actingAs(customerOnEarlierTerms());
-    $this->travelTo('2030-04-01 12:00:00');
+    $this->artisan('lifna:terms-notice --send');
+    $this->travelTo('2030-04-09 12:00:00');
+    $this->get(route('sites.create'))->assertOk();
+    $this->travelTo('2030-04-10 12:00:00');
 
     $this->get(route('sites.create'))->assertRedirect(route('terms.review'));
     foreach (['sites.index', 'account.show', 'support.create'] as $page) {
@@ -95,6 +104,18 @@ test('after the notice period changes wait, but leaving never does', function ()
     foreach (['exports.create', 'backups.download', 'sites.destroy', 'servers.destroy', 'workspace.subscription.cancel.store', 'account.delete'] as $name) {
         expect(Illuminate\Support\Facades\Route::has($name))->toBeTrue();
     }
+});
+
+test('a customer who was never emailed is asked but not stopped, and gets the full notice when they are', function (): void {
+    Notification::fake();
+    $user = customerOnEarlierTerms();
+    $this->travelTo('2030-08-01 12:00:00');
+    $this->actingAs($user)->get(route('sites.create'))->assertOk()->assertSee('data-terms-prompt', false);
+
+    $this->artisan('lifna:terms-notice --send')->expectsOutputToContain('until 2030-08-31');
+    Notification::assertSentTo($user, TermsUpdatedNotification::class, fn ($notice): bool => $notice->deadline->toDateString() === '2030-08-31');
+    $this->travelTo('2030-08-31 12:00:00');
+    $this->get(route('sites.create'))->assertOk();
 });
 
 test('administrators are not asked', function (): void {
