@@ -81,7 +81,7 @@ jobs:
         uses: shivammathur/setup-php@v2
         with:
           php-version: '8.4'
-          extensions: bcmath, curl, dom, gd, intl, mbstring, pdo_sqlite, redis, simplexml, sqlite3, zip
+          extensions: bcmath, curl, dom, gd, intl, mbstring, pdo_mysql, pdo_sqlite, redis, simplexml, sqlite3, zip
           coverage: pcov
           tools: composer:v2
 
@@ -99,7 +99,14 @@ jobs:
           npm ci
           npm run build
 
+      # The runner comes with MySQL 8, which the database backup tests dump and restore.
+      - name: Start MySQL
+        run: sudo systemctl start mysql
+
       - name: Run tests
+        env:
+          LIFNA_TEST_MYSQL_HOST: 127.0.0.1
+          LIFNA_TEST_MYSQL_PASSWORD: root
         run: |
           scripts/ci/test-files.sh ${{ matrix.part }} 4 > test-files.txt
           mkdir -p coverage

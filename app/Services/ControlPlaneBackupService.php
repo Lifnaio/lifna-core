@@ -13,9 +13,11 @@ use Symfony\Component\Process\ExecutableFinder;
 
 class ControlPlaneBackupService
 {
+    public function __construct(private readonly DatabaseDumper $dumper) {}
+
     /**
-     * A Core without local Docker may run where nothing can be installed (Laravel Cloud) and the
-     * database has the host's own backups. Anywhere else a missing dump tool is a fault to report.
+     * Without local Docker, Lifna backs its database up once encrypted backups and somewhere to keep
+     * them are set up. Until then the only copies are the database host's own.
      */
     public function takesOwnBackups(): bool
     {
@@ -23,7 +25,7 @@ class ControlPlaneBackupService
             return true;
         }
 
-        return $this->dumpToolInstalled();
+        return config('lifna.backup.enabled') && filled(config('lifna.backup_offsite.disk'));
     }
 
     public function createBackup(): PlatformBackup
@@ -38,6 +40,7 @@ class ControlPlaneBackupService
             },
         ]);
 
+        $path = null;
         try {
             $path = $this->dumpDatabase($backup);
             $encrypted = app(BackupArchiveCryptor::class)->encrypt($path);
@@ -54,7 +57,19 @@ class ControlPlaneBackupService
                 'integrity_checksum' => hash_file('sha256', $encrypted),
                 'verified_at' => now(),
             ]);
+            // Without local Docker the disk is small and wiped on every deploy, so storage has the only copy.
+            if (! LocalDocker::enabled()) {
+                @unlink($encrypted);
+                $backup->update(['local_path' => null]);
+            }
         } catch (\Throwable $e) {
+            if ($path !== null) {
+                // Unencrypted if this stopped before encrypting, so it can't stay.
+                @unlink($path);
+                if (! LocalDocker::enabled()) {
+                    @unlink($path . '.enc');
+                }
+            }
             $backup->update(['status' => 'failed', 'notes' => $e->getMessage()]);
             Log::error('Control-plane backup failed', ['backup_id' => $backup->id, 'error' => $e->getMessage()]);
             Notification::send(User::administrators(), new PlatformBackupFailedNotification($backup));
@@ -117,6 +132,40 @@ class ControlPlaneBackupService
         $connectionName = config('lifna.backup.control_plane_connection');
         $connection = config('database.connections.' . (is_string($connectionName) && $connectionName !== '' ? $connectionName : config()->string('database.default')));
         $connection = is_array($connection) ? $connection : [];
+        try {
+            // A Docker host is expected to have the tool, so there a missing one is a fault to report.
+            if ($this->dumpToolInstalled() || LocalDocker::enabled()) {
+                $this->dumpWithTool($connection, $output);
+            } else {
+                $this->dumper->dump($connection, fn (string $sql) => $this->append($output, $sql));
+            }
+        } catch (\Throwable $e) {
+            gzclose($output);
+            @unlink($path);
+            throw $e;
+        }
+        if (! gzclose($output)) {
+            @unlink($path);
+            throw new RuntimeException('Could not finish writing the control-plane backup archive.');
+        }
+
+        return $path;
+    }
+
+    /** @param  resource  $output */
+    private function append($output, string $data): void
+    {
+        if (gzwrite($output, $data) !== strlen($data)) {
+            throw new RuntimeException('Could not write the control-plane backup archive. The disk may be full.');
+        }
+    }
+
+    /**
+     * @param  array<mixed>  $connection
+     * @param  resource  $output
+     */
+    private function dumpWithTool(array $connection, $output): void
+    {
         $database = $connection['database'] ?? null;
         $password = $connection['password'] ?? null;
         $host = $connection['host'] ?? '127.0.0.1';
@@ -124,15 +173,11 @@ class ControlPlaneBackupService
         $username = $connection['username'] ?? '';
         if (! is_string($database) || $database === '' || ! is_string($password)
             || ! is_string($host) || ! is_scalar($port) || ! is_string($username)) {
-            gzclose($output);
-            @unlink($path);
             throw new RuntimeException('Control-plane database credentials are incomplete.');
         }
 
         $binary = $this->dumpBinary();
         if (! $this->dumpToolInstalled()) {
-            gzclose($output);
-            @unlink($path);
             throw new RuntimeException("The database dump tool {$binary} is not installed on this server.");
         }
 
@@ -148,8 +193,6 @@ class ControlPlaneBackupService
         $pipes = [];
         $process = proc_open($command, [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, null, [...getenv(), 'MYSQL_PWD' => $password], ['bypass_shell' => true]);
         if (! is_resource($process)) {
-            gzclose($output);
-            @unlink($path);
             throw new RuntimeException('Could not start control-plane database dump.');
         }
 
@@ -162,7 +205,7 @@ class ControlPlaneBackupService
             while (true) {
                 $chunk = fread($pipes[1], 1024 * 1024);
                 if ($chunk !== false && $chunk !== '') {
-                    gzwrite($output, $chunk);
+                    $this->append($output, $chunk);
                 }
                 $stderr = substr($stderr . (fread($pipes[2], 65536) ?: ''), -4096);
                 $status = proc_get_status($process);
@@ -177,7 +220,7 @@ class ControlPlaneBackupService
             }
             stream_set_blocking($pipes[1], true);
             while (($chunk = fread($pipes[1], 1024 * 1024)) !== false && $chunk !== '') {
-                gzwrite($output, $chunk);
+                $this->append($output, $chunk);
             }
             $stderr .= stream_get_contents($pipes[2]) ?: '';
             $exit = proc_close($process);
@@ -188,13 +231,8 @@ class ControlPlaneBackupService
             @proc_terminate($process);
             @fclose($pipes[1]);
             @fclose($pipes[2]);
-            gzclose($output);
-            @unlink($path);
             throw $e;
         }
-        gzclose($output);
-
-        return $path;
     }
 
     private function verifyArchive(string $encrypted): void

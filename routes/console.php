@@ -24,8 +24,8 @@ $servesSites = static fn (): bool => LocalDocker::enabled() || (bool) config('li
 // lock lasts a day, so each one expires after a few missed runs instead of silencing the task until tomorrow.
 
 // Control-plane snapshot runs first so application state is recoverable independently. Skipped
-// where the database can only be backed up by the host (Laravel Cloud without a dump tool).
-Schedule::command('lifna:backup-control-plane')->dailyAt('01:30')->withoutOverlapping(720)
+// on a host without local Docker until backups and their storage are set up.
+Schedule::command('lifna:backup-control-plane')->dailyAt('01:30')->withoutOverlapping(720)->onOneServer()
     ->when(static fn (): bool => app(ControlPlaneBackupService::class)->takesOwnBackups());
 
 // Daily automated backups at 2 AM. Without local Docker it still backs up sites on Pods.

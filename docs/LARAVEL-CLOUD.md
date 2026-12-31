@@ -35,7 +35,7 @@ Keep `npm ci` free of warnings too:
 
 | Resource | Use | Notes |
 | --- | --- | --- |
-| MySQL 8 database | Lifna's own data | Laravel Cloud injects `DB_*`. Use its scheduled backups in place of `lifna:backup-control-plane`, which the scheduler skips here because there is no database dump tool. In the database cluster's **Backups** › **Settings**, check that backups are on and the retention is at least 7 days: the Dev preset keeps only 1. |
+| MySQL 8 database | Lifna's own data | Laravel Cloud injects `DB_*`. `lifna:backup-control-plane` also saves an encrypted copy to the bucket at 01:30 UTC, without needing a database dump tool. Keep the database's own scheduled backups on as well: they restore faster, and don't depend on the bucket or its key. In the database cluster's **Backups** › **Settings**, check that backups are on and the retention is at least 7 days: the Dev preset keeps only 1. |
 | Valkey cache (Redis-compatible) | Cache, sessions and the queue | Laravel Cloud injects `REDIS_*`. |
 | Object storage bucket | `s3` disk: exports, backups, releases | Laravel Cloud injects `AWS_*`. Make it private. |
 
@@ -66,7 +66,7 @@ Keep `npm ci` free of warnings too:
 
   Each replica only gets 512 MB of disk per 1 GB of memory, shared by its processes. Backups are checked as they are read from the bucket, so they use none of it. An export is built on the worker's disk, then moved to the backup bucket under `lifna-exports/`, so the disk needs room for the largest database or uploaded-files export. Workers delete temporary files left by a killed job once they are an hour old.
 
-With `LIFNA_LOCAL_DOCKER=false` and `LIFNA_POD_ENABLED=true`, the scheduler still runs every task that reaches sites through their Pod: the nightly security audit at 03:00 UTC (with retries at 06:30, 10:30, 14:30 and 18:30 for sites whose audit failed), Drupal cron every 15 minutes, backups of sites, usage, health checks, and the clean-up of Pilot and merged-preview environments. Only the tasks that need tools on the server itself are skipped: Lifna's own database backup (when no dump tool is installed), off-site copies of local backups, certificate warming, tenant clean-up and release build reaping.
+With `LIFNA_LOCAL_DOCKER=false` and `LIFNA_POD_ENABLED=true`, the scheduler still runs every task that reaches sites through their Pod: the nightly security audit at 03:00 UTC (with retries at 06:30, 10:30, 14:30 and 18:30 for sites whose audit failed), Drupal cron every 15 minutes, backups of sites, usage, health checks, and the clean-up of Pilot and merged-preview environments. Only the tasks that need tools on the server itself are skipped: off-site copies of local backups, certificate warming, tenant clean-up and release build reaping.
 
 Don't add a Laravel Cloud managed queue yet. Each managed queue serves only one queue name, Flex workers stop jobs after 90 seconds, and creating one sets `QUEUE_CONNECTION=cloud` for every job. Lifna uses eight queue names, and some of its jobs run for 30 minutes.
 
@@ -95,8 +95,8 @@ Start from `.env.production.example`, then change the values below. Laravel Clou
 | `FILESYSTEM_DISK` | `s3` | |
 | `LIFNA_RELEASES_DISK` | `s3` | Uses the Cloud bucket. Leave `LIFNA_RELEASES_S3_*` unset. |
 | `LIFNA_BACKUP_OFFSITE_DISK` | `s3` | |
-| `LIFNA_BACKUPS_ENABLED` | `true` | Needed for backups of sites on Pods, which go straight from the Pod to the bucket. Laravel Cloud backs up Core's own database. |
-| `LIFNA_BACKUP_ENCRYPTION_KEY` | `php -r 'echo base64_encode(random_bytes(32)), PHP_EOL;'` | Seals every site backup. Keep an offline copy: without it no backup can be read. |
+| `LIFNA_BACKUPS_ENABLED` | `true` | Needed for backups of sites on Pods, which go straight from the Pod to the bucket, and of Lifna's own database. |
+| `LIFNA_BACKUP_ENCRYPTION_KEY` | `php -r 'echo base64_encode(random_bytes(32)), PHP_EOL;'` | Seals every site backup and Lifna's own database backup. Keep an offline copy: without it no backup can be read. |
 | `LIFNA_ARTIFACT_DEPLOYS` | `false` | Release builds need Docker. |
 | `LIFNA_GITHUB_APP_PRIVATE_KEY_BASE64` | `base64 -w0 github-app.pem` | Replaces `LIFNA_GITHUB_APP_PRIVATE_KEY_PATH`, since there is no persistent disk for the PEM file. |
 
