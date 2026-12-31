@@ -43,6 +43,9 @@ Do not print `.env` or access keys. The final command is a read-only bucket list
    configured `LIFNA_CONTROL_PLANE_DUMP_BINARY` resolves to it. The scheduled
    control-plane snapshot uses a consistent `--single-transaction --quick` logical
    dump with schemas, triggers, routines, events and `CREATE DATABASE` metadata.
+   A Core without local Docker doesn't need the tool: Lifna reads the tables over its
+   own connection instead, and the backup fails if the database has anything else in it,
+   such as views or triggers.
 5. Copy `scripts/recover-encrypted-backup.php`, the S3 access-key recovery procedure,
    and the encryption-key reference into an access-controlled, offline recovery kit.
    Keep the actual 32-byte backup key in a separate secret manager and an offline

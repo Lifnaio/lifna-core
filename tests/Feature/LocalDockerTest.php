@@ -111,12 +111,16 @@ test('control-plane tasks keep running without local docker', function (string $
     'lifna:expire-exports',
 ]);
 
-test("Lifna's own database backup is skipped only where it can't be taken", function (bool $docker, string $tool, bool $runs): void {
-    config(['lifna.docker.enabled' => $docker, 'lifna.backup.control_plane_dump_binary' => $tool]);
+test("Lifna's own database backup is skipped only where it isn't set up", function (bool $docker, bool $enabled, ?string $disk, bool $runs): void {
+    config([
+        'lifna.docker.enabled' => $docker, 'lifna.backup.control_plane_dump_binary' => 'no-such-dump-tool',
+        'lifna.backup.enabled' => $enabled, 'lifna.backup_offsite.disk' => $disk,
+    ]);
 
     expect(scheduledTaskRuns('lifna:backup-control-plane'))->toBe($runs);
 })->with([
-    'no docker, no dump tool' => [false, 'no-such-dump-tool', false],
-    'no docker, dump tool installed' => [false, 'sh', true],
-    'docker host missing its dump tool still reports it' => [true, 'no-such-dump-tool', true],
+    'no docker, backups set up' => [false, true, 's3', true],
+    'no docker, backups off' => [false, false, 's3', false],
+    'no docker, nowhere to keep them' => [false, true, null, false],
+    'docker host' => [true, false, null, true],
 ]);
