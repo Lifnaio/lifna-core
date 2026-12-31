@@ -95,7 +95,7 @@ class HelpArticles
             'summary' => 'Turn on caching, search and message queues, and connect Drupal to them.',
             'icon' => 'lucide:layers',
             'category' => 'build-and-deploy',
-            'keywords' => 'services service add-on addon valkey redis cache meilisearch search rabbitmq queues broker mariadb database memory',
+            'keywords' => 'services service add-on addon valkey redis cache meilisearch search rabbitmq queues broker mariadb database memory cpu preset',
         ],
         'servers' => [
             'title' => 'Your servers',

@@ -245,6 +245,7 @@ class Action extends Model
             'connect_repository' => 'Connect repository',
             'ownership_change' => 'Change of owner',
             'staging_server' => 'Staging server',
+            'resource_preset' => 'Memory and CPU',
             default => ucfirst(str_replace('_', ' ', $this->type)),
         };
     }

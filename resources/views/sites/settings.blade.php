@@ -8,6 +8,7 @@
         'variables' => 'variables',
         'runtime' => 'services',
         'add-ons' => 'services',
+        'resources' => 'services',
         'logs' => 'email',
         'performance' => 'email',
         'new-relic' => 'email',
@@ -75,6 +76,9 @@
         </div>
         <div data-settings-panel="services" @class(['max-w-4xl space-y-4', 'hidden' => $activeTab !== 'services'])>
             @include('sites.partials.services-list')
+            @if ($resourcePresets !== null)
+                @include('sites.partials.settings-resources')
+            @endif
         </div>
         <div data-settings-panel="build" @class(['space-y-4', 'hidden' => $activeTab !== 'build'])>
             @if ($activeTab === 'build')

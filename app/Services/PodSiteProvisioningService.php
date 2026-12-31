@@ -11,6 +11,7 @@ use App\Models\EnvironmentWorker;
 use App\Models\PodJob;
 use App\Models\Server;
 use App\Models\Site;
+use App\Models\SiteResource;
 use App\Services\Infrastructure\PodDns;
 use Illuminate\Support\Facades\Log;
 
@@ -242,6 +243,9 @@ class PodSiteProvisioningService extends SiteProvisioningService
             'containers' => ['lifna-' . $site->slug . '-redis', 'lifna-' . $site->slug . '-db'],
             'volumes' => $site->usesMariadb() ? [$this->mariadbVolumeName($site)] : [],
         ], null, 300);
+        if ($run['success']) {
+            SiteResource::query()->where('site_id', $site->id)->where('server_id', $server->id)->delete();
+        }
 
         return $run['success'];
     }
@@ -1086,6 +1090,7 @@ class PodSiteProvisioningService extends SiteProvisioningService
                 'container' => 'lifna-' . $site->slug . '-redis',
                 'image' => config()->string('lifna.redis.image'),
                 'password' => $site->ensureRedisPassword(),
+                'max_memory_mb' => $this->memory->cacheLimitFor($site, $this->serverOf($env)),
             ] : null,
             // Sent when off too, so the Pod removes the environment's Meilisearch and its index.
             'meilisearch' => array_merge([

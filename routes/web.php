@@ -55,6 +55,7 @@ use App\Http\Controllers\SiteController;
 use App\Http\Controllers\SiteEmailController;
 use App\Http\Controllers\SiteIntegrationController;
 use App\Http\Controllers\SiteRepositoryController;
+use App\Http\Controllers\SiteResourcePresetController;
 use App\Http\Controllers\SiteStagingServerController;
 use App\Http\Controllers\SupportAccessController;
 use App\Http\Controllers\SupportTicketController;
@@ -326,6 +327,7 @@ Route::middleware(['auth', 'not_blocked', 'password.safe', 'two_factor', 'terms'
     Route::get('/sites/{slug}/settings', [SiteController::class, 'settings'])->name('sites.settings');
     Route::patch('/sites/{slug}/settings/name', [SiteController::class, 'updateName'])->name('sites.name.update');
     Route::post('/sites/{slug}/settings/previews', [SiteController::class, 'updatePreviewSettings'])->name('sites.previews.save');
+    Route::patch('/sites/{slug}/settings/resources', [SiteResourcePresetController::class, 'update'])->name('sites.resources.update');
     Route::patch('/sites/{slug}/settings/staging-server', [SiteStagingServerController::class, 'update'])->name('sites.staging-server.update');
     Route::patch('/sites/{slug}/settings/team', [Teams\SiteTeamController::class, 'update'])->name('sites.team.update');
     Route::post('/sites/{slug}/settings/repository', [SiteRepositoryController::class, 'store'])->name('sites.repository.connect');

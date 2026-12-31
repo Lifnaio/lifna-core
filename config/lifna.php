@@ -439,6 +439,9 @@ return [
         // Memory cap for each environment container (e.g. 2g), so one site can't starve the others on a Pod. Empty for none.
         // Live sites get more than this when everything on the Pod still fits in its memory (EnvironmentMemoryService).
         'environment_memory' => env('LIFNA_POD_ENVIRONMENT_MEMORY', '2g'),
+        // Pods whose sites' databases and caches are sized with their web servers (EnvironmentMemoryService): "all",
+        // or server slugs separated by commas to try it on some first. Empty leaves both as they start.
+        'size_services_on' => (string) env('LIFNA_POD_SIZE_SERVICES_ON', ''),
         // Admins (and whoever owns a dedicated server) are emailed when a Pod goes offline or passes these.
         'alert_disk_percent' => (int) env('LIFNA_POD_ALERT_DISK_PERCENT', 85),
         'alert_memory_percent' => (int) env('LIFNA_POD_ALERT_MEMORY_PERCENT', 90),
