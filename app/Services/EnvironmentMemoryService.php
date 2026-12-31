@@ -95,7 +95,7 @@ class EnvironmentMemoryService
     public function presetsFor(Site $site): ?array
     {
         $live = $site->environments()->where('type', 'production')->whereNotNull('server_id')->first();
-        $server = Server::query()->find($live?->server_id);
+        $server = $live instanceof Environment ? Server::query()->where('id', $live->server_id)->first() : null;
         $standard = $this->standardMb();
         if (! $live instanceof Environment || ! $server instanceof Server || $standard === null || ! $this->sizesServices($server) || $this->reportedMb($server) === 0) {
             return null;

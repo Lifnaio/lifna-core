@@ -35,10 +35,12 @@
                 This server has no memory to spare, so {{ $neighbours > 0 ? 'every choice gives the same amounts' : 'the choice only changes CPU priority' }}
                 until it is a bigger size.
             @elseif ($neighbours > 0)
-                These are limits, and MariaDB needs a little more on top. {{ $neighbours === 1 ? 'One other site shares' : $neighbours . ' other sites share' }} this server and
+                These are limits, and MariaDB needs a little more on top. {{ $neighbours === 1 ? 'One other site shares' : $neighbours . ' other sites share' }}
+                this server and
                 {{ $neighbours === 1 ? 'keeps its' : 'keep their' }} own share whatever you choose. CPU priority is the same for every site.
             @else
-                These are limits, and MariaDB needs a little more on top. The choice also decides whether the database or PHP goes first when the server’s CPU is busy.
+                These are limits, and MariaDB needs a little more on top. The choice also decides whether the database or PHP goes first when the server’s CPU
+                is busy.
             @endif
         </p>
         <x-button variant="primary" size="sm" icon="lucide:save">Save</x-button>
