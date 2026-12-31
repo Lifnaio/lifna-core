@@ -19,10 +19,20 @@ class TermsAcceptance
         return config()->string('lifna.legal.terms_version');
     }
 
-    /** When existing customers must have accepted the current version to keep making changes. */
-    public function deadline(): Carbon
+    /**
+     * The last day an existing customer can make changes without accepting the current version. It counts from the day we
+     * emailed them, because the terms promise that much notice; null until then.
+     */
+    public function deadline(User $user): ?Carbon
     {
-        return Carbon::parse($this->version())->addDays(config()->integer('lifna.legal.terms_notice_days'))->startOfDay();
+        $notice = $user->consentRecords()->where('type', 'terms_notice')->where('version', $this->version())->oldest('id')->first();
+
+        return $notice?->created_at === null ? null : $this->deadlineFrom($notice->created_at);
+    }
+
+    public function deadlineFrom(Carbon $emailedAt): Carbon
+    {
+        return $emailedAt->copy()->addDays(config()->integer('lifna.legal.terms_notice_days'))->endOfDay();
     }
 
     /** Administrators act for Lifna, so they are never asked. */
@@ -34,7 +44,7 @@ class TermsAcceptance
     /** A new account agrees before its first page. A customer who agreed to earlier terms has until the deadline. */
     public function blocks(User $user): bool
     {
-        return $this->isOutstanding($user) && (! $user->hasAcceptedTerms() || $this->deadline()->isPast());
+        return $this->isOutstanding($user) && (! $user->hasAcceptedTerms() || $this->deadline($user)?->isPast() === true);
     }
 
     /** $version is what the person was shown, when that was earlier than now. */

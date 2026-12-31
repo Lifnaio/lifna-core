@@ -141,7 +141,7 @@ return [
         'ico_registration' => env('LIFNA_ICO_REGISTRATION', 'To be confirmed'),
         // Not environment variables: each names the text of its page, so it has to change with it.
         // terms_version also covers ServiceCommitments and is the day the terms are published. Customers who agreed to
-        // earlier terms get the notice days below to agree.
+        // earlier terms get the notice days below to agree, from the day lifna:terms-notice emails them.
         'terms_version' => '2026-12-27',
         'terms_notice_days' => 30,
         'privacy_version' => '2026-12-27',
