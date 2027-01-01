@@ -36,7 +36,7 @@ Use this before hosting live customer Drupal sites.
 
 ## Legal and GDPR
 
-- Set `LIFNA_LEGAL_COMPANY_NAME`, `LIFNA_LEGAL_REGISTERED_ADDRESS`, `LIFNA_PRIVACY_EMAIL`, `LIFNA_SECURITY_EMAIL`, and `LIFNA_ICO_REGISTRATION` in production `.env`
+- Set `LIFNA_LEGAL_COMPANY_NAME`, `LIFNA_LEGAL_COMPANY_NUMBER`, `LIFNA_LEGAL_REGISTERED_ADDRESS`, `LIFNA_PRIVACY_EMAIL`, `LIFNA_SECURITY_EMAIL`, and `LIFNA_ICO_REGISTRATION` in production `.env`
 - Have a solicitor/data protection specialist review `/privacy`, `/terms`, `/dpa`, `/cookies`, and `/subprocessors` before public launch
 - Conclude the Hetzner DPA in the Hetzner customer portal and keep the TOMs/audit report with company records
 - Use EU Hetzner locations for production servers, volumes, and object storage unless a customer explicitly requires another region

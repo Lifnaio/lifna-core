@@ -112,6 +112,23 @@ test('legal marketing pages render', function (string $route, string $expectedTe
 ]);
 
 // Regions are the customer's choice and include the US and Singapore, so no page may promise EU-only hosting.
+test('the terms and privacy policy show the company details once its number is set', function (): void {
+    $this->get(route('privacy'))->assertOk()->assertDontSee('Company number');
+    $this->get(route('terms'))->assertOk()->assertDontSee('company number');
+
+    config()->set('lifna.legal.company_name', 'Example Hosting Ltd');
+    config()->set('lifna.legal.company_number', '01234567');
+    config()->set('lifna.legal.registered_address', '1 Example Street, Leeds');
+
+    $this->get(route('privacy'))
+        ->assertSee('Legal entity: Example Hosting Ltd')
+        ->assertSee('Company number: 01234567, registered in England and Wales')
+        ->assertSee('1 Example Street, Leeds');
+    $this->get(route('terms'))
+        ->assertSee('Example Hosting Ltd is registered in England and Wales, company number 01234567.')
+        ->assertSee('1 Example Street, Leeds');
+});
+
 test('privacy pages say where data goes', function (): void {
     foreach (['privacy', 'dpa', 'subprocessors', 'access'] as $page) {
         $this->get(route($page))->assertOk()->assertDontSee('in the EU')->assertDontSee('EU Hetzner');

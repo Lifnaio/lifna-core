@@ -152,4 +152,10 @@
 
     <h2 id="contact">14. Contact</h2>
     <p>Send questions about these terms to <a href="mailto:{{ $legal['support_email'] }}">{{ $legal['support_email'] }}</a>.</p>
+    @if (filled($legal['company_number']))
+        <p>
+            {{ $legal['company_name'] }} is registered in {{ $legal['jurisdiction'] }}, company number {{ $legal['company_number'] }}. Registered office:
+            {{ $legal['registered_address'] }}.
+        </p>
+    @endif
 </x-marketing-shell>
