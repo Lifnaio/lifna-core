@@ -133,6 +133,7 @@ return [
     'legal' => [
         'company_name' => env('LIFNA_LEGAL_COMPANY_NAME', 'Lifna'),
         'trading_name' => env('LIFNA_LEGAL_TRADING_NAME', 'Lifna'),
+        'company_number' => env('LIFNA_LEGAL_COMPANY_NUMBER'),
         'registered_address' => env('LIFNA_LEGAL_REGISTERED_ADDRESS', 'United Kingdom'),
         'jurisdiction' => env('LIFNA_LEGAL_JURISDICTION', 'England and Wales'),
         'privacy_email' => env('LIFNA_PRIVACY_EMAIL', 'privacy@lifna.io'),

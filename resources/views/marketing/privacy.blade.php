@@ -15,6 +15,9 @@
     </p>
     <ul>
         <li>Legal entity: {{ $legal['company_name'] }}</li>
+        @if (filled($legal['company_number']))
+            <li>Company number: {{ $legal['company_number'] }}, registered in {{ $legal['jurisdiction'] }}</li>
+        @endif
         <li>Registered address: {{ $legal['registered_address'] }}</li>
         <li>Privacy contact: <a href="mailto:{{ $legal['privacy_email'] }}">{{ $legal['privacy_email'] }}</a></li>
         <li>ICO registration: {{ $legal['ico_registration'] }}</li>
