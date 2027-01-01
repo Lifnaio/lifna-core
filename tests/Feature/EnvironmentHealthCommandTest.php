@@ -30,8 +30,7 @@ test('environment health command refreshes stale installed site status', functio
     });
 
     $this->artisan('lifna:check-environment-health', ['--site' => 'settlerailway'])
-        ->expectsOutputToContain('settlerailway/main: Health checks passed')
-        ->expectsOutput('Checked 1 environment(s).')
+        ->expectsOutput('Queued health checks for 1 environment(s).')
         ->assertSuccessful();
 
     expect($env->fresh())
@@ -68,7 +67,7 @@ test('environment health command also checks environments on pods and keeps the 
     });
 
     $this->artisan('lifna:check-environment-health', ['--site' => 'podsite'])
-        ->expectsOutput('Checked 1 environment(s).')
+        ->expectsOutput('Queued health checks for 1 environment(s).')
         ->assertSuccessful();
 
     expect($env->fresh())
