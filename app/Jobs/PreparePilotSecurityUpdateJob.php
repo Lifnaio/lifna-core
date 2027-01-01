@@ -26,6 +26,7 @@ use App\Services\PodBackupService;
 use App\Services\Repositories\RepositoryProvider;
 use App\Services\Repositories\RepositoryProviderFactory;
 use App\Services\SiteProvisioningService;
+use Composer\Semver\Semver;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -312,7 +313,10 @@ class PreparePilotSecurityUpdateJob implements ShouldBeUnique, ShouldQueue
                 : min(PilotTask::MAX_REPAIR_ATTEMPTS, $task->repair_attempts + 1);
             $task->update(['repair_attempts' => $attempts]);
             $state = $attempts >= PilotTask::MAX_REPAIR_ATTEMPTS ? PilotTaskState::NeedsReview : PilotTaskState::Failed;
-            $task->transitionTo($state, $exception->getMessage(), ['repair_attempts' => $attempts]);
+            $task->transitionTo($state, $exception->getMessage(), [
+                'repair_attempts' => $attempts,
+                'awaiting_release' => $exception instanceof PilotNeedsReviewException && $exception->awaitingRelease,
+            ]);
             Log::error('Pilot security preparation failed', ['task_id' => $task->id, 'state' => $state->value, 'error' => $exception->getMessage()]);
             $user = $site->user;
             if ($state === PilotTaskState::NeedsReview && ! $task->notified_at && $user instanceof User) {
@@ -869,7 +873,9 @@ class PreparePilotSecurityUpdateJob implements ShouldBeUnique, ShouldQueue
         }
 
         if ($this->advisoryStillReported(app(AdvisoryExceptions::class)->forEnvironment($data, $provisioner, $environment), $finding)) {
-            throw new PilotNeedsReviewException($this->blockedUpdateReason(collect([$finding]), $provisioner, $environment));
+            $blocked = $this->blockedUpdate(collect([$finding]), $provisioner, $environment);
+
+            throw new PilotNeedsReviewException($blocked['reason'], $blocked['awaiting_release']);
         }
     }
 
@@ -1159,15 +1165,16 @@ class PreparePilotSecurityUpdateJob implements ShouldBeUnique, ShouldQueue
 
         // An earlier attempt may have recorded the version Composer stopped at, which is still vulnerable.
         SecurityFinding::query()->whereKey($blocked->pluck('id')->all())->update(['fixed_version' => null]);
-        $reason = $blocked->groupBy('package')
-            ->map(fn (\Illuminate\Support\Collection $packageFindings): string => $this->blockedUpdateReason($packageFindings, $provisioner, $environment))
-            ->implode("\n\n");
+        $blockers = $blocked->groupBy('package')
+            ->map(fn (\Illuminate\Support\Collection $packageFindings): array => $this->blockedUpdate($packageFindings, $provisioner, $environment));
+        $reason = $blockers->pluck('reason')->implode("\n\n");
+        $awaitingRelease = $blockers->every(fn (array $blocker): bool => $blocker['awaiting_release']);
         if ($blocked->count() === $findings->count()) {
-            throw new PilotNeedsReviewException($reason);
+            throw new PilotNeedsReviewException($reason, $awaitingRelease);
         }
 
         $packages = $blocked->pluck('package')->unique()->implode(', ');
-        $separate = DB::transaction(function () use ($task, $blocked, $packages, $reason): PilotTask {
+        $separate = DB::transaction(function () use ($task, $blocked, $packages, $reason, $awaitingRelease): PilotTask {
             // Audits take the same lock, so none can see these advisories without a run and start another.
             Site::whereKey($task->site_id)->lockForUpdate()->firstOrFail();
             $ids = $blocked->pluck('id')->all();
@@ -1183,7 +1190,7 @@ class PreparePilotSecurityUpdateJob implements ShouldBeUnique, ShouldQueue
                 $task->update(['security_finding_id' => null]);
             }
             $separate->transitionTo(PilotTaskState::EnvironmentBuilding, "Separated from run #{$task->id}, which carries on with the updates that worked.");
-            $separate->transitionTo(PilotTaskState::NeedsReview, $reason);
+            $separate->transitionTo(PilotTaskState::NeedsReview, $reason, ['awaiting_release' => $awaitingRelease]);
             $task->events()->create([
                 'site_id' => $task->site_id,
                 'type' => 'advisories_separated',
@@ -1299,60 +1306,161 @@ class PreparePilotSecurityUpdateJob implements ShouldBeUnique, ShouldQueue
         return ($audit['success'] ?? false) && is_array($report) ? app(AdvisoryExceptions::class)->forEnvironment($report, $provisioner, $environment) : null;
     }
 
-    /** @param  \Illuminate\Support\Collection<int, SecurityFinding>  $findings  the advisories of one package */
-    private function blockedUpdateReason(\Illuminate\Support\Collection $findings, SiteProvisioningService $provisioner, Environment $environment): string
+    /**
+     * @param  \Illuminate\Support\Collection<int, SecurityFinding>  $findings  the advisories of one package
+     * @return array{reason: string, awaiting_release: bool} awaiting_release when nobody can fix it until someone publishes a release
+     */
+    private function blockedUpdate(\Illuminate\Support\Collection $findings, SiteProvisioningService $provisioner, Environment $environment): array
     {
         $finding = $findings->firstOrFail();
-        $reason = 'Composer audit still reports ' . $findings->pluck('advisory_id')->implode(', ') . " for {$finding->package}";
-        $versions = $this->installedAndLatest($finding->package, $provisioner, $environment);
-        if ($versions !== null) {
-            $reason .= " after updating to {$versions['installed']}";
+        $package = $finding->package;
+        $reason = 'Composer audit still reports ' . ($findings->count() === 1 ? $finding->advisory_id : $findings->count() . ' advisories') . " for {$package}";
+        $versions = $this->installedAndLatest($package, $provisioner, $environment);
+        if ($versions === null) {
+            return ['reason' => "{$reason}. A version constraint may be blocking the fixed release.", 'awaiting_release' => false];
         }
-        $affected = $findings->pluck('affected_versions')->filter()->unique()->implode('; ');
-        if ($affected !== '') {
-            $reason .= " (affects {$affected})";
-        }
-        $reason .= '.';
+        $reason .= " after updating to {$versions['installed']}.";
 
-        if ($versions !== null && $versions['latest_major'] > $versions['installed_major']) {
-            if (str_starts_with($finding->package, 'drupal/core')) {
-                return $reason . " The fix appears to need a major upgrade to Drupal {$versions['latest_major']}.x (latest is {$versions['latest']}), which Lifna does not do by itself. The upgrade guide in Help and support has the steps.";
-            }
-
-            return $reason . " This is the newest release composer.json allows, and the fix appears to need a major upgrade (latest is {$versions['latest']}). Upgrade {$finding->package} to {$versions['latest_major']}.x by hand.";
+        $fixed = $this->fixedReleases($findings, $versions, $provisioner, $environment);
+        if (($fixed === null || $fixed === []) && $versions['latest_major'] > $versions['installed_major']) {
+            return ['reason' => $reason . (str_starts_with((string) $package, 'drupal/core')
+                ? " The fix appears to need a major upgrade to Drupal {$versions['latest_major']}.x (latest is {$versions['latest']}), which Lifna does not do by itself. The upgrade guide in Help and support has the steps."
+                : " This is the newest release composer.json allows, and the fix appears to need a major upgrade (latest is {$versions['latest']}). Upgrade {$package} to {$versions['latest_major']}.x by hand."), 'awaiting_release' => false];
         }
-
-        if ($versions === null || ! $versions['latest_known']) {
-            return $reason . ' A version constraint may be blocking the fixed release.';
-        }
-        if ($versions['latest'] === $versions['installed']) {
-            return $reason . ' That is the newest release, so there is no fixed version to update to yet. Rerun this once one is published.';
+        if ($fixed === [] || ($fixed === null && $versions['latest_known'] && $versions['latest'] === $versions['installed'])) {
+            return ['reason' => "{$reason} No fixed version has been released yet, so there is nothing to do for now. Rerun this once one is.", 'awaiting_release' => true];
         }
 
-        $blocker = $this->constraintBlocking($finding->package, $versions['latest'], $provisioner, $environment);
+        $blocker = $this->constraintBlocking($package, $fixed[0] ?? "{$versions['installed_major']}.99999.0", $provisioner, $environment);
         if ($blocker === null) {
-            return $reason . ' A version constraint may be blocking the fixed release.';
-        }
-        if ($blocker['root']) {
-            return $reason . " composer.json only allows {$blocker['constraint']}, but the newest release is {$versions['latest']}. Change that constraint, then rerun this.";
+            return ['reason' => "{$reason} A version constraint may be blocking the fixed release.", 'awaiting_release' => false];
         }
 
-        return $reason . " {$blocker['package']} {$blocker['version']} only allows {$blocker['constraint']}, but the newest release is {$versions['latest']}. Once {$blocker['package']} has a release that allows it, update it, then rerun this.";
+        $reason .= ' ' . ($blocker['root'] ? 'composer.json' : "{$blocker['package']} {$blocker['version']}") . " only allows {$blocker['constraint']}" . ($fixed === null ? '.' : ", but the fix starts at {$fixed[0]}.");
+        if ($blocker['root']) {
+            return ['reason' => "{$reason} Change that constraint, then rerun this.", 'awaiting_release' => false];
+        }
+        $allowing = $fixed === null ? null : $this->releaseAllowing($blocker, $package, $fixed, $provisioner, $environment);
+        if ($allowing === null) {
+            return ['reason' => "{$reason} Once {$blocker['package']} has a release that allows the fix, update it, then rerun this.", 'awaiting_release' => false];
+        }
+        if ($allowing === '') {
+            return ['reason' => "{$reason} No newer {$blocker['package']} release allows that yet, so there is nothing to do for now. Once one does, update it, then rerun this.", 'awaiting_release' => true];
+        }
+
+        return ['reason' => "{$reason} {$blocker['package']} {$allowing} allows it, so update to that, then rerun this.", 'awaiting_release' => false];
+    }
+
+    /**
+     * Releases of the installed major that none of the advisories cover, oldest first. Null when that cannot be worked out.
+     *
+     * @param  \Illuminate\Support\Collection<int, SecurityFinding>  $findings
+     * @param  array{installed: string, installed_major: int}  $versions
+     * @return list<string>|null
+     */
+    private function fixedReleases(\Illuminate\Support\Collection $findings, array $versions, SiteProvisioningService $provisioner, Environment $environment): ?array
+    {
+        $affected = $findings->pluck('affected_versions');
+        $newer = $this->newerReleases($findings->firstOrFail()->package, $versions['installed'], $provisioner, $environment);
+        if ($newer === null || $affected->contains(fn (?string $range): bool => blank($range))) {
+            return null;
+        }
+
+        try {
+            return array_values(array_filter($newer, fn (string $version): bool => $affected->every(fn (?string $range): bool => ! Semver::satisfies($version, (string) $range))));
+        } catch (\UnexpectedValueException) {
+            return null;
+        }
+    }
+
+    /**
+     * Stable releases after the installed one in the same major, oldest first. Null when Composer could not list them.
+     *
+     * @return list<string>|null
+     */
+    private function newerReleases(string $package, string $installed, SiteProvisioningService $provisioner, Environment $environment): ?array
+    {
+        $show = $provisioner->runBuildCommand($environment, 'composer show ' . escapeshellarg($package) . ' --all --format=json --no-interaction');
+        $data = json_decode(is_scalar($show['output'] ?? null) ? (string) $show['output'] : '', true);
+        $versions = is_array($data) && is_array($data['versions'] ?? null) ? array_filter($data['versions'], is_string(...)) : [];
+        $installed = ltrim($installed, 'v');
+        $stable = array_filter(array_map(fn (string $version): string => ltrim($version, 'v'), $versions), fn (string $version): bool => preg_match('/^\d+(\.\d+)+$/', $version) === 1);
+        // Without the installed release in it, this is not the full list.
+        if (! in_array($installed, $stable, true)) {
+            Log::warning('Could not list the releases of a blocked package', ['environment_id' => $environment->id, 'package' => $package, 'output' => substr(is_scalar($show['output'] ?? null) ? (string) $show['output'] : '', 0, 1000)]);
+
+            return null;
+        }
+        $newer = array_filter($stable, fn (string $version): bool => version_compare($version, $installed, '>') && (int) $version === (int) $installed);
+
+        return array_values(array_filter(Semver::sort($newer), is_string(...)));
+    }
+
+    /**
+     * The release of the blocking package to update to, an empty string when none allows the fix, or null when unknown.
+     *
+     * @param  array{package: string, version: string, constraint: string, root: bool}  $blocker
+     * @param  non-empty-list<string>  $fixed
+     */
+    private function releaseAllowing(array $blocker, string $package, array $fixed, SiteProvisioningService $provisioner, Environment $environment): ?string
+    {
+        $newer = $this->newerReleases($blocker['package'], $blocker['version'], $provisioner, $environment);
+        if ($newer === null) {
+            return null;
+        }
+
+        // Each release is another Composer call, so only look at the newest of this minor and of the major.
+        $minor = implode('.', array_slice(explode('.', ltrim($blocker['version'], 'v')), 0, 2)) . '.';
+        $sameMinor = array_filter($newer, fn (string $version): bool => str_starts_with($version, $minor));
+        foreach (array_unique(array_filter([end($sameMinor), end($newer)])) as $version) {
+            $show = $provisioner->runBuildCommand($environment, 'composer show ' . escapeshellarg($blocker['package']) . ' ' . escapeshellarg($version) . ' --all --format=json --no-interaction');
+            $data = json_decode(is_scalar($show['output'] ?? null) ? (string) $show['output'] : '', true);
+            if (! is_array($data) || ! isset($data['versions'])) {
+                return null;
+            }
+            $constraint = is_array($data['requires'] ?? null) ? $data['requires'][$package] ?? '*' : '*';
+            if (is_string($constraint) && Semver::satisfiedBy($fixed, $constraint) !== []) {
+                return $version;
+            }
+        }
+
+        return '';
     }
 
     /** @return array{package: string, version: string, constraint: string, root: bool}|null */
     private function constraintBlocking(string $package, string $version, SiteProvisioningService $provisioner, Environment $environment): ?array
     {
-        // Composer exits 1 when it finds a blocker, so only the output says anything.
-        $result = $provisioner->runBuildCommand($environment, 'composer why-not ' . escapeshellarg($package) . ' ' . escapeshellarg($version) . ' --no-interaction');
+        // Prints only the entries about this package: log redaction breaks the JSON of a whole file that lists drupal/token.
+        $php = '$lock = json_decode(file_get_contents("composer.lock"), true); $root = json_decode(file_get_contents("composer.json"), true); $found = []; '
+            . 'foreach ([...($lock["packages"] ?? []), ...($lock["packages-dev"] ?? []), ["name" => "", "version" => "", "require" => ($root["require"] ?? []) + ($root["require-dev"] ?? [])]] as $item) { '
+            . 'if (isset($item["require"][$argv[1]])) { $found[] = [$item["name"], $item["version"], $item["require"][$argv[1]]]; } } echo json_encode($found);';
+        $result = $provisioner->runBuildCommand($environment, 'php -r ' . escapeshellarg($php) . ' -- ' . escapeshellarg($package));
         $output = is_scalar($result['output'] ?? null) ? (string) $result['output'] : '';
-        $root = $this->rootComposerJson($provisioner, $environment)['name'] ?? '__root__';
-        preg_match_all('/^\s*(\S+)\s+(\S+)\s+requires\s+(?:\(for development\)\s+)?' . preg_quote($package, '/') . '\s+\((.+?)\)\s*$/mi', $output, $matches, PREG_SET_ORDER);
+        $requirements = json_decode($output, true);
 
-        $blockers = collect($matches)->map(fn (array $match): array => ['package' => $match[1], 'version' => $match[2], 'constraint' => $match[3], 'root' => $match[1] === $root]);
+        $blockers = [];
+        foreach (is_array($requirements) ? $requirements : [] as $requirement) {
+            if (! is_array($requirement)) {
+                continue;
+            }
+            if (count(array_filter($requirement, is_string(...))) !== 3) {
+                continue;
+            }
+            [$name, $installed, $constraint] = array_values(array_filter($requirement, is_string(...)));
+            try {
+                if (! Semver::satisfies($version, $constraint)) {
+                    $blockers[] = ['package' => $name, 'version' => $installed, 'constraint' => $constraint, 'root' => $name === ''];
+                }
+            } catch (\UnexpectedValueException) {
+                // A branch alias or commit pin says nothing about releases.
+            }
+        }
+        if ($blockers === []) {
+            Log::warning('Could not name what blocks a security fix', ['environment_id' => $environment->id, 'package' => $package, 'version' => $version, 'output' => substr($output, 0, 1000)]);
+        }
 
-        // Changing composer.json is no use while another package still holds the version back.
-        return $blockers->firstWhere('root', false) ?? $blockers->first();
+        // composer.json comes last, because changing it is no use while another package still holds the version back.
+        return $blockers[0] ?? null;
     }
 
     /** @param list<array{name: string, status: string, conclusion: string|null, required: bool, url: string|null}> $checks */

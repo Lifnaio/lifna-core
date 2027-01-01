@@ -228,13 +228,26 @@ class PilotTask extends Model
 
     public function needsReviewReason(): ?string
     {
-        $message = $this->events()
+        $message = $this->needsReviewEvent()?->message;
+
+        return is_string($message) && $message !== '' ? $message : null;
+    }
+
+    /** Blocked until someone else publishes a release, so there is nothing for the customer to fix. */
+    public function awaitsRelease(): bool
+    {
+        $metadata = $this->state === PilotTaskState::NeedsReview ? $this->needsReviewEvent()?->metadata : null;
+
+        return is_array($metadata) && ($metadata['awaiting_release'] ?? false) === true;
+    }
+
+    private function needsReviewEvent(): ?PilotEvent
+    {
+        return $this->events()
             ->where('type', 'task_state_changed')
             ->where('status', PilotTaskState::NeedsReview->value)
             ->latest('id')
-            ->value('message');
-
-        return is_string($message) && $message !== '' ? $message : null;
+            ->first();
     }
 
     /** @return list<string> */

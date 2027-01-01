@@ -13,6 +13,7 @@
         $progress = collect($task->progress());
         $at = $progress->search(fn($stage) => in_array($stage['status'], ['current', 'stopped'], true));
         $stage = $at === false ? null : $progress[$at];
+        $awaitsRelease = $task->awaitsRelease();
         $needsYou = in_array($task->state, [$state::ReadyForReview, $state::NeedsReview], true);
         $testCopyUrl = $task->environment?->status === 'active' ? $task->environment->url : null;
         $statusTones = ['passed' => 'success', 'needs_review' => 'warning', 'failed' => 'danger', 'error' => 'danger'];
@@ -20,7 +21,9 @@
 
         [$tone, $headline, $explanation] = match ($task->state) {
             $state::ReadyForReview => ['success', 'Ready for review', 'The update passed its checks. Review and merge it on GitHub, then deploy Production.'],
-            $state::NeedsReview => ['danger', 'Blocked, and needs you to look at it', 'Lifna won\'t try again by itself. Fix the cause below, then rerun it.'],
+            $state::NeedsReview => $awaitsRelease
+                ? ['warning', 'Waiting for a release', 'There is nothing to fix on this site yet. Lifna won\'t try again by itself, so rerun this once the release below is out.']
+                : ['danger', 'Blocked, and needs you to look at it', 'Lifna won\'t try again by itself. Fix the cause below, then rerun it.'],
             $state::Failed => [
                 'warning',
                 'Failed, and will be tried again',
@@ -59,7 +62,7 @@
     <x-page-header :title="'Security update run #' . $task->id" :subtitle="$subtitle" :breadcrumbs="$breadcrumbs">
         <x-slot:actions>
             <div class="flex flex-wrap items-center gap-2" data-pilot-review-actions>
-                <x-pilot.run-actions size="md" rerunVariant="{{ $task->state === $state::NeedsReview ? 'primary' : 'secondary' }}" :site="$site"
+                <x-pilot.run-actions size="md" rerunVariant="{{ $task->state === $state::NeedsReview && !$awaitsRelease ? 'primary' : 'secondary' }}" :site="$site"
                     :task="$task" />
                 @if ($testCopyUrl)
                     <x-lifna::button variant="secondary" :href="$testCopyUrl" icon="lucide:external-link" target="_blank" rel="noopener">Open preview</x-lifna::button>
@@ -103,7 +106,7 @@
                 @endif
 
                 @if ($stopReason)
-                    <x-lifna::alert :tone="$task->state === $state::NeedsReview ? 'danger' : 'warning'" title="Why it stopped" :live="false" class="mt-4" data-pilot-stop-reason>
+                    <x-lifna::alert :tone="$task->state === $state::NeedsReview && !$awaitsRelease ? 'danger' : 'warning'" title="Why it stopped" :live="false" class="mt-4" data-pilot-stop-reason>
                         <p class="whitespace-pre-line break-words" data-pilot-latest-message>{{ $stopReason }}</p>
                     </x-lifna::alert>
                 @elseif ($latestEvent && !$needsYou)
