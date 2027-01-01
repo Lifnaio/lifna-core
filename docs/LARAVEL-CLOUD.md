@@ -68,6 +68,8 @@ Keep `npm ci` free of warnings too:
 
 With `LIFNA_LOCAL_DOCKER=false` and `LIFNA_POD_ENABLED=true`, the scheduler still runs every task that reaches sites through their Pod: the nightly security audit at 03:00 UTC (with retries at 06:30, 10:30, 14:30 and 18:30 for sites whose audit failed), Drupal cron every 15 minutes, backups of sites, usage, health checks, and the clean-up of Pilot and merged-preview environments. Only the tasks that need tools on the server itself are skipped: Lifna's own database backup (when no dump tool is installed), off-site copies of local backups, certificate warming, tenant clean-up and release build reaping.
 
+The scheduler shares the app cluster's memory with web requests, and a new run starts every minute even while the last one is still going. So a scheduled task that waits for a Pod should queue a job for each site instead of waiting itself. Health checks and Drupal cron do this on the `usage` queue, which the second worker process takes after backups and builds. Each environment has at most one of each waiting or running, so when a Pod is slow, or the nightly backups are ahead of them, they run less often instead of piling up.
+
 Don't add a Laravel Cloud managed queue yet. Each managed queue serves only one queue name, Flex workers stop jobs after 90 seconds, and creating one sets `QUEUE_CONNECTION=cloud` for every job. Lifna uses eight queue names, and some of its jobs run for 30 minutes.
 
 ## Environment variables

@@ -589,7 +589,7 @@ test('scheduled cron skips environments waiting for the browser installer', func
 
     $this->artisan('lifna:run-drupal-cron')
         ->expectsOutput('Skipping jane/main: Drupal installer is pending.')
-        ->expectsOutput('Drupal cron ran on 0 site(s).')
+        ->expectsOutput('Queued Drupal cron for 0 site(s).')
         ->assertExitCode(0);
 
     expect($provisioner->drushRuns)->toBe(0)

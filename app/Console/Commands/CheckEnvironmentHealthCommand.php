@@ -2,9 +2,9 @@
 
 namespace App\Console\Commands;
 
+use App\Jobs\CheckEnvironmentHealthJob;
 use App\Models\Environment;
 use App\Models\Site;
-use App\Services\SiteProvisioningService;
 use Illuminate\Console\Command;
 
 class CheckEnvironmentHealthCommand extends Command
@@ -13,7 +13,7 @@ class CheckEnvironmentHealthCommand extends Command
 
     protected $description = 'Refresh health status for active provisioned environments';
 
-    public function handle(SiteProvisioningService $provisioner): int
+    public function handle(): int
     {
         $query = Environment::query()
             ->with('site')
@@ -29,33 +29,16 @@ class CheckEnvironmentHealthCommand extends Command
             $query->where('slug', $envSlug);
         }
 
-        $checked = 0;
+        $queued = 0;
         foreach ($query->get() as $env) {
-            $site = $env->site;
-            if (! $site instanceof Site) {
-                continue;
+            if ($env->site instanceof Site) {
+                // On a worker, because waiting here for every Pod in turn leaves a second scheduler running beside this one.
+                CheckEnvironmentHealthJob::dispatch($env)->onQueue('usage');
+                $queued++;
             }
-
-            // An unreachable Pod says nothing about the site, and must not stop the sites after it being checked.
-            try {
-                $health = $provisioner->runHealthCheck($env);
-            } catch (\Throwable $e) {
-                $this->warn("{$site->slug}/{$env->slug}: could not be checked: {$e->getMessage()}");
-
-                continue;
-            }
-            $env->recordHealth($health);
-
-            $checked++;
-            $this->line(sprintf(
-                '%s/%s: %s',
-                $site->slug,
-                $env->slug,
-                $health['message'],
-            ));
         }
 
-        $this->info("Checked {$checked} environment(s).");
+        $this->info("Queued health checks for {$queued} environment(s).");
 
         return self::SUCCESS;
     }
