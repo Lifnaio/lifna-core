@@ -99,9 +99,9 @@ function fakeRepositoryProvider(array $checks = [], ?array $review = null, strin
     };
 }
 
-function fakePilotProvisioner(bool $environmentBuilds = true, string $configStatusOutput = '[]', bool $alreadyCommitted = false, ?array $audit = null, array $configSnapshotSequence = [], bool $updbSucceeds = true, string $updateStatusOutput = '[success] No database updates required.', ?array $show = null, array $auditSequence = [], array $showSequence = [], bool $majorUpdateSucceeds = true, array $composerJson = ['require' => []], string $dependsOutput = '', string $buildFailure = 'Build container failed.', string $whyNotOutput = 'drupal/symfony_mailer 1.6.0 requires phpmailer/phpmailer (^6.9)'): SiteProvisioningService
+function fakePilotProvisioner(bool $environmentBuilds = true, string $configStatusOutput = '[]', bool $alreadyCommitted = false, ?array $audit = null, array $configSnapshotSequence = [], bool $updbSucceeds = true, string $updateStatusOutput = '[success] No database updates required.', ?array $show = null, array $auditSequence = [], array $showSequence = [], bool $majorUpdateSucceeds = true, array $composerJson = ['require' => []], string $dependsOutput = '', string $buildFailure = 'Build container failed.', string $whyNotOutput = 'drupal/symfony_mailer 1.6.0 requires phpmailer/phpmailer (^6.9)', array $commandOutputs = []): SiteProvisioningService
 {
-    return new class($environmentBuilds, $configStatusOutput, $alreadyCommitted, $audit, $configSnapshotSequence, $updbSucceeds, $updateStatusOutput, $show, $auditSequence, $showSequence, $majorUpdateSucceeds, $composerJson, $dependsOutput, $buildFailure, $whyNotOutput) extends App\Services\MockSiteProvisioningService
+    return new class($environmentBuilds, $configStatusOutput, $alreadyCommitted, $audit, $configSnapshotSequence, $updbSucceeds, $updateStatusOutput, $show, $auditSequence, $showSequence, $majorUpdateSucceeds, $composerJson, $dependsOutput, $buildFailure, $whyNotOutput, $commandOutputs) extends App\Services\MockSiteProvisioningService
     {
         public array $composerUpdates = [];
 
@@ -111,7 +111,7 @@ function fakePilotProvisioner(bool $environmentBuilds = true, string $configStat
 
         public array $buildCommands = [];
 
-        public function __construct(private readonly bool $environmentBuilds, private readonly string $configStatusOutput, private readonly bool $alreadyCommitted, private readonly ?array $audit, private array $configSnapshotSequence, private readonly bool $updbSucceeds, private readonly string $updateStatusOutput, private readonly ?array $show, private array $auditSequence, private array $showSequence, private readonly bool $majorUpdateSucceeds, private readonly array $composerJson, private readonly string $dependsOutput, private readonly string $buildFailure, private readonly string $whyNotOutput) {}
+        public function __construct(private readonly bool $environmentBuilds, private readonly string $configStatusOutput, private readonly bool $alreadyCommitted, private readonly ?array $audit, private array $configSnapshotSequence, private readonly bool $updbSucceeds, private readonly string $updateStatusOutput, private readonly ?array $show, private array $auditSequence, private array $showSequence, private readonly bool $majorUpdateSucceeds, private readonly array $composerJson, private readonly string $dependsOutput, private readonly string $buildFailure, private readonly string $whyNotOutput, private readonly array $commandOutputs) {}
 
         public function runDrushCommand(Environment $env, string $command): array
         {
@@ -157,6 +157,11 @@ function fakePilotProvisioner(bool $environmentBuilds = true, string $configStat
         public function runBuildCommand(Environment $env, string $command): array
         {
             $this->buildCommands[] = $command;
+            foreach ($this->commandOutputs as $start => $output) {
+                if (str_starts_with($command, (string) $start)) {
+                    return ['success' => true, 'output' => is_string($output) ? $output : json_encode($output), 'exit_code' => 0];
+                }
+            }
             if (str_starts_with($command, 'vendor/bin/drush updatedb:status')) {
                 return ['success' => true, 'output' => $this->updateStatusOutput, 'exit_code' => 0];
             }

@@ -1187,6 +1187,11 @@ function blockedHtml5Task(Site $site): PilotTask
     return $task->refresh();
 }
 
+function html5Releases(): array
+{
+    return ["composer show 'masterminds/html5' --all" => ['versions' => ['2.13.1', '2.13.0', '2.12.0']]];
+}
+
 function html5Audit(): array
 {
     return ['success' => true, 'output' => json_encode(['advisories' => ['masterminds/html5' => [['advisoryId' => 'PKSA-c9ft-2xk7-hwc7', 'affectedVersions' => '<=2.12.0']]]]), 'exit_code' => 1, 'error_output' => ''];
@@ -1204,7 +1209,11 @@ test('a package held back by another one moves to its own run so the other fixes
         audit: html5Audit(),
         show: ['versions' => ['2.12.0'], 'latest' => '2.13.1'],
         composerJson: ['name' => 'acme/site', 'require' => ['drupal/core-recommended' => '^11.5']],
-        whyNotOutput: "drupal/core-recommended 11.5.1 requires masterminds/html5 (~2.12.0) \n",
+        commandOutputs: [
+            'php -r' => [['drupal/core', '11.5.1', '^2.12.0'], ['drupal/core-recommended', '11.5.1', '~2.12.0']],
+            "composer show 'masterminds/html5' --all" => ['versions' => ['3.x-dev', '2.13.1', '2.13.0', '2.12.0', '2.11.0']],
+            "composer show 'drupal/core-recommended' --all" => ['versions' => ['12.0.1', '11.5.x-dev', '11.5.1', '11.5.0']],
+        ],
     ));
 
     runPilotPreparation($task);
@@ -1216,7 +1225,8 @@ test('a package held back by another one moves to its own run so the other fixes
         ->and($task->events()->where('type', 'advisories_separated')->value('message'))->toContain("Run #{$separate->id}")
         ->and($separate->state)->toBe(PilotTaskState::NeedsReview)
         ->and($separate->advisoryFindings()->pluck('package')->all())->toBe(['masterminds/html5'])
-        ->and($separate->needsReviewReason())->toContain('drupal/core-recommended 11.5.1 only allows ~2.12.0, but the newest release is 2.13.1')
+        ->and($separate->needsReviewReason())->toContain('drupal/core-recommended 11.5.1 only allows ~2.12.0, but the fix starts at 2.13.0. No newer drupal/core-recommended release allows that yet')
+        ->and($separate->awaitsRelease())->toBeTrue()
         ->and($html5->fixed_version)->toBeNull()
         ->and(app(PilotSecurityService::class)->coveringTask($site, $html5)?->id)->toBe($separate->id);
     Notification::assertSentTo($user, PilotSecurityNeedsReviewNotification::class, fn (PilotSecurityNeedsReviewNotification $notification): bool => $notification->task->is($separate));
@@ -1225,13 +1235,15 @@ test('a package held back by another one moves to its own run so the other fixes
     $this->actingAs($user)->get(route('security-updates.show', [$site->slug, $separate]))
         ->assertOk()
         ->assertSee('only allows ~2.12.0')
+        ->assertSee('Waiting for a release')
+        ->assertDontSee('Fix the cause below')
         ->assertSee('Update not applied yet');
 
     $rerun = app(PilotSecurityService::class)->rerun($separate, $user);
     expect($rerun->findings()->pluck('package')->all())->toBe(['masterminds/html5']);
 });
 
-test('a run whose only package is blocked stops with the reason and starts no other run', function (string $latest, string $whyNot, string $expected): void {
+test('a run whose only package is blocked stops with the reason and starts no other run', function (array $commands, string $expected, bool $awaitsRelease, string $latest = '2.13.1'): void {
     Notification::fake();
     Queue::fake([EnsureTenantCertificatesJob::class]);
     $site = Site::factory()->create();
@@ -1243,20 +1255,29 @@ test('a run whose only package is blocked stops with the reason and starts no ot
         audit: html5Audit(),
         show: ['versions' => ['2.12.0'], 'latest' => $latest],
         composerJson: ['name' => 'acme/site', 'require' => []],
-        whyNotOutput: $whyNot,
+        commandOutputs: $commands,
     ));
 
     runPilotPreparation($task);
 
     expect($task->refresh()->state)->toBe(PilotTaskState::NeedsReview)
         ->and($task->needsReviewReason())->toContain($expected)
+        ->and($task->awaitsRelease())->toBe($awaitsRelease)
         ->and(PilotTask::query()->where('site_id', $site->id)->count())->toBe(1)
         ->and($task->pull_request_number)->toBeNull();
 })->with([
-    'its own composer.json' => ['2.13.1', 'acme/site dev-main requires masterminds/html5 (~2.12.0)', 'composer.json only allows ~2.12.0'],
-    'another package as well as composer.json' => ['2.13.1', "acme/site dev-main requires masterminds/html5 (~2.12.0)\nacme/theme 1.0.0 requires masterminds/html5 (^2.12.0 <2.13)", 'acme/theme 1.0.0 only allows ^2.12.0 <2.13'],
-    'no fixed release' => ['2.12.0', '', 'no fixed version to update to yet'],
-    'nothing Composer can name' => ['2.13.1', 'There is no installed package depending on it', 'A version constraint may be blocking'],
+    'its own composer.json' => [fn (): array => [...html5Releases(), 'php -r' => [['', '', '~2.12.0']]], 'composer.json only allows ~2.12.0, but the fix starts at 2.13.0. Change that constraint', false],
+    'another package as well as composer.json' => [fn (): array => [...html5Releases(), 'php -r' => [['acme/theme', '1.0.0', '>=2.12.0 <2.13'], ['', '', '~2.12.0']]], 'acme/theme 1.0.0 only allows >=2.12.0 <2.13', false],
+    'a package with a release that allows the fix' => [fn (): array => [
+        ...html5Releases(),
+        'php -r' => [['drupal/core-recommended', '11.4.15', '~2.12.0']],
+        "composer show 'drupal/core-recommended' --all" => ['versions' => ['11.5.2', '11.5.1', '11.4.16', '11.4.15']],
+        "composer show 'drupal/core-recommended' '11.4.16'" => ['versions' => ['11.4.16'], 'requires' => ['masterminds/html5' => '~2.12.0']],
+        "composer show 'drupal/core-recommended' '11.5.2'" => ['versions' => ['11.5.2'], 'requires' => ['masterminds/html5' => '~2.14.0|~2.13.0']],
+    ], 'drupal/core-recommended 11.5.2 allows it, so update to that', false],
+    'a package while the release list is unavailable' => [['php -r' => [['drupal/core-recommended', '11.5.1', '~2.12.0']], "composer show 'masterminds/html5' --all" => 'Connection timed out'], 'drupal/core-recommended 11.5.1 only allows ~2.12.0.', false],
+    'no fixed release' => [["composer show 'masterminds/html5' --all" => ['versions' => ['2.12.0', '2.11.0']]], 'No fixed version has been released yet', true, '2.12.0'],
+    'nothing Composer can name' => [fn (): array => [...html5Releases(), 'php -r' => []], 'A version constraint may be blocking', false],
 ]);
 
 test('pilot audit link migration rolls back and migrates again', function (): void {
