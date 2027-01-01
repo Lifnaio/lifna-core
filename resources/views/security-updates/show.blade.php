@@ -22,7 +22,11 @@
         [$tone, $headline, $explanation] = match ($task->state) {
             $state::ReadyForReview => ['success', 'Ready for review', 'The update passed its checks. Review and merge it on GitHub, then deploy Production.'],
             $state::NeedsReview => $awaitsRelease
-                ? ['warning', 'Waiting for a release', 'There is nothing to fix on this site yet. Lifna won\'t try again by itself, so rerun this once the release below is out.']
+                ? [
+                    'warning',
+                    'Waiting for a release',
+                    'There is nothing to fix on this site yet. Lifna won\'t try again by itself, so rerun this once the release below is out.',
+                ]
                 : ['danger', 'Blocked, and needs you to look at it', 'Lifna won\'t try again by itself. Fix the cause below, then rerun it.'],
             $state::Failed => [
                 'warning',
@@ -62,8 +66,8 @@
     <x-page-header :title="'Security update run #' . $task->id" :subtitle="$subtitle" :breadcrumbs="$breadcrumbs">
         <x-slot:actions>
             <div class="flex flex-wrap items-center gap-2" data-pilot-review-actions>
-                <x-pilot.run-actions size="md" rerunVariant="{{ $task->state === $state::NeedsReview && !$awaitsRelease ? 'primary' : 'secondary' }}" :site="$site"
-                    :task="$task" />
+                <x-pilot.run-actions size="md" rerunVariant="{{ $task->state === $state::NeedsReview && !$awaitsRelease ? 'primary' : 'secondary' }}"
+                    :site="$site" :task="$task" />
                 @if ($testCopyUrl)
                     <x-lifna::button variant="secondary" :href="$testCopyUrl" icon="lucide:external-link" target="_blank" rel="noopener">Open preview</x-lifna::button>
                 @endif
